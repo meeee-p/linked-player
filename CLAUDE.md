@@ -195,12 +195,15 @@ complications 1.3.0.
   `/Linked Player/`, the downloads folder) + `RemoteLibrary.songs` (cached server library), then
   `Dedup.merge` hides server songs that are also on the phone, then `Sorting` builds albums,
   artists and genres.
-- **Navigation:** bottom tabs **Library, Server, Last.fm, Settings** (`Ui.kt`, `Tab` enum).
+- **Navigation:** bottom tabs **Library, Stats, Server, Settings** and a **Search** button
+  (`Ui.kt`, `Tab` enum; Search opens the Library's `search` route; since 2.1, same on the iPhone).
+  Last.fm sign-in and options are a Settings page (`SettingsPage.LastFm`); the Last.fm history
+  import is on the Stats tab (greyed out until signed in).
   Tabs keep their state via `rememberSaveableStateHolder`; tapping the current tab again returns
   to its root (`OnTabReselect`). Library has its own string-route stack with slide transitions
   (`LibraryScreen` in `LibraryUi.kt`). Routes: `songs`, `artists`, `albums`, `playlists`,
-  `genres`, `search`, `favorites`, `linked`, `missing`, `suggest/all|album:<id>`,
-  `smart/most|recent|never|added`, `artist/<name>`, `album/<id>`, `playlist/<id>`, `genre/<name>`.
+  `search`, `favorites` (Favorite Songs as a playlist page, `FavoritesPage`), `linked`, `missing`, `suggest/all|album:<id>`,
+  `smart/most|recent|never|added`, `artist/<name>`, `album/<id>`, `playlist/<id>`.
   Now Playing is a full-screen overlay sliding up from the mini player.
 
 ### Source map (`app/src/main/java/com/linkedplayer/app/`)
@@ -247,7 +250,7 @@ complications 1.3.0.
 | `BetterCopy.kt` | **Play the better copy** (1.67, same as the iPhone app 1.3; Server tab switch, prefs `better_copy`, on by default): a phone song whose file is compressed (read once by `AudioInfoReader.probeFile` in `scan`, run in the background after each library load, results remembered) and whose server copy (`Dedup.serverCopyOf`) is lossless streams the server copy instead, while `RemoteLibrary.currentQuality` is Original and there's a network. `streamIdFor` is the one check: `PlaybackService.resolve` (stream URI + cache key of the server id), `AudioInfoReader.read` (badge describes the server copy), Now Playing's source pill (Streaming, cache ring of the server id) and DLNA's mime all use it. `Song.source()` stays Device (library filters). |
 | `Backup.kt` | Settings → Backup: one JSON file with the library (as the old `library` prefs entries, from `LibraryData.exportLegacy`), prefs `settings`, `plays`, `history`, `eq`, `watch`, `loudness` (typed entries), playlist images (base64) and the play log, plus `phoneSongs`/`phoneAlbums` (id → title/artist/album key) so `IdMatcher` can move phone ids to another phone's songs on restore; save/restore via the system file picker, restart after restore; weekly automatic backup into a chosen folder (SAF tree, persistable permission, file "Linked Player backup.json" replaced each time, `autoBackupIfDue` from `MainActivity`). Not included: server/Last.fm logins, downloads, caches |
 | `NowPlayingWidget.kt` | Home-screen widget (RemoteViews; `res/layout/widget_now_playing.xml`, `res/xml/widget_now_playing_info.xml`): cover, title, artist, previous/play-pause/next as media-button broadcasts to Media3's `MediaButtonReceiver` (so it resumes the saved queue even when the app is closed), Shuffle favorites opens `MainActivity` with `ACTION_SHUFFLE_FAVORITES`. `PlaybackService` calls `update` on song/play-state changes (prefs `widget` keep the last state); `refresh` redraws (accent change) |
-| `StatsUi.kt` | Listening Stats page (route `stats`): this month / this year / all time; plays, time listened, artists; top songs, artists, albums. Data from `PlayLog` (`filesDir/playlog.csv`, one line per counted play with start time and length), written by `PlayStats.recordPlay` from the phone and from watch plays |
+| `StatsUi.kt`, `StatsEngine.kt` | **The Stats tab** (2.1; `StatsScreen`, its own page stack: `period/<from>/<to>/<label>`, `entity/<Song|Artist|Album>/<key>`): Month / Year / All Time, Linked Player or Everything (with Last.fm); a recap card (plays, time, top artist and song), a bar chart you drag across (`PlaysChart`, Canvas; tap a bar for that day/week/month's top lists), top songs/artists/albums each opening a page (plays over time, first/last play, Linked vs elsewhere ring, its top songs/albums), Listening Habits (weekday × hour heat map, busiest day, streaks), New to You (artists first heard in the period), One Year Ago Today, Recent Plays, and the Last.fm import. Numbers from `StatsEngine` (pure, tested in `StatsEngineTest`; the iPhone's `StatsEngine.swift` is the same) over `CombinedStats.Play`s (app plays from `PlayLog`, `filesDir/playlog.csv`, written by `PlayStats.recordPlay` from the phone and watch; joined with the Last.fm history for Everything) |
 | `ScrobbleHistory.kt` | **Combined stats with Last.fm** (1.64): `ScrobbleHistory` imports the whole Last.fm history (`LastFm.scrobblesSince`, `user.getrecenttracks` 200 a page with `from`, incremental after the first; `filesDir/lastfm_scrobbles.tsv`, prefs `lastfm_history`; reset when the Last.fm user changes; `vm.lastFm.updateHistory()`). `CombinedStats.join` marks a scrobble as from Linked Player when a `PlayLog` play started within 5 s (the app scrobbles with the play's start time; one play claims one scrobble) and adds app plays never scrobbled; `compute` gives plays, % in Inorder, artists, top songs/artists/albums by name (with app counts and the matched library song via `LovedMatcher`), recent plays. Listening Stats has a Linked Player / Everything switch when signed in (tested in `CombinedStatsTest`). **Built for huge histories (1.66, after a freeze):** the import fetches 4 pages at a time with a fixed `to`, retrying Last.fm's rate-limit errors; `read` streams the file and shares repeated strings; `join` normalizes each name once (cached) and stores the keys on each `Play`; `compute` binary-searches the period start and counts in one pass; and `StatsUi` does all of it in `produceState` on background dispatchers (never in composition). The iPhone's `StatsView` does the same. **Shared through the server (1.68):** the history is imported from Last.fm once for all devices: `HistoryShare` (:core) cuts it into parts of 25,000 (oldest first), each packed `IPH1:` + base64(DEFLATE(JSON)) (`ServerSync.pack`) as the description of a hidden playlist "Linked Player Last.fm history (part N)" (`RemoteLibrary.playlistsNamed` / `playlistComment` / `writePlaylistComment`). `updateHistory` first takes the parts from the server when this device has none (`fetchFromServer`, same Last.fm user only), then asks Last.fm only for newer scrobbles, then uploads the parts it has more of than it last uploaded (`shareToServer`, prefs `lastfm_history/shared`). Same on the iPhone (`LastFmClient.fetchSharedHistory` / `shareHistory`). |
 | `WearNodes.kt` | The phone's one way to find watch nodes and send them messages/requests (`all`, `nearest`, `message`, `request`) |
 | `AlphabetIndex.kt`, `AddMusicUi.kt`, `Search.kt`, `Motion.kt`, `Loop.kt`, `SleepTimer.kt`, `CrashLog.kt` | A–Z bar, playlist Add Music picker, search index, press/bounce animations + composition locals, A–B loop, sleep timer, crash report |
@@ -280,7 +283,8 @@ format), `SwitchingDataSource.kt` (cache for http(s), plain source for local fil
 ## Features (current)
 
 **Library**
-- Library home: Playlists, Artists, Albums, Songs, Genres, Linked, Missing Info; search bar;
+- Library home: Playlists, Artists, Albums, Songs, Linked, Missing Info; search bar (Genres were
+  removed in 2.1, as was the Listening Stats row: it's the Stats tab);
   "Recently added" carousel; + button for a new playlist.
 - Sort & filter button (top right) on Songs/Albums/Artists: sort (Songs: Title, Artist with
   albums in order, Recently added; Albums: Year newest/oldest, Artist, Recently added); show All
@@ -299,7 +303,17 @@ format), `SwitchingDataSource.kt` (cache for http(s), plain source for local fil
   `downloaded/artists|albums|songs`): Apple-style page with Artists/Albums/Songs rows and a
   "Recently Downloaded" album grid (ordered by DownloadManager id, `Downloads.orderOf`). Only
   server downloads count; phone songs are always on the phone.
-- Genres page; full search across artists, albums, songs, playlists, genres.
+- Full search across artists, albums, songs and playlists.
+- **Letter headers** (A, B, C…, sticky) on Songs (title/artist sorts), Artists and Albums (artist
+  sort; years for the year sorts): `letterSections` / `headerPositions` / `LetterHeader` in
+  `AlphabetIndex.kt`; the A–Z bar jumps to the headers.
+- **Artist page:** a big round picture with the name centered, album/song counts, Play/Shuffle,
+  then the albums as large covers (newest first); no song list. On an album page, a track's artist
+  only shows when it differs from the album's.
+- **Favorite Songs is a playlist** (top of Playlists, `FavoritesPage`, iPhone
+  `FavoritesDetailView`): the star on any song feeds it, it can't be deleted, drag to reorder
+  (`vm.moveFavorite`), Add Music favorites songs (`AddMusicDialog` takes any list), links made
+  there are library-wide.
 - Song rows: thin colored bar for linked groups (continuous across the group), playing bars,
   favorite star, download/cloud marks, orange mark for missing title/artist/album.
 - **Menus are the same everywhere:** a song's ⋯ (`songActions`) always has Play next, Add to queue,
@@ -330,11 +344,13 @@ format), `SwitchingDataSource.kt` (cache for http(s), plain source for local fil
   real downloads only: the Downloaded pill is the only filled one.
 - Gestures: drag down to close (follows finger, springs back), swipe up for Up Next, swipe down
   to leave it; mini player swipes up to open.
-- Up Next: drag to reorder, remove; header has shuffle (Shuffle / Smart shuffle / off menu; the rest
+- Up Next (2.1, like Apple Music): opens in place of the cover, with the playing song (small cover,
+  title, star, ⋮) at the very top; then wide Shuffle (tap; hold for Smart shuffle / off; the rest
   of the playing song's linked group stays right after it, and the queue's playlist links count via
-  `QueueShuffle.playlistId`, set with `fromPlaylist` after `playList`) and
-  repeat (off/all/one). **History** sits above the queue (scroll up; last 500 songs played ≥10 s,
-  tap to replay, Clear).
+  `QueueShuffle.playlistId`, set with `fromPlaylist` after `playList`) and Repeat (off/all/one)
+  buttons, "Continue Playing · From <playlist>" with Save as playlist, then the queue (drag,
+  remove). **History** sits above that (scroll up; last 500 songs played ≥10 s, tap to replay,
+  Clear). The ⋮ menu no longer has Up Next. The volume bar is thinner and dimmer than progress.
 - Smooth volume (continuous slider), ReplayGain or scanned volume leveling (by song/album),
   10/15-band EQ with presets and PEQdB/AutoEq import, sleep timer (minutes or end of song, with
   fade), A–B loop.

@@ -106,12 +106,10 @@ private fun routeTitle(vm: AppViewModel, route: String?): String = when {
     route == "albums" -> "Albums"
     route == "playlists" -> "Playlists"
     route == "favorites" -> "Favorite Songs"
-    route == "genres" -> "Genres"
     route == "search" -> "Search"
     route == "linked" -> "Linked"
     route == "missing" -> "Missing Info"
     route == "downloaded" -> "Downloaded"
-    route == "stats" -> "Listening Stats"
     route == "downloaded/artists" -> "Downloaded Artists"
     route == "downloaded/albums" -> "Downloaded Albums"
     route == "downloaded/songs" -> "Downloaded Songs"
@@ -120,7 +118,6 @@ private fun routeTitle(vm: AppViewModel, route: String?): String = when {
     route == "smart/recent" -> "Recently Played"
     route == "smart/never" -> "Never Played"
     route == "smart/added" -> "Recently Added"
-    route.startsWith("genre/") -> route.removePrefix("genre/")
     route.startsWith("artist/") -> route.removePrefix("artist/")
     route.startsWith("album/") ->
         vm.albums.firstOrNull { it.id.toString() == route.removePrefix("album/") }?.title ?: "Album"
@@ -184,14 +181,8 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
                     route == "artists" -> ArtistsPage(vm, nav)
                     route == "albums" -> AlbumsPage(vm, nav)
                     route == "playlists" -> PlaylistsPage(vm, nav)
-                    route == "favorites" -> SongListPage(
-                        vm, controller, groupColors, nav, "Favorite Songs", Icons.Filled.Star,
-                        remember(vm.songs, vm.favorites) { vm.songsFor(vm.favorites) },
-                        "Tap the star on Now Playing, or Favorite in a song's ⋯ menu, to add songs here."
-                    )
-                    route == "genres" -> GenresPage(vm, nav)
+                    route == "favorites" -> FavoritesPage(vm, controller, groupColors, nav)
                     route == "downloaded" -> DownloadedPage(vm, nav)
-                    route == "stats" -> StatsPage(vm, controller, nav)
                     route == "downloaded/artists" -> DownloadedArtistsPage(vm, nav)
                     route == "downloaded/albums" -> DownloadedAlbumsPage(vm, nav)
                     route == "downloaded/songs" -> SongListPage(
@@ -207,13 +198,6 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
                         LinkedScreen(vm)
                     }
                     route.startsWith("smart/") -> SmartPage(vm, controller, groupColors, nav, route.removePrefix("smart/"))
-                    route.startsWith("genre/") -> {
-                        val name = route.removePrefix("genre/")
-                        val genre = vm.genres.firstOrNull { it.name.equals(name, ignoreCase = true) }
-                        if (genre != null) {
-                            SongListPage(vm, controller, groupColors, nav, genre.name, Icons.Filled.Category, genre.songs, "")
-                        } else LaunchedEffect(route) { nav.back() }
-                    }
                     route.startsWith("artist/") -> {
                         val artist = findArtist(vm, route.removePrefix("artist/"))
                         if (artist != null) ArtistPage(controller, vm, artist, nav)
@@ -345,10 +329,8 @@ private fun LibraryHome(vm: AppViewModel, nav: LibraryNav) {
         Triple("albums", "Albums", Icons.Filled.Album),
         Triple("songs", "Songs", Icons.Filled.MusicNote),
     ) + (if (vm.hasStreaming) listOf(Triple("downloaded", "Downloaded", Icons.Outlined.ArrowCircleDown)) else emptyList()) + listOf(
-        Triple("genres", "Genres", Icons.Filled.Category),
         Triple("linked", "Linked", Icons.Filled.Link),
         Triple("missing", "Missing Info", Icons.Filled.ErrorOutline),
-        Triple("stats", "Listening Stats", Icons.Filled.Insights),
     )
     LazyColumn(Modifier.fillMaxSize()) {
         item {

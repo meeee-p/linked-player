@@ -64,6 +64,14 @@ final class Player {
 
     private var timeObserver: Any?
     private var itemObservers: [NSKeyValueObservation] = []
+    private var currentItemObserver: NSKeyValueObservation?
+    /// What the playing item really plays (which copy, from where), and the same for the item
+    /// loaded behind it. AVQueuePlayer moves on to that item by itself, without a gap.
+    private var currentResolved: Resolved? = nil
+    private var nextItem: AVPlayerItem? = nil
+    private var nextItemIndex: Int? = nil
+    private var nextItemSongId: String? = nil
+    private var nextResolved: Resolved? = nil
     private var saveTask: Task<Void, Never>?
     private var artworkFor: String? = nil
 
@@ -74,6 +82,10 @@ final class Player {
         setUpRemoteCommands()
         timeObserver = av.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
+        }
+        // The player moved on to the item behind the playing one: that's the next song starting.
+        currentItemObserver = av.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.currentItemChanged() } }
         }
         NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             let item = note.object as? AVPlayerItem
@@ -180,7 +192,17 @@ final class Player {
 
     func next() {
         guard !queue.isEmpty else { return }
-        if index + 1 < queue.count { index += 1 } else if repeatMode == .all { index = 0 } else { return }
+        let target: Int
+        if index + 1 < queue.count { target = index + 1 } else if repeatMode == .all { target = 0 } else { return }
+        // The next song is already loaded behind this one: just move on to it.
+        if nextItem != nil, nextItemIndex == target, target != index {
+            activateSession()
+            av.advanceToNextItem()
+            av.play()
+            isPlaying = true
+            return
+        }
+        index = target
         load(play: true)
     }
 
@@ -292,15 +314,16 @@ final class Player {
         return Resolved(url: u, from: song, source: .streaming, quality: q)
     }
 
-    private func makeItem(_ song: Song, fallback: Bool = false) -> AVPlayerItem? {
-        guard let u = resolve(song, fallback: fallback)?.url else { return nil }
-        let item = AVPlayerItem(asset: AVURLAsset(url: u))
+    private func makeItem(_ song: Song, fallback: Bool = false) -> (AVPlayerItem, Resolved)? {
+        guard let r = resolve(song, fallback: fallback) else { return nil }
+        let item = AVPlayerItem(asset: AVURLAsset(url: r.url))
         item.preferredForwardBufferDuration = 0
-        return item
+        return (item, r)
     }
 
+    /// The song that plays after this one (the same song again with Repeat One).
     private var nextIndex: Int? {
-        if repeatMode == .one { return nil }
+        if repeatMode == .one { return queue.isEmpty ? nil : index }
         if index + 1 < queue.count { return index + 1 }
         return repeatMode == .all && !queue.isEmpty ? 0 : nil
     }
@@ -308,16 +331,19 @@ final class Player {
     /// Puts the current song (and the next behind it) into the player.
     private func load(play: Bool) {
         guard let song = current else { return }
+        clearNext()
         av.removeAllItems()
         itemObservers = []
         let fallback = triedFallback.contains(song.id)
-        guard let item = makeItem(song, fallback: fallback) else {
+        guard let made = makeItem(song, fallback: fallback) else {
             model.showSnack("Can't play \(song.title): no server connected")
             return
         }
+        let (item, r) = made
         watch(item, song: song)
+        currentResolved = r
         av.insert(item, after: nil)
-        if let n = nextIndex, let nextItem = makeItem(queue[n]) { watch(nextItem, song: queue[n]); av.insert(nextItem, after: item) }
+        queueNext(after: item)
         startedSong(song)
         if play {
             activateSession()
@@ -330,14 +356,36 @@ final class Player {
         saveSoon()
     }
 
-    /// The queue changed after the playing song: reload what's behind it.
+    /// The queue changed after the playing song: make sure the right song is loaded behind it.
+    /// When it already is, it's kept (with what it has buffered), so the change can't cause a gap.
     private func rebuildNext() {
         guard let currentItem = av.currentItem else { return }
-        for item in av.items() where item !== currentItem { av.remove(item) }
-        if let n = nextIndex, let nextItem = makeItem(queue[n]) {
-            watch(nextItem, song: queue[n])
-            av.insert(nextItem, after: currentItem)
+        if let n = nextIndex, nextItem != nil, nextItemSongId == queue[n].id,
+           av.items().contains(where: { $0 === nextItem }) {
+            nextItemIndex = n
+            return
         }
+        for item in av.items() where item !== currentItem { av.remove(item) }
+        clearNext()
+        queueNext(after: currentItem)
+    }
+
+    private func queueNext(after item: AVPlayerItem) {
+        guard let n = nextIndex, let made = makeItem(queue[n], fallback: triedFallback.contains(queue[n].id)) else { return }
+        let (next, r) = made
+        watch(next, song: queue[n])
+        av.insert(next, after: item)
+        nextItem = next
+        nextItemIndex = n
+        nextItemSongId = queue[n].id
+        nextResolved = r
+    }
+
+    private func clearNext() {
+        nextItem = nil
+        nextItemIndex = nil
+        nextItemSongId = nil
+        nextResolved = nil
     }
 
     /// If a song can't be played (an original file iPhones can't play), it plays as MP3 instead.
@@ -349,7 +397,10 @@ final class Player {
                     guard let self else { return }
                     if !self.triedFallback.contains(song.id) {
                         self.triedFallback.insert(song.id)
-                        if self.current?.id == song.id { self.load(play: true) } else { self.rebuildNext() }
+                        if item === self.nextItem {
+                            self.nextItemSongId = nil
+                            self.rebuildNext()
+                        } else if self.current?.id == song.id { self.load(play: true) }
                     } else if self.current?.id == song.id {
                         self.model.showSnack("Couldn't play \(song.title)")
                         self.next()
@@ -360,47 +411,40 @@ final class Player {
         itemObservers.append(obs)
     }
 
+    /// A song played to its end. Moving on to the next one is done by AVQueuePlayer itself (no
+    /// gap, nothing reloaded) and noticed in [currentItemChanged]; here only the sleep timer and
+    /// the end of the queue need handling.
     private func itemEnded(_ item: AVPlayerItem?) {
+        guard let item, item === av.currentItem || av.currentItem == nil else { return }
         if sleepAtEndOfSong {
             sleepAtEndOfSong = false
-            pause()
-            seek(to: 0)
-            return
-        }
-        if repeatMode == .one {
-            seek(to: 0)
-            av.play()
-            startedSong(current!)
-            return
-        }
-        guard let n = nextIndex else {
-            // End of the queue.
+            av.pause()
             isPlaying = false
             updateNowPlaying()
-            return
+            save()
         }
-        index = n
-        // AVQueuePlayer moves on to the item behind by itself (no gap); queue up the one after.
-        // If it hasn't (nothing was loaded behind), load the next song now.
-        guard let moved = av.currentItem, moved !== item else {
+        if nextItem == nil {
+            // End of the queue: stay on the last song, ready to play it again.
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if let moved = self.av.currentItem, moved !== item { self.continueAfterAdvance() } else { self.load(play: true) }
+                    self.isPlaying = false
+                    self.load(play: false)
                 }
             }
-            return
         }
-        continueAfterAdvance()
     }
 
-    private func continueAfterAdvance() {
-        do {
-            if let song = current {
-                startedSong(song)
-                rebuildNext()
-                updateNowPlaying()
-                saveSoon()
-            }
+    private func currentItemChanged() {
+        guard let now = av.currentItem, let next = nextItem, now === next, let n = nextItemIndex,
+              queue.indices.contains(n) else { return }
+        index = n
+        currentResolved = nextResolved
+        clearNext()
+        if let song = current {
+            startedSong(song)
+            rebuildNext()
+            updateNowPlaying()
+            saveSoon()
         }
     }
 
@@ -414,7 +458,7 @@ final class Player {
         position = 0
         duration = song.duration
         buffered = 0
-        let r = resolve(song, fallback: triedFallback.contains(song.id))
+        let r = currentResolved ?? resolve(song, fallback: triedFallback.contains(song.id))
         source = r?.source ?? (song.isDevice ? .device : .streaming)
         streamQuality = r?.quality
         playingFrom = r?.from ?? song

@@ -9,6 +9,8 @@ struct SongRow: View {
     var detail: String? = nil
     var playlistId: String? = nil
     var hideAlbumLink = false
+    /// On an album's page: the artist is left out when it's the album's own.
+    var hideArtist = false
     /// In an inset grouped list (cards), so the row background matches it.
     var grouped = false
     var action: () -> Void
@@ -44,7 +46,9 @@ struct SongRow: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title).lineLimit(1).foregroundStyle(playing && !showArt ? model.accent.color : .primary)
-                    Text(detail ?? (showArt ? song.artist : song.artist)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    if detail != nil || !hideArtist {
+                        Text(detail ?? song.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 4)
                 if model.isFavorite(song) {

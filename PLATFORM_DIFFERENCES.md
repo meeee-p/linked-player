@@ -5,8 +5,10 @@ it up to date:** when a feature is added to one app, add it to the other or list
 the reason. "Owner's choice" means the owner decided to leave it out; "iOS limit" means iOS
 doesn't allow it (or not without unreasonable work).
 
-Status (November 2026): first iPhone version built (iPhone app 1.0, with Android 1.65). Not yet
-run on a real iPhone. Server sync (Android 1.63) and combined Last.fm stats (1.64) came first.
+Status (November 2026): Linked Player 2.1 on both. 2.1 brought the same tabs (Library, Stats,
+Server, Settings + Search), the Stats tab, Favorite Songs as a playlist, letter headers, the new
+artist page and the Apple Music-style Now Playing / Up Next to both apps; Genres were removed from
+both. The watch app has none of these screens and is unchanged.
 
 ## How the iPhone app is built
 
@@ -70,10 +72,12 @@ run on a real iPhone. Server sync (Android 1.63) and combined Last.fm stats (1.6
 | Streaming an original file the phone can't play | ExoPlayer plays nearly everything | AVPlayer can't play some formats (e.g. some FLAC/Opus/WMA): the song is retried as MP3 320 automatically. |
 | Volume | Smooth in-app slider + phone volume | The system volume slider (`MPVolumeView`). |
 | Mini player | Above the bottom tabs | iOS 26 tab bar accessory (the bar above the tabs, as in Apple Music). |
-| A–Z index bar | Songs (Title and Artist sorts), Albums by artist, Artists | Songs (Title and Artist sorts) and Artists. |
 | Song filters | Favorites, one artist, Where (everything / on this phone / streaming only) | Favorites and Where; no one-artist filter yet. |
 | Song cache | Every streamed song is saved as it plays (ExoPlayer cache) | The next 2 songs in Up Next are downloaded ahead and then play from the file (pill "Saved"); a song started cold streams without being saved. Size 500 MB–5 GB, Clear, in the Server tab (`StreamCache.swift`). |
-| Linking songs | Long-press to select | Songs page / playlist → Select (or Edit) → pick songs top to bottom → Link. |
+| Linking songs | Long-press to select | Songs page / playlist / Favorite Songs → Select → tap songs in order → Link in the bar at the bottom. |
+| Now Playing | Full-screen overlay sliding up, background tinted from the cover | Full screen, zooming out of the mini player (iOS 26 zoom transition), blurred cover behind; pull down to close. Same layout and Up Next. |
+| Song to song (gapless) | ExoPlayer, gapless | AVQueuePlayer with the next song loaded behind; the move to it is left to the player (2.1: nothing is reloaded at the change, which caused a stutter in 2.0). Skipping to an already-loaded song uses `advanceToNextItem`. |
+| Stats charts | Drawn with Canvas | Swift Charts (`chartXSelection` for dragging). |
 
 ## Same on both
 

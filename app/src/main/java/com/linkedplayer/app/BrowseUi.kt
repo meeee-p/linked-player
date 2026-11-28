@@ -81,7 +81,7 @@ import androidx.media3.session.MediaController
 // Song list pages (Favorites, smart playlists, a genre), Search and Genres.
 // (Split out of LibraryUi.kt; the pages are opened through LibraryNav routes.)
 
-// ---------------- Song list pages (Favorites, smart playlists, genres) ----------------
+// ---------------- Song list pages (smart playlists, downloaded songs) ----------------
 
 @Composable
 internal fun SongListPage(
@@ -185,8 +185,8 @@ internal fun SearchPage(vm: AppViewModel, controller: MediaController?, groupCol
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     val index = remember(vm.songs) { LibrarySearch.Index(vm.songs) }
-    val results = remember(query, index, vm.artists, vm.albums, vm.playlists, vm.genres) {
-        LibrarySearch.search(query, index, vm.artists, vm.albums, vm.playlists, vm.genres)
+    val results = remember(query, index, vm.artists, vm.albums, vm.playlists) {
+        LibrarySearch.search(query, index, vm.artists, vm.albums, vm.playlists, emptyList())
     }
     val songIds = remember(results) { results.songs.map { it.id } }
 
@@ -249,15 +249,6 @@ internal fun SearchPage(vm: AppViewModel, controller: MediaController?, groupCol
                     ) { nav.open("playlist/${p.id}") }
                 }
             }
-            if (results.genres.isNotEmpty()) {
-                item { SearchHeader("Genres") }
-                items(results.genres, key = { "genre:" + it.name.lowercase() }) { g ->
-                    SearchRow(
-                        title = g.name, subtitle = "Genre · ${songCount(g.songs.size)}",
-                        art = { Artwork(g.songs.firstOrNull()?.id, 48.dp) }
-                    ) { nav.open("genre/${g.name}") }
-                }
-            }
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
@@ -289,49 +280,6 @@ private fun SearchRow(title: String, subtitle: String, art: @Composable () -> Un
                 Spacer(Modifier.width(12.dp))
             }
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-        }
-    }
-}
-
-// ---------------- Genres ----------------
-
-@Composable
-internal fun GenresPage(vm: AppViewModel, nav: LibraryNav) {
-    val listState = rememberLazyListState()
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Genres", listState.pastTitle())
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
-            item { LargeTitle("Genres") }
-            if (vm.genres.isEmpty()) {
-                item {
-                    Text(
-                        if (Build.VERSION.SDK_INT < 30) "Genres need Android 11 or newer."
-                        else "None of your songs have a genre yet. You can add one with Edit info.",
-                        color = Secondary, modifier = Modifier.padding(20.dp)
-                    )
-                }
-            }
-            items(vm.genres, key = { it.name.lowercase() }) { genre ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { nav.open("genre/${genre.name}") }
-                        .height(64.dp).padding(start = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Artwork(genre.songs.firstOrNull()?.id, 48.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(genre.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(songCount(genre.songs.size), fontSize = 13.sp, color = Secondary)
-                            }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Secondary)
-                            Spacer(Modifier.width(12.dp))
-                        }
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                }
-            }
         }
     }
 }

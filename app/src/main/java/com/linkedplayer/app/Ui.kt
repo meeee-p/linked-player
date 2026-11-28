@@ -358,7 +358,8 @@ internal fun Artwork(songId: Long?, size: Dp, corner: Dp = 6.dp) {
 
 // ---------------- App shell ----------------
 
-private enum class Tab(val label: String) { Library("Library"), Server("Server"), LastFm("Last.fm"), Settings("Settings") }
+/** The bottom tabs. Search isn't a page of its own: it opens Search in the Library tab. */
+private enum class Tab(val label: String) { Library("Library"), Stats("Stats"), Server("Server"), Settings("Settings"), Search("Search") }
 
 @Composable
 fun App(vm: AppViewModel, controller: MediaController?) {
@@ -463,14 +464,21 @@ fun App(vm: AppViewModel, controller: MediaController?) {
                         NavigationBarItem(
                             selected = tab == t,
                             // Tapping the tab you're on goes back to its main page.
-                            onClick = { if (tab == t) reselect[t] = (reselect[t] ?: 0) + 1 else tab = t },
+                            onClick = {
+                                when {
+                                    t == Tab.Search -> { vm.openInLibrary("search"); tab = Tab.Library }
+                                    tab == t -> reselect[t] = (reselect[t] ?: 0) + 1
+                                    else -> tab = t
+                                }
+                            },
                             icon = {
                                 Icon(
                                     when (t) {
                                         Tab.Library -> Icons.Filled.LibraryMusic
+                                        Tab.Stats -> Icons.Filled.BarChart
                                         Tab.Server -> Icons.Filled.Dns
-                                        Tab.LastFm -> Icons.Filled.Radio
                                         Tab.Settings -> Icons.Filled.Settings
+                                        Tab.Search -> Icons.Filled.Search
                                     },
                                     contentDescription = null
                                 )
@@ -511,9 +519,10 @@ fun App(vm: AppViewModel, controller: MediaController?) {
                         val again = reselect[t] ?: 0
                         when (t) {
                             Tab.Library -> LibraryScreen(vm, controller, groupColors, again)
+                            Tab.Stats -> StatsScreen(vm, controller, again) { route -> vm.openInLibrary(route); tab = Tab.Library }
                             Tab.Server -> ServerScreen(vm, again)
-                            Tab.LastFm -> LastFmScreen(vm, again)
                             Tab.Settings -> SettingsScreen(vm, again)
+                            Tab.Search -> {}
                         }
                     }
                 }
@@ -657,7 +666,7 @@ internal fun SongRow(
                         }
                     }
                     val sub = subtitle ?: if (song.album.isBlank()) song.artist else "${song.artist} · ${song.album}"
-                    Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = Secondary)
+                    if (sub.isNotEmpty()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = Secondary)
                 }
                 trailing?.invoke()
                 Spacer(Modifier.width(8.dp))

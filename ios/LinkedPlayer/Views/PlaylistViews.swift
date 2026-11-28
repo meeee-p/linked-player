@@ -9,7 +9,15 @@ struct PlaylistsView: View {
     var body: some View {
         List {
             Button { naming = true } label: { Label("New Playlist…", systemImage: "plus") }
-            NavigationLink(value: Route.favorites) { smartRow("Favorite Songs", "star.fill") }
+            NavigationLink(value: Route.favorites) {
+                HStack(spacing: 12) {
+                    FavoritesArt(size: 56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Favorite Songs")
+                        Text(songCount(model.state.favorites.count)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+            }
             NavigationLink(value: Route.recentlyAdded) { smartRow("Recently Added", "clock") }
             NavigationLink(value: Route.mostPlayed) { smartRow("Most Played", "flame") }
             NavigationLink(value: Route.recentlyPlayed) { smartRow("Recently Played", "play.circle") }
@@ -70,7 +78,12 @@ struct PlaylistDetailView: View {
                         .onTapGesture { editingInfo = true }
                     Text(p.name).font(.title2.bold()).multilineTextAlignment(.center)
                     if !p.description.isEmpty { Text(p.description).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-                    if !editing { PlayShuffleButtons(songs: songs, playlistId: p.id).padding(.top, 4) }
+                    if !editing {
+                        PlayShuffleButtons(songs: songs, playlistId: p.id).padding(.top, 4)
+                    } else {
+                        Text("Tap songs in the order you want them linked, then Link. Links made here only apply in this playlist.")
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .listRowSeparator(.hidden)
@@ -94,7 +107,7 @@ struct PlaylistDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(editing ? "Done" : "Edit") { editing.toggle(); selection = [] }
+                    Button(editing ? "Done" : "Select") { withAnimation { editing.toggle(); selection = [] } }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -110,10 +123,10 @@ struct PlaylistDetailView: View {
                         Button(role: .destructive) { ui.libraryPath.removeLast(); model.deletePlaylist(p.id) } label: { Label("Delete Playlist", systemImage: "trash") }
                     } label: { Image(systemName: "ellipsis") }
                 }
+            }
+            .safeAreaInset(edge: .bottom) {
                 if editing {
-                    ToolbarItemGroup(placement: .bottomBar) {
-                        SelectionActions(ids: p.songIds.filter { selection.contains($0) }, playlistId: p.id) { editing = false; selection = [] }
-                    }
+                    SelectionBar(ids: p.songIds.filter { selection.contains($0) }, playlistId: p.id) { editing = false; selection = [] }
                 }
             }
             .sheet(isPresented: $editingInfo) { PlaylistEditSheet(playlist: p) }
@@ -121,6 +134,87 @@ struct PlaylistDetailView: View {
         } else {
             ContentUnavailableView("Playlist not found", systemImage: "music.note.list")
         }
+    }
+}
+
+/// Favorite Songs as a playlist: the star on any song adds it here (and removes it), it can't be
+/// deleted, and links made here are library-wide (so they also count everywhere else).
+enum FavoritesPlaylist {
+    static let id = "favorites"
+}
+
+/// Favorite Songs' cover: a star on the accent color.
+struct FavoritesArt: View {
+    var size: CGFloat
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        Image(systemName: "star.fill").font(.system(size: size * 0.42)).foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(model.accent.color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+struct FavoritesDetailView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Player.self) private var player
+    @Environment(UIState.self) private var ui
+    @State private var editing = false
+    @State private var selection = Set<String>()
+    @State private var addingMusic = false
+
+    var body: some View {
+        let songs = model.favoriteSongs
+        List(selection: $selection) {
+            VStack(spacing: 10) {
+                FavoritesArt(size: 230).shadow(radius: 12, y: 6)
+                Text("Favorite Songs").font(.title2.bold())
+                if !editing {
+                    PlayShuffleButtons(songs: songs, playlistId: FavoritesPlaylist.id).padding(.top, 4)
+                } else {
+                    Text("Tap songs in the order you want them linked, then Link.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .listRowSeparator(.hidden)
+            .selectionDisabled()
+            ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
+                SongRow(song: song) { player.play(songs, startAt: i, playlistId: FavoritesPlaylist.id) }
+                    .tag(song.id)
+            }
+            .onMove { from, to in model.moveFavorites(from: from, to: to) }
+            .onDelete { offsets in model.setFavorite(offsets.map { songs[$0] }, false) }
+            if !editing {
+                Button { addingMusic = true } label: { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(model.accent.color) }
+                    .selectionDisabled()
+                Text(songs.isEmpty ? "Star songs anywhere (or tap Add Music) to keep them here." : lengthText(songs))
+                    .font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden).selectionDisabled()
+            }
+        }
+        .listStyle(.plain)
+        .environment(\.editMode, .constant(editing ? .active : .inactive))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(editing ? "Done" : "Select") { withAnimation { editing.toggle(); selection = [] } }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { player.playNext(songs) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                    Button { player.addToQueue(songs) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+                    Button { ui.addToPlaylist = songs } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
+                    if let seed = songs.randomElement() {
+                        Button { Task { await Radio.start(from: seed) } } label: { Label("Start Radio", systemImage: "dot.radiowaves.left.and.right") }
+                    }
+                } label: { Image(systemName: "ellipsis") }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if editing {
+                SelectionBar(ids: songs.map(\.id).filter { selection.contains($0) }) { editing = false; selection = [] }
+            }
+        }
+        .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: FavoritesPlaylist.id) }
     }
 }
 
@@ -202,7 +296,8 @@ struct AddMusicSheet: View {
 
     var body: some View {
         NavigationStack {
-            let inPlaylist = Set(model.playlist(playlistId)?.songIds ?? [])
+            let isFavorites = playlistId == FavoritesPlaylist.id
+            let inPlaylist = isFavorites ? model.favoriteIds : Set(model.playlist(playlistId)?.songIds ?? [])
             let q = query.trimmingCharacters(in: .whitespaces).lowercased()
             let results: [Song] = q.isEmpty ? model.recentlyAdded : model.songs.filter {
                 $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) || $0.album.lowercased().contains(q)
@@ -216,7 +311,8 @@ struct AddMusicSheet: View {
                     }
                     Spacer()
                     Button {
-                        if inPlaylist.contains(song.id) { model.removeFromPlaylist(playlistId, [song.id]) } else { model.addToPlaylist(playlistId, [song.id]) }
+                        if isFavorites { model.toggleFavorite(song) }
+                        else if inPlaylist.contains(song.id) { model.removeFromPlaylist(playlistId, [song.id]) } else { model.addToPlaylist(playlistId, [song.id]) }
                     } label: {
                         Image(systemName: inPlaylist.contains(song.id) ? "checkmark.circle.fill" : "plus.circle")
                             .font(.title2).foregroundStyle(model.accent.color)

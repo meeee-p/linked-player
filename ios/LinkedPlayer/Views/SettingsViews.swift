@@ -138,7 +138,7 @@ struct ServerView: View {
     }
 }
 
-// MARK: Last.fm tab
+// MARK: Last.fm (in Settings)
 
 struct LastFmView: View {
     @Environment(LastFmClient.self) private var lastfm
@@ -165,9 +165,8 @@ struct LastFmView: View {
                     Text("Favoriting a song also marks it as loved on your Last.fm profile.")
                 }
                 Section {
-                    NavigationLink("Listening Stats") { StatsView() }
-                } footer: {
-                    Text("Listening Stats can combine your whole Last.fm history with the plays in Linked Player.")
+                    Text("Your whole Last.fm history can be brought into the Stats tab, next to your plays in Linked Player.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             } else if !lastfm.isConfigured {
                 Text("This build has no Last.fm key, so scrobbling is off.").foregroundStyle(.secondary)
@@ -209,6 +208,7 @@ struct SafariView: UIViewControllerRepresentable {
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(LastFmClient.self) private var lastfm
 
     var body: some View {
         @Bindable var model = model
@@ -242,6 +242,17 @@ struct SettingsView: View {
                 Text("Library")
             } footer: {
                 Text("Songs synced from iTunes or Finder play here too. Songs from an Apple Music subscription can't be played by other apps.")
+            }
+            Section {
+                NavigationLink { LastFmView() } label: {
+                    HStack {
+                        Label("Last.fm", systemImage: "dot.radiowaves.left.and.right")
+                        Spacer()
+                        Text(lastfm.isSignedIn ? (lastfm.user ?? "") : "Not signed in").foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text("Scrobble what you play and love your favorites.")
             }
             Section("About") {
                 LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
