@@ -390,6 +390,15 @@ final class AppModel {
 
     var favoriteSongs: [Song] { songs(state.favorites) }
 
+    /// Favorite Songs, shown as a playlist: reorder it like one.
+    func moveFavorites(from: IndexSet, to: Int) {
+        var shown = favoriteSongs.map(\.id)
+        shown.move(fromOffsets: from, toOffset: to)
+        // Songs not in the library right now keep their place at the end.
+        let rest = state.favorites.filter { id in !shown.contains(id) && !shown.contains(canonical(id)) }
+        change { s in s.favorites = shown + rest }
+    }
+
     // Links
 
     /// Links that apply when shuffling: a playlist's own first (they win), then library-wide ones.

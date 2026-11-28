@@ -5,16 +5,19 @@ import SwiftUI
 @MainActor
 final class UIState {
     var showNowPlaying = false
+    /// Now Playing shows Up Next (the queue) in place of the big cover.
     var showUpNext = false
     /// Songs waiting for "Add to playlist…" to pick a playlist.
     var addToPlaylist: [Song]? = nil
     var addToPlaylistExcept: String? = nil
     /// A Library page to open from elsewhere (Now Playing → album, artist).
     var libraryPath: [Route] = []
+    /// Pages open in the Stats tab (a song's, an artist's, a period's).
+    var statsPath: [StatsRoute] = []
     var tab: AppTab = .library
 }
 
-enum AppTab: Hashable { case library, server, lastfm, settings, search }
+enum AppTab: Hashable { case library, stats, server, settings, search }
 
 @main
 struct LinkedPlayerApp: App {
@@ -59,6 +62,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
     @Environment(UIState.self) private var ui
+    @Namespace private var nowPlaying
 
     var body: some View {
         @Bindable var ui = ui
@@ -66,11 +70,11 @@ struct RootView: View {
             Tab("Library", systemImage: "music.note.list", value: AppTab.library) {
                 LibraryRoot()
             }
+            Tab("Stats", systemImage: "chart.bar.xaxis", value: AppTab.stats) {
+                StatsRoot()
+            }
             Tab("Server", systemImage: "cloud", value: AppTab.server) {
                 NavigationStack { ServerView() }
-            }
-            Tab("Last.fm", systemImage: "dot.radiowaves.left.and.right", value: AppTab.lastfm) {
-                NavigationStack { LastFmView() }
             }
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                 NavigationStack { SettingsView() }
@@ -81,11 +85,13 @@ struct RootView: View {
         }
         .tabViewBottomAccessory {
             MiniPlayer()
+                .matchedTransitionSource(id: "nowPlaying", in: nowPlaying)
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .sheet(isPresented: $ui.showNowPlaying) {
+        // Full screen, growing out of the mini player; pull down to close.
+        .fullScreenCover(isPresented: $ui.showNowPlaying) {
             NowPlayingView()
-                .presentationDragIndicator(.hidden)
+                .navigationTransition(.zoom(sourceID: "nowPlaying", in: nowPlaying))
         }
         .sheet(isPresented: Binding(get: { ui.addToPlaylist != nil }, set: { if !$0 { ui.addToPlaylist = nil } })) {
             AddToPlaylistSheet(songs: ui.addToPlaylist ?? [], except: ui.addToPlaylistExcept)

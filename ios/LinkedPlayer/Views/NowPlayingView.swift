@@ -2,105 +2,115 @@ import SwiftUI
 import AVKit
 import MediaPlayer
 
+/// Now Playing, laid out like Apple Music: the cover fills the top, then title, progress (with the
+/// quality badge and source pill between the times), controls, a low-key volume bar and AirPlay /
+/// Up Next at the bottom. Up Next replaces the cover in place: the playing song shrinks into the
+/// top row, the queue fills the middle, and History is above it (scroll up). It's shown full
+/// screen over everything (no gap at the top) and closes by pulling it down.
 struct NowPlayingView: View {
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
     @Environment(UIState.self) private var ui
-    @Environment(\.dismiss) private var dismiss
-    @State private var showUpNext = false
     @State private var showQuality = false
+    @State private var naming = false
+    @State private var name = ""
+    @Namespace private var space
 
     var body: some View {
         let song = player.current
-        VStack(spacing: 0) {
-            Capsule().fill(.secondary.opacity(0.5)).frame(width: 38, height: 5).padding(.top, 8)
-            Spacer(minLength: 12)
-            ArtworkView(song: song, size: 330, corner: 12)
-                .shadow(color: .black.opacity(0.3), radius: player.isPlaying ? 24 : 8, y: 10)
-                .scaleEffect(player.isPlaying ? 1 : 0.82)
-                .animation(.spring(response: 0.45, dampingFraction: 0.7), value: player.isPlaying)
-            Spacer(minLength: 16)
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(song?.title ?? "Not Playing").font(.title3.bold()).lineLimit(1)
-                    Text(song?.artist ?? "").font(.title3).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-                if let song {
-                    Button { model.toggleFavorite(song) } label: {
-                        Image(systemName: model.isFavorite(song) ? "star.fill" : "star").font(.title3)
-                            .foregroundStyle(model.isFavorite(song) ? model.accent.color : .secondary)
+        GeometryReader { geo in
+            let artSize = max(120, min(geo.size.width - 56, geo.size.height * 0.44))
+            VStack(spacing: 0) {
+                Capsule().fill(.secondary.opacity(0.6)).frame(width: 38, height: 5)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+                    .frame(maxWidth: .infinity, minHeight: 28)
+                    .contentShape(Rectangle())
+                    .onTapGesture { ui.showNowPlaying = false }
+                    .gesture(DragGesture(minimumDistance: 10).onEnded { v in if v.translation.height > 60 { ui.showNowPlaying = false } })
+                if ui.showUpNext {
+                    HStack(spacing: 14) {
+                        ArtworkView(song: song, size: 64, corner: 8)
+                            .matchedGeometryEffect(id: "art", in: space)
+                            .onTapGesture { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { ui.showUpNext = false } }
+                        titleBlock(song, big: false)
+                        songButtons(song)
                     }
-                    .buttonStyle(.plain)
-                    .frame(width: 40, height: 40)
-                    Menu {
-                        Button { showUpNext = true } label: { Label("Up Next", systemImage: "list.bullet") }
-                        SleepMenu()
-                        Button { player.setLoopPoint() } label: {
-                            Label(player.loopA == nil ? "A–B Loop: Set A" : (player.loopB == nil ? "A–B Loop: Set B" : "Stop A–B Loop"), systemImage: "repeat")
-                        }
-                        Button { Task { await Radio.start(from: song) } } label: { Label("Start Radio", systemImage: "dot.radiowaves.left.and.right") }
-                        Divider()
-                        SongMenu(song: song, playlistId: player.playlistId)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 8)
+                    QueuePanel()
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                } else {
+                    Spacer(minLength: 8)
+                    ArtworkView(song: song, size: artSize, corner: 12)
+                        .matchedGeometryEffect(id: "art", in: space)
+                        .shadow(color: .black.opacity(0.35), radius: player.isPlaying ? 24 : 10, y: 12)
+                        .scaleEffect(player.isPlaying ? 1 : 0.84)
+                        .animation(.spring(response: 0.45, dampingFraction: 0.7), value: player.isPlaying)
+                        .frame(maxWidth: .infinity)
+                        .gesture(DragGesture(minimumDistance: 24).onEnded { v in
+                            if v.translation.height < -60 { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { ui.showUpNext = true } }
+                            else if v.translation.height > 100 { ui.showNowPlaying = false }
+                        })
+                    Spacer(minLength: 8)
+                    HStack(alignment: .center, spacing: 12) {
+                        titleBlock(song, big: true)
+                        songButtons(song)
+                    }
+                    .padding(.horizontal, 28)
+                }
+
+                ProgressBar(song: song, showQuality: $showQuality)
+                    .padding(.horizontal, 28)
+                    .padding(.top, 18)
+
+                HStack {
+                    Spacer()
+                    Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 32)) }
+                    Spacer()
+                    Button { player.toggle() } label: {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 46))
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 70, height: 60)
+                    }
+                    Spacer()
+                    Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 32)) }
+                    Spacer()
+                }
+                .buttonStyle(PressScale())
+                .padding(.vertical, geo.size.height < 700 ? 14 : 26)
+
+                HStack(spacing: 12) {
+                    Image(systemName: "speaker.fill").font(.caption).foregroundStyle(.secondary)
+                    VolumeBar()
+                    Image(systemName: "speaker.wave.3.fill").font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 28)
+
+                HStack {
+                    Color.clear.frame(width: 44, height: 44)
+                    Spacer()
+                    AirPlayButton().frame(width: 44, height: 44)
+                    Spacer()
+                    Button {
+                        Haptics.tap()
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { ui.showUpNext.toggle() }
                     } label: {
-                        Image(systemName: "ellipsis").font(.title3).frame(width: 40, height: 40)
-                            .overlay(alignment: .topTrailing) {
-                                if player.anyToolOn { Circle().fill(model.accent.color).frame(width: 7, height: 7).offset(x: -6, y: 8) }
-                            }
+                        Image(systemName: "list.bullet").font(.title3.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(.white.opacity(ui.showUpNext ? 0.25 : 0)))
                     }
                     .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 44)
+                .padding(.top, 14)
+                .padding(.bottom, max(8, geo.safeAreaInsets.bottom > 0 ? 0 : 12))
             }
-            .padding(.horizontal, 28)
-
-            ProgressBar().padding(.horizontal, 28).padding(.top, 14)
-
-            HStack(spacing: 8) {
-                if let song {
-                    let playing = player.playingFrom ?? song
-                    QualityBadge(song: playing, quality: player.streamQuality, details: model.deviceAudio[playing.id])
-                        .onTapGesture { showQuality = true }
-                    SourcePill(source: player.source)
-                }
-            }
-            .padding(.top, 4)
-
-            HStack(spacing: 52) {
-                Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)) }
-                Button { player.toggle() } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 46))
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .frame(width: 70)
-                Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 30)) }
-            }
-            .buttonStyle(.plain)
-            .padding(.vertical, 22)
-
-            HStack(spacing: 10) {
-                Image(systemName: "speaker.fill").font(.caption).foregroundStyle(.secondary)
-                VolumeSlider().frame(height: 30)
-                Image(systemName: "speaker.wave.3.fill").font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 28)
-
-            HStack {
-                Spacer()
-                AirPlayButton().frame(width: 44, height: 44)
-                Spacer()
-                Button { showUpNext = true } label: { Image(systemName: "list.bullet").font(.title3) }
-                    .buttonStyle(.plain)
-                    .frame(width: 44, height: 44)
-                Spacer()
-            }
-            .padding(.top, 8)
-            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .foregroundStyle(.primary)
         .background { NowPlayingBackground(song: song) }
-        .gesture(DragGesture(minimumDistance: 30).onEnded { v in
-            if v.translation.height < -80 { showUpNext = true }
-        })
-        .sheet(isPresented: $showUpNext) { UpNextView() }
+        .environment(\.colorScheme, .dark)
         .alert("Audio Quality", isPresented: $showQuality) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -109,26 +119,152 @@ struct NowPlayingView: View {
                 return qualityDetails(playing, player.streamQuality, model.deviceAudio[playing.id], betterCopy: playing.id != s.id)
             } ?? "")
         }
+        .alert("Save Up Next as a Playlist", isPresented: $naming) {
+            TextField("Name", text: $name)
+            Button("Save") {
+                let ids = ([player.current].compactMap { $0 } + player.upNext).map(\.id)
+                model.createPlaylist(name: name.isEmpty ? "Up Next" : name, songIds: ids)
+                name = ""
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The playing song and everything after it.")
+        }
+        .onDisappear { ui.showUpNext = false }
+    }
+
+    private func titleBlock(_ song: Song?, big: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(song?.title ?? "Not Playing").font(big ? .title3.bold() : .headline).lineLimit(1)
+            if let song {
+                Button { goToArtist(song) } label: {
+                    Text(song.artist).font(big ? .title3 : .subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The star and the ⋯ menu, as round buttons.
+    @ViewBuilder
+    private func songButtons(_ song: Song?) -> some View {
+        if let song {
+            Button { model.toggleFavorite(song) } label: {
+                Image(systemName: model.isFavorite(song) ? "star.fill" : "star")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(model.isFavorite(song) ? model.accent.color : .primary)
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(.white.opacity(0.14)))
+            }
+            .buttonStyle(PressScale())
+            Menu {
+                SleepMenu()
+                Button { player.setLoopPoint() } label: {
+                    Label(player.loopA == nil ? "A–B Loop: Set A" : (player.loopB == nil ? "A–B Loop: Set B" : "Stop A–B Loop"), systemImage: "repeat")
+                }
+                Button { naming = true } label: { Label("Save Up Next as a Playlist…", systemImage: "text.badge.plus") }
+                Divider()
+                SongMenu(song: song, playlistId: player.playlistId)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(.white.opacity(0.14)))
+                    .overlay(alignment: .topTrailing) {
+                        if player.anyToolOn { Circle().fill(model.accent.color).frame(width: 8, height: 8) }
+                    }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func goToArtist(_ song: Song) {
+        ui.showNowPlaying = false
+        ui.tab = .library
+        ui.libraryPath.append(.artist(song.libraryArtist))
     }
 }
 
-/// A blurred copy of the cover behind Now Playing, like Apple Music.
+/// Buttons that shrink a little while pressed.
+struct PressScale: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.86 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// The cover, blurred and darkened, filling the whole screen behind Now Playing (like Apple Music).
 struct NowPlayingBackground: View {
     let song: Song?
+    @State private var image: UIImage? = nil
+
     var body: some View {
         ZStack {
-            Color(.systemBackground)
-            ArtworkView(song: song, size: 600, corner: 0)
-                .blur(radius: 60)
-                .opacity(0.55)
-                .scaleEffect(1.6)
+            Color(white: 0.12)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .blur(radius: 70)
+                    .scaleEffect(1.4)
+                    .transition(.opacity)
+            }
+            LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
         }
+        .clipped()
         .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.6), value: image)
+        .task(id: song?.id) {
+            guard let song else { image = nil; return }
+            image = ArtworkLoader.shared.cached(song, size: 200) ?? (await ArtworkLoader.shared.image(for: song, size: 200))
+        }
     }
 }
 
-/// The flat progress bar: thicker while you drag it; the lighter part is what has loaded.
+/// A flat bar you drag: thin, thicker while dragging, no knob (Apple Music's progress and volume).
+struct FlatBar: View {
+    /// 0…1
+    let value: Double
+    var loaded: Double? = nil
+    var onChange: (Double) -> Void
+    var onEnd: (Double) -> Void
+    @State private var dragging: Double? = nil
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let shown = dragging ?? value
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.2))
+                if let loaded { Capsule().fill(.white.opacity(0.18)).frame(width: w * min(1, max(0, loaded))) }
+                Capsule().fill(.white.opacity(dragging == nil ? 0.7 : 0.95)).frame(width: w * min(1, max(0, shown)))
+            }
+            .frame(height: dragging == nil ? 7 : 12)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    let f = min(max(0, v.location.x / w), 1)
+                    dragging = f
+                    onChange(f)
+                }
+                .onEnded { _ in
+                    if let f = dragging { onEnd(f) }
+                    dragging = nil
+                })
+            .animation(.spring(response: 0.25), value: dragging == nil)
+        }
+        .frame(height: 24)
+    }
+}
+
+/// The song's progress; the lighter part is what has loaded. Between the times: the quality
+/// badge and where the song plays from (tap the badge for details).
 struct ProgressBar: View {
+    let song: Song?
+    @Binding var showQuality: Bool
     @Environment(Player.self) private var player
     @Environment(AppModel.self) private var model
     @State private var dragging: Double? = nil
@@ -136,34 +272,234 @@ struct ProgressBar: View {
     var body: some View {
         let duration = max(player.duration, 1)
         let shown = dragging ?? player.position
-        VStack(spacing: 6) {
-            GeometryReader { geo in
-                let w = geo.size.width
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.secondary.opacity(0.25))
-                    if player.source == .streaming {
-                        Capsule().fill(.secondary.opacity(0.35)).frame(width: w * min(1, player.buffered / duration))
-                    }
-                    Capsule().fill(dragging == nil ? Color.primary.opacity(0.75) : model.accent.color).frame(width: w * min(1, max(0, shown / duration)))
+        VStack(spacing: 4) {
+            FlatBar(value: player.position / duration,
+                    loaded: player.source == .streaming ? player.buffered / duration : nil,
+                    onChange: { dragging = $0 * duration },
+                    onEnd: { player.seek(to: $0 * duration); dragging = nil })
+            ZStack {
+                HStack {
+                    Text(formatTime(shown)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("-" + formatTime(max(0, duration - shown))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                .frame(height: dragging == nil ? 6 : 12)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { v in dragging = min(max(0, v.location.x / w), 1) * duration }
-                    .onEnded { _ in
-                        if let t = dragging { player.seek(to: t) }
-                        dragging = nil
-                    })
-                .animation(.spring(response: 0.25), value: dragging == nil)
-            }
-            .frame(height: 20)
-            HStack {
-                Text(formatTime(shown)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Spacer()
-                Text("-" + formatTime(max(0, duration - shown))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                if let song {
+                    let playing = player.playingFrom ?? song
+                    HStack(spacing: 6) {
+                        QualityBadge(song: playing, quality: player.streamQuality, details: model.deviceAudio[playing.id])
+                            .onTapGesture { showQuality = true }
+                        SourcePill(source: player.source)
+                    }
+                }
             }
         }
+    }
+}
+
+/// The phone's volume as a flat bar. iOS only lets apps change it through the system's volume
+/// view, so one sits hidden on screen (which also keeps the system's volume pop-up away).
+struct VolumeBar: View {
+    @State private var volume = SystemVolume.shared
+
+    var body: some View {
+        FlatBar(value: Double(volume.value), onChange: { volume.set(Float($0)) }, onEnd: { volume.set(Float($0)) })
+            .background(HiddenVolumeView().frame(width: 1, height: 1).opacity(0.01))
+    }
+}
+
+@Observable
+@MainActor
+final class SystemVolume {
+    static let shared = SystemVolume()
+    var value: Float = AVAudioSession.sharedInstance().outputVolume
+    @ObservationIgnored let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 100, height: 30))
+    @ObservationIgnored private var observer: NSKeyValueObservation?
+
+    private init() {
+        observer = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
+            let v = session.outputVolume
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.value = v } }
+        }
+    }
+
+    func set(_ v: Float) {
+        value = v
+        guard let slider = Self.slider(in: view) else { return }
+        slider.value = v
+        slider.sendActions(for: .valueChanged)
+    }
+
+    private static func slider(in view: UIView) -> UISlider? {
+        for sub in view.subviews {
+            if let s = sub as? UISlider { return s }
+            if let s = slider(in: sub) { return s }
+        }
+        return nil
+    }
+}
+
+struct HiddenVolumeView: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let holder = UIView(frame: .zero)
+        holder.clipsToBounds = true
+        holder.addSubview(SystemVolume.shared.view)
+        return holder
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+// MARK: Up Next
+
+/// The queue inside Now Playing: shuffle and repeat, "Continue Playing" with the songs after this
+/// one (drag the handles to reorder, swipe to remove), and History above it, reached by scrolling up.
+struct QueuePanel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Player.self) private var player
+
+    var body: some View {
+        let history = Array(model.state.history.suffix(100))
+        ScrollViewReader { proxy in
+            List {
+                if !history.isEmpty {
+                    Section {
+                        ForEach(history) { h in
+                            if let s = model.song(h.song) {
+                                QueueRow(song: s, detail: agoText(Date(timeIntervalSince1970: Double(h.at) / 1000)), dimmed: true) { player.play([s]) }
+                                    .moveDisabled(true)
+                                    .deleteDisabled(true)
+                            }
+                        }
+                    } header: {
+                        HStack {
+                            Text("History").font(.title3.bold()).foregroundStyle(.primary)
+                            Spacer()
+                            Button("Clear") { model.clearHistory() }.font(.body).foregroundStyle(.secondary)
+                        }
+                        .textCase(nil)
+                    }
+                }
+                Section {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 10) {
+                            shuffleButton
+                            repeatButton
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Continue Playing").font(.title3.bold())
+                            if let from = fromText { Text(from).font(.subheadline).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .padding(.top, 6)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .moveDisabled(true)
+                    .deleteDisabled(true)
+                    .id("queueTop")
+
+                    ForEach(Array(player.upNext.enumerated()), id: \.offset) { i, s in
+                        QueueRow(song: s, bar: model.group(of: s.id, playlistId: player.playlistId).map { groupColor($0, model) }, handle: true) {
+                            player.jump(toUpNext: i)
+                        }
+                    }
+                    .onMove { player.moveInUpNext(from: $0, to: $1) }
+                    .onDelete { player.removeFromUpNext($0) }
+
+                    if player.upNext.isEmpty {
+                        Text(player.repeatMode == .all ? "The queue starts again after this song." : "Nothing after this song.")
+                            .foregroundStyle(.secondary)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 10)
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04),
+                                         .init(color: .black, location: 0.94), .init(color: .clear, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .task {
+                // Start at the queue; History is above it.
+                try? await Task.sleep(nanoseconds: 30_000_000)
+                proxy.scrollTo("queueTop", anchor: .top)
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private var fromText: String? {
+        if let id = player.playlistId, let p = model.playlist(id) { return "From \(p.name)" }
+        if player.playlistId == FavoritesPlaylist.id { return "From Favorite Songs" }
+        return nil
+    }
+
+    private var shuffleButton: some View {
+        Menu {
+            Button { player.setShuffle(.off) } label: { Label("Shuffle Off", systemImage: player.shuffle == .off ? "checkmark" : "") }
+            Button { player.setShuffle(.shuffle) } label: { Label("Shuffle", systemImage: player.shuffle == .shuffle ? "checkmark" : "shuffle") }
+            Button { player.setShuffle(.smart) } label: { Label("Smart Shuffle (artists spread out)", systemImage: player.shuffle == .smart ? "checkmark" : "sparkles") }
+        } label: {
+            QueueToggle(icon: player.shuffle == .smart ? "sparkles" : "shuffle", on: player.shuffle != .off)
+        } primaryAction: {
+            player.setShuffle(player.shuffle == .off ? (model.smartShuffle ? .smart : .shuffle) : .off)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var repeatButton: some View {
+        Button { player.cycleRepeat() } label: {
+            QueueToggle(icon: player.repeatMode == .one ? "repeat.1" : "repeat", on: player.repeatMode != .off)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Shuffle / repeat in the queue: a wide rounded button, light when on.
+struct QueueToggle: View {
+    let icon: String
+    let on: Bool
+    var body: some View {
+        Image(systemName: icon)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(on ? Color.black.opacity(0.75) : .primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .background(Capsule().fill(.white.opacity(on ? 0.75 : 0.14)))
+            .contentTransition(.symbolEffect(.replace))
+            .animation(.spring(response: 0.3), value: on)
+    }
+}
+
+struct QueueRow: View {
+    let song: Song
+    var detail: String? = nil
+    var bar: Color? = nil
+    var handle = false
+    var dimmed = false
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                ArtworkView(song: song, size: 48, corner: 6)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(song.title).lineLimit(1).foregroundStyle(dimmed ? .secondary : .primary)
+                    Text(detail.map { "\(song.artist) · \($0)" } ?? song.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if handle { Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(
+            HStack(spacing: 0) {
+                if let bar { Rectangle().fill(bar).frame(width: 3).padding(.leading, 18) }
+                Spacer()
+            }
+        )
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 5, leading: 28, bottom: 5, trailing: 28))
     }
 }
 
@@ -176,10 +512,10 @@ struct QualityBadge: View {
     var body: some View {
         let (text, color) = qualityLabel(song, quality, details)
         Text(text)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 8).padding(.vertical, 3)
+            .font(.system(size: 10, weight: .semibold))
+            .padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(color)
-            .overlay(Capsule().stroke(color.opacity(0.7), lineWidth: 1))
+            .overlay(Capsule().stroke(color.opacity(0.6), lineWidth: 0.8))
     }
 }
 
@@ -241,10 +577,10 @@ struct SourcePill: View {
     var body: some View {
         Label(source == .device ? "iPhone" : (source == .saved ? "Saved" : "Streaming"),
               systemImage: source == .device ? "iphone" : (source == .saved ? "checkmark.icloud" : "icloud"))
-            .font(.caption2.weight(.semibold))
+            .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .overlay(Capsule().stroke(.secondary.opacity(0.5), lineWidth: 1))
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .overlay(Capsule().stroke(.secondary.opacity(0.5), lineWidth: 0.8))
     }
 }
 
@@ -271,16 +607,6 @@ struct SleepMenu: View {
     }
 }
 
-/// The phone's volume (iOS only lets apps change it through the system slider).
-struct VolumeSlider: UIViewRepresentable {
-    func makeUIView(context: Context) -> MPVolumeView {
-        let v = MPVolumeView(frame: .zero)
-        v.showsVolumeSlider = true
-        return v
-    }
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
-}
-
 /// AirPlay and Bluetooth: where the sound goes.
 struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
@@ -291,117 +617,3 @@ struct AirPlayButton: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
-// MARK: Up Next
-
-struct UpNextView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(Player.self) private var player
-    @Environment(\.dismiss) private var dismiss
-    @State private var naming = false
-    @State private var name = ""
-
-    var body: some View {
-        NavigationStack {
-            List {
-                let history = Array(model.state.history.suffix(100))
-                if !history.isEmpty {
-                    Section {
-                        ForEach(history) { h in
-                            if let s = model.song(h.song) {
-                                Button { player.play([s]) } label: {
-                                    HStack(spacing: 12) {
-                                        ArtworkView(song: s, size: 40)
-                                        VStack(alignment: .leading) {
-                                            Text(s.title).lineLimit(1).foregroundStyle(.secondary)
-                                            Text("\(s.artist) · \(agoText(Date(timeIntervalSince1970: Double(h.at) / 1000)))").font(.caption).foregroundStyle(.tertiary).lineLimit(1)
-                                        }
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                                .moveDisabled(true)
-                                .deleteDisabled(true)
-                            }
-                        }
-                    } header: {
-                        HStack {
-                            Text("History")
-                            Spacer()
-                            Button("Clear") { model.clearHistory() }.font(.caption)
-                        }
-                    }
-                }
-                if let current = player.current {
-                    Section("Now Playing") {
-                        HStack(spacing: 12) {
-                            ArtworkView(song: current, size: 44)
-                            VStack(alignment: .leading) {
-                                Text(current.title).lineLimit(1)
-                                Text(current.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                        .moveDisabled(true)
-                        .deleteDisabled(true)
-                    }
-                }
-                Section {
-                    ForEach(Array(player.upNext.enumerated()), id: \.offset) { i, s in
-                        Button { player.jump(toUpNext: i) } label: {
-                            HStack(spacing: 12) {
-                                ArtworkView(song: s, size: 44)
-                                VStack(alignment: .leading) {
-                                    Text(s.title).lineLimit(1)
-                                    Text(s.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .listRowBackground(model.group(of: s.id, playlistId: player.playlistId).map {
-                            LinkBarBackground(color: groupColor($0, model), grouped: true)
-                        })
-                    }
-                    .onMove { player.moveInUpNext(from: $0, to: $1) }
-                    .onDelete { player.removeFromUpNext($0) }
-                } header: {
-                    HStack {
-                        Text("Up Next")
-                        Spacer()
-                        Menu {
-                            Button { player.setShuffle(.off) } label: { Label("Shuffle Off", systemImage: player.shuffle == .off ? "checkmark" : "") }
-                            Button { player.setShuffle(.shuffle) } label: { Label("Shuffle", systemImage: player.shuffle == .shuffle ? "checkmark" : "shuffle") }
-                            Button { player.setShuffle(.smart) } label: { Label("Smart Shuffle", systemImage: player.shuffle == .smart ? "checkmark" : "sparkles") }
-                        } label: {
-                            Image(systemName: player.shuffle == .smart ? "sparkles" : "shuffle")
-                                .foregroundStyle(player.shuffle == .off ? Color.secondary : model.accent.color)
-                        }
-                        Button { player.cycleRepeat() } label: {
-                            Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                                .foregroundStyle(player.repeatMode == .off ? Color.secondary : model.accent.color)
-                        }
-                        .padding(.leading, 12)
-                    }
-                }
-            }
-            .environment(\.editMode, .constant(.active))
-            .navigationTitle("Up Next")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { naming = true } label: { Image(systemName: "text.badge.plus") }
-                        .disabled(player.current == nil)
-                }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .alert("Save Up Next as a Playlist", isPresented: $naming) {
-                TextField("Name", text: $name)
-                Button("Save") {
-                    let ids = ([player.current].compactMap { $0 } + player.upNext).map(\.id)
-                    model.createPlaylist(name: name.isEmpty ? "Up Next" : name, songIds: ids)
-                    name = ""
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("The playing song and everything after it.")
-            }
-        }
-    }
-}

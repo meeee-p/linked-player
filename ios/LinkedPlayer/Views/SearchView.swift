@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Search across artists, albums, songs, playlists and genres.
+/// Search across artists, albums, songs and playlists.
 struct SearchView: View {
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
@@ -11,13 +11,12 @@ struct SearchView: View {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         List {
             if q.isEmpty {
-                Text("Search your library: songs, artists, albums, playlists and genres.").foregroundStyle(.secondary)
+                Text("Search your library: songs, artists, albums and playlists.").foregroundStyle(.secondary)
             } else {
                 let artists = model.artists.filter { $0.name.lowercased().contains(q) }.prefix(8)
                 let albums = model.albums.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }.prefix(12)
                 let songs = Array(model.songs.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }.prefix(60))
                 let playlists = model.state.playlists.filter { $0.name.lowercased().contains(q) }
-                let genres = model.genres.filter { $0.name.lowercased().contains(q) }.prefix(5)
                 if !artists.isEmpty {
                     Section("Artists") {
                         ForEach(Array(artists)) { a in
@@ -52,13 +51,6 @@ struct SearchView: View {
                     Section("Songs") {
                         ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
                             SongRow(song: s, grouped: true) { player.play(songs, startAt: i) }
-                        }
-                    }
-                }
-                if !genres.isEmpty {
-                    Section("Genres") {
-                        ForEach(Array(genres)) { g in
-                            Button { open(.genre(g.name)) } label: { Text(g.name) }.buttonStyle(.plain)
                         }
                     }
                 }

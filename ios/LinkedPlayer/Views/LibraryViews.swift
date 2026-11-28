@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The Library tab's pages.
 enum Route: Hashable {
-    case playlists, artists, albums, songs, genres, favorites, linked, stats
+    case playlists, artists, albums, songs, favorites, linked
     case recentlyAdded, mostPlayed, recentlyPlayed, neverPlayed
-    case album(String), artist(String), playlist(String), genre(String)
+    case album(String), artist(String), playlist(String)
 }
 
 struct LibraryRoot: View {
@@ -20,10 +20,8 @@ struct LibraryRoot: View {
                     case .artists: ArtistsView()
                     case .albums: AlbumsView()
                     case .songs: SongsView()
-                    case .genres: GenresView()
-                    case .favorites: SmartListView(kind: .favorites)
+                    case .favorites: FavoritesDetailView()
                     case .linked: LinkedView()
-                    case .stats: StatsView()
                     case .recentlyAdded: SmartListView(kind: .recentlyAdded)
                     case .mostPlayed: SmartListView(kind: .mostPlayed)
                     case .recentlyPlayed: SmartListView(kind: .recentlyPlayed)
@@ -31,7 +29,6 @@ struct LibraryRoot: View {
                     case .album(let id): AlbumDetailView(albumId: id)
                     case .artist(let name): ArtistDetailView(name: name)
                     case .playlist(let id): PlaylistDetailView(playlistId: id)
-                    case .genre(let name): GenreView(name: name)
                     }
                 }
         }
@@ -50,10 +47,7 @@ struct LibraryHome: View {
                 row("Artists", "music.microphone", .artists)
                 row("Albums", "square.stack", .albums)
                 row("Songs", "music.note", .songs)
-                row("Genres", "guitars", .genres)
-                row("Favorite Songs", "star", .favorites)
                 row("Linked", "link", .linked)
-                row("Listening Stats", "chart.bar", .stats)
             }
             if !model.songs.isEmpty {
                 Section {
@@ -107,12 +101,14 @@ struct LibraryHome: View {
 struct AlbumTile: View {
     let album: Album
     var size: CGFloat
+    /// On an artist's page: the year instead of the artist.
+    var showYear = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ArtworkView(song: album.songs.first, size: size, corner: 8)
             Text(album.title).font(.subheadline.weight(.medium)).lineLimit(1)
-            Text(album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(showYear ? (album.year > 0 ? String(album.year) : " ") : album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(width: size)
     }
@@ -171,33 +167,51 @@ struct SongsView: View {
             case .streaming: return base.filter { !$0.isDevice }
             }
         }()
-        let letterOf: (Song) -> String = { model.songSort == .title ? indexLetter($0.title) : indexLetter($0.libraryArtist) }
-        let showIndex = model.songSort != .recent && !editing && list.count > 30
-        let firstOfLetter: [String: String] = showIndex ? Dictionary(list.map { (letterOf($0), $0.id) }, uniquingKeysWith: { a, _ in a }) : [:]
+        let byLetter = model.songSort != .recent
+        let sections = letterSections(list) { model.songSort == .title ? indexLetter($0.title) : indexLetter($0.libraryArtist) }
+        let showIndex = byLetter && !editing && list.count > 30
         ScrollViewReader { proxy in
             List(selection: $selection) {
                 if !editing {
                     PlayShuffleButtons(songs: list).listRowSeparator(.hidden)
+                } else {
+                    Text("Tap songs in the order you want them linked, then Link.").font(.footnote).foregroundStyle(.secondary)
+                        .listRowSeparator(.hidden).selectionDisabled()
                 }
-                ForEach(Array(list.enumerated()), id: \.element.id) { i, song in
-                    SongRow(song: song) { player.play(list, startAt: i) }
-                        .tag(song.id)
-                        .id(song.id)
+                if byLetter {
+                    ForEach(sections, id: \.letter) { sec in
+                        Section {
+                            ForEach(sec.items, id: \.element.id) { i, song in
+                                SongRow(song: song) { player.play(list, startAt: i) }
+                                    .tag(song.id)
+                            }
+                        } header: {
+                            LetterHeader(letter: sec.letter)
+                        }
+                        .id("letter-" + sec.letter)
+                    }
+                } else {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, song in
+                        SongRow(song: song) { player.play(list, startAt: i) }
+                            .tag(song.id)
+                    }
                 }
             }
             .listStyle(.plain)
             .overlay(alignment: .trailing) {
                 if showIndex {
-                    let letters = firstOfLetter.keys.sorted { ($0 == "#" ? "ZZ" : $0) < ($1 == "#" ? "ZZ" : $1) }
-                    AlphabetBar(letters: letters) { l in
-                        if let id = firstOfLetter[l] { proxy.scrollTo(id, anchor: .top) }
-                    }
-                    .padding(.trailing, 2)
+                    AlphabetBar(letters: sections.map(\.letter)) { l in proxy.scrollTo("letter-" + l, anchor: .top) }
+                        .padding(.trailing, 2)
                 }
             }
         }
         .navigationTitle("Songs")
         .environment(\.editMode, .constant(editing ? .active : .inactive))
+        .safeAreaInset(edge: .bottom) {
+            if editing {
+                SelectionBar(ids: list.map(\.id).filter { selection.contains($0) }) { editing = false; selection = [] }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -213,14 +227,52 @@ struct SongsView: View {
                 } label: { Image(systemName: "line.3.horizontal.decrease") }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button(editing ? "Done" : "Select") { editing.toggle(); selection = [] }
-            }
-            if editing {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    SelectionActions(ids: list.map(\.id).filter { selection.contains($0) }) { editing = false; selection = [] }
-                }
+                Button(editing ? "Done" : "Select") { withAnimation { editing.toggle(); selection = [] } }
             }
         }
+    }
+}
+
+/// Items split into runs by their first letter (the list is already sorted by name), each item
+/// keeping its place in the whole list.
+func letterSections<T>(_ items: [T], _ letter: (T) -> String) -> [(letter: String, items: [(offset: Int, element: T)])] {
+    var out: [(letter: String, items: [(offset: Int, element: T)])] = []
+    var slot: [String: Int] = [:]
+    for (i, item) in items.enumerated() {
+        let l = letter(item)
+        if let at = slot[l] { out[at].items.append((i, item)) } else {
+            slot[l] = out.count
+            out.append((l, [(i, item)]))
+        }
+    }
+    return out
+}
+
+/// "A", "B"… above each run of a list, like Apple Music's.
+struct LetterHeader: View {
+    let letter: String
+    var body: some View {
+        Text(letter).font(.headline).foregroundStyle(.secondary)
+    }
+}
+
+/// The bar at the bottom while songs are selected: how many, Link, and the rest in a menu.
+struct SelectionBar: View {
+    let ids: [String]
+    var playlistId: String? = nil
+    var done: () -> Void
+
+    var body: some View {
+        HStack(spacing: 16) {
+            SelectionActions(ids: ids, playlistId: playlistId, done: done)
+        }
+        .font(.headline)
+        .padding(.horizontal, 22)
+        .frame(height: 52)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
 
@@ -237,6 +289,8 @@ struct SelectionActions: View {
         let songs = model.songs(ids)
         Button { model.link(ids, playlistId: playlistId); done() } label: { Label("Link", systemImage: "link") }
             .disabled(ids.count < 2)
+        Spacer()
+        Text(ids.isEmpty ? "Select songs" : songCount(ids.count)).font(.subheadline).foregroundStyle(.secondary)
         Spacer()
         Menu {
             Button { player.playNext(songs); done() } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
@@ -256,20 +310,50 @@ struct SelectionActions: View {
 struct AlbumsView: View {
     @Environment(AppModel.self) private var model
     @State private var favoritesOnly = false
-    private let columns = [GridItem(.adaptive(minimum: 160), spacing: 16)]
+    private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
     var body: some View {
         @Bindable var model = model
         let list = model.sortAlbums(favoritesOnly ? model.albums.filter { model.isFavorite(album: $0) } : model.albums, model.albumSort)
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: 18) {
-                ForEach(list) { album in
-                    NavigationLink(value: Route.album(album.id)) { AlbumTile(album: album, size: 165) }
-                        .buttonStyle(.plain)
-                        .contextMenu { AlbumMenu(album: album) }
+        // Headers: the artist's letter, or the year.
+        let sections: [(letter: String, items: [(offset: Int, element: Album)])] = {
+            switch model.albumSort {
+            case .artist: return letterSections(list) { indexLetter($0.artist) }
+            case .newest, .oldest: return letterSections(list) { $0.year > 0 ? String($0.year) : "Unknown Year" }
+            case .recent: return [(letter: "", items: list.enumerated().map { (offset: $0.offset, element: $0.element) })]
+            }
+        }()
+        let tile = (UIScreen.main.bounds.width - 48) / 2
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 18, pinnedViews: [.sectionHeaders]) {
+                    ForEach(sections, id: \.letter) { sec in
+                        Section {
+                            ForEach(sec.items, id: \.element.id) { _, album in
+                                NavigationLink(value: Route.album(album.id)) { AlbumTile(album: album, size: tile) }
+                                    .buttonStyle(.plain)
+                                    .contextMenu { AlbumMenu(album: album) }
+                            }
+                        } header: {
+                            if !sec.letter.isEmpty {
+                                LetterHeader(letter: sec.letter)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 6)
+                                    .background(Color(.systemBackground))
+                                    .id("letter-" + sec.letter)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+            .overlay(alignment: .trailing) {
+                if model.albumSort == .artist && list.count > 20 {
+                    AlphabetBar(letters: sections.map(\.letter)) { l in proxy.scrollTo("letter-" + l, anchor: .top) }
+                        .padding(.trailing, 2)
                 }
             }
-            .padding(16)
         }
         .navigationTitle("Albums")
         .toolbar {
@@ -303,6 +387,7 @@ struct AlbumDetailView: View {
     let albumId: String
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
+    @Environment(UIState.self) private var ui
 
     var body: some View {
         if let album = model.albumsById[albumId] {
@@ -310,8 +395,8 @@ struct AlbumDetailView: View {
                 VStack(spacing: 10) {
                     ArtworkView(song: album.songs.first, size: 250, corner: 10).shadow(radius: 12, y: 6)
                     Text(album.title).font(.title2.bold()).multilineTextAlignment(.center)
-                    NavigationLink(value: Route.artist(album.artist)) {
-                        Text(album.artist).font(.title3).foregroundStyle(model.accent.color)
+                    Button { ui.libraryPath.append(.artist(album.artist)) } label: {
+                        Text(album.artist).font(.title3).foregroundStyle(model.accent.color).multilineTextAlignment(.center)
                     }
                     .buttonStyle(.plain)
                     if album.year > 0 { Text(String(album.year)).font(.subheadline).foregroundStyle(.secondary) }
@@ -320,7 +405,9 @@ struct AlbumDetailView: View {
                 .frame(maxWidth: .infinity)
                 .listRowSeparator(.hidden)
                 ForEach(Array(album.songs.enumerated()), id: \.element.id) { i, song in
-                    SongRow(song: song, showArt: false, trackNumber: song.track, hideAlbumLink: true) { player.play(album.songs, startAt: i) }
+                    // The artist only shows when it isn't the album's (a guest, a compilation).
+                    SongRow(song: song, showArt: false, trackNumber: song.track, hideAlbumLink: true,
+                            hideArtist: nameKey(song.artist) == nameKey(album.artist)) { player.play(album.songs, startAt: i) }
                 }
                 Text(lengthText(album.songs)).font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
             }
@@ -346,25 +433,31 @@ struct ArtistsView: View {
 
     var body: some View {
         let list = favoritesOnly ? model.artists.filter { model.isFavorite(artist: $0) } : model.artists
-        let firstOfLetter = Dictionary(list.map { (indexLetter($0.name), $0.id) }, uniquingKeysWith: { a, _ in a })
+        let sections = letterSections(list) { indexLetter($0.name) }
         ScrollViewReader { proxy in
-            List(list) { artist in
-                NavigationLink(value: Route.artist(artist.name)) {
-                    HStack(spacing: 12) {
-                        ArtworkView(song: artist.songs.first, size: 48, corner: 24)
-                        Text(artist.name).font(.body)
-                        if model.isFavorite(artist: artist) { Image(systemName: "star.fill").font(.caption).foregroundStyle(model.accent.color) }
+            List {
+                ForEach(sections, id: \.letter) { sec in
+                    Section {
+                        ForEach(sec.items, id: \.element.id) { _, artist in
+                            NavigationLink(value: Route.artist(artist.name)) {
+                                HStack(spacing: 12) {
+                                    ArtworkView(song: artist.songs.first, size: 48, corner: 24)
+                                    Text(artist.name).font(.body)
+                                    if model.isFavorite(artist: artist) { Image(systemName: "star.fill").font(.caption).foregroundStyle(model.accent.color) }
+                                }
+                            }
+                        }
+                    } header: {
+                        LetterHeader(letter: sec.letter)
                     }
+                    .id("letter-" + sec.letter)
                 }
-                .id(artist.id)
             }
             .listStyle(.plain)
             .overlay(alignment: .trailing) {
                 if list.count > 30 {
-                    AlphabetBar(letters: firstOfLetter.keys.sorted { ($0 == "#" ? "ZZ" : $0) < ($1 == "#" ? "ZZ" : $1) }) { l in
-                        if let id = firstOfLetter[l] { proxy.scrollTo(id, anchor: .top) }
-                    }
-                    .padding(.trailing, 2)
+                    AlphabetBar(letters: sections.map(\.letter)) { l in proxy.scrollTo("letter-" + l, anchor: .top) }
+                        .padding(.trailing, 2)
                 }
             }
         }
@@ -373,33 +466,40 @@ struct ArtistsView: View {
     }
 }
 
+/// An artist: their name centered over a big round picture, Play / Shuffle, and their albums as
+/// large covers (newest first). Tap an album to open it.
 struct ArtistDetailView: View {
     let name: String
     @Environment(AppModel.self) private var model
-    @Environment(Player.self) private var player
+    private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
     var body: some View {
         if let artist = model.artists.first(where: { nameKey($0.name) == nameKey(name) }) {
-            List {
-                PlayShuffleButtons(songs: artist.songs).listRowSeparator(.hidden)
-                Section("Albums") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 14) {
-                            ForEach(artist.albums) { album in
-                                NavigationLink(value: Route.album(album.id)) { AlbumTile(album: album, size: 140) }.buttonStyle(.plain)
-                            }
+            let albums = artist.albums.sorted { ($0.year, $0.created) > ($1.year, $1.created) }
+            let songs = albums.reversed().flatMap(\.songs)
+            let tile = (UIScreen.main.bounds.width - 48) / 2
+            ScrollView {
+                VStack(spacing: 14) {
+                    ArtworkView(song: artist.songs.first, size: 150, corner: 75)
+                        .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+                    Text(artist.name).font(.largeTitle.bold()).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                    Text([albums.count == 1 ? "1 album" : "\(albums.count) albums", songCount(artist.songs.count)].joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    PlayShuffleButtons(songs: songs)
+                    LazyVGrid(columns: columns, spacing: 18) {
+                        ForEach(albums) { album in
+                            NavigationLink(value: Route.album(album.id)) { AlbumTile(album: album, size: tile, showYear: true) }
+                                .buttonStyle(.plain)
+                                .contextMenu { AlbumMenu(album: album) }
                         }
                     }
+                    .padding(.top, 8)
                 }
-                Section("Songs") {
-                    let sorted = model.sortSongs(artist.songs, .title)
-                    ForEach(Array(sorted.enumerated()), id: \.element.id) { i, song in
-                        SongRow(song: song) { player.play(sorted, startAt: i) }
-                    }
-                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
             }
-            .listStyle(.plain)
-            .navigationTitle(artist.name)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Button { model.toggleFavorite(artist: artist) } label: { Image(systemName: model.isFavorite(artist: artist) ? "star.fill" : "star") }
             }
@@ -409,51 +509,16 @@ struct ArtistDetailView: View {
     }
 }
 
-// MARK: Genres
-
-struct GenresView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        List(model.genres) { g in
-            NavigationLink(value: Route.genre(g.name)) {
-                HStack { Text(g.name); Spacer(); Text(songCount(g.songs.count)).foregroundStyle(.secondary).font(.subheadline) }
-            }
-        }
-        .listStyle(.plain)
-        .navigationTitle("Genres")
-    }
-}
-
-struct GenreView: View {
-    let name: String
-    @Environment(AppModel.self) private var model
-    @Environment(Player.self) private var player
-
-    var body: some View {
-        let songs = model.sortSongs(model.genres.first { $0.name == name }?.songs ?? [], .artist)
-        List {
-            PlayShuffleButtons(songs: songs).listRowSeparator(.hidden)
-            ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
-                SongRow(song: song) { player.play(songs, startAt: i) }
-            }
-        }
-        .listStyle(.plain)
-        .navigationTitle(name)
-    }
-}
-
 // MARK: Smart lists
 
 struct SmartListView: View {
-    enum Kind { case favorites, recentlyAdded, mostPlayed, recentlyPlayed, neverPlayed }
+    enum Kind { case recentlyAdded, mostPlayed, recentlyPlayed, neverPlayed }
     let kind: Kind
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
 
     private var title: String {
         switch kind {
-        case .favorites: return "Favorite Songs"
         case .recentlyAdded: return "Recently Added"
         case .mostPlayed: return "Most Played"
         case .recentlyPlayed: return "Recently Played"
@@ -464,7 +529,6 @@ struct SmartListView: View {
     var body: some View {
         let songs: [Song] = {
             switch kind {
-            case .favorites: return model.favoriteSongs
             case .recentlyAdded: return model.recentlyAdded
             case .mostPlayed: return Array(model.mostPlayed.prefix(100))
             case .recentlyPlayed: return Array(model.recentlyPlayed.prefix(100))
@@ -477,7 +541,7 @@ struct SmartListView: View {
                 SongRow(song: song, detail: kind == .mostPlayed ? playCount(model.playCount(song)) : nil) { player.play(songs, startAt: i) }
             }
             if songs.isEmpty {
-                Text(kind == .favorites ? "Star songs to see them here." : "Nothing here yet.").foregroundStyle(.secondary)
+                Text("Nothing here yet.").foregroundStyle(.secondary)
             }
         }
         .listStyle(.plain)
@@ -494,7 +558,7 @@ struct LinkedView: View {
     var body: some View {
         List {
             if model.state.groups.isEmpty {
-                Text("Link songs that belong together (an intro and the next track, a suite): on Songs, tap Select, pick them in order, then Link. Shuffle keeps them together and in order.")
+                Text("Link songs that belong together (an intro and the next track, a suite): on Songs or in a playlist, tap Select, pick them in order, then Link. Shuffle keeps them together and in order.")
                     .foregroundStyle(.secondary)
             }
             ForEach(model.state.groups) { g in
