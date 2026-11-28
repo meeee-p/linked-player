@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Watch
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,14 +69,12 @@ internal fun ServerScreen(vm: AppViewModel, reselect: Int = 0) {
     }
 }
 
-// ---------------- Last.fm tab ----------------
+// ---------------- Last.fm (a Settings page) ----------------
 
+/** Sign-in, scrobbles, play counts and loving favorites. The history import is on the Stats tab. */
 @Composable
-internal fun LastFmScreen(vm: AppViewModel, reselect: Int = 0) {
-    val scroll = rememberScrollState()
-    OnTabReselect(reselect) { scroll.animateScrollTo(0) }
-    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-        LargeTitle("Last.fm")
+private fun LastFmPage(vm: AppViewModel) {
+    Column {
         LastFmSection(vm)
         if (vm.lastFm.user != null) {
             SectionHeader("Play counts")
@@ -102,13 +101,16 @@ internal fun LastFmScreen(vm: AppViewModel, reselect: Int = 0) {
                 vm.lastFm.loveOnLastFm
             ) { vm.lastFm.changeLoveOnLastFm(it) }
         }
-        Spacer(Modifier.height(32.dp))
+        Text(
+            "Your whole Last.fm history can be brought into the Stats tab, next to your plays in Linked Player.",
+            fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp)
+        )
     }
 }
 
 // ---------------- Settings tab ----------------
 
-private enum class SettingsPage(val title: String) { Appearance("Appearance"), Sound("Sound"), Library("Library"), Watch("Watch"), Backup("Backup"), About("About") }
+private enum class SettingsPage(val title: String) { Appearance("Appearance"), Sound("Sound"), Library("Library"), LastFm("Last.fm"), Watch("Watch"), Backup("Backup"), About("About") }
 
 /** Settings: a short list of categories, each opening its own page. */
 @Composable
@@ -142,6 +144,11 @@ internal fun SettingsScreen(vm: AppViewModel, reselect: Int = 0) {
                             Icons.Filled.GraphicEq, true
                         ) { page = SettingsPage.Sound }
                         CategoryRow("Library", "Song order, group colors, rescan", Icons.Filled.LibraryMusic, true) { page = SettingsPage.Library }
+                        CategoryRow(
+                            "Last.fm",
+                            vm.lastFm.user?.let { "Signed in as $it" } ?: "Not signed in",
+                            Icons.Filled.Radio, true
+                        ) { page = SettingsPage.LastFm }
                         CategoryRow("Watch", "Music to play on your watch", Icons.Filled.Watch, true) { page = SettingsPage.Watch }
                         CategoryRow("Backup", "Links, playlists and favorites", Icons.Filled.SettingsBackupRestore, true) { page = SettingsPage.Backup }
                         CategoryRow("About", "Version ${BuildConfig.VERSION_NAME}", Icons.Filled.Info, true) { page = SettingsPage.About }
@@ -161,6 +168,7 @@ internal fun SettingsScreen(vm: AppViewModel, reselect: Int = 0) {
                             SettingsPage.Appearance -> AppearancePage(vm)
                             SettingsPage.Sound -> SoundPage(vm)
                             SettingsPage.Library -> LibrarySettingsPage(vm)
+                            SettingsPage.LastFm -> LastFmPage(vm)
                             SettingsPage.Watch -> WatchPage(vm)
                             SettingsPage.Backup -> BackupPage(vm)
                             SettingsPage.About -> AboutPage()

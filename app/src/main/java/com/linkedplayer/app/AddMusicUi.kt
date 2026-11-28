@@ -83,7 +83,13 @@ private fun pickerTitle(vm: AppViewModel, route: String?): String = when {
  * as added. Nothing changes until the ✓ button.
  */
 @Composable
-internal fun AddMusicDialog(vm: AppViewModel, playlist: Playlist, onDismiss: () -> Unit) {
+internal fun AddMusicDialog(vm: AppViewModel, playlist: Playlist, onDismiss: () -> Unit) =
+    AddMusicDialog(vm, playlist.name, playlist.songIds, { vm.addToPlaylist(playlist.id, it) }, onDismiss)
+
+/** Add Music for any song list: [name] in the title, [inList] already there, [onAdd] adds the picked songs. */
+@Composable
+internal fun AddMusicDialog(vm: AppViewModel, name: String, inList: List<Long>, onAdd: (List<Long>) -> Unit, onDismiss: () -> Unit) {
+    val playlist = Playlist(id = "", name = name, songIds = inList)
     val haptic = LocalHapticFeedback.current
     var stack by remember { mutableStateOf(listOf<String>()) }
     var query by remember { mutableStateOf("") }
@@ -143,7 +149,7 @@ internal fun AddMusicDialog(vm: AppViewModel, playlist: Playlist, onDismiss: () 
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
                     )
                     RoundButton(
-                        onClick = { vm.addToPlaylist(playlist.id, picked.toList()); onDismiss() },
+                        onClick = { onAdd(picked.toList()); onDismiss() },
                         filled = true, enabled = picked.isNotEmpty(),
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = "Add ${songCount(picked.size)}", tint = Color.White, modifier = Modifier.size(26.dp))

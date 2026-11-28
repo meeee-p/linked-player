@@ -218,7 +218,8 @@ struct NowPlayingBackground: View {
         .animation(.easeInOut(duration: 0.6), value: image)
         .task(id: song?.id) {
             guard let song else { image = nil; return }
-            image = ArtworkLoader.shared.cached(song, size: 200) ?? (await ArtworkLoader.shared.image(for: song, size: 200))
+            if let hit = ArtworkLoader.shared.cached(song, size: 200) { image = hit; return }
+            image = await ArtworkLoader.shared.image(for: song, size: 200)
         }
     }
 }

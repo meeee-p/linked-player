@@ -95,6 +95,22 @@ internal fun PlaylistsPage(vm: AppViewModel, nav: LibraryNav) {
         }
         LazyColumn(Modifier.fillMaxSize(), state = listState) {
             item { LargeTitle("Playlists") }
+            // Favorite Songs: a playlist the star on any song adds to.
+            item {
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.open("favorites") }.padding(start = 16.dp, top = 6.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FavoritesArtwork(64.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Favorite Songs", fontSize = 17.sp)
+                        Text(songCount(vm.favorites.size), fontSize = 14.sp, color = Secondary)
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Secondary)
+                    Spacer(Modifier.width(12.dp))
+                }
+            }
             item {
                 Column {
                     Text(
@@ -354,6 +370,124 @@ internal fun PlaylistPage(
             },
             dismissButton = { RedTextButton("Cancel") { confirmDelete = false } }
         )
+    }
+}
+
+/** Favorite Songs' cover: a star on the accent color. */
+@Composable
+internal fun FavoritesArtwork(size: androidx.compose.ui.unit.Dp) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size / 8)).background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(size / 2))
+    }
+}
+
+/**
+ * Favorite Songs as a playlist: the star on any song adds it here (and takes it away), it can't
+ * be deleted, it reorders by dragging, and Add Music favorites songs. Links made here are
+ * library-wide, so they count everywhere.
+ */
+@Composable
+internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, groupColors: Map<Long, GroupTag>, nav: LibraryNav) {
+    var addingMusic by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<Long>() }
+    val songs = remember(vm.songs, vm.favorites) { vm.songsFor(vm.favorites) }
+    val songIds = remember(songs) { songs.map { it.id } }
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        val fromId = from.key as? Long
+        val toId = to.key as? Long
+        if (fromId != null && toId != null) {
+            vm.moveFavorite(fromId, toId)
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+    BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
+
+    Column(Modifier.fillMaxSize()) {
+        if (selected.isNotEmpty()) {
+            SelectionBar(selected.size, onCancel = { selected.clear() }) {
+                val byId = remember(songs) { songs.associateBy { it.id } }
+                val picked = selected.mapNotNull { byId[it] }
+                SongMenu(
+                    selectionActions(
+                        vm, controller, nav, picked, onDone = { selected.clear() },
+                        link = { vm.link(selected.toList()) },
+                    ),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        } else {
+            BackBar(nav, "Favorite Songs", listState.firstVisibleItemIndex > 0) {
+                if (songs.isNotEmpty()) SongMenu(listQueueActions(vm, controller, songs, nav))
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            item {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.shadow(16.dp, RoundedCornerShape(10.dp))) { FavoritesArtwork(220.dp) }
+                    Spacer(Modifier.height(14.dp))
+                    Text("Favorite Songs", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    PlayShuffleRow(vm, controller, songs, Modifier.padding(16.dp))
+                    if (songs.size >= 2) {
+                        Text(
+                            "Long-press songs, tap them in order, then tap ⋯ to link them. Drag the handles to reorder.",
+                            fontSize = 13.sp, color = Secondary, textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 32.dp).padding(bottom = 8.dp)
+                        )
+                    }
+                }
+            }
+            if (songs.isEmpty()) {
+                item {
+                    Text(
+                        "Star songs anywhere (or tap Add Music) to keep them here.",
+                        color = Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp)
+                    )
+                }
+            }
+            itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
+                val (up, down) = joins(songIds, index, groupColors)
+                val pos = selected.indexOf(song.id)
+                ReorderableItem(reorderState, key = song.id) { dragging ->
+                    val lift by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "lift")
+                    Surface(shadowElevation = lift, color = MaterialTheme.colorScheme.background) {
+                        SongRow(
+                            song = song,
+                            groupColor = groupColors[song.id]?.color,
+                            joinTop = up,
+                            joinBottom = down,
+                            selectionNumber = if (pos >= 0) pos + 1 else null,
+                            onClick = {
+                                if (selected.isNotEmpty()) {
+                                    if (pos >= 0) selected.remove(song.id) else selected.add(song.id)
+                                } else controller?.playList(songs, index)
+                            },
+                            onLongClick = { if (pos < 0) selected.add(song.id) },
+                            trailing = if (selected.isNotEmpty()) null else {
+                                {
+                                    SongMenu(songActions(vm, controller, nav, song))
+                                    Icon(
+                                        Icons.Filled.DragHandle, contentDescription = "Drag to reorder", tint = Secondary,
+                                        modifier = Modifier.draggableHandle().padding(horizontal = 4.dp)
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+            if (selected.isEmpty()) item(key = "addMusic") { AddMusicRow { addingMusic = true } }
+            if (songs.isNotEmpty()) item(key = "length") {
+                Text(playlistLengthText(songs), fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 32.dp))
+            }
+        }
+    }
+    if (addingMusic) {
+        AddMusicDialog(vm, "Favorite Songs", vm.favorites, { ids -> vm.setFavorite(vm.songsFor(ids), true) }) { addingMusic = false }
     }
 }
 

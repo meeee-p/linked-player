@@ -224,6 +224,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         changed.forEach { loveLater(it, favorite) }
     }
 
+    /** Favorite Songs is shown as a playlist: drag to reorder it. */
+    fun moveFavorite(fromId: Long, toId: Long) {
+        val list = favorites.toMutableList()
+        val from = list.indexOf(fromId)
+        val to = list.indexOf(toId)
+        if (from < 0 || to < 0 || from == to) return
+        list.add(to, list.removeAt(from))
+        replaceFavorites(list)
+    }
+
     /** A favorite changed from the watch. */
     private fun reloadFavorites() {
         val ids = store.loadFavorites()

@@ -143,6 +143,8 @@ object CombinedStats {
     class Play(
         val time: Long, val artist: String, val title: String, val album: String, val songId: Long?, val fromApp: Boolean,
         val artistKey: String, val songKey: String, val albumKey: String,
+        /** Length in seconds when known (a library song), else 0. */
+        val length: Long = 0,
     )
 
     data class Entry(val name: String, val detail: String, val plays: Int, val appPlays: Int, val songId: Long?)
@@ -173,15 +175,15 @@ object CombinedStats {
     ): List<Play> {
         val keys = HashMap<String, String>()
         fun key(s: String) = keys.getOrPut(s) { Dedup.matchKey(s) }
-        val found = HashMap<String, Long>()
+        val found = HashMap<String, Song>()
         val missing = HashSet<String>()
-        fun findId(artist: String, title: String): Long? {
+        fun findSong(artist: String, title: String): Song? {
             val k = artist + "\u0000" + title
             found[k]?.let { return it }
             if (k in missing) return null
-            val id = find(artist, title)?.id
-            if (id == null) missing += k else found[k] = id
-            return id
+            val s = find(artist, title)
+            if (s == null) missing += k else found[k] = s
+            return s
         }
 
         val sortedApp = appPlays.sortedBy { it.startedSec }
@@ -197,18 +199,21 @@ object CombinedStats {
             }
             return false
         }
-        fun play(time: Long, artist: String, title: String, album: String, songId: Long?, fromApp: Boolean): Play {
+        fun play(time: Long, artist: String, title: String, album: String, songId: Long?, fromApp: Boolean, length: Long): Play {
             val a = key(artist)
-            return Play(time, artist, title, album, songId, fromApp, a, a + "|" + key(title), if (album.isBlank()) "" else a + "|" + key(album))
+            return Play(time, artist, title, album, songId, fromApp, a, a + "|" + key(title), if (album.isBlank()) "" else a + "|" + key(album), length)
         }
 
         val out = ArrayList<Play>(scrobbles.size + appPlays.size)
-        for (s in scrobbles) out += play(s.time, s.artist, s.title, s.album, findId(s.artist, s.title), claim(s.time))
+        for (s in scrobbles) {
+            val song = findSong(s.artist, s.title)
+            out += play(s.time, s.artist, s.title, s.album, song?.id, claim(s.time), (song?.durationMs ?: 0L) / 1000)
+        }
         // App plays that never reached Last.fm.
         for ((i, e) in sortedApp.withIndex()) {
             if (used[i]) continue
             val s = song(e.songId) ?: continue
-            out += play(e.startedSec, s.artist, s.title, s.album, s.id, true)
+            out += play(e.startedSec, s.artist, s.title, s.album, s.id, true, if (e.durationSec > 0) e.durationSec else s.durationMs / 1000)
         }
         out.sortBy { it.time }
         return out
