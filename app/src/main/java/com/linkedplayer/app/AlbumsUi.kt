@@ -83,6 +83,7 @@ import androidx.media3.session.MediaController
 
 // ---------------- Artists ----------------
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
     val listState = rememberLazyListState()
@@ -92,7 +93,8 @@ internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
     }
     val scope = rememberCoroutineScope()
     val showIndex = shown.size > 20
-    val artistLetters = remember(shown) { letterPositions(shown) { it.name } }
+    val sections = remember(shown) { letterSections(shown) { indexLetter(it.name).toString() } }
+    val artistLetters = remember(sections) { headerPositions(sections) }
     Column(Modifier.fillMaxSize()) {
         BackBar(nav, "Artists", listState.pastTitle()) {
             SortFilterButton<String>(
@@ -116,7 +118,9 @@ internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
                     )
                 }
             }
-            items(shown, key = { Sorting.nameKey(it.name) }) { artist ->
+            for (section in sections) {
+            stickyHeader(key = "letter-" + section.label) { LetterHeader(section.label) }
+            items(section.items, key = { Sorting.nameKey(it.name) }) { artist ->
                 Row(
                     Modifier.fillMaxWidth().clickable { nav.open("artist/${artist.name}") }
                         .height(64.dp).padding(start = 16.dp),
@@ -144,6 +148,7 @@ internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
                     }
                 }
             }
+            }
         }
         if (showIndex) {
             AlphabetIndex(artistLetters, Modifier.matchParentSize()) { i ->
@@ -165,14 +170,22 @@ internal fun ArtistPage(controller: MediaController?, vm: AppViewModel, artist: 
         AlbumGrid(
             vm = vm,
             state = gridState,
-            albums = artist.albums,
+            albums = remember(artist) { artist.albums.sortedByDescending { it.year } },
             subtitle = { if (it.year > 0) it.year.toString() else "" },
             onOpen = { nav.open("album/${it.id}") },
             header = {
-                Column {
-                    LargeTitle(artist.name, horizontal = 4.dp)
-                    PlayShuffleRow(vm, controller, artist.songs, Modifier.padding(top = 4.dp, bottom = 12.dp))
-                    Text("Albums", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                // The name centered over a big round picture, then the albums as large covers.
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.shadow(12.dp, CircleShape)) {
+                        Artwork(artist.albums.firstOrNull()?.songs?.firstOrNull()?.id, 150.dp, corner = 75.dp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(artist.name, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        (if (artist.albums.size == 1) "1 album" else "${artist.albums.size} albums") + " · " + songCount(artist.songs.size),
+                        fontSize = 14.sp, color = Secondary
+                    )
+                    PlayShuffleRow(vm, controller, artist.songs, Modifier.padding(top = 8.dp, bottom = 12.dp))
                 }
             }
         )
@@ -198,7 +211,14 @@ internal fun AlbumsPage(vm: AppViewModel, nav: LibraryNav) {
     val scope = rememberCoroutineScope()
     // A–Z by artist, when albums are sorted by artist.
     val showIndex = vm.albumSort == AlbumSort.Artist && shown.size > 20
-    val albumLetters = remember(shown) { letterPositions(shown) { it.artist } }
+    val sections = remember(shown, vm.albumSort) {
+        when (vm.albumSort) {
+            AlbumSort.Artist -> letterSections(shown) { indexLetter(it.artist).toString() }
+            AlbumSort.YearNewest, AlbumSort.YearOldest -> letterSections(shown) { if (it.year > 0) it.year.toString() else "Unknown year" }
+            else -> listOf(LetterSection("", 0, shown))
+        }
+    }
+    val albumLetters = remember(sections) { headerPositions(sections) }
     Column(Modifier.fillMaxSize()) {
         BackBar(nav, "Albums", gridState.pastTitle()) {
             SortFilterButton(
@@ -214,6 +234,7 @@ internal fun AlbumsPage(vm: AppViewModel, nav: LibraryNav) {
             vm = vm,
             state = gridState,
             albums = shown,
+            sections = sections,
             subtitle = { a ->
                 when (vm.albumSort) {
                     AlbumSort.YearNewest, AlbumSort.YearOldest -> listOfNotNull(a.year.takeIf { it > 0 }?.toString(), a.artist).joinToString(" · ")
@@ -247,6 +268,7 @@ private fun AlbumGrid(
     state: LazyGridState,
     albums: List<Album>,
     subtitle: (Album) -> String,
+    sections: List<LetterSection<Album>>? = null,
     onOpen: (Album) -> Unit,
     header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -260,8 +282,15 @@ private fun AlbumGrid(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { header() }
-        items(albums.size, key = { albums[it].id }) { i ->
-            AlbumCell(vm, albums[i], subtitle, onOpen)
+        if (sections == null) {
+            items(albums.size, key = { albums[it].id }) { i -> AlbumCell(vm, albums[i], subtitle, onOpen) }
+        } else for (section in sections) {
+            if (section.label.isNotEmpty()) {
+                item(key = "letter-" + section.label, span = { GridItemSpan(maxLineSpan) }) {
+                    LetterHeader(section.label, Modifier.padding(start = 0.dp).offset(x = (-16).dp))
+                }
+            }
+            items(section.items.size, key = { section.items[it].id }) { i -> AlbumCell(vm, section.items[i], subtitle, onOpen) }
         }
     }
 }
@@ -478,7 +507,8 @@ internal fun AlbumPage(
                     joinTop = up,
                     joinBottom = down,
                     trackNumber = song.trackNumber,
-                    subtitle = if (song.artist != album.artist) song.artist else formatTime(song.durationMs),
+                    // The artist only shows when it isn't the album's own (a guest, a compilation).
+                    subtitle = if (Sorting.nameKey(song.artist) != Sorting.nameKey(album.artist)) song.artist else "",
                     onClick = { controller?.playList(album.songs, index) },
                     trailing = {
                         SongMenu(songActions(vm, controller, nav, song, onAlbumPage = true))

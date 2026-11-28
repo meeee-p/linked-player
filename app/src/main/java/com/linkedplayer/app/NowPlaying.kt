@@ -10,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import kotlinx.coroutines.launch
@@ -303,6 +304,147 @@ internal fun NowPlayingScreen(
     val white = Color.White
     val dim = Color.White.copy(alpha = 0.6f)
 
+    // Title, artist, star and ⋮: under the cover, or at the top beside a small cover in Up Next.
+    val titleRow: @Composable (Boolean) -> Unit = { compact ->
+            val song = ui.mediaId?.let { id -> vm.songById(id) }
+            // Tap the song name for its album, the artist for their page (when they're in the library).
+            val albumId = remember(song, vm.albums) { song?.let { vm.albumIdFor(it.id) } }
+            val artist = remember(song, vm.artists) { song?.let { findArtist(vm, it.artist) ?: findArtist(vm, it.albumArtist) } }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        ui.title.orEmpty(), color = white, fontSize = if (compact) 17.sp else 22.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = if (albumId != null) Modifier.bouncyClickable { onOpenLibrary("album/$albumId") } else Modifier
+                    )
+                    Text(
+                        ui.artist, color = dim, fontSize = if (compact) 15.sp else 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = if (artist != null) Modifier.bouncyClickable { onOpenLibrary("artist/${artist.name}") } else Modifier
+                    )
+                }
+                if (song != null) {
+                    val isFavorite = song.id in vm.favoriteIds
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        vm.toggleFavorite(song)
+                    }) {
+                        AnimatedContent(
+                            targetState = isFavorite,
+                            transitionSpec = {
+                                (scaleIn(initialScale = 0.3f, animationSpec = spring(dampingRatio = 0.4f)) + fadeIn()) togetherWith
+                                    (scaleOut(targetScale = 0.6f) + fadeOut())
+                            },
+                            label = "favorite"
+                        ) { fav ->
+                            Icon(
+                                if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                contentDescription = if (fav) "Remove from Favorite Songs" else "Add to Favorite Songs",
+                                tint = white, modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+                }
+                // More: Up Next, equalizer, sleep timer and A–B loop.
+                Box {
+                    var moreMenu by remember { mutableStateOf(false) }
+                    val loopSet = ABLoop.mediaId == ui.mediaId?.toString() && ABLoop.startMs != null
+                    IconButton(onClick = { moreMenu = true }) {
+                        Box {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = white, modifier = Modifier.size(28.dp))
+                            if (EqSettings.enabled || SleepTimer.active || loopSet) {
+                                Box(Modifier.size(7.dp).align(Alignment.TopEnd).clip(CircleShape).background(AccentColor))
+                            }
+                        }
+                    }
+                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                        // Radio from the playing song (songs like it, linked groups kept whole).
+                        val radioSeed = ui.mediaId?.let { id -> vm.songById(id) }
+                        if (radioSeed != null) DropdownMenuItem(
+                            text = { Text("Start radio") },
+                            leadingIcon = { Icon(Icons.Filled.Radio, contentDescription = null) },
+                            onClick = { moreMenu = false; vm.startRadio(controller, radioSeed) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Equalizer") },
+                            leadingIcon = { Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = if (EqSettings.enabled) AccentColor else LocalContentColor.current) },
+                            trailingIcon = { Text(if (EqSettings.enabled) "On" else "Off", fontSize = 13.sp) },
+                            onClick = { moreMenu = false; showEqualizer = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Sleep timer") },
+                            leadingIcon = { Icon(Icons.Filled.Bedtime, contentDescription = null, tint = if (SleepTimer.active) AccentColor else LocalContentColor.current) },
+                            trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+                            onClick = { moreMenu = false; sleepMenu = true }
+                        )
+                        // A–B loop: first tap marks the start, second the end, third turns it off.
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    when {
+                                        !loopSet -> "Loop from here (A–B)"
+                                        !ABLoop.active -> "End loop here"
+                                        else -> "Turn off loop"
+                                    }
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Filled.Loop, contentDescription = null, tint = if (loopSet) AccentColor else LocalContentColor.current) },
+                            onClick = {
+                                moreMenu = false
+                                val pos = controller?.currentPosition ?: 0L
+                                val id = ui.mediaId?.toString()
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                when {
+                                    !loopSet -> {
+                                        ABLoop.mediaId = id
+                                        ABLoop.startMs = pos
+                                        ABLoop.endMs = null
+                                        vm.showSnack("Loop starts at ${formatTime(pos)}. Choose \"End loop here\" to set the end.")
+                                    }
+                                    !ABLoop.active -> {
+                                        val start = ABLoop.startMs ?: 0L
+                                        if (pos <= start + 1000) {
+                                            vm.showSnack("Let it play a little past the start, then try again")
+                                        } else {
+                                            ABLoop.endMs = pos
+                                            controller?.seekTo(start)
+                                            vm.showSnack("Looping ${formatTime(start)} – ${formatTime(pos)}")
+                                        }
+                                    }
+                                    else -> {
+                                        ABLoop.clear()
+                                        vm.showSnack("Loop off")
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
+                        if (SleepTimer.active) {
+                            DropdownMenuItem(text = { Text("Turn off timer") }, onClick = {
+                                sleepMenu = false
+                                SleepTimer.cancel()
+                                vm.showSnack("Sleep timer off")
+                            })
+                        }
+                        listOf(15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour", 90 to "1 hour 30 minutes")
+                            .forEach { (minutes, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    sleepMenu = false
+                                    SleepTimer.startMinutes(minutes)
+                                    vm.showSnack("Music will stop in $label")
+                                })
+                            }
+                        DropdownMenuItem(text = { Text("End of this song") }, onClick = {
+                            sleepMenu = false
+                            SleepTimer.startEndOfSong()
+                            vm.showSnack("Music will stop after this song")
+                        })
+                    }
+                }
+            }
+    }
+
+
     Column(
         Modifier
             .fillMaxSize()
@@ -392,7 +534,17 @@ internal fun NowPlayingScreen(
                 contentAlignment = Alignment.Center,
               ) { queue ->
                 if (queue) {
-                    UpNext(ui, controller, vm)
+                    Column(Modifier.fillMaxSize()) {
+                        // The playing song at the very top; the queue below it.
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+                            Box(Modifier.shadow(8.dp, RoundedCornerShape(8.dp)).clickable { showQueue = false }) {
+                                Artwork(ui.mediaId, 64.dp, corner = 8.dp)
+                            }
+                            Spacer(Modifier.width(14.dp))
+                            Box(Modifier.weight(1f)) { titleRow(true) }
+                        }
+                        UpNext(ui, controller, vm)
+                    }
                 } else {
                     // Artwork shrinks a little when paused, like Apple Music.
                     val scale by animateFloatAsState(
@@ -413,147 +565,9 @@ internal fun NowPlayingScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
-        val song = ui.mediaId?.let { id -> vm.songById(id) }
-        // Tap the song name for its album, the artist for their page (when they're in the library).
-        val albumId = remember(song, vm.albums) { song?.let { vm.albumIdFor(it.id) } }
-        val artist = remember(song, vm.artists) { song?.let { findArtist(vm, it.artist) ?: findArtist(vm, it.albumArtist) } }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    ui.title.orEmpty(), color = white, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = if (albumId != null) Modifier.bouncyClickable { onOpenLibrary("album/$albumId") } else Modifier
-                )
-                Text(
-                    ui.artist, color = dim, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = if (artist != null) Modifier.bouncyClickable { onOpenLibrary("artist/${artist.name}") } else Modifier
-                )
-            }
-            if (song != null) {
-                val isFavorite = song.id in vm.favoriteIds
-                IconButton(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    vm.toggleFavorite(song)
-                }) {
-                    AnimatedContent(
-                        targetState = isFavorite,
-                        transitionSpec = {
-                            (scaleIn(initialScale = 0.3f, animationSpec = spring(dampingRatio = 0.4f)) + fadeIn()) togetherWith
-                                (scaleOut(targetScale = 0.6f) + fadeOut())
-                        },
-                        label = "favorite"
-                    ) { fav ->
-                        Icon(
-                            if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
-                            contentDescription = if (fav) "Remove from Favorite Songs" else "Add to Favorite Songs",
-                            tint = white, modifier = Modifier.size(30.dp)
-                        )
-                    }
-                }
-            }
-            // More: Up Next, equalizer, sleep timer and A–B loop.
-            Box {
-                var moreMenu by remember { mutableStateOf(false) }
-                val loopSet = ABLoop.mediaId == ui.mediaId?.toString() && ABLoop.startMs != null
-                IconButton(onClick = { moreMenu = true }) {
-                    Box {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = white, modifier = Modifier.size(28.dp))
-                        if (EqSettings.enabled || SleepTimer.active || loopSet) {
-                            Box(Modifier.size(7.dp).align(Alignment.TopEnd).clip(CircleShape).background(AccentColor))
-                        }
-                    }
-                }
-                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Up Next") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null) },
-                        onClick = { moreMenu = false; showQueue = true }
-                    )
-                    // Radio from the playing song (songs like it, linked groups kept whole).
-                    val radioSeed = ui.mediaId?.let { id -> vm.songById(id) }
-                    if (radioSeed != null) DropdownMenuItem(
-                        text = { Text("Start radio") },
-                        leadingIcon = { Icon(Icons.Filled.Radio, contentDescription = null) },
-                        onClick = { moreMenu = false; vm.startRadio(controller, radioSeed) }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Equalizer") },
-                        leadingIcon = { Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = if (EqSettings.enabled) AccentColor else LocalContentColor.current) },
-                        trailingIcon = { Text(if (EqSettings.enabled) "On" else "Off", fontSize = 13.sp) },
-                        onClick = { moreMenu = false; showEqualizer = true }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Sleep timer") },
-                        leadingIcon = { Icon(Icons.Filled.Bedtime, contentDescription = null, tint = if (SleepTimer.active) AccentColor else LocalContentColor.current) },
-                        trailingIcon = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                        onClick = { moreMenu = false; sleepMenu = true }
-                    )
-                    // A–B loop: first tap marks the start, second the end, third turns it off.
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                when {
-                                    !loopSet -> "Loop from here (A–B)"
-                                    !ABLoop.active -> "End loop here"
-                                    else -> "Turn off loop"
-                                }
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Filled.Loop, contentDescription = null, tint = if (loopSet) AccentColor else LocalContentColor.current) },
-                        onClick = {
-                            moreMenu = false
-                            val pos = controller?.currentPosition ?: 0L
-                            val id = ui.mediaId?.toString()
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            when {
-                                !loopSet -> {
-                                    ABLoop.mediaId = id
-                                    ABLoop.startMs = pos
-                                    ABLoop.endMs = null
-                                    vm.showSnack("Loop starts at ${formatTime(pos)}. Choose \"End loop here\" to set the end.")
-                                }
-                                !ABLoop.active -> {
-                                    val start = ABLoop.startMs ?: 0L
-                                    if (pos <= start + 1000) {
-                                        vm.showSnack("Let it play a little past the start, then try again")
-                                    } else {
-                                        ABLoop.endMs = pos
-                                        controller?.seekTo(start)
-                                        vm.showSnack("Looping ${formatTime(start)} – ${formatTime(pos)}")
-                                    }
-                                }
-                                else -> {
-                                    ABLoop.clear()
-                                    vm.showSnack("Loop off")
-                                }
-                            }
-                        }
-                    )
-                }
-                DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
-                    if (SleepTimer.active) {
-                        DropdownMenuItem(text = { Text("Turn off timer") }, onClick = {
-                            sleepMenu = false
-                            SleepTimer.cancel()
-                            vm.showSnack("Sleep timer off")
-                        })
-                    }
-                    listOf(15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour", 90 to "1 hour 30 minutes")
-                        .forEach { (minutes, label) ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = {
-                                sleepMenu = false
-                                SleepTimer.startMinutes(minutes)
-                                vm.showSnack("Music will stop in $label")
-                            })
-                        }
-                    DropdownMenuItem(text = { Text("End of this song") }, onClick = {
-                        sleepMenu = false
-                        SleepTimer.startEndOfSong()
-                        vm.showSnack("Music will stop after this song")
-                    })
-                }
-            }
+        if (!showQueue) {
+            Spacer(Modifier.height(24.dp))
+            titleRow(false)
         }
 
         // Progress: a flat bar, with the badges between the times.
@@ -648,12 +662,13 @@ internal fun NowPlayingScreen(
         Spacer(Modifier.height(8.dp))
         val castTo = Cast.active
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = null, tint = dim)
+            Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = null, tint = dim.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
             if (castTo != null) {
                 FlatSlider(
                     value = (Cast.volume.coerceAtLeast(0) / 100f),
                     onChange = { Cast.setVolume((it * 100).toInt()) },
                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                    subtle = true,
                 )
             } else FlatSlider(
                 value = volumeLevel,
@@ -667,8 +682,9 @@ internal fun NowPlayingScreen(
                     FineVolume.set(trim)
                 },
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                subtle = true,
             )
-            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = dim)
+            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = dim.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
         }
 
         val loopStart = ABLoop.startMs
@@ -809,11 +825,13 @@ private fun FlatSlider(
     /** How far ahead a streamed song is loaded (0–1), drawn lighter behind the played part. */
     buffered: Float = 0f,
     onFinished: () -> Unit = {},
+    /** Thinner and dimmer (the volume bar, kept low-key like Apple Music's). */
+    subtle: Boolean = false,
 ) {
     var active by remember { mutableStateOf(false) }
     val change by rememberUpdatedState(onChange)
     val finished by rememberUpdatedState(onFinished)
-    val thickness by animateDpAsState(if (active) 10.dp else 5.dp, label = "barThickness")
+    val thickness by animateDpAsState(if (active) 10.dp else if (subtle) 4.dp else 6.dp, label = "barThickness")
     Box(
         modifier
             .fillMaxWidth()
@@ -846,7 +864,7 @@ private fun FlatSlider(
             }
             Box(
                 Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).fillMaxHeight()
-                    .background(Color.White.copy(alpha = if (active) 1f else 0.8f))
+                    .background(Color.White.copy(alpha = if (active) 1f else if (subtle) 0.55f else 0.8f))
             )
         }
     }
@@ -934,6 +952,18 @@ internal fun playedAgo(at: Long): String {
     }
 }
 
+/** Shuffle / repeat in Up Next: a wide rounded button, light when on. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun QueueToggle(on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Box(
+        modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = if (on) 0.8f else 0.14f))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
 /** A round button that gets a soft highlight while its mode is on. */
 @Composable
 private fun ToggleChip(on: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
@@ -977,116 +1007,9 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
         }
     }
 
+    // From the playlist it came from, when it did.
+    val from = QueueShuffle.playlistId?.let { id -> vm.playlists.firstOrNull { it.id == id }?.name }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Playing next", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            // Save the playing song and everything after it as a new playlist.
-            var saving by remember { mutableStateOf(false) }
-            ToggleChip(on = false, onClick = { saving = true }) {
-                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Save Up Next as a playlist", tint = Color.White.copy(alpha = 0.6f))
-            }
-            if (saving) {
-                var name by remember { mutableStateOf("") }
-                AlertDialog(
-                    onDismissRequest = { saving = false },
-                    title = { Text("Save as playlist") },
-                    text = {
-                        Column {
-                            Text("The playing song and everything after it, in this order.", fontSize = 14.sp, color = Secondary)
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("Playlist name") })
-                        }
-                    },
-                    confirmButton = {
-                        RedTextButton("Save", enabled = name.isNotBlank()) {
-                            val c = controller
-                            if (c != null) {
-                                val ids = (c.currentMediaItemIndex until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull() }
-                                vm.createPlaylist(name, ids)
-                            }
-                            saving = false
-                        }
-                    },
-                    dismissButton = { RedTextButton("Cancel") { saving = false } }
-                )
-            }
-            // Shuffle: choose plain or smart shuffle, or turn it off.
-            Box {
-                var shuffleMenu by remember { mutableStateOf(false) }
-                ToggleChip(on = QueueShuffle.on, onClick = { shuffleMenu = true }) {
-                    Icon(
-                        if (QueueShuffle.on && vm.smartShuffle) Icons.Filled.AutoAwesome else Icons.Filled.Shuffle,
-                        contentDescription = if (QueueShuffle.on) "Shuffle on" else "Shuffle off",
-                        tint = if (QueueShuffle.on) AccentColor else Color.White.copy(alpha = 0.6f)
-                    )
-                }
-                DropdownMenu(expanded = shuffleMenu, onDismissRequest = { shuffleMenu = false }) {
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text("Shuffle")
-                                Text("Random order. Linked songs stay together.", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
-                            }
-                        },
-                        leadingIcon = { Icon(Icons.Filled.Shuffle, contentDescription = null) },
-                        trailingIcon = { if (QueueShuffle.on && !vm.smartShuffle) Icon(Icons.Filled.Check, contentDescription = "Selected") },
-                        onClick = {
-                            shuffleMenu = false
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            QueueShuffle.shuffle(vm, controller, smart = false)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text("Smart shuffle")
-                                Text("Also spreads artists out.", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
-                            }
-                        },
-                        leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
-                        trailingIcon = { if (QueueShuffle.on && vm.smartShuffle) Icon(Icons.Filled.Check, contentDescription = "Selected") },
-                        onClick = {
-                            shuffleMenu = false
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            QueueShuffle.shuffle(vm, controller, smart = true)
-                        }
-                    )
-                    if (QueueShuffle.on) {
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text("Shuffle off") },
-                            leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
-                            onClick = {
-                                shuffleMenu = false
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                QueueShuffle.turnOff(vm, controller)
-                            }
-                        )
-                    }
-                }
-            }
-            // Repeat: off → all → one.
-            val repeatOn = ui.repeatMode != Player.REPEAT_MODE_OFF
-            ToggleChip(on = repeatOn, onClick = {
-                val next = when (ui.repeatMode) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
-                }
-                controller?.repeatMode = next
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }) {
-                Icon(
-                    if (ui.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                    contentDescription = when (ui.repeatMode) {
-                        Player.REPEAT_MODE_ONE -> "Repeat one"
-                        Player.REPEAT_MODE_ALL -> "Repeat all"
-                        else -> "Repeat off"
-                    },
-                    tint = if (repeatOn) AccentColor else Color.White.copy(alpha = 0.6f)
-                )
-            }
-        }
         Spacer(Modifier.height(4.dp))
         LazyColumn(Modifier.fillMaxSize(), state = listState) {
             if (history.isNotEmpty()) {
@@ -1128,9 +1051,128 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
                 }
             }
             item(key = "queueHeader") {
-                Column {
-                    if (history.isNotEmpty()) {
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.15f), modifier = Modifier.padding(vertical = 6.dp))
+                Column(Modifier.padding(top = if (history.isNotEmpty()) 12.dp else 0.dp)) {
+                    // Shuffle (tap; hold for Smart shuffle) and repeat, like Apple Music's queue.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // Shuffle: choose plain or smart shuffle, or turn it off.
+                        Box(Modifier.weight(1f)) {
+                            var shuffleMenu by remember { mutableStateOf(false) }
+                            QueueToggle(
+                                on = QueueShuffle.on,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (QueueShuffle.on) QueueShuffle.turnOff(vm, controller) else QueueShuffle.shuffle(vm, controller, smart = vm.smartShuffle)
+                                },
+                                onLongClick = { shuffleMenu = true },
+                            ) {
+                                Icon(
+                                    if (QueueShuffle.on && vm.smartShuffle) Icons.Filled.AutoAwesome else Icons.Filled.Shuffle,
+                                    contentDescription = if (QueueShuffle.on) "Shuffle on" else "Shuffle off",
+                                    tint = if (QueueShuffle.on) Color.Black.copy(alpha = 0.75f) else Color.White
+                                )
+                            }
+                            DropdownMenu(expanded = shuffleMenu, onDismissRequest = { shuffleMenu = false }) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text("Shuffle")
+                                            Text("Random order. Linked songs stay together.", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
+                                        }
+                                    },
+                                    leadingIcon = { Icon(Icons.Filled.Shuffle, contentDescription = null) },
+                                    trailingIcon = { if (QueueShuffle.on && !vm.smartShuffle) Icon(Icons.Filled.Check, contentDescription = "Selected") },
+                                    onClick = {
+                                        shuffleMenu = false
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        QueueShuffle.shuffle(vm, controller, smart = false)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text("Smart shuffle")
+                                            Text("Also spreads artists out.", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
+                                        }
+                                    },
+                                    leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+                                    trailingIcon = { if (QueueShuffle.on && vm.smartShuffle) Icon(Icons.Filled.Check, contentDescription = "Selected") },
+                                    onClick = {
+                                        shuffleMenu = false
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        QueueShuffle.shuffle(vm, controller, smart = true)
+                                    }
+                                )
+                                if (QueueShuffle.on) {
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text("Shuffle off") },
+                                        leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                                        onClick = {
+                                            shuffleMenu = false
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            QueueShuffle.turnOff(vm, controller)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        // Repeat: off → all → one.
+                        val repeatOn = ui.repeatMode != Player.REPEAT_MODE_OFF
+                        QueueToggle(on = repeatOn, modifier = Modifier.weight(1f), onClick = {
+                            val next = when (ui.repeatMode) {
+                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                else -> Player.REPEAT_MODE_OFF
+                            }
+                            controller?.repeatMode = next
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }) {
+                            Icon(
+                                if (ui.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                                contentDescription = when (ui.repeatMode) {
+                                    Player.REPEAT_MODE_ONE -> "Repeat one"
+                                    Player.REPEAT_MODE_ALL -> "Repeat all"
+                                    else -> "Repeat off"
+                                },
+                                tint = if (repeatOn) Color.Black.copy(alpha = 0.75f) else Color.White
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Continue Playing", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            if (from != null) Text("From $from", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
+                        }
+                        // Save the playing song and everything after it as a new playlist.
+                        var saving by remember { mutableStateOf(false) }
+                        ToggleChip(on = false, onClick = { saving = true }) {
+                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Save Up Next as a playlist", tint = Color.White.copy(alpha = 0.6f))
+                        }
+                        if (saving) {
+                            var name by remember { mutableStateOf("") }
+                            AlertDialog(
+                                onDismissRequest = { saving = false },
+                                title = { Text("Save as playlist") },
+                                text = {
+                                    Column {
+                                        Text("The playing song and everything after it, in this order.", fontSize = 14.sp, color = Secondary)
+                                        Spacer(Modifier.height(8.dp))
+                                        OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, placeholder = { Text("Playlist name") })
+                                    }
+                                },
+                                confirmButton = {
+                                    RedTextButton("Save", enabled = name.isNotBlank()) {
+                                        val c = controller
+                                        if (c != null) {
+                                            val ids = (c.currentMediaItemIndex until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull() }
+                                            vm.createPlaylist(name, ids)
+                                        }
+                                        saving = false
+                                    }
+                                },
+                                dismissButton = { RedTextButton("Cancel") { saving = false } }
+                            )
+                        }
                     }
                     if (rows.isEmpty()) {
                         Text("Nothing else in the queue.", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))

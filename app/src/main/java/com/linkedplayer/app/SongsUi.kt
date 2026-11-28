@@ -83,6 +83,7 @@ import androidx.media3.session.MediaController
 
 // ---------------- Songs ----------------
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColors: Map<Long, GroupTag>, nav: LibraryNav) {
     val selected = remember { mutableStateListOf<Long>() }
@@ -106,9 +107,13 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
     val scope = rememberCoroutineScope()
     // A–Z bar when the songs are in name order and there are enough of them to need it.
     val showIndex = selected.isEmpty() && vm.songSort != SongSort.RecentlyAdded && filtered.size > 30
-    val songLetters = remember(filtered, vm.songSort) {
-        letterPositions(filtered) { if (vm.songSort == SongSort.Title) it.title else it.libraryArtist }
+    // Letter headers (A, B, C…) when the songs are in name order.
+    val byLetter = vm.songSort != SongSort.RecentlyAdded
+    val sections = remember(filtered, vm.songSort) {
+        if (byLetter) letterSections(filtered) { indexLetter(if (vm.songSort == SongSort.Title) it.title else it.libraryArtist).toString() }
+        else listOf(LetterSection("", 0, filtered))
     }
+    val songLetters = remember(sections) { headerPositions(sections) }
 
     BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
 
@@ -156,7 +161,10 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
                         item { Text("No songs match.", color = Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp)) }
                     }
                 }
-                itemsIndexed(filtered, key = { _, s -> s.id }) { index, song ->
+                for (section in sections) {
+                if (section.label.isNotEmpty()) stickyHeader(key = "letter-" + section.label) { LetterHeader(section.label) }
+                itemsIndexed(section.items, key = { _, s -> s.id }) { i, song ->
+                    val index = section.start + i
                     val pos = selected.indexOf(song.id)
                     val (up, down) = joins(filteredIds, index, groupColors)
                     SongRow(
@@ -178,6 +186,7 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
                             { SongMenu(songActions(vm, controller, nav, song)) }
                         } else null
                     )
+                }
                 }
             }
               if (showIndex) {

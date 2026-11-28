@@ -666,7 +666,7 @@ internal fun SongRow(
                         }
                     }
                     val sub = subtitle ?: if (song.album.isBlank()) song.artist else "${song.artist} · ${song.album}"
-                    Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = Secondary)
+                    if (sub.isNotEmpty()) Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = Secondary)
                 }
                 trailing?.invoke()
                 Spacer(Modifier.width(8.dp))

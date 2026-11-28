@@ -130,3 +130,40 @@ internal fun AlphabetIndex(positions: Map<Char, Int>, modifier: Modifier = Modif
         }
     }
 }
+
+/** A run of a sorted list filed under one letter (or year); [start] is its first item's place in the whole list. */
+internal class LetterSection<T>(val label: String, val start: Int, val items: List<T>)
+
+/** Splits a sorted list into runs by [label] (letters for names, years for albums by year). */
+internal fun <T> letterSections(items: List<T>, label: (T) -> String): List<LetterSection<T>> {
+    val out = ArrayList<LetterSection<T>>()
+    var start = 0
+    while (start < items.size) {
+        val l = label(items[start])
+        var end = start + 1
+        while (end < items.size && label(items[end]) == l) end++
+        out += LetterSection(l, start, items.subList(start, end))
+        start = end
+    }
+    return out
+}
+
+/** Where each section's header sits in a list that shows a header before each section. */
+internal fun <T> headerPositions(sections: List<LetterSection<T>>): Map<Char, Int> {
+    val out = HashMap<Char, Int>()
+    var at = 0
+    for (s in sections) {
+        s.label.firstOrNull()?.let { out.putIfAbsent(if (s.label.length == 1) it else '#', at) }
+        at += 1 + s.items.size
+    }
+    return out
+}
+
+/** "A", "B"… above each run of a list, like Apple Music's. */
+@Composable
+internal fun LetterHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Secondary,
+        modifier = modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = 20.dp, top = 10.dp, bottom = 4.dp)
+    )
+}
