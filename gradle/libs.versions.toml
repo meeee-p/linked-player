@@ -1,0 +1,75 @@
+# Every library and plugin version in one place, shared by :app (phone), :wear (watch) and :shared.
+# Dependabot (.github/dependabot.yml) reads this file and opens a pull request when one has an update.
+
+[versions]
+agp = "9.4.1"
+kotlin = "2.4.21"
+ksp = "2.3.14"
+composeBom = "2026.11.01"
+coreKtx = "1.15.0"
+activityCompose = "1.9.3"
+media3 = "1.5.1"
+room = "2.8.5"
+guava = "33.8.0-android"
+palette = "1.1.0"
+jaudiotagger = "3.0.1"
+reorderable = "3.1.0"
+playServicesWearable = "20.0.1"
+browser = "1.10.0"
+wearCompose = "1.4.0"
+lifecycle = "2.8.7"
+coroutinesPlayServices = "1.11.0"
+work = "2.12.0"
+tiles = "1.6.2"
+protolayout = "1.4.2"
+complications = "1.3.0"
+junit = "4.13.2"
+orgJson = "20240303"
+kotlinxSerialization = "1.13.0"
+
+[libraries]
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-ui = { module = "androidx.compose.ui:ui" }
+compose-foundation = { module = "androidx.compose.foundation:foundation" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
+core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+media3-datasource = { module = "androidx.media3:media3-datasource", version.ref = "media3" }
+media3-database = { module = "androidx.media3:media3-database", version.ref = "media3" }
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
+palette = { module = "androidx.palette:palette", version.ref = "palette" }
+jaudiotagger = { module = "net.jthink:jaudiotagger", version.ref = "jaudiotagger" }
+reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
+play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
+browser = { module = "androidx.browser:browser", version.ref = "browser" }
+wear-compose-material = { module = "androidx.wear.compose:compose-material", version.ref = "wearCompose" }
+wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
+wear-compose-navigation = { module = "androidx.wear.compose:compose-navigation", version.ref = "wearCompose" }
+lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutinesPlayServices" }
+work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "tiles" }
+protolayout = { module = "androidx.wear.protolayout:protolayout", version.ref = "protolayout" }
+protolayout-material = { module = "androidx.wear.protolayout:protolayout-material", version.ref = "protolayout" }
+complications-data-source = { module = "androidx.wear.watchface:watchface-complications-data-source-ktx", version.ref = "complications" }
+junit = { module = "junit:junit", version.ref = "junit" }
+# JSON for the server sync format (in :shared, so the iPhone app can use the same code).
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+# The real org.json for unit tests (Android's own is only a stub off the device).
+org-json = { module = "org.json:json", version.ref = "orgJson" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

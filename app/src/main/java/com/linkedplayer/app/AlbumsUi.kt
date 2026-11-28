@@ -1,0 +1,497 @@
+package com.linkedplayer.app
+
+import com.linkedplayer.shared.playCount
+import com.linkedplayer.shared.songCount
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import sh.calvin.reorderable.ReorderableItem
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.ArrowCircleDown
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.media3.session.MediaController
+
+
+// Artists and albums: the Artists and Albums pages, an artist's page, an album's page, and the Downloaded pages.
+// (Split out of LibraryUi.kt; the pages are opened through LibraryNav routes.)
+
+// ---------------- Artists ----------------
+
+@Composable
+internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
+    val listState = rememberLazyListState()
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+    val shown = remember(vm.artists, favoritesOnly, vm.favoriteArtistKeys) {
+        if (favoritesOnly) vm.artists.filter { vm.isFavorite(it) } else vm.artists
+    }
+    val scope = rememberCoroutineScope()
+    val showIndex = shown.size > 20
+    val artistLetters = remember(shown) { letterPositions(shown) { it.name } }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(nav, "Artists", listState.pastTitle()) {
+            SortFilterButton<String>(
+                sorts = emptyList(), sortLabel = { it }, currentSort = null, onSort = {},
+                favoritesOnly = favoritesOnly, onFavoritesOnly = { favoritesOnly = it },
+            )
+        }
+        Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().padding(end = if (showIndex) 16.dp else 0.dp), state = listState) {
+            item {
+                Column {
+                    LargeTitle("Artists")
+                    ActiveFilters(favoritesOnly, { favoritesOnly = false }, null, {})
+                }
+            }
+            if (shown.isEmpty()) {
+                item {
+                    Text(
+                        if (favoritesOnly) "No favorite artists yet. Tap the star on an artist's page." else "No artists yet.",
+                        color = Secondary, modifier = Modifier.padding(20.dp)
+                    )
+                }
+            }
+            items(shown, key = { Sorting.nameKey(it.name) }) { artist ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.open("artist/${artist.name}") }
+                        .height(64.dp).padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Artwork(artist.albums.firstOrNull()?.songs?.firstOrNull()?.id, 48.dp, corner = 24.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            // Name and star share the space; the arrow always sits at the right edge.
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    artist.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (vm.isFavorite(artist)) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(Icons.Filled.Star, contentDescription = "Favorite", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Secondary)
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+            }
+        }
+        if (showIndex) {
+            AlphabetIndex(artistLetters, Modifier.matchParentSize()) { i ->
+                scope.launch { listState.scrollToItem(i + 1) } // +1: the header
+            }
+        }
+        }
+    }
+}
+
+@Composable
+internal fun ArtistPage(controller: MediaController?, vm: AppViewModel, artist: Artist, nav: LibraryNav) {
+    val gridState = rememberLazyGridState()
+    Column(Modifier.fillMaxSize()) {
+        BackBar(nav, artist.name, gridState.pastTitle()) {
+            FavoriteToggle(vm.isFavorite(artist), artist.name) { vm.toggleFavorite(artist) }
+            SongMenu(listQueueActions(vm, controller, artist.songs, nav))
+        }
+        AlbumGrid(
+            vm = vm,
+            state = gridState,
+            albums = artist.albums,
+            subtitle = { if (it.year > 0) it.year.toString() else "" },
+            onOpen = { nav.open("album/${it.id}") },
+            header = {
+                Column {
+                    LargeTitle(artist.name, horizontal = 4.dp)
+                    PlayShuffleRow(vm, controller, artist.songs, Modifier.padding(top = 4.dp, bottom = 12.dp))
+                    Text("Albums", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+// ---------------- Albums ----------------
+
+@Composable
+internal fun AlbumsPage(vm: AppViewModel, nav: LibraryNav) {
+    val gridState = rememberLazyGridState()
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var artistName by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickArtist by remember { mutableStateOf(false) }
+    var source by rememberSaveable { mutableStateOf(SourceFilter.All) }
+    val shown = remember(vm.albums, vm.albumSort, favoritesOnly, artistName, vm.favoriteAlbumIds, source, vm.downloadStates) {
+        val key = artistName?.let { Sorting.nameKey(it) }
+        Sorting.sortAlbums(vm.albums, vm.albumSort).filter { a ->
+            (!favoritesOnly || a.id in vm.favoriteAlbumIds) && (key == null || Sorting.nameKey(a.artist) == key) &&
+                a.songs.any { source.matches(it) }
+        }
+    }
+    val scope = rememberCoroutineScope()
+    // A–Z by artist, when albums are sorted by artist.
+    val showIndex = vm.albumSort == AlbumSort.Artist && shown.size > 20
+    val albumLetters = remember(shown) { letterPositions(shown) { it.artist } }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(nav, "Albums", gridState.pastTitle()) {
+            SortFilterButton(
+                sorts = AlbumSort.entries, sortLabel = { it.label }, currentSort = vm.albumSort, onSort = { vm.changeAlbumSort(it) },
+                favoritesOnly = favoritesOnly, onFavoritesOnly = { favoritesOnly = it },
+                artistName = artistName, onPickArtist = { pickArtist = true }, onClearArtist = { artistName = null },
+                source = if (vm.hasStreaming) source else null, onSource = { source = it },
+            )
+        }
+        Box(Modifier.fillMaxSize()) {
+                AlbumGrid(
+            modifier = Modifier.padding(end = if (showIndex) 12.dp else 0.dp),
+            vm = vm,
+            state = gridState,
+            albums = shown,
+            subtitle = { a ->
+                when (vm.albumSort) {
+                    AlbumSort.YearNewest, AlbumSort.YearOldest -> listOfNotNull(a.year.takeIf { it > 0 }?.toString(), a.artist).joinToString(" · ")
+                    else -> a.artist
+                }
+            },
+            onOpen = { nav.open("album/${it.id}") },
+            header = {
+                Column {
+                    LargeTitle("Albums", horizontal = 4.dp)
+                    ActiveFilters(favoritesOnly, { favoritesOnly = false }, artistName, { artistName = null }, source, { source = SourceFilter.All })
+                    if (shown.isEmpty()) Text("No albums match.", color = Secondary, modifier = Modifier.padding(vertical = 16.dp))
+                }
+            }
+        )
+        if (showIndex) {
+            AlphabetIndex(albumLetters, Modifier.matchParentSize()) { i ->
+                scope.launch { gridState.scrollToItem(i + 1) } // +1: the header
+            }
+        }
+        }
+    }
+    if (pickArtist) {
+        ArtistPickerDialog(vm.artists, onPick = { artistName = it?.name; pickArtist = false }, onDismiss = { pickArtist = false })
+    }
+}
+
+@Composable
+private fun AlbumGrid(
+    vm: AppViewModel,
+    state: LazyGridState,
+    albums: List<Album>,
+    subtitle: (Album) -> String,
+    onOpen: (Album) -> Unit,
+    header: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        state = state,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) { header() }
+        items(albums.size, key = { albums[it].id }) { i ->
+            AlbumCell(vm, albums[i], subtitle, onOpen)
+        }
+    }
+}
+
+/** One album in a two-column grid: cover (with favorite and source marks), title, subtitle. */
+@Composable
+private fun AlbumCell(vm: AppViewModel, album: Album, subtitle: (Album) -> String, onOpen: (Album) -> Unit, modifier: Modifier = Modifier) {
+            Column(modifier.fillMaxWidth().bouncyClickable { onOpen(album) }) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    Artwork(album.songs.firstOrNull()?.id, maxWidth, corner = 8.dp)
+                    if (vm.isFavorite(album)) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Star, contentDescription = "Favorite", tint = Color.White, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                    val where = albumSource(album)
+                    if (where != null) {
+                        Box(
+                            Modifier.align(Alignment.TopStart).padding(6.dp).size(24.dp).clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                if (where == SongSource.Streaming) Icons.Outlined.Cloud else Icons.Filled.DownloadDone,
+                                contentDescription = where.label, tint = Color.White, modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(album.title, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle(album), fontSize = 13.sp, color = Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+}
+
+// ---------------- Downloaded ----------------
+
+internal const val NOTHING_DOWNLOADED =
+    "Nothing downloaded yet. Download songs or albums from your server with the ⋯ menu, " +
+        "or the download button on an album, to play them without a connection."
+
+/** Albums with downloaded songs, newest download first. */
+private fun downloadedAlbums(vm: AppViewModel): List<Album> =
+    vm.albums.mapNotNull { a ->
+        val newest = a.songs.filter { vm.isDownloaded(it) }.maxOfOrNull { Downloads.orderOf(it.id) } ?: return@mapNotNull null
+        a to newest
+    }.sortedByDescending { it.second }.map { it.first }
+
+/**
+ * Like Apple Music's Downloaded page: Artists, Albums and Songs (only what's downloaded from your
+ * server), then the albums you downloaded most recently.
+ */
+@Composable
+internal fun DownloadedPage(vm: AppViewModel, nav: LibraryNav) {
+    val gridState = rememberLazyGridState()
+    val recent = remember(vm.albums, vm.downloadStates) { downloadedAlbums(vm).take(24) }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(nav, "Downloaded", showTitle = true)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    LibraryRow("Artists", Icons.Filled.Mic) { nav.open("downloaded/artists") }
+                    LibraryRow("Albums", Icons.Filled.Album) { nav.open("downloaded/albums") }
+                    LibraryRow("Songs", Icons.Filled.MusicNote) { nav.open("downloaded/songs") }
+                }
+            }
+            if (recent.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        NOTHING_DOWNLOADED,
+                        color = Secondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                }
+            } else {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        "Recently Downloaded", fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 20.dp, top = 20.dp)
+                    )
+                }
+                items(recent.size, key = { recent[it].id }) { i ->
+                    // Two columns with the usual 16 dp edges and a 16 dp gap between them.
+                    val left = i % 2 == 0
+                    AlbumCell(
+                        vm, recent[i], subtitle = { it.artist }, onOpen = { nav.open("album/${it.id}") },
+                        modifier = Modifier.padding(start = if (left) 16.dp else 8.dp, end = if (left) 8.dp else 16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DownloadedAlbumsPage(vm: AppViewModel, nav: LibraryNav) {
+    val gridState = rememberLazyGridState()
+    val shown = remember(vm.albums, vm.albumSort, vm.downloadStates) {
+        Sorting.sortAlbums(vm.albums, vm.albumSort).filter { a -> a.songs.any { vm.isDownloaded(it) } }
+    }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(nav, "Downloaded Albums", gridState.pastTitle())
+        AlbumGrid(
+            vm = vm, state = gridState, albums = shown,
+            subtitle = { a ->
+                val n = a.songs.count { vm.isDownloaded(it) }
+                if (n == a.songs.size) a.artist else "${a.artist} · $n of ${a.songs.size} downloaded"
+            },
+            onOpen = { nav.open("album/${it.id}") },
+            header = {
+                Column {
+                    LargeTitle("Downloaded Albums", horizontal = 4.dp)
+                    if (shown.isEmpty()) Text("No downloaded albums yet.", color = Secondary, modifier = Modifier.padding(vertical = 16.dp))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+internal fun DownloadedArtistsPage(vm: AppViewModel, nav: LibraryNav) {
+    val listState = rememberLazyListState()
+    val shown = remember(vm.artists, vm.downloadStates) {
+        vm.artists.mapNotNull { a -> a.songs.count { vm.isDownloaded(it) }.takeIf { it > 0 }?.let { a to it } }
+    }
+    Column(Modifier.fillMaxSize()) {
+        BackBar(nav, "Downloaded Artists", listState.pastTitle())
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            item { LargeTitle("Downloaded Artists") }
+            if (shown.isEmpty()) item { Text("No downloaded artists yet.", color = Secondary, modifier = Modifier.padding(20.dp)) }
+            items(shown, key = { Sorting.nameKey(it.first.name) }) { (artist, count) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.open("artist/${artist.name}") }.height(64.dp).padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Artwork(artist.albums.firstOrNull()?.songs?.firstOrNull()?.id, 48.dp, corner = 24.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(artist.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(songCount(count), fontSize = 13.sp, color = Secondary)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Secondary)
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AlbumPage(
+    vm: AppViewModel,
+    controller: MediaController?,
+    album: Album,
+    groupColors: Map<Long, GroupTag>,
+    nav: LibraryNav,
+) {
+    val ids = remember(album) { album.songs.map { it.id } }
+    val listState = rememberLazyListState()
+    Column(Modifier.fillMaxSize()) {
+        BackBar(nav, album.title, listState.firstVisibleItemIndex > 0) {
+            IconButton(onClick = { nav.addToPlaylist(album.songs, null) }) {
+                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add album to a playlist", tint = MaterialTheme.colorScheme.primary)
+            }
+            FavoriteToggle(vm.isFavorite(album), album.title) { vm.toggleFavorite(album) }
+            SongMenu(
+                listQueueActions(vm, controller, album.songs, nav) +
+                    if (album.songs.any { RemoteLibrary.isRemote(it.id) }) emptyList() else listOf(
+                        "Edit album info" to { nav.editAlbum(album) },
+                        "Suggest missing info" to { nav.open("suggest/album:${album.id}") },
+                        "Add or change artwork" to { nav.editArtwork(album) },
+                    )
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            item {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.shadow(16.dp, RoundedCornerShape(10.dp))) {
+                        Artwork(album.songs.firstOrNull()?.id, 240.dp, corner = 10.dp)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        album.title, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+                    Text(
+                        album.artist, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp).clickable { nav.open("artist/${album.artist}") }
+                    )
+                    album.year.takeIf { it > 0 }?.let { Text(it.toString(), fontSize = 14.sp, color = Secondary) }
+                    PlayShuffleRow(vm, controller, album.songs, Modifier.padding(16.dp), showDownload = true)
+                }
+            }
+            itemsIndexed(album.songs, key = { _, s -> s.id }) { index, song ->
+                val (up, down) = joins(ids, index, groupColors)
+                SongRow(
+                    song = song,
+                    groupColor = groupColors[song.id]?.color,
+                    joinTop = up,
+                    joinBottom = down,
+                    trackNumber = song.trackNumber,
+                    subtitle = if (song.artist != album.artist) song.artist else formatTime(song.durationMs),
+                    onClick = { controller?.playList(album.songs, index) },
+                    trailing = {
+                        SongMenu(songActions(vm, controller, nav, song, onAlbumPage = true))
+                    }
+                )
+            }
+            // Song count and total length at the bottom, as on playlists (and Apple Music).
+            item(key = "length") {
+                Text(
+                    playlistLengthText(album.songs), fontSize = 14.sp, color = Secondary,
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 32.dp)
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,165 @@
+package com.linkedplayer.shared
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LibrarySyncTest {
+    private val empty = SyncData()
+
+    @Test fun firstSyncCombinesBothSides() {
+        val local = SyncData(favorites = listOf("a", "b"), favoriteArtists = listOf("x"))
+        val remote = SyncData(favorites = listOf("c", "a"), favoriteArtists = listOf("y"))
+        val out = SyncMerge.merge(empty, local, remote)
+        assertEquals(listOf("c", "a", "b"), out.favorites)
+        assertEquals(listOf("x", "y"), out.favoriteArtists)
+    }
+
+    @Test fun removalOnThisDeviceWins() {
+        val base = SyncData(favorites = listOf("a", "b"))
+        val local = SyncData(favorites = listOf("b"))   // unfavorited "a" here
+        val remote = SyncData(favorites = listOf("a", "b"))
+        assertEquals(listOf("b"), SyncMerge.merge(base, local, remote).favorites)
+    }
+
+    @Test fun removalOnOtherDeviceWins() {
+        val base = SyncData(favorites = listOf("a", "b"), favoriteAlbums = listOf("al"))
+        val local = SyncData(favorites = listOf("a", "b"), favoriteAlbums = listOf("al"))
+        val remote = SyncData(favorites = listOf("a"), favoriteAlbums = emptyList())
+        val out = SyncMerge.merge(base, local, remote)
+        assertEquals(listOf("a"), out.favorites)
+        assertEquals(emptyList<String>(), out.favoriteAlbums)
+    }
+
+    @Test fun nothingChangedStaysTheSame() {
+        val data = SyncData(
+            favorites = listOf("a"), favoriteAlbums = listOf("al"), groups = listOf(SyncGroup("g", listOf("a", "b"))),
+            playlists = listOf(SyncPlaylist("p", "Mix", songs = listOf("a", "b"))),
+            plays = listOf(SyncPlay("a", 10)), history = listOf(SyncHistoryEntry("a", 1000)),
+        )
+        assertEquals(data, SyncMerge.merge(data, data, data))
+    }
+
+    @Test fun playlistDeletedHereStaysDeleted() {
+        val p = SyncPlaylist("p", "Mix", songs = listOf("a"))
+        val base = SyncData(playlists = listOf(p))
+        val out = SyncMerge.merge(base, SyncData(), base)
+        assertTrue(out.playlists.isEmpty())
+    }
+
+    @Test fun playlistDeletedHereButEditedElsewhereIsKept() {
+        val p = SyncPlaylist("p", "Mix", songs = listOf("a"))
+        val edited = p.copy(songs = listOf("a", "b"))
+        val out = SyncMerge.merge(SyncData(playlists = listOf(p)), SyncData(), SyncData(playlists = listOf(edited)))
+        assertEquals(listOf(edited), out.playlists)
+    }
+
+    @Test fun playlistEditedOnBothSidesCombinesChanges() {
+        val base = SyncPlaylist("p", "Mix", songs = listOf("a", "b", "c"))
+        val local = base.copy(name = "Road trip", songs = listOf("c", "a", "b"))       // renamed + reordered here
+        val remote = base.copy(favorite = true, songs = listOf("a", "b", "c", "d"))   // starred + song added there
+        val out = SyncMerge.merge(SyncData(playlists = listOf(base)), SyncData(playlists = listOf(local)), SyncData(playlists = listOf(remote))).playlists.single()
+        assertEquals("Road trip", out.name)
+        assertTrue(out.favorite)
+        assertEquals(listOf("c", "a", "b", "d"), out.songs)
+    }
+
+    @Test fun songRemovedFromPlaylistElsewhereGoes() {
+        val base = SyncPlaylist("p", "Mix", songs = listOf("a", "b", "c"))
+        val local = base.copy(name = "New name")
+        val remote = base.copy(songs = listOf("a", "c"))
+        val out = SyncMerge.merge(SyncData(playlists = listOf(base)), SyncData(playlists = listOf(local)), SyncData(playlists = listOf(remote))).playlists.single()
+        assertEquals(listOf("a", "c"), out.songs)
+        assertEquals("New name", out.name)
+    }
+
+    @Test fun aSongStaysInOneGroup() {
+        val local = SyncData(groups = listOf(SyncGroup("g1", listOf("a", "b"))))
+        val remote = SyncData(groups = listOf(SyncGroup("g2", listOf("b", "c"))))
+        val out = SyncMerge.merge(empty, local, remote)
+        // g1 keeps "b"; g2 is left with just "c", so it goes.
+        assertEquals(listOf(SyncGroup("g1", listOf("a", "b"))), out.groups)
+    }
+
+    @Test fun playsFromBothDevicesAddUp() {
+        val local = SyncData(plays = listOf(SyncPlay("a", 100), SyncPlay("b", 300)))
+        val remote = SyncData(plays = listOf(SyncPlay("a", 100), SyncPlay("c", 200)))
+        assertEquals(listOf(100L, 200L, 300L), SyncMerge.merge(empty, local, remote).plays.map { it.start })
+    }
+
+    @Test fun clearedHistoryStaysCleared() {
+        val old = SyncHistoryEntry("a", 1_000)
+        val newer = SyncHistoryEntry("b", 5_000)
+        val local = SyncData(history = emptyList(), historyClearedAt = 2_000)
+        val remote = SyncData(history = listOf(old, newer))
+        val out = SyncMerge.merge(SyncData(history = listOf(old)), local, remote)
+        assertEquals(listOf(newer), out.history)
+        assertEquals(2_000L, out.historyClearedAt)
+    }
+
+    @Test fun historyKeepsTheLast500() {
+        val many = (1..600L).map { SyncHistoryEntry("s$it", it) }
+        val out = SyncMerge.merge(empty, SyncData(history = many), empty)
+        assertEquals(500, out.history.size)
+        assertEquals(101L, out.history.first().at)
+    }
+
+    @Test fun aPlaylistIsNeverMostlyWipedOutBySync() {
+        val all = (1..400).map { "s$it" }
+        val base = SyncPlaylist("p", "Big", songs = all)
+        // The other device sent a version missing 317 songs (it couldn't see them).
+        val remote = base.copy(songs = all.take(83))
+        val out = SyncMerge.merge(SyncData(playlists = listOf(base)), SyncData(playlists = listOf(base)), SyncData(playlists = listOf(remote)))
+        assertEquals(400, out.playlists.single().songs.size)
+        // This device lost sight of them: the same.
+        val out2 = SyncMerge.merge(SyncData(playlists = listOf(base)), SyncData(playlists = listOf(remote)), SyncData(playlists = listOf(base)))
+        assertEquals(400, out2.playlists.single().songs.size)
+    }
+
+    @Test fun removingAFewSongsStillWorks() {
+        val all = (1..400).map { "s$it" }
+        val base = SyncPlaylist("p", "Big", songs = all)
+        val remote = base.copy(songs = all.drop(10))
+        val out = SyncMerge.merge(SyncData(playlists = listOf(base)), SyncData(playlists = listOf(base)), SyncData(playlists = listOf(remote)))
+        assertEquals(390, out.playlists.single().songs.size)
+    }
+
+    @Test fun jsonRoundTrip() {
+        val env = SyncEnvelope(rev = 3, writer = "w", data = SyncData(
+            favorites = listOf("a"), groups = listOf(SyncGroup("g", listOf("a", "b"), color = -65536)),
+            playlists = listOf(SyncPlaylist("p", "Mix", "desc", true, listOf("a"), art = "AAAA")),
+            plays = listOf(SyncPlay("a", 5, 200)), history = listOf(SyncHistoryEntry("a", 9)), historyClearedAt = 1,
+        ))
+        assertEquals(env, SyncJson.decode(SyncJson.encode(env)))
+        // Unknown fields from a newer version are ignored.
+        assertEquals(SyncData(favorites = listOf("a")), SyncJson.decodeData("""{"favorites":["a"],"somethingNew":1}"""))
+    }
+}
+
+class ShuffleIdsTest {
+    @Test fun groupsStayTogetherInOrder() {
+        val ids = (1..20).map { "s$it" }
+        val out = linkedShuffleIds(ids, ids.map { "Artist" }, listOf(listOf("s3", "s1", "s2")), smart = false)
+        assertEquals(ids.toSet(), out.toSet())
+        val at = out.indexOf("s3")
+        assertEquals(listOf("s3", "s1", "s2"), out.subList(at, at + 3))
+    }
+}
+
+class HistoryShareTest {
+    @Test fun partsAndNames() {
+        val items = (1..60_000L).map { HistoryItem(it, "A", "S$it") }
+        val parts = HistoryShare.parts("me", items)
+        assertEquals(listOf(25_000, 25_000, 10_000), parts.map { it.items.size })
+        assertEquals(1L, parts[0].items.first().time)
+        assertEquals(3, HistoryShare.partOf(HistoryShare.nameFor(3)))
+        assertEquals(null, HistoryShare.partOf("Something else"))
+    }
+
+    @Test fun roundTripAndMerge() {
+        val part = HistoryPart("me", 1, listOf(HistoryItem(5, "A", "B", "C"), HistoryItem(6, "D", "E")))
+        assertEquals(part, HistoryShare.decode(HistoryShare.encode(part)))
+        val merged = HistoryShare.merge(listOf(HistoryItem(3, "x", "y"), HistoryItem(5, "A", "B")), part.items)
+        assertEquals(listOf(3L, 5L, 6L), merged.map { it.time })
+    }
+}

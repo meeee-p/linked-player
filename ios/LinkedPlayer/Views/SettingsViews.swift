@@ -1,0 +1,286 @@
+import SwiftUI
+import SafariServices
+
+// MARK: Server tab
+
+struct ServerView: View {
+    @Environment(AppModel.self) private var model
+    @State private var url = ""
+    @State private var user = ""
+    @State private var password = ""
+    @State private var connecting = false
+    @State private var syncOn = SyncEngine.enabled
+    @State private var cacheMB = StreamCache.limitMB
+    @State private var cacheNote = ""
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            if let c = model.server {
+                Section {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Connected as \(c.user)").font(.headline)
+                        Text(c.url).font(.subheadline).foregroundStyle(.secondary)
+                        Text("\(songCount(model.serverSongs.count)) from the server").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        Task { await model.syncLibrary(); await SyncEngine.shared.sync(model) }
+                    } label: {
+                        HStack { Text("Sync Now"); Spacer(); if model.librarySyncing { ProgressView() } }
+                    }
+                    .disabled(model.librarySyncing)
+                    if let s = model.libraryStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                    Button("Disconnect", role: .destructive) { model.disconnect() }
+                }
+                Section {
+                    Toggle("Keep in sync through the server", isOn: $syncOn)
+                        .onChange(of: syncOn) { _, on in
+                            SyncEngine.enabled = on
+                            if on { Task { await SyncEngine.shared.sync(model) } }
+                        }
+                    if syncOn {
+                        Button {
+                            Task { await SyncEngine.shared.sync(model) }
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text("Sync Now")
+                                    Text(syncStatus).font(.footnote).foregroundStyle(SyncEngine.lastError != nil && !SyncEngine.shared.syncing ? Color.red : Color.secondary)
+                                }
+                                Spacer()
+                                if SyncEngine.shared.syncing { ProgressView() }
+                            }
+                        }
+                        .id(model.syncTick)
+                    }
+                } header: {
+                    Text("Sync")
+                } footer: {
+                    Text("Favorites, playlists, links, play counts and History stay the same as on your Android phone. They're kept on your server in a hidden playlist called \"\(Subsonic.syncPlaylist)\".")
+                }
+                Section {
+                    Picker("Cache size", selection: $cacheMB) {
+                        ForEach([500, 1024, 2048, 5120], id: \.self) { mb in Text(mb < 1024 ? "\(mb) MB" : "\(mb / 1024) GB").tag(mb) }
+                    }
+                    .onChange(of: cacheMB) { _, mb in StreamCache.limitMB = mb; cacheNote = cacheText() }
+                    Button("Clear Cache", role: .destructive) { StreamCache.clear(); cacheNote = cacheText() }
+                    Text(cacheNote).font(.footnote).foregroundStyle(.secondary)
+                } header: {
+                    Text("Song Cache")
+                } footer: {
+                    Text("The next songs in Up Next are saved ahead of time, so they start at once and play again without using data. The oldest go first when it's full.")
+                }
+                Section {
+                    Toggle("Hide server copies of iPhone songs", isOn: $model.hideCopies)
+                    Toggle("Play the better copy", isOn: $model.preferBetterCopy)
+                    if model.hideCopies && model.hiddenCopies > 0 {
+                        Text("\(model.hiddenCopies) server songs are also on this iPhone, so only the iPhone's copy is shown.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Library")
+                } footer: {
+                    Text("Play the better copy: when this iPhone's copy is compressed (AAC or MP3) and your server has the song lossless (FLAC, ALAC…), the server's copy plays instead, while streaming quality is Original.")
+                }
+                Section("Streaming Quality on Wi-Fi") {
+                    Picker("Wi-Fi", selection: $model.wifiQuality) {
+                        ForEach(StreamQuality.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                }
+                Section {
+                    Picker("Mobile Data", selection: $model.mobileQuality) {
+                        ForEach(StreamQuality.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                } header: {
+                    Text("Streaming Quality on Mobile Data")
+                } footer: {
+                    Text("If this iPhone can't play an original file, it plays as MP3 320 instead.")
+                }
+            } else {
+                Section {
+                    Text("Stream your own music from your Navidrome (or other Subsonic) server. Use its Tailscale Funnel address (https://…ts.net), so it works without Tailscale on this iPhone.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    TextField("Server address", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Username", text: $user).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Password", text: $password)
+                    Button {
+                        connecting = true
+                        Task {
+                            await model.connect(url: url, user: user, password: password)
+                            password = ""
+                            connecting = false
+                        }
+                    } label: {
+                        HStack { Text("Connect"); Spacer(); if connecting { ProgressView() } }
+                    }
+                    .disabled(connecting || url.isEmpty || user.isEmpty || password.isEmpty)
+                    if let s = model.libraryStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                } footer: {
+                    Text("Your password isn't saved; the app keeps a secure token instead.")
+                }
+            }
+        }
+        .navigationTitle("Server")
+        .onAppear { cacheNote = cacheText() }
+    }
+
+    private func cacheText() -> String {
+        "\(songCount(StreamCache.count)) saved · \(StreamCache.usedMB) MB"
+    }
+
+    private var syncStatus: String {
+        _ = model.syncTick
+        if SyncEngine.shared.syncing { return "Syncing…" }
+        if let e = SyncEngine.lastError { return e }
+        if let d = SyncEngine.lastSynced { return "Last synced " + agoText(d) }
+        return "Not synced yet"
+    }
+}
+
+// MARK: Last.fm tab
+
+struct LastFmView: View {
+    @Environment(LastFmClient.self) private var lastfm
+    @State private var user = ""
+    @State private var password = ""
+    @State private var usePassword = false
+
+    var body: some View {
+        @Bindable var lastfm = lastfm
+        Form {
+            if let name = lastfm.user, lastfm.isSignedIn {
+                Section {
+                    Text("Signed in as \(name)").font(.headline)
+                    if lastfm.pendingCount > 0 {
+                        Button("Send \(lastfm.pendingCount) Waiting Scrobbles") { Task { await lastfm.flush() } }
+                    } else {
+                        Text("All scrobbles sent").foregroundStyle(.secondary)
+                    }
+                    Button("Sign Out", role: .destructive) { lastfm.signOut() }
+                }
+                Section {
+                    Toggle("Love favorites on Last.fm", isOn: $lastfm.loveFavorites)
+                } footer: {
+                    Text("Favoriting a song also marks it as loved on your Last.fm profile.")
+                }
+                Section {
+                    NavigationLink("Listening Stats") { StatsView() }
+                } footer: {
+                    Text("Listening Stats can combine your whole Last.fm history with the plays in Linked Player.")
+                }
+            } else if !lastfm.isConfigured {
+                Text("This build has no Last.fm key, so scrobbling is off.").foregroundStyle(.secondary)
+            } else {
+                Section {
+                    Text("Scrobble what you play, love your favorites, and see all your listening in Listening Stats.").font(.subheadline).foregroundStyle(.secondary)
+                    Button {
+                        Task { await lastfm.signIn() }
+                    } label: {
+                        HStack { Text("Sign in with Last.fm"); Spacer(); if lastfm.busy { ProgressView() } }
+                    }
+                    .disabled(lastfm.busy)
+                    if let s = lastfm.status { Text(s).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Section {
+                    DisclosureGroup("Use username and password instead", isExpanded: $usePassword) {
+                        TextField("Username", text: $user).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("Password", text: $password)
+                        Button("Sign In") { Task { await lastfm.signIn(user: user, password: password); password = "" } }
+                            .disabled(user.isEmpty || password.isEmpty || lastfm.busy)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Last.fm")
+        .sheet(isPresented: Binding(get: { lastfm.signInURL != nil }, set: { if !$0 { lastfm.signInURL = nil } })) {
+            if let url = lastfm.signInURL { SafariView(url: url).ignoresSafeArea() }
+        }
+    }
+}
+
+struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ vc: SFSafariViewController, context: Context) {}
+}
+
+// MARK: Settings tab
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section("Appearance") {
+                Picker("Theme", selection: $model.theme) {
+                    ForEach(ThemeMode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 8) {
+                    ForEach(AccentChoice.allCases) { c in
+                        Circle().fill(c.color).frame(width: 30, height: 30)
+                            .overlay { if model.accent == c { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
+                            .onTapGesture { model.accent = c; Haptics.tap() }
+                            .accessibilityLabel(c.rawValue)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Section {
+                Toggle("Music on this iPhone", isOn: $model.useDeviceLibrary)
+                    .onChange(of: model.useDeviceLibrary) { _, on in if on { Task { await model.loadDeviceLibrary() } } }
+                if model.useDeviceLibrary {
+                    Text(DeviceLibrary.authorized ? "\(songCount(model.deviceSongs.count)) on this iPhone" : "Allow access to your music when asked (or in the iPhone's Settings → Linked).")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Toggle("Smart shuffle (spread artists out)", isOn: $model.smartShuffle)
+                Toggle("Link colors from album art", isOn: $model.artColors)
+                Picker("Sort songs by", selection: $model.songSort) { ForEach(SongSort.allCases) { Text($0.rawValue).tag($0) } }
+                Picker("Sort albums by", selection: $model.albumSort) { ForEach(AlbumSort.allCases) { Text($0.rawValue).tag($0) } }
+            } header: {
+                Text("Library")
+            } footer: {
+                Text("Songs synced from iTunes or Finder play here too. Songs from an Apple Music subscription can't be played by other apps.")
+            }
+            Section("About") {
+                LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                Text("Linked Player: shuffle that keeps your linked songs together and in order.").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .navigationTitle("Settings")
+    }
+}
+
+// MARK: Crash reports
+
+/// Keeps a note when the app crashes (Objective-C exceptions), shown with Copy on the next start.
+enum CrashLog {
+    private static let key = "lastCrash"
+    static var lastCrash: String? { UserDefaults.standard.string(forKey: key) }
+    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+
+    static func install() {
+        NSSetUncaughtExceptionHandler { e in
+            let text = "\(e.name.rawValue): \(e.reason ?? "")\n" + e.callStackSymbols.prefix(40).joined(separator: "\n")
+            UserDefaults.standard.set(text, forKey: "lastCrash")
+            UserDefaults.standard.synchronize()
+        }
+    }
+}
+
+struct CrashSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(CrashLog.lastCrash ?? "").font(.caption.monospaced()).padding()
+            }
+            .navigationTitle("Linked Player Crashed")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Copy") { UIPasteboard.general.string = CrashLog.lastCrash } }
+                ToolbarItem(placement: .confirmationAction) { Button("Close") { CrashLog.clear(); dismiss() } }
+            }
+        }
+    }
+}

@@ -1,0 +1,186 @@
+# Stream your music from anywhere: Navidrome + Tailscale on Arch Linux
+
+This sets up a free music server on your Arch machine that Linked Player can stream from, at home or away. It takes about 15 minutes. The machine needs to stay on (and not suspended) while you're streaming.
+
+Replace `YOU` below with your username.
+
+## 1. Install Navidrome
+
+Navidrome is in the official repos (`extra`), and pulls in `ffmpeg`, which it uses to convert songs for lower-quality streaming.
+
+```sh
+sudo pacman -S navidrome
+```
+
+The package installs:
+
+- `/etc/navidrome/navidrome.toml`: the config file
+- `navidrome.service`: runs as its own `navidrome` user, with data in `/var/lib/navidrome`
+
+## 2. Point it at your music
+
+Edit the config:
+
+```sh
+sudoedit /etc/navidrome/navidrome.toml
+```
+
+Set your music folder (keep anything else that's there):
+
+```toml
+MusicFolder = "/home/YOU/Music"
+Port = 4533
+```
+
+### If your music is in your home folder (most people)
+
+Arch's `navidrome.service` has `ProtectHome=yes`, which hides `/home` from the service, and Arch home folders are private (`700`) by default. Two small changes let Navidrome read your music without opening up the rest of your home folder.
+
+1. Let the service see `/home`, read-only:
+
+   ```sh
+   sudo systemctl edit navidrome
+   ```
+
+   In the editor that opens, add these lines in the marked area, then save:
+
+   ```ini
+   [Service]
+   ProtectHome=read-only
+   ```
+
+2. Give the `navidrome` user read access to just your music. The last line covers files you add later.
+
+   ```sh
+   sudo setfacl -m u:navidrome:x /home/YOU
+   sudo setfacl -R -m u:navidrome:rX /home/YOU/Music
+   sudo find /home/YOU/Music -type d -exec setfacl -d -m u:navidrome:rX {} +
+   ```
+
+**Alternative:** keep the music somewhere outside `/home`, like `/srv/music`. Set `MusicFolder = "/srv/music"`, make the files readable (`sudo chmod -R a+rX /srv/music`), and skip both steps above.
+
+## 3. Start Navidrome
+
+```sh
+sudo systemctl enable --now navidrome
+systemctl status navidrome        # should say "active (running)"
+```
+
+Open http://localhost:4533 in a browser on that machine and create your account (the first account is the admin). Give it a few minutes to scan your library.
+
+If no songs show up, check the log for "permission denied":
+
+```sh
+journalctl -u navidrome -e
+```
+
+## 4. Install Tailscale
+
+Tailscale makes a private, encrypted network between your own devices, so your phone can reach this machine from anywhere without forwarding ports on your router. The personal plan is free.
+
+```sh
+sudo pacman -S tailscale
+sudo systemctl enable --now tailscaled
+sudo tailscale up                 # opens a link to sign in
+tailscale ip -4                   # your machine's Tailscale address, like 100.101.102.103
+```
+
+On your phone, install **Tailscale** from the Play Store and sign in with the **same account**.
+
+**Firewall:** if you run `ufw` or `firewalld`, allow Navidrome on the Tailscale interface only.
+
+```sh
+sudo ufw allow in on tailscale0 to any port 4533 proto tcp
+# or, with firewalld:
+sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0 && sudo firewall-cmd --reload
+```
+
+## 5. Connect Linked Player
+
+1. Make sure Tailscale is switched on in the phone's Tailscale app.
+2. In Linked Player, open the **Server** tab.
+3. Server address: `http://` + the Tailscale address + `:4533`, for example `http://100.101.102.103:4533`.
+4. Enter your Navidrome username and password, and tap **Connect**.
+
+Your server's songs appear in your Library alongside the songs on your phone. The app syncs automatically when it opens; tap **Sync now** after adding a lot of new music.
+
+### Optional: HTTPS address
+
+Traffic over Tailscale is already encrypted. If you'd still like a proper `https://` address:
+
+```sh
+sudo tailscale serve --bg 4533
+tailscale serve status            # shows something like https://yourmachine.your-tailnet.ts.net
+```
+
+Then use that `https://…ts.net` address in the app instead. (You may need to enable HTTPS certificates once in the Tailscale admin console, under DNS.)
+
+### Optional: reach it without Tailscale (Tailscale Funnel)
+
+Funnel makes that same `https://…ts.net` address work from anywhere on the internet, not just on
+devices signed in to Tailscale. That's what lets a device that can't run Tailscale (like the
+watch, once it can stream) reach your server. Your phone can keep using Tailscale as before.
+
+**Before you turn it on:** anyone who finds the address can reach Navidrome's login page, so:
+
+- Use a long, unique password for your Navidrome account (and any other accounts on it).
+- Keep Navidrome updated (`sudo pacman -Syu`).
+- Navidrome already slows down repeated wrong passwords (5 tries per 20 seconds by default).
+
+**Turn it on:**
+
+```sh
+sudo tailscale funnel --bg 4533
+tailscale funnel status           # shows https://yourmachine.your-tailnet.ts.net (Funnel on)
+```
+
+The first time, it may print a link instead and wait: open the link on your phone or another
+computer, sign in to Tailscale, and allow Funnel for this machine (it also turns on HTTPS
+certificates if they're off). Then run the command again.
+
+To check it works, turn off Tailscale on your phone (or use mobile data with Tailscale off) and
+open the address in the phone's browser: you should see the Navidrome login page.
+
+**In the app:** use the `https://…ts.net` address as the server address. It's the same address
+with or without Tailscale: when Tailscale is on, the phone goes straight to the machine; when it's
+off, it goes through Funnel.
+
+**Good to know:**
+
+- Funnel traffic goes through Tailscale's servers, so it can be slower than a direct connection.
+  If Original (lossless) streams stall away from home, pick 320 kbps for mobile data in the app.
+- Funnel only works on ports 443, 8443 and 10000; the command above uses 443 (the normal https).
+- It keeps running after a restart, like `tailscale serve`.
+
+**Turn it off again** (back to Tailscale-only):
+
+```sh
+sudo tailscale serve reset        # removes Funnel and the https address
+sudo tailscale serve --bg 4533    # puts the Tailscale-only https address back
+```
+
+## Keep it running
+
+- **Starts on boot:** `enable --now` above already takes care of that, for both services.
+- **Stop it from sleeping:** on a desktop, turn off automatic suspend in your desktop's power settings. On a dedicated box with no desktop:
+
+  ```sh
+  sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
+  ```
+
+- **Updates:** `sudo pacman -Syu` updates both. Your `systemctl edit` override is kept across updates.
+
+## App settings worth knowing
+
+- **Streaming quality:** separate choices for Wi-Fi and mobile data. Original keeps lossless files lossless; 320/192/128 kbps has the server convert to MP3 (using ffmpeg), which uses less data.
+- **Load ahead:** the next songs in your queue download in the background while you listen, so they start instantly and keep playing through weak signal. "Next 3 songs" is the default.
+- **Song cache:** songs you've played stay on your phone (1 GB by default), so replaying them uses no data.
+
+## Troubleshooting
+
+- **App says it can't reach the server:** check that Tailscale is on, on both devices (`tailscale status` on the machine), and that the machine is awake. Open the same address in your phone's browser; you should see the Navidrome login page.
+- **Funnel address doesn't open without Tailscale:** run `tailscale funnel status` on the machine; it should say Funnel is on. If it only lists the address without Funnel, run `sudo tailscale funnel --bg 4533` again and follow the link it prints. New Funnel addresses can take a few minutes to start working.
+- **Connected, but no songs:** run `journalctl -u navidrome -e`. "permission denied" means step 2 needs redoing for your folder.
+- **Plays counted twice on Last.fm:** Navidrome can also scrobble to Last.fm itself. Turn it off in Navidrome or in the app, not both.
+
+*On Windows, macOS or another distro, use the installers at https://www.navidrome.org/docs/installation/ and https://tailscale.com/download, then follow steps 5 onward.*

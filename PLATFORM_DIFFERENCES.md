@@ -1,0 +1,103 @@
+# Android vs iPhone: what each app does
+
+The iPhone app is meant to match the Android app except where this file says otherwise. **Keep
+it up to date:** when a feature is added to one app, add it to the other or list it here, with
+the reason. "Owner's choice" means the owner decided to leave it out; "iOS limit" means iOS
+doesn't allow it (or not without unreasonable work).
+
+Status (November 2026): first iPhone version built (iPhone app 1.0, with Android 1.65). Not yet
+run on a real iPhone. Server sync (Android 1.63) and combined Last.fm stats (1.64) came first.
+
+## How the iPhone app is built
+
+- **Screens:** SwiftUI, native iOS, for the Apple Music look (large titles, inset grouped lists,
+  context menus, sheets, swipe-back). Flutter was considered and rejected: it imitates iOS
+  controls instead of using them, and shares no code with the Android app.
+- **Shared logic:** Kotlin Multiplatform module `:core` (`core/src/commonMain`, package
+  `com.linkedplayer.shared`; JVM target for Android, `iosArm64`/`iosSimulatorArm64` → static
+  framework `LinkedCore`): linked shuffle (`linkedShuffleIds` for Swift), the play rule
+  (`countsAsPlay`), and **server sync** (`SyncData`/`SyncEnvelope`/`SyncJson`/`SyncMerge`; one
+  copy of the format and merge, so the two apps can't drift apart). The Subsonic client, name
+  matching (`matchKey`) and Listening Stats' joining are written again in Swift (small, and they
+  need the platform's networking/text APIs).
+- **Code:** `ios/` — `project.yml` (XcodeGen; the .xcodeproj is generated in CI), `LinkedPlayer/`
+  `App.swift` (tabs, mini player as the iOS 26 tab bar accessory, sheets), `Core/` (`AppModel`
+  state + library + settings, `Subsonic`, `Sync` = `SyncEngine`, `LastFm`, `Models`, `Support`:
+  device library, network, haptics), `Playback/` (`Player` on AVQueuePlayer, `Artwork`, `Radio`),
+  `Views/`. Swift 5 language mode. Data in Application Support/LinkedPlayer (`library.json` =
+  `LibraryState`, `server_library.json`, `sync_base.json`, `queue.json`, `scrobble_queue.json`,
+  `lastfm_history.json`); settings in UserDefaults.
+- **CI:** the `ios` job (macos-26, Xcode 26) runs `./gradlew :core:linkReleaseFrameworkIosArm64`,
+  `xcodegen generate`, `xcodebuild … CODE_SIGNING_ALLOWED=NO`, zips `Payload/LinkedPlayer.app`
+  into `LinkedPlayer.ipa`; the `release` job attaches it when it built. Only the Mac runner can
+  compile Swift (no Swift toolchain reachable from the cloud container): read the job log's
+  `error:` lines.
+- **Playback:** Swift on Apple's audio framework (AVFoundation), with lock screen / Control
+  Center controls (`MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`) and background audio.
+- **Install:** an unsigned `LinkedPlayer.ipa` from each GitHub release, installed with SideStore
+  (see `IOS_SETUP.md`). Built on a GitHub Actions Mac runner; no Mac or iPhone in the loop, so the
+  owner tests every build.
+- **Library and favorites stay in sync through the Navidrome server** (both apps), instead of
+  backup files.
+
+## Left out of the iPhone app
+
+| Feature (Android) | Why |
+|---|---|
+| Downloading server songs for offline listening, the Downloaded page, download file names | Owner's choice. |
+| Equalizer, headphone EQ import (PEQdB / AutoEq / APO) | Owner's choice (would need a custom audio engine). |
+| Volume leveling (ReplayGain / scanned) and the loudness scan | Owner's choice (same reason). |
+| Smooth volume (fine in-app trim) | Owner's choice; iOS apps can't set the system volume directly anyway. |
+| Tag editor, album tag editor, Missing Info, Suggest Info, change artwork | iOS limit: apps can't change songs in the iPhone's music library. Owner's choice for the rest. |
+| Backup / restore / automatic backup to a file | Owner's choice: server sync replaces it. |
+| Home-screen widget | Owner's choice (with SideStore a widget would also use up one of the 3 app slots). |
+| Android Auto / CarPlay | Owner's choice. |
+| Wear OS app / Apple Watch app, and everything watch-related (Settings → Watch, "Playing on your watch") | Owner's choice. |
+| "Load whole songs", the "Songs in the cache" page, the cache ring in the source pill | Not built: AVPlayer has no simple disk cache for a playing stream (it needs a custom resource loader). |
+| DLNA casting ("Play on" a HiBy R1 etc.) | iOS limit: finding players on the Wi-Fi (SSDP multicast) needs Apple's multicast entitlement, which a free SideStore account can't have. AirPlay and Bluetooth work through the AirPlay button in Now Playing instead. |
+| Import play counts from Last.fm, sync loved tracks ↔ favorites | Not built yet (Listening Stats → Everything shows the Last.fm history instead). |
+| Playback health (glitch counts) in the quality details | Not built yet. |
+| Crash reports for Swift crashes | Only Objective-C exceptions are caught (iOS doesn't let apps catch Swift crashes themselves). |
+
+## Works differently on the iPhone
+
+| Feature | Android | iPhone |
+|---|---|---|
+| Music on the device | Every audio file on the phone (MediaStore), editable | The iPhone's music library (synced from iTunes / Finder), read-only, after the owner allows access once. Apple Music subscription downloads (copy-protected) can't be played by third-party apps (iOS limit). |
+| Song ids for device songs | MediaStore id | The library's persistent id. Links/favorites/playlists match device songs to server songs by title / artist / album (`Dedup.matchKey`), so one link covers both copies. |
+| Lock screen, notification | Media3 notification + lock screen, headset/car resume | Lock screen + Control Center + headphone buttons. |
+| Last.fm sign-in | Chrome custom tab | Safari sheet (`SFSafariViewController`) with the same token flow; close it once access is allowed. |
+| Streaming an original file the phone can't play | ExoPlayer plays nearly everything | AVPlayer can't play some formats (e.g. some FLAC/Opus/WMA): the song is retried as MP3 320 automatically. |
+| Volume | Smooth in-app slider + phone volume | The system volume slider (`MPVolumeView`). |
+| Mini player | Above the bottom tabs | iOS 26 tab bar accessory (the bar above the tabs, as in Apple Music). |
+| A–Z index bar | Songs (Title and Artist sorts), Albums by artist, Artists | Songs (Title and Artist sorts) and Artists. |
+| Song filters | Favorites, one artist, Where (everything / on this phone / streaming only) | Favorites and Where; no one-artist filter yet. |
+| Song cache | Every streamed song is saved as it plays (ExoPlayer cache) | The next 2 songs in Up Next are downloaded ahead and then play from the file (pill "Saved"); a song started cold streams without being saved. Size 500 MB–5 GB, Clear, in the Server tab (`StreamCache.swift`). |
+| Linking songs | Long-press to select | Songs page / playlist → Select (or Edit) → pick songs top to bottom → Link. |
+
+## Same on both
+
+Everything else in the Android app's feature list is on the iPhone too (built in 1.0 unless the
+tables above say otherwise): Library pages
+(Playlists, Artists, Albums, Songs, Genres, Linked, Recently added, smart playlists,
+Favorites, Listening Stats), search, sort, linked songs (library-wide and
+per playlist, group colors), shuffle and smart shuffle, Now Playing (gestures, quality badge,
+source pill, buffered progress), Up Next and History, Save Up Next as a playlist, song radio,
+sleep timer, A–B loop, resume where you left off, streaming qualities per network, hide server
+copies of device songs, Last.fm (scrobbling, now playing, love, combined Listening Stats), accent
+colors and Light/Dark, crash reports, server sync of favorites/playlists/links/plays/History.
+
+## Decisions (owner, November 2026)
+
+- **Every song on the Android phone is also on the Navidrome server**, so synced playlists,
+  favorites and links can refer to server songs.
+- **The iPhone reaches the server through the Tailscale Funnel address** (public https), not the
+  Tailscale app: iOS runs one VPN at a time and SideStore's LocalDevVPN must be on to refresh.
+- **Play counts, History and Listening Stats are shared** between the two phones. The owner also
+  wants them **combined with Last.fm**: explore all Last.fm scrobbles and see which plays came
+  from Linked Player (either phone) and which from elsewhere.
+- **Device:** iPhone 17 on iOS 26.5 → the iPhone app targets **iOS 26** and newer (newest
+  SwiftUI, Liquid Glass look). SideStore's guide says iOS 26.4+ may need its nightly build for
+  some fixes (see `IOS_SETUP.md`).
+- **Settings stay per phone** (accent, sorts, streaming quality, …); not synced.
+- **Same Last.fm account on both phones**; each scrobbles what it plays.

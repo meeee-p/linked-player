@@ -1,0 +1,265 @@
+import Foundation
+import LinkedCore
+
+/// Keeps favorites, playlists, links, plays and History the same as on the Android app, through the
+/// server. The same document and the same merge (shared Kotlin, LinkedCore) as Android's
+/// ServerSync: one hidden playlist whose description is "IPS1:" + base64(raw DEFLATE(JSON)), merged
+/// three ways against the state after the last sync, so each device's own changes win.
+/// Songs are named by server ids; an iPhone song uses its server copy's id (or stays out of sync).
+@MainActor
+final class SyncEngine {
+    static let shared = SyncEngine()
+    private static let prefix = "IPS1:"
+
+    private var pending: Task<Void, Never>?
+    private var running = false
+
+    var syncing: Bool { running }
+
+    static var lastSynced: Date? {
+        get { UserDefaults.standard.object(forKey: "syncLast") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "syncLast") }
+    }
+    static var lastError: String? {
+        get { UserDefaults.standard.string(forKey: "syncError") }
+        set { UserDefaults.standard.set(newValue, forKey: "syncError") }
+    }
+    static var enabled: Bool {
+        get { UserDefaults.standard.object(forKey: "syncEnabled") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "syncEnabled") }
+    }
+
+    private static var deviceId: String {
+        if let id = UserDefaults.standard.string(forKey: "syncDevice") { return id }
+        let id = UUID().uuidString
+        UserDefaults.standard.set(id, forKey: "syncDevice")
+        return id
+    }
+
+    /// Forgets the last sync (another server or user, or disconnecting).
+    static func reset() {
+        try? FileManager.default.removeItem(at: Files.url("sync_base.json"))
+        UserDefaults.standard.removeObject(forKey: "syncLast")
+        UserDefaults.standard.removeObject(forKey: "syncError")
+    }
+
+    /// Syncs about half a minute after a change, so several quick edits go in one sync.
+    func syncSoon(_ model: AppModel) {
+        pending?.cancel()
+        pending = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            if Task.isCancelled { return }
+            await self?.sync(model)
+        }
+    }
+
+    func sync(_ model: AppModel) async {
+        guard let c = model.server, Self.enabled, !running, model.libraryReady else { return }
+        running = true
+        model.syncStatusChanged()
+        defer {
+            running = false
+            model.syncStatusChanged()
+        }
+        do {
+            let before = model.state
+            let mine = toSync(before, model)
+            let base = readBase(c)
+            var merged: SyncData? = nil
+            for _ in 0..<3 {
+                let remote = try await Subsonic.readSyncData(c)
+                let remoteEnv = try remote.map { try decode($0.text) } ?? Self.emptyEnvelope()
+                let result = SyncMerge.shared.merge(base: base, local: mine, remote: remoteEnv.data)
+                if remote != nil && result.isEqual(remoteEnv.data) {
+                    merged = result
+                    break
+                }
+                let text = try encode(SyncEnvelope(format: 1, rev: remoteEnv.rev + 1, writer: Self.deviceId, data: result))
+                let id = try await Subsonic.writeSyncData(c, id: remote?.id, text: text)
+                let check = try await Subsonic.readSyncData(c)
+                if check?.id == id && check?.text == text {
+                    merged = result
+                    break
+                }
+                let other = check.flatMap { try? decode($0.text) }
+                if other == nil || other?.writer == Self.deviceId {
+                    throw SubsonicError(message: "Your server didn't keep the sync data whole, so nothing was changed.")
+                }
+                // Another device wrote at the same moment: merge again with theirs.
+            }
+            guard let result = merged else { throw SubsonicError(message: "Another device kept syncing at the same time. Try again in a moment.") }
+            writeBase(result, c)
+            // Changed here while syncing? Leave it; the next sync brings both together.
+            if model.state == before {
+                model.replaceFromSync(fromSync(result, before, model))
+            } else {
+                syncSoon(model)
+            }
+            Self.lastSynced = Date()
+            Self.lastError = nil
+        } catch {
+            Self.lastError = error.localizedDescription
+        }
+    }
+
+    // MARK: This iPhone's data ↔ the shared document
+
+    private func key(_ id: String, _ m: AppModel) -> String? {
+        id.hasPrefix("device:") ? m.serverCopyOfDevice[id] : id
+    }
+
+    private func keys(_ ids: [String], _ m: AppModel) -> [String] {
+        var seen = Set<String>()
+        return ids.compactMap { key($0, m) }.filter { seen.insert($0).inserted }
+    }
+
+    private func syncGroups(_ groups: [LinkGroup], _ m: AppModel) -> [SyncGroup] {
+        groups.compactMap { g in
+            let ks = g.songIds.compactMap { key($0, m) }
+            guard ks.count == g.songIds.count else { return nil } // a song not on the server: this iPhone only
+            return SyncGroup(id: g.id, songs: ks, color: g.color.map { KotlinInt(int: Int32(truncatingIfNeeded: $0)) })
+        }
+    }
+
+    func toSync(_ s: LibraryState, _ m: AppModel) -> SyncData {
+        SyncData(
+            favorites: keys(s.favorites, m),
+            favoriteAlbums: s.favoriteAlbums.compactMap { albumKey($0, m) }.sorted(),
+            favoriteArtists: s.favoriteArtists.sorted(),
+            groups: SyncMerge.shared.oneGroupPerSong(groups: syncGroups(s.groups, m)),
+            playlists: s.playlists.map { p in
+                SyncPlaylist(id: p.id, name: p.name, summary: p.description, favorite: p.favorite,
+                             songs: keys(p.songIds, m), groups: SyncMerge.shared.oneGroupPerSong(groups: syncGroups(p.groups, m)),
+                             art: p.art?.base64EncodedString())
+            },
+            plays: s.plays.compactMap { p in key(p.song, m).map { SyncPlay(song: $0, start: p.start, length: p.length) } },
+            history: s.history.filter { $0.at > s.historyClearedAt }.compactMap { h in key(h.song, m).map { SyncHistoryEntry(song: $0, at: h.at) } },
+            historyClearedAt: s.historyClearedAt
+        )
+    }
+
+    /// An album's server id: for an iPhone album, the server album of one of its songs' copies.
+    private func albumKey(_ albumId: String, _ m: AppModel) -> String? {
+        guard albumId.hasPrefix("device-album:") else { return albumId }
+        guard let album = m.albumsById[albumId] else { return nil }
+        for s in album.songs {
+            if let server = m.serverSong(s) { return server.albumId }
+        }
+        return nil
+    }
+
+    private func albumId(_ key: String, _ m: AppModel) -> String {
+        if m.albumsById[key] != nil { return key }
+        // The server album is shown as an iPhone album: find it through a song.
+        if let song = m.serverSongs.first(where: { $0.albumId == key }), let device = m.deviceCopyOfServer[song.id], let s = m.songsById[device] {
+            return s.albumId
+        }
+        return key
+    }
+
+    func fromSync(_ d: SyncData, _ before: LibraryState, _ m: AppModel) -> LibraryState {
+        func ids(_ keys: [String]) -> [String] {
+            var seen = Set<String>()
+            return keys.map { m.canonical($0) }.filter { seen.insert($0).inserted }
+        }
+        /// Puts this iPhone's unsynced songs back where they were.
+        func withUnsynced(_ synced: [String], _ local: [String]) -> [String] {
+            var out = synced
+            for (i, id) in local.enumerated() where key(id, m) == nil && !out.contains(id) {
+                out.insert(id, at: min(i, out.count))
+            }
+            return out
+        }
+        func groups(_ synced: [SyncGroup], _ local: [LinkGroup]) -> [LinkGroup] {
+            let keptLocal = local.filter { g in g.songIds.contains { key($0, m) == nil } }
+            let taken = Set(keptLocal.flatMap(\.songIds))
+            let fromServer = synced.map { g in
+                LinkGroup(id: g.id, songIds: ids(g.songs).filter { !taken.contains($0) }, color: g.color.map { Int($0.int32Value) })
+            }.filter { $0.songIds.count >= 2 }
+            return keptLocal + fromServer
+        }
+        let oldPlaylists = Dictionary(before.playlists.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var out = LibraryState()
+        out.favorites = withUnsynced(ids(d.favorites), before.favorites)
+        out.favoriteAlbums = Set(d.favoriteAlbums.map { albumId($0, m) }).union(before.favoriteAlbums.filter { albumKey($0, m) == nil })
+        out.favoriteArtists = Set(d.favoriteArtists)
+        out.groups = groups(d.groups, before.groups)
+        out.playlists = d.playlists.map { sp in
+            let old = oldPlaylists[sp.id]
+            return Playlist(
+                id: sp.id, name: sp.name, description: sp.summary, favorite: sp.favorite,
+                songIds: withUnsynced(ids(sp.songs), old?.songIds ?? []),
+                groups: groups(sp.groups, old?.groups ?? []),
+                art: sp.art.flatMap { Data(base64Encoded: $0) }
+            )
+        }
+        out.plays = d.plays.map { PlayRecord(song: m.canonical($0.song), start: $0.start, length: $0.length) } +
+            before.plays.filter { key($0.song, m) == nil }
+        out.plays.sort { $0.start < $1.start }
+        out.historyClearedAt = d.historyClearedAt
+        out.history = (d.history.map { HistoryEntry(song: m.canonical($0.song), at: $0.at) } +
+            before.history.filter { key($0.song, m) == nil && $0.at > d.historyClearedAt }).sorted { $0.at < $1.at }
+        return out
+    }
+
+    // MARK: The document
+
+    static func emptyEnvelope() -> SyncEnvelope {
+        SyncEnvelope(format: 1, rev: 0, writer: "", data: emptyData())
+    }
+
+    static func emptyData() -> SyncData {
+        SyncData(favorites: [], favoriteAlbums: [], favoriteArtists: [], groups: [], playlists: [], plays: [], history: [], historyClearedAt: 0)
+    }
+
+    /// [prefix] + base64(raw DEFLATE([text])), as the Android app writes it.
+    nonisolated static func pack(_ prefix: String, _ text: String) -> String? {
+        guard let raw = text.data(using: .utf8), let packed = try? (raw as NSData).compressed(using: .zlib) else { return nil }
+        return prefix + (packed as Data).base64EncodedString()
+    }
+
+    nonisolated static func unpack(_ prefix: String, _ text: String) -> String? {
+        guard text.hasPrefix(prefix), let packed = Data(base64Encoded: String(text.dropFirst(prefix.count))),
+              let raw = try? (packed as NSData).decompressed(using: .zlib) else { return nil }
+        return String(data: raw as Data, encoding: .utf8)
+    }
+
+    func encode(_ env: SyncEnvelope) throws -> String {
+        let json = SyncJson.shared.encode(envelope: env)
+        guard let raw = json.data(using: .utf8),
+              let packed = try? (raw as NSData).compressed(using: .zlib) else {
+            throw SubsonicError(message: "Couldn't pack the sync data.")
+        }
+        return Self.prefix + (packed as Data).base64EncodedString()
+    }
+
+    func decode(_ text: String) throws -> SyncEnvelope {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Self.emptyEnvelope() }
+        guard text.hasPrefix(Self.prefix) else {
+            throw SubsonicError(message: "The sync data on the server is from a newer version of the app. Update the app.")
+        }
+        guard let packed = Data(base64Encoded: String(text.dropFirst(Self.prefix.count))),
+              let raw = try? (packed as NSData).decompressed(using: .zlib),
+              let json = String(data: raw as Data, encoding: .utf8) else {
+            throw SubsonicError(message: "The sync data on the server couldn't be read.")
+        }
+        return try SyncJson.shared.decode(text: json)
+    }
+
+    // MARK: The state after the last sync, per server and user
+
+    private func baseOwner(_ c: ServerConfig) -> String { c.url + "|" + c.user }
+
+    private func readBase(_ c: ServerConfig) -> SyncData {
+        guard UserDefaults.standard.string(forKey: "syncBaseOwner") == baseOwner(c),
+              let data = try? Data(contentsOf: Files.url("sync_base.json")),
+              let text = String(data: data, encoding: .utf8),
+              let base = try? SyncJson.shared.decodeData(text: text) else { return Self.emptyData() }
+        return base
+    }
+
+    private func writeBase(_ d: SyncData, _ c: ServerConfig) {
+        try? SyncJson.shared.encodeData(data: d).data(using: .utf8)?.write(to: Files.url("sync_base.json"), options: .atomic)
+        UserDefaults.standard.set(baseOwner(c), forKey: "syncBaseOwner")
+    }
+}

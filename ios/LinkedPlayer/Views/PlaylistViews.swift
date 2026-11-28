@@ -1,0 +1,234 @@
+import SwiftUI
+import PhotosUI
+
+struct PlaylistsView: View {
+    @Environment(AppModel.self) private var model
+    @State private var naming = false
+    @State private var newName = ""
+
+    var body: some View {
+        List {
+            Button { naming = true } label: { Label("New Playlist…", systemImage: "plus") }
+            NavigationLink(value: Route.favorites) { smartRow("Favorite Songs", "star.fill") }
+            NavigationLink(value: Route.recentlyAdded) { smartRow("Recently Added", "clock") }
+            NavigationLink(value: Route.mostPlayed) { smartRow("Most Played", "flame") }
+            NavigationLink(value: Route.recentlyPlayed) { smartRow("Recently Played", "play.circle") }
+            NavigationLink(value: Route.neverPlayed) { smartRow("Never Played", "moon.zzz") }
+            ForEach(model.sortedPlaylists) { p in
+                NavigationLink(value: Route.playlist(p.id)) {
+                    HStack(spacing: 12) {
+                        PlaylistArtView(playlist: p, size: 56)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text(p.name)
+                                if p.favorite { Image(systemName: "star.fill").font(.caption2).foregroundStyle(model.accent.color) }
+                            }
+                            Text(songCount(p.songIds.count)).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .swipeActions {
+                    Button(role: .destructive) { model.deletePlaylist(p.id) } label: { Label("Delete", systemImage: "trash") }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle("Playlists")
+        .alert("New Playlist", isPresented: $naming) {
+            TextField("Name", text: $newName)
+            Button("Create") { model.createPlaylist(name: newName); newName = "" }
+            Button("Cancel", role: .cancel) { newName = "" }
+        }
+    }
+
+    private func smartRow(_ title: String, _ icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.title2).foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(model.accent.color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Text(title)
+        }
+    }
+}
+
+struct PlaylistDetailView: View {
+    let playlistId: String
+    @Environment(AppModel.self) private var model
+    @Environment(Player.self) private var player
+    @Environment(UIState.self) private var ui
+    @State private var editing = false
+    @State private var selection = Set<String>()
+    @State private var editingInfo = false
+    @State private var addingMusic = false
+
+    var body: some View {
+        if let p = model.playlist(playlistId) {
+            let songs = model.songs(p.songIds)
+            List(selection: $selection) {
+                VStack(spacing: 10) {
+                    PlaylistArtView(playlist: p, size: 230).shadow(radius: 12, y: 6)
+                        .onTapGesture { editingInfo = true }
+                    Text(p.name).font(.title2.bold()).multilineTextAlignment(.center)
+                    if !p.description.isEmpty { Text(p.description).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                    if !editing { PlayShuffleButtons(songs: songs, playlistId: p.id).padding(.top, 4) }
+                }
+                .frame(maxWidth: .infinity)
+                .listRowSeparator(.hidden)
+                .selectionDisabled()
+                ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
+                    SongRow(song: song, playlistId: p.id) { player.play(songs, startAt: i, playlistId: p.id) }
+                        .tag(song.id)
+                }
+                .onMove { from, to in model.movePlaylistSongs(p.id, from: from, to: to) }
+                .onDelete { offsets in model.removeFromPlaylist(p.id, Set(offsets.map { songs[$0].id })) }
+                if !editing {
+                    Button { addingMusic = true } label: { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(model.accent.color) }
+                        .selectionDisabled()
+                    let missing = Set(p.songIds).count - songs.count
+                    Text(lengthText(songs) + (missing > 0 ? "\n\(songCount(missing)) can't be found: not on this iPhone or your server any more" : ""))
+                        .font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden).selectionDisabled()
+                }
+            }
+            .listStyle(.plain)
+            .environment(\.editMode, .constant(editing ? .active : .inactive))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(editing ? "Done" : "Edit") { editing.toggle(); selection = [] }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { model.toggleFavorite(playlist: p.id) } label: { Label(p.favorite ? "Unfavorite" : "Favorite", systemImage: p.favorite ? "star.slash" : "star") }
+                        Button { editingInfo = true } label: { Label("Edit Name and Image", systemImage: "pencil") }
+                        Button { player.playNext(songs) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                        Button { player.addToQueue(songs) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+                        Button { ui.addToPlaylistExcept = p.id; ui.addToPlaylist = songs } label: { Label("Add to Another Playlist…", systemImage: "text.badge.plus") }
+                        if let seed = songs.randomElement() {
+                            Button { Task { await Radio.start(from: seed) } } label: { Label("Start Radio", systemImage: "dot.radiowaves.left.and.right") }
+                        }
+                        Divider()
+                        Button(role: .destructive) { ui.libraryPath.removeLast(); model.deletePlaylist(p.id) } label: { Label("Delete Playlist", systemImage: "trash") }
+                    } label: { Image(systemName: "ellipsis") }
+                }
+                if editing {
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        SelectionActions(ids: p.songIds.filter { selection.contains($0) }, playlistId: p.id) { editing = false; selection = [] }
+                    }
+                }
+            }
+            .sheet(isPresented: $editingInfo) { PlaylistEditSheet(playlist: p) }
+            .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: p.id) }
+        } else {
+            ContentUnavailableView("Playlist not found", systemImage: "music.note.list")
+        }
+    }
+}
+
+/// Name, description and image of a playlist.
+struct PlaylistEditSheet: View {
+    let playlist: Playlist
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var description = ""
+    @State private var pick: PhotosPickerItem? = nil
+    @State private var newArt: Data? = nil
+    @State private var removeArt = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Spacer()
+                        VStack(spacing: 10) {
+                            if let newArt, let ui = UIImage(data: newArt) {
+                                Image(uiImage: ui).resizable().scaledToFill().frame(width: 160, height: 160).clipShape(RoundedRectangle(cornerRadius: 10))
+                            } else {
+                                PlaylistArtView(playlist: removeArt ? Playlist(id: playlist.id, name: playlist.name, songIds: playlist.songIds) : playlist, size: 160)
+                            }
+                            PhotosPicker("Choose Image", selection: $pick, matching: .images)
+                            if playlist.art != nil || newArt != nil {
+                                Button("Use First Song's Cover", role: .destructive) { newArt = nil; removeArt = true }
+                            }
+                        }
+                        Spacer()
+                    }
+                }
+                Section {
+                    TextField("Name", text: $name)
+                    TextField("Description", text: $description, axis: .vertical)
+                }
+            }
+            .navigationTitle("Edit Playlist")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        model.editPlaylist(playlist.id, name: name, description: description, art: newArt, removeArt: removeArt)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { name = playlist.name; description = playlist.description }
+            .onChange(of: pick) { _, item in
+                Task {
+                    if let data = try? await item?.loadTransferable(type: Data.self) {
+                        newArt = smallJPEG(data)
+                        removeArt = false
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A playlist image made small (600 px JPEG), as server sync sends it.
+func smallJPEG(_ data: Data, maxSide: CGFloat = 600) -> Data? {
+    guard let image = UIImage(data: data) else { return nil }
+    let scale = min(1, maxSide / max(image.size.width, image.size.height))
+    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    return renderer.jpegData(withCompressionQuality: 0.85) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+}
+
+/// Add Music: search the library and tap to add (✓ when added), like Apple Music's.
+struct AddMusicSheet: View {
+    let playlistId: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            let inPlaylist = Set(model.playlist(playlistId)?.songIds ?? [])
+            let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+            let results: [Song] = q.isEmpty ? model.recentlyAdded : model.songs.filter {
+                $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) || $0.album.lowercased().contains(q)
+            }.prefix(200).map { $0 }
+            List(results) { song in
+                HStack(spacing: 12) {
+                    ArtworkView(song: song, size: 44)
+                    VStack(alignment: .leading) {
+                        Text(song.title).lineLimit(1)
+                        Text(song.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Button {
+                        if inPlaylist.contains(song.id) { model.removeFromPlaylist(playlistId, [song.id]) } else { model.addToPlaylist(playlistId, [song.id]) }
+                    } label: {
+                        Image(systemName: inPlaylist.contains(song.id) ? "checkmark.circle.fill" : "plus.circle")
+                            .font(.title2).foregroundStyle(model.accent.color)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .listStyle(.plain)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, artists, albums")
+            .navigationTitle(q.isEmpty ? "Recently Added" : "Add Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}

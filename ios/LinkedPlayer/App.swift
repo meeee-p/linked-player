@@ -1,0 +1,150 @@
+import SwiftUI
+
+/// What's open on screen, shared by every view.
+@Observable
+@MainActor
+final class UIState {
+    var showNowPlaying = false
+    var showUpNext = false
+    /// Songs waiting for "Add to playlist…" to pick a playlist.
+    var addToPlaylist: [Song]? = nil
+    var addToPlaylistExcept: String? = nil
+    /// A Library page to open from elsewhere (Now Playing → album, artist).
+    var libraryPath: [Route] = []
+    var tab: AppTab = .library
+}
+
+enum AppTab: Hashable { case library, server, lastfm, settings, search }
+
+@main
+struct LinkedPlayerApp: App {
+    @State private var model = AppModel.shared
+    @State private var player = Player.shared
+    @State private var lastfm = LastFmClient.shared
+    @State private var ui = UIState()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(model)
+                .environment(player)
+                .environment(lastfm)
+                .environment(ui)
+                .tint(model.accent.color)
+                .preferredColorScheme(model.theme.scheme)
+                .task {
+                    CrashLog.install()
+                    await model.loadDeviceLibrary()
+                    player.restore()
+                    if model.server != nil {
+                        await model.syncLibrary(quiet: true)
+                        await SyncEngine.shared.sync(model)
+                    }
+                    await lastfm.flush()
+                }
+        }
+        .onChange(of: phase) { _, now in
+            if now == .background {
+                // Leaving the app: send plays and changes to the server now.
+                Task { await SyncEngine.shared.sync(model) }
+            } else if now == .active, let last = SyncEngine.lastSynced, Date().timeIntervalSince(last) > 60 {
+                Task { await SyncEngine.shared.sync(model) }
+            }
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Player.self) private var player
+    @Environment(UIState.self) private var ui
+
+    var body: some View {
+        @Bindable var ui = ui
+        TabView(selection: $ui.tab) {
+            Tab("Library", systemImage: "music.note.list", value: AppTab.library) {
+                LibraryRoot()
+            }
+            Tab("Server", systemImage: "cloud", value: AppTab.server) {
+                NavigationStack { ServerView() }
+            }
+            Tab("Last.fm", systemImage: "dot.radiowaves.left.and.right", value: AppTab.lastfm) {
+                NavigationStack { LastFmView() }
+            }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+                NavigationStack { SettingsView() }
+            }
+            Tab(value: AppTab.search, role: .search) {
+                NavigationStack { SearchView() }
+            }
+        }
+        .tabViewBottomAccessory {
+            MiniPlayer()
+        }
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .sheet(isPresented: $ui.showNowPlaying) {
+            NowPlayingView()
+                .presentationDragIndicator(.hidden)
+        }
+        .sheet(isPresented: Binding(get: { ui.addToPlaylist != nil }, set: { if !$0 { ui.addToPlaylist = nil } })) {
+            AddToPlaylistSheet(songs: ui.addToPlaylist ?? [], except: ui.addToPlaylistExcept)
+        }
+        .overlay(alignment: .bottom) { SnackView() }
+        .sheet(isPresented: Binding(get: { CrashLog.lastCrash != nil }, set: { if !$0 { CrashLog.clear() } })) {
+            CrashSheet()
+        }
+    }
+}
+
+/// A short message at the bottom, gone after a couple of seconds.
+struct SnackView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let text = model.snack {
+            Text(text)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.bottom, 120)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: text) {
+                    try? await Task.sleep(nanoseconds: 2_200_000_000)
+                    withAnimation { model.snack = nil }
+                }
+                .onTapGesture { withAnimation { model.snack = nil } }
+                .animation(.spring, value: model.snack)
+        }
+    }
+}
+
+/// The bar above the tabs: what's playing, play/pause and next. Tap it for Now Playing.
+struct MiniPlayer: View {
+    @Environment(Player.self) private var player
+    @Environment(UIState.self) private var ui
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ArtworkView(song: player.current, size: 36, corner: 6)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(player.current?.title ?? "Not Playing").font(.subheadline.weight(.medium)).lineLimit(1)
+                if let s = player.current { Text(s.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 4)
+            Button { player.toggle() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3)
+            }
+            .buttonStyle(.plain)
+            .frame(width: 36, height: 36)
+            Button { player.next() } label: {
+                Image(systemName: "forward.fill").font(.title3)
+            }
+            .buttonStyle(.plain)
+            .frame(width: 36, height: 36)
+        }
+        .padding(.horizontal, 12)
+        .contentShape(Rectangle())
+        .onTapGesture { if player.current != nil { ui.showNowPlaying = true } }
+    }
+}

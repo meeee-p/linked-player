@@ -1,0 +1,19 @@
+# Opens pull requests when a library (gradle/libs.versions.toml) or a GitHub Action has a new
+# version. CI builds and tests each one; merge it if the checks pass, then install the release.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      # Media3, Compose, Wear and friends move together; one pull request per family.
+      androidx:
+        patterns: ["androidx.*"]
+      kotlin:
+        patterns: ["org.jetbrains.kotlin*", "com.google.devtools.ksp*"]
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
