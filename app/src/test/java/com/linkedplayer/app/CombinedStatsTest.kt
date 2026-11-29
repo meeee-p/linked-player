@@ -25,7 +25,7 @@ class CombinedStatsTest {
         assertEquals(3, plays.size)
         assertTrue(plays[0].fromApp)
         assertFalse(plays[1].fromApp)
-        assertEquals(2L, plays[1].songId)
+        assertEquals("2", plays[1].songId)
         assertEquals(null, plays[2].songId)
     }
 

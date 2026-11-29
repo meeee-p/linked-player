@@ -1,5 +1,8 @@
 package com.linkedplayer.app
 
+import com.linkedplayer.shared.StatsEngine
+import com.linkedplayer.shared.StatsPlay
+
 import com.linkedplayer.shared.playCount
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -89,7 +92,7 @@ private fun bucketLabel(b: StatsEngine.Bucket, unit: StatsEngine.Span): String =
 }
 
 /** The plays the Stats pages count, shared by its pages. */
-private class StatsPlays(val plays: List<CombinedStats.Play>, val streaks: StatsEngine.Streaks, val yearAgo: List<CombinedStats.Play>)
+private class StatsPlays(val plays: List<StatsPlay>, val streaks: StatsEngine.Streaks, val yearAgo: List<StatsPlay>)
 
 /**
  * The Stats tab (Listening Stats): this month / this year / all time, from this app's plays on
@@ -338,11 +341,11 @@ private fun RecapCard(st: StatsEngine.Summary, everything: Boolean, title: Strin
         }
         st.topArtists.firstOrNull()?.let { a ->
             Spacer(Modifier.height(12.dp))
-            RecapRow(a.songId, true, "Top artist", a.name, playCount(a.plays)) { pages.open("entity/Artist/${a.key}") }
+            RecapRow(a.songId?.toLongOrNull(), true, "Top artist", a.name, playCount(a.plays)) { pages.open("entity/Artist/${a.key}") }
         }
         st.topSongs.firstOrNull()?.let { s ->
             Spacer(Modifier.height(10.dp))
-            RecapRow(s.songId, false, "Top song", s.name, "${s.detail} · ${playCount(s.plays)}") { pages.open("entity/Song/${s.key}") }
+            RecapRow(s.songId?.toLongOrNull(), false, "Top song", s.name, "${s.detail} · ${playCount(s.plays)}") { pages.open("entity/Song/${s.key}") }
         }
     }
 }
@@ -493,7 +496,7 @@ private fun EntryRow(rank: Int, e: StatsEngine.Entry, kind: StatsEngine.Kind, ev
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("$rank", fontSize = 15.sp, color = Secondary, modifier = Modifier.width(26.dp))
-        Artwork(e.songId, 48.dp, corner = if (kind == StatsEngine.Kind.Artist) 24.dp else 6.dp)
+        Artwork(e.songId?.toLongOrNull(), 48.dp, corner = if (kind == StatsEngine.Kind.Artist) 24.dp else 6.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(e.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -507,12 +510,12 @@ private fun EntryRow(rank: Int, e: StatsEngine.Entry, kind: StatsEngine.Kind, ev
 }
 
 @Composable
-private fun PlayRow(p: CombinedStats.Play, showSource: Boolean, showTime: Boolean, pages: StatsPages) {
+private fun PlayRow(p: StatsPlay, showSource: Boolean, showTime: Boolean, pages: StatsPages) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = p.songId != null) { p.songId?.let(pages.play) }.padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clickable(enabled = p.songId != null) { p.songId?.toLongOrNull()?.let(pages.play) }.padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Artwork(p.songId, 44.dp, corner = 6.dp)
+        Artwork(p.songId?.toLongOrNull(), 44.dp, corner = 6.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(p.title, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -575,11 +578,11 @@ private fun EntityPage(vm: AppViewModel, data: StatsPlays?, kind: StatsEngine.Ki
             if (x == null) { item { CircularProgressIndicator(Modifier.padding(32.dp).size(24.dp), strokeWidth = 2.dp) }; return@LazyColumn }
             item {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Artwork(x.songId, 160.dp, corner = if (kind == StatsEngine.Kind.Artist) 80.dp else 12.dp)
+                    Artwork(x.songId?.toLongOrNull(), 160.dp, corner = if (kind == StatsEngine.Kind.Artist) 80.dp else 12.dp)
                     Spacer(Modifier.height(10.dp))
                     Text(x.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     if (x.detail.isNotBlank()) Text(x.detail, fontSize = 18.sp, color = Secondary, textAlign = TextAlign.Center)
-                    val song = x.songId?.let(vm::songById)
+                    val song = x.songId?.toLongOrNull()?.let(vm::songById)
                     if (song != null) {
                         Spacer(Modifier.height(8.dp))
                         FilledTonalButton(onClick = {

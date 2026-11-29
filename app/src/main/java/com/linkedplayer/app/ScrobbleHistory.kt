@@ -1,5 +1,7 @@
 package com.linkedplayer.app
 
+import com.linkedplayer.shared.StatsPlay
+
 import android.content.Context
 import java.io.File
 import com.linkedplayer.shared.HistoryItem
@@ -139,13 +141,7 @@ object ScrobbleHistory {
  * (cached), [join] runs once in the background, and [compute] counts a period in a single pass.
  */
 object CombinedStats {
-    /** One play. [songId] is the library song, when there is one; the keys are normalized names. */
-    class Play(
-        val time: Long, val artist: String, val title: String, val album: String, val songId: Long?, val fromApp: Boolean,
-        val artistKey: String, val songKey: String, val albumKey: String,
-        /** Length in seconds when known (a library song), else 0. */
-        val length: Long = 0,
-    )
+    // One play is a [StatsPlay] (shared with the other apps; its songId is the library song id as text).
 
     data class Entry(val name: String, val detail: String, val plays: Int, val appPlays: Int, val songId: Long?)
 
@@ -157,7 +153,7 @@ object CombinedStats {
         val topArtists: List<Entry>,
         val topAlbums: List<Entry>,
         /** Newest first. */
-        val recent: List<Play>,
+        val recent: List<StatsPlay>,
     )
 
     /** How far apart (seconds) a scrobble and an app play may start and still be the same play. */
@@ -172,7 +168,7 @@ object CombinedStats {
         appPlays: List<PlayLog.Entry>,
         song: (Long) -> Song?,
         find: (String, String) -> Song?,
-    ): List<Play> {
+    ): List<StatsPlay> {
         val keys = HashMap<String, String>()
         fun key(s: String) = keys.getOrPut(s) { Dedup.matchKey(s) }
         val found = HashMap<String, Song>()
@@ -199,12 +195,12 @@ object CombinedStats {
             }
             return false
         }
-        fun play(time: Long, artist: String, title: String, album: String, songId: Long?, fromApp: Boolean, length: Long): Play {
+        fun play(time: Long, artist: String, title: String, album: String, songId: Long?, fromApp: Boolean, length: Long): StatsPlay {
             val a = key(artist)
-            return Play(time, artist, title, album, songId, fromApp, a, a + "|" + key(title), if (album.isBlank()) "" else a + "|" + key(album), length)
+            return StatsPlay(time, artist, title, album, songId?.toString(), fromApp, a, a + "|" + key(title), if (album.isBlank()) "" else a + "|" + key(album), length)
         }
 
-        val out = ArrayList<Play>(scrobbles.size + appPlays.size)
+        val out = ArrayList<StatsPlay>(scrobbles.size + appPlays.size)
         for (s in scrobbles) {
             val song = findSong(s.artist, s.title)
             out += play(s.time, s.artist, s.title, s.album, song?.id, claim(s.time), (song?.durationMs ?: 0L) / 1000)
@@ -219,19 +215,19 @@ object CombinedStats {
         return out
     }
 
-    private class Count(val first: Play) {
+    private class Count(val first: StatsPlay) {
         var plays = 0
         var app = 0
         var songId: Long? = null
-        fun add(p: Play) {
+        fun add(p: StatsPlay) {
             plays++
             if (p.fromApp) app++
-            if (songId == null) songId = p.songId
+            if (songId == null) songId = p.songId?.toLongOrNull()
         }
     }
 
     /** Stats for the plays at or after [fromSec]. [all] must be sorted by time (as [join] returns it). One pass. */
-    fun compute(all: List<Play>, fromSec: Long, limit: Int = 10, recentCount: Int = 50): Result {
+    fun compute(all: List<StatsPlay>, fromSec: Long, limit: Int = 10, recentCount: Int = 50): Result {
         // First play in the period (binary search: the list is sorted by time).
         var lo = 0
         var hi = all.size
@@ -250,7 +246,7 @@ object CombinedStats {
             artists.getOrPut(p.artistKey) { Count(p) }.add(p)
             if (p.albumKey.isNotEmpty()) albums.getOrPut(p.albumKey) { Count(p) }.add(p)
         }
-        fun top(counts: Map<String, Count>, name: (Play) -> String, detail: (Play) -> String): List<Entry> =
+        fun top(counts: Map<String, Count>, name: (StatsPlay) -> String, detail: (StatsPlay) -> String): List<Entry> =
             counts.values.sortedByDescending { it.plays }.take(limit)
                 .map { Entry(name(it.first), detail(it.first), it.plays, it.app, it.songId) }
         val period = all.size - lo
