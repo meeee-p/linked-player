@@ -105,3 +105,23 @@ colors and Light/Dark, crash reports, server sync of favorites/playlists/links/p
   some fixes (see `IOS_SETUP.md`).
 - **Settings stay per phone** (accent, sorts, streaming quality, …); not synced.
 - **Same Last.fm account on both phones**; each scrobbles what it plays.
+
+## The Windows app (`desktop/`)
+
+Built in November 2026 (Windows 1.0) on Kotlin + Compose for Desktop with libmpv for sound; see
+`CLAUDE.md` → "Windows app" and `WINDOWS_SETUP.md`. Same as the phones: library pages with letter
+headers, the artist page, Favorite Songs as a playlist, playlists with their own links, linked
+shuffle and smart shuffle, Up Next with History (and the snap), song radio, server sync of
+favorites/playlists/links/plays/History, Last.fm (scrobbling, love, the shared history), the Stats
+page, downloads, streaming quality, hide server copies, play the better copy, equalizer with
+AutoEq/APO import, volume leveling, sleep timer and A–B loop (right-click the song in the player bar).
+
+| Feature | Windows |
+|---|---|
+| Sound | WASAPI through libmpv. **Bit-perfect** (exclusive mode) is an option the phones don't have; it turns off the volume slider, EQ and leveling. |
+| Music on the device | Folders chosen in Settings → Library (tags read with jaudiotagger), not editable. |
+| Selecting songs | Click / Ctrl+click / Shift+click; double-click plays; right-click for the menu. |
+| Media controls | The keyboard's media keys (Windows hotkeys). Not yet: the Windows media overlay (SMTC) and taskbar buttons. |
+| Link colors | Custom colors or the accent; not the album-art colors yet. |
+| Left out (for now) | Tag editor, Missing Info, artwork changes, backups to a file, the watch, DLNA casting, home-screen widget, import play counts from Last.fm. |
+

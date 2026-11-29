@@ -72,6 +72,8 @@ Requires Android 8.0 or newer. Album art shows on Android 10 or newer.
 
 **iPhone:** each release also has **LinkedPlayer.ipa**, the iPhone app (iOS 26). Install it with SideStore, set up once from a Windows PC: [IOS_SETUP.md](IOS_SETUP.md). What it does differently from the Android app: [PLATFORM_DIFFERENCES.md](PLATFORM_DIFFERENCES.md).
 
+**Windows:** each release also has **LinkedPlayer-Windows.msi**, the Windows app (server streaming, your PC's music folders, sync with the phones, Last.fm, Stats, downloads, and an optional bit-perfect mode for a DAC). Setup: [WINDOWS_SETUP.md](WINDOWS_SETUP.md).
+
 ## Files
 
 | File | What it does |

@@ -81,7 +81,7 @@ fun PlayerBar() {
                         IconButton(onClick = { App.toggleFavorite(s) }, modifier = Modifier.size(28.dp)) {
                             Icon(if (App.isFavorite(s)) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorite", tint = if (App.isFavorite(s)) MaterialTheme.colorScheme.primary else Secondary, modifier = Modifier.size(18.dp))
                         }
-                        ContextMenuArea(items = { songMenu(s, Player.playlistId) }) {
+                        ContextMenuArea(items = { songMenu(s, Player.playlistId) + playerTools() }) {
                             Icon(Icons.Filled.MoreHoriz, "More (right-click)", tint = Secondary, modifier = Modifier.size(20.dp))
                         }
                     }
@@ -112,6 +112,15 @@ fun PlayerBar() {
             Icon(Icons.AutoMirrored.Filled.QueueMusic, "Up Next", tint = if (Nav.showUpNext) MaterialTheme.colorScheme.primary else Secondary)
         }
     }
+}
+
+/** Sleep timer and A–B loop, in the player's right-click menu. */
+fun playerTools(): List<androidx.compose.foundation.ContextMenuItem> = buildList {
+    val item = { label: String, f: () -> Unit -> androidx.compose.foundation.ContextMenuItem(label, f) }
+    if (Player.sleepAt != null || Player.sleepAtEndOfSong) add(item("Turn Off Sleep Timer") { Player.cancelSleep(); App.showSnack("Sleep timer off") })
+    listOf(15, 30, 45, 60, 90).forEach { m -> add(item("Sleep in ${if (m < 60) "$m minutes" else if (m == 60) "1 hour" else "1½ hours"}") { Player.sleep(m); App.showSnack("Music will stop in $m minutes") }) }
+    add(item("Sleep at End of Song") { Player.sleepAtEndOfThisSong(); App.showSnack("Music will stop after this song") })
+    add(item(when { Player.loopA == null -> "Loop from Here (A–B)"; Player.loopB == null -> "End Loop Here"; else -> "Turn Off Loop" }) { Player.setLoopPoint() })
 }
 
 /** A flat bar you click or drag (no knob), thicker while dragging, like Apple Music's. */
