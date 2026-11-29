@@ -1007,6 +1007,29 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
         }
     }
 
+    // Between History and the queue, the list settles on the queue (the playing song is just above
+    // it): when you scroll from History towards the queue and let go near it, or pull a little
+    // History into view from the queue and let go. Same as the iPhone.
+    val anchorIndex = if (history.isEmpty()) 0 else history.size + 1
+    var anchorAtStart by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(listState, anchorIndex) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            val info = listState.layoutInfo
+            val y = info.visibleItemsInfo.firstOrNull { it.key == "queueHeader" }?.offset
+            if (scrolling) { anchorAtStart = y; return@collect }
+            val start = anchorAtStart
+            anchorAtStart = null
+            if (y == null || history.isEmpty()) return@collect
+            val height = info.viewportSize.height
+            val cameFromHistory = (start ?: 0) > 4
+            val snap = (y > 4 && y < height / 2) || (cameFromHistory && y < -4 && y > -height * 35 / 100)
+            if (snap) {
+                listState.animateScrollToItem(anchorIndex)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        }
+    }
+
     // From the playlist it came from, when it did.
     val from = QueueShuffle.playlistId?.let { id -> vm.playlists.firstOrNull { it.id == id }?.name }
     Column(Modifier.fillMaxSize()) {
