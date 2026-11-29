@@ -356,6 +356,12 @@ struct HiddenVolumeView: UIViewRepresentable {
 struct QueuePanel: View {
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
+    /// Where "Continue Playing" (the start of the queue) sits in the panel; nil while off screen.
+    @State private var anchorY: CGFloat? = nil
+    @State private var anchorAtStart: CGFloat? = nil
+    @State private var panelHeight: CGFloat = 600
+    /// Where that row sits when the queue is scrolled to its start.
+    @State private var restY: CGFloat = 0
 
     var body: some View {
         let history = Array(model.state.history.suffix(100))
@@ -396,6 +402,8 @@ struct QueuePanel: View {
                     .moveDisabled(true)
                     .deleteDisabled(true)
                     .id("queueTop")
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("queuePanel")).minY } action: { anchorY = $0 }
+                    .onDisappear { anchorY = nil }
 
                     ForEach(Array(player.upNext.enumerated()), id: \.offset) { i, s in
                         QueueRow(song: s, bar: model.group(of: s.id, playlistId: player.playlistId).map { groupColor($0, model) }, handle: true) {
@@ -419,10 +427,29 @@ struct QueuePanel: View {
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04),
                                          .init(color: .black, location: 0.94), .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
+            .coordinateSpace(name: "queuePanel")
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+            // Between History and the queue, it settles on the queue (the playing song is just
+            // above it): when you scroll from History towards the queue and let go near it, or
+            // pull a little History into view from the queue and let go.
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { anchorAtStart = anchorY; return }
+                guard phase == .idle, let at = anchorY else { return }
+                let y = at - restY
+                let cameFromHistory = ((anchorAtStart ?? restY) - restY) > 2
+                let snap = (y > 2 && y < panelHeight * 0.5) || (cameFromHistory && y < -2 && y > -panelHeight * 0.35)
+                anchorAtStart = nil
+                if snap {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { proxy.scrollTo("queueTop", anchor: .top) }
+                    Haptics.tap()
+                }
+            }
             .task {
                 // Start at the queue; History is above it.
                 try? await Task.sleep(nanoseconds: 30_000_000)
                 proxy.scrollTo("queueTop", anchor: .top)
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                restY = anchorY ?? 0
             }
         }
         .padding(.top, 8)

@@ -350,7 +350,8 @@ format), `SwitchingDataSource.kt` (cache for http(s), plain source for local fil
   `QueueShuffle.playlistId`, set with `fromPlaylist` after `playList`) and Repeat (off/all/one)
   buttons, "Continue Playing · From <playlist>" with Save as playlist, then the queue (drag,
   remove). **History** sits above that (scroll up; last 500 songs played ≥10 s, tap to replay,
-  Clear). The ⋮ menu no longer has Up Next. The volume bar is thinner and dimmer than progress.
+  Clear). Letting go between History and the queue snaps back to the queue (2.2, both apps:
+  `snapshotFlow { isScrollInProgress }` on Android, `onScrollPhaseChange` on the iPhone). The ⋮ menu no longer has Up Next. The volume bar is thinner and dimmer than progress.
 - Smooth volume (continuous slider), ReplayGain or scanned volume leveling (by song/album),
   10/15-band EQ with presets and PEQdB/AutoEq import, sleep timer (minutes or end of song, with
   fade), A–B loop.
