@@ -451,8 +451,8 @@ object Player {
                 MpvLib.EVENT_NONE -> continue
                 MpvLib.EVENT_PROPERTY_CHANGE -> {
                     val d = e.data ?: continue
-                    val format = d.getInt(Native_POINTER_SIZE)
-                    val value = d.getPointer(Native_POINTER_SIZE * 2)
+                    val format = d.getInt(Native_POINTER_SIZE.toLong())
+                    val value = d.getPointer(Native_POINTER_SIZE * 2L)
                     when (e.userdata) {
                         1L -> if (format == MpvLib.FORMAT_FLAG && value != null) { val paused = value.getInt(0) != 0; onMain { playing = !paused; if (paused) save() } }
                         2L -> if (format == MpvLib.FORMAT_DOUBLE && value != null) { val dur = value.getDouble(0); onMain { if (dur > 0) duration = dur } }
