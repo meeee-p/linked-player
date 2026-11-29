@@ -63,6 +63,12 @@ final class Player {
     private var triedFallback = Set<String>()
 
     private var timeObserver: Any?
+    /// How often the player is checked: twice a second on screen, every 2 seconds in the
+    /// background (nothing to draw, and waking up less often saves battery).
+    private var tickInterval: Double = 0.5
+    /// A seek on its way: the bar shows where you went until the player gets there.
+    private var seekTarget: Double? = nil
+    private var lastSaved = Date.distantPast
     private var itemObservers: [NSKeyValueObservation] = []
     private var currentItemObserver: NSKeyValueObservation?
     /// What the playing item really plays (which copy, from where), and the same for the item
@@ -80,8 +86,12 @@ final class Player {
         av.automaticallyWaitsToMinimizeStalling = true
         setUpSession()
         setUpRemoteCommands()
-        timeObserver = av.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+        startTicking(0.5)
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.startTicking(2) }
+        }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.startTicking(0.5) }
         }
         // The player moved on to the item behind the playing one: that's the next song starting.
         currentItemObserver = av.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
@@ -217,10 +227,45 @@ final class Player {
     }
 
     func seek(to seconds: Double) {
-        av.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        position = seconds
-        lastTick = seconds
+        let t = max(0, seconds)
+        // A streamed song that has been saved since it started: play the saved file from there
+        // (seeking in a file is exact and needs no data).
+        if source == .streaming, let song = current, let saved = StreamCache.cached(playingFrom ?? song, streamQuality ?? model.currentQuality),
+           let current = av.currentItem {
+            let item = AVPlayerItem(asset: AVURLAsset(url: saved))
+            watch(item, song: song)
+            av.insert(item, after: current)
+            av.advanceToNextItem()
+            source = .saved
+            currentResolved = Resolved(url: saved, from: playingFrom ?? song, source: .saved, quality: streamQuality)
+        }
+        av.currentItem?.cancelPendingSeeks()
+        seekTarget = t
+        position = t
+        lastTick = t
+        // Streams: a little leeway lets the player start from the nearest point it can reach
+        // quickly, instead of fetching and decoding its way to the exact sample.
+        let leeway = source == .streaming ? CMTime(seconds: 0.3, preferredTimescale: 600) : .zero
+        av.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: leeway, toleranceAfter: leeway) { [weak self] _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.seekTarget == t else { return }
+                    self.seekTarget = nil
+                    let now = self.av.currentTime().seconds
+                    if now.isFinite { self.position = now; self.lastTick = now }
+                    self.updateNowPlaying()
+                }
+            }
+        }
         updateNowPlaying()
+    }
+
+    private func startTicking(_ interval: Double) {
+        if let o = timeObserver { av.removeTimeObserver(o) }
+        tickInterval = interval
+        timeObserver = av.addPeriodicTimeObserver(forInterval: CMTime(seconds: interval, preferredTimescale: 600), queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
     }
 
     func cycleRepeat() {
@@ -467,13 +512,27 @@ final class Player {
         clearLoop()
         // Download the next songs now, so they start at once and play again without data.
         let upcoming = Array(upNext.prefix(2))
-        if !upcoming.isEmpty { StreamCache.preload(upcoming, quality: model.currentQuality) }
+        if !upcoming.isEmpty {
+            StreamCache.preload(upcoming, quality: model.currentQuality) { [weak self] saved in self?.savedAhead(saved) }
+        }
+    }
+
+    /// A song saved ahead of time. If it's the one loaded behind the playing song as a stream,
+    /// load the file instead: otherwise the same song would be downloaded twice (once saved, once
+    /// streamed), which costs data and battery.
+    private func savedAhead(_ song: Song) {
+        guard nextItemSongId == song.id, nextResolved?.source == .streaming,
+              let next = nextItem, next !== av.currentItem else { return }
+        nextItemSongId = nil
+        rebuildNext()
     }
 
     // MARK: Every half second
 
     private func tick() {
         guard let item = av.currentItem, let song = current else { return }
+        // While a seek is on its way, the player still reports the old place: keep showing the new one.
+        if let target = seekTarget { position = target; lastTick = target; return }
         let t = av.currentTime().seconds
         if t.isFinite { position = t }
         let d = item.duration.seconds
@@ -484,7 +543,7 @@ final class Player {
         }
         guard isPlaying else { lastTick = position; return }
         let delta = position - lastTick
-        if delta > 0 && delta < 2 { playedSeconds += delta }
+        if delta > 0 && delta < max(2, tickInterval * 3) { playedSeconds += delta }
         lastTick = position
 
         if !inHistory && playedSeconds >= 10 {
@@ -513,7 +572,8 @@ final class Player {
                 av.volume = Float(left / 10)
             }
         }
-        if Int(position) % 5 == 0 { save() }
+        // Where you are, for resuming: every 30 seconds (and at every pause and song change).
+        if Date().timeIntervalSince(lastSaved) > 30 { save() }
     }
 
     // MARK: Audio session, interruptions
@@ -603,6 +663,7 @@ final class Player {
     }
 
     private func save() {
+        lastSaved = Date()
         let saved = Saved(ids: queue.map(\.id), index: index, position: position, repeatMode: repeatMode, shuffle: shuffle, playlistId: playlistId)
         Files.save(saved, "queue.json")
     }

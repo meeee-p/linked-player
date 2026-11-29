@@ -37,7 +37,7 @@ enum StreamCache {
     }
 
     /// Downloads these songs (server songs not saved yet), one after another, in the background.
-    static func preload(_ songs: [Song], quality: StreamQuality) {
+    static func preload(_ songs: [Song], quality: StreamQuality, saved: (@MainActor (Song) -> Void)? = nil) {
         guard let c = AppModel.shared.server else { return }
         for song in songs where !song.isDevice && cached(song, quality) == nil {
             let key = song.id + "@" + quality.rawValue
@@ -45,14 +45,17 @@ enum StreamCache {
             downloading.insert(key)
             let target = file(song, quality)
             Task.detached(priority: .utility) {
+                var ok = false
                 if let (tmp, response) = try? await URLSession.shared.download(from: url),
                    let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) {
                     try? FileManager.default.removeItem(at: target)
-                    try? FileManager.default.moveItem(at: tmp, to: target)
+                    ok = (try? FileManager.default.moveItem(at: tmp, to: target)) != nil
                 }
+                let done = ok
                 await MainActor.run {
                     downloading.remove(key)
                     trim()
+                    if done { saved?(song) }
                 }
             }
         }
