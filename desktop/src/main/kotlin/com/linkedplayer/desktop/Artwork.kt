@@ -47,9 +47,11 @@ object ArtLoader {
     }
     private val missing = ConcurrentHashMap.newKeySet<String>()
     private val gate = Semaphore(6)
-    private val dir by lazy { File(Files.cacheDir, "covers").apply { mkdirs() } }
+    // "covers2": the first version could mix up covers of different albums with the same name.
+    private val dir by lazy { File(Files.cacheDir, "covers2").apply { mkdirs() } }
 
-    private fun keyOf(s: Song, size: Int): String = (s.coverArt ?: App.serverCopyOfLocal[s.id]?.let { App.serverById[it]?.coverArt } ?: s.albumId) + "@" + size
+    /** A PC song's cover is its own album's (by folder); a server song's is the server's cover id. */
+    private fun keyOf(s: Song, size: Int): String = (if (s.isLocal) s.albumId else s.coverArt ?: s.albumId) + "@" + size
 
     fun cached(s: Song, size: Int): ImageBitmap? = synchronized(memory) { memory[keyOf(s, size)] }
 
@@ -65,14 +67,17 @@ object ArtLoader {
     }
 
     private suspend fun fetch(s: Song, size: Int, key: String): ByteArray? {
-        val file = File(dir, key.replace(Regex("[^A-Za-z0-9._@-]"), "_").take(150) + ".img")
+        // Named by a hash of the whole key: cutting long keys short made different covers share a file.
+        val file = File(dir, Subsonic.md5(key) + ".img")
         if (file.isFile) return runCatching { file.readBytes() }.getOrNull()
-        val bytes = App.coverUrl(s, size)?.let { url ->
+        // A PC song: the cover in its file (or folder) first, the server's copy's cover if there's none.
+        val local = s.path?.let { LocalMusic.artwork(it) }
+        val bytes = local ?: App.coverUrl(s, size)?.let { url ->
             runCatching {
                 val res = Subsonic.http.sendAsync(HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(20)).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).await()
                 res.body().takeIf { res.statusCode() in 200..299 && it.size > 100 }
             }.getOrNull()
-        } ?: s.path?.let { LocalMusic.artwork(it) } ?: return null
+        } ?: return null
         runCatching { file.writeBytes(bytes) }
         return bytes
     }

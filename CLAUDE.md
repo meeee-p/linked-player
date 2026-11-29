@@ -191,6 +191,11 @@ it somewhere testable (`:shared` or a plain object) and add a test.
   smart lists, Stats, Server, Settings), player bar on top, Up Next as a right-hand panel (History
   above, snap like the phones), full-window Now Playing (click the cover). Click selects, Ctrl/Shift
   for more, double-click plays, right-click = the song menu (`songMenu`, `ContextMenuArea`).
+  Since 1.1: once a song is selected, each click adds or removes one (like the phones' selection
+  mode; the order picked is the link order), and the selection bar sits at the bottom of the page.
+  Dragging a linked song in a playlist brings its group along (`gatherGroup`, tested). PC albums are
+  told apart by folder (`LocalMusic.albumIdFor`), covers are cached by album (`covers2`, md5 names).
+  The folder scan reads tags on several threads and shows its progress in the sidebar.
 - **Not on Windows yet** (see `PLATFORM_DIFFERENCES.md`): the system media overlay (SMTC), album-art
   link colors, tag editing, Missing Info, backups, the watch, casting.
 

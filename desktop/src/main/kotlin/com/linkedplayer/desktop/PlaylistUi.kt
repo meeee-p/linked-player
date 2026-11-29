@@ -117,7 +117,8 @@ private fun SongListPage(
         if (f >= 0 && t >= 0) { shown = shown.toMutableList().apply { add(t, removeAt(f)) }; move(f, t) }
     }
     var adding by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.weight(1f), state = listState) {
         item {
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.Bottom) {
                 if (Nav.stack.size > 1) IconButton(onClick = { Nav.back() }, modifier = Modifier.align(Alignment.Top)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.primary) }
@@ -139,17 +140,16 @@ private fun SongListPage(
         }
         item {
             Text(
-                "Ctrl+click songs in the order they should play, then Link" + (if (playlistId == FAVORITES) "." else " (links made here only apply in this playlist).") + " Drag the handles to reorder.",
+                "Click songs in the order they should play, then Link" + (if (playlistId == FAVORITES) "." else " (links made here only apply in this playlist).") + " Drag the handles to reorder.",
                 fontSize = 12.sp, color = Secondary, modifier = Modifier.padding(horizontal = 20.dp)
             )
         }
-        item { SelectionBar(selection, shown, playlistId) }
         if (shown.isEmpty()) item { Text(empty, color = Secondary, modifier = Modifier.padding(20.dp)) }
         itemsIndexed(shown, key = { _, s -> s.id }) { i, s ->
             ReorderableItem(reorder, key = s.id) { dragging ->
                 Surface(shadowElevation = if (dragging) 6.dp else 0.dp, color = MaterialTheme.colorScheme.background) {
                     SongRow(s, i, shown, selection, onPlay = { Player.play(shown, i, playlistId) }, playlistId = playlistId, trailing = {
-                        Icon(Icons.Filled.DragHandle, "Drag to reorder", tint = Secondary, modifier = Modifier.draggableHandle().padding(horizontal = 4.dp))
+                        Icon(Icons.Filled.DragHandle, "Drag to reorder", tint = Secondary, modifier = Modifier.draggableHandle(onDragStopped = { App.gatherLinked(playlistId, s.id) }).padding(horizontal = 4.dp))
                     })
                 }
             }
@@ -161,6 +161,8 @@ private fun SongListPage(
                 Text("Add Music", color = MaterialTheme.colorScheme.primary)
             }
         }
+    }
+    SelectionBar(selection, shown, playlistId)
     }
     if (adding) AddMusicDialog(title, inList, onAdd = addMusic) { adding = false }
 }

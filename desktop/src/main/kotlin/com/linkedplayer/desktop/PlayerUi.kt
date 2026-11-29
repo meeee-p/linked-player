@@ -37,7 +37,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -47,7 +48,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 fun PlayerBar() {
     val s = Player.current
-    Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         // Shuffle, previous, play/pause, next, repeat
         IconButton(onClick = { Player.changeShuffle(if (Player.shuffle == QueueShuffle.Off) (if (App.smartShuffle) QueueShuffle.Smart else QueueShuffle.Shuffle) else QueueShuffle.Off) }) {
             Icon(if (Player.shuffle == QueueShuffle.Smart) Icons.Filled.AutoAwesome else Icons.Filled.Shuffle, "Shuffle", tint = if (Player.shuffle != QueueShuffle.Off) MaterialTheme.colorScheme.primary else Secondary)
@@ -63,12 +64,12 @@ fun PlayerBar() {
         Spacer(Modifier.width(16.dp))
         // The "now playing" box: cover, title, artist, progress.
         Row(
-            Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(end = 12.dp),
+            Modifier.weight(1f).height(70.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.clickable(enabled = s != null) { Nav.nowPlaying = true }) { Artwork(s, 58.dp, 8.dp, pixels = 200) }
+            Box(Modifier.clickable(enabled = s != null) { Nav.nowPlaying = true }) { Artwork(s, 70.dp, 8.dp, pixels = 200) }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 if (s == null) {
                     Text("Not Playing", color = Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 } else {
@@ -78,7 +79,7 @@ fun PlayerBar() {
                             Text("${s.artist} — ${s.album}", fontSize = 12.sp, color = Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable { Nav.open(Route.AlbumPage(s.albumId)) })
                         }
-                        IconButton(onClick = { App.toggleFavorite(s) }, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = { App.toggleFavorite(s) }, modifier = Modifier.size(26.dp)) {
                             Icon(if (App.isFavorite(s)) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorite", tint = if (App.isFavorite(s)) MaterialTheme.colorScheme.primary else Secondary, modifier = Modifier.size(18.dp))
                         }
                         ContextMenuArea(items = { songMenu(s, Player.playlistId) + playerTools() }) {
@@ -277,18 +278,25 @@ fun UpNextPanel(modifier: Modifier, onDark: Boolean = false) {
         if (f >= 0 && t >= 0) { rows = rows.toMutableList().apply { add(t, removeAt(f)) }; Player.moveInUpNext(f, t) }
     }
     var naming by remember { mutableStateOf(false) }
+    // The mouse wheel scrolls in small steps, so wait until it has been still for a moment, then
+    // settle on the queue if it stopped between History and the queue. "Came from History" means
+    // History was showing the last time the list was at rest.
     LaunchedEffect(listState, anchor) {
-        var startY: Int? = null
-        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+        var restY: Int? = 0
+        snapshotFlow { Triple(listState.isScrollInProgress, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }.collectLatest { (scrolling, _, _) ->
+            if (scrolling) return@collectLatest
+            delay(400)
             val info = listState.layoutInfo
             val y = info.visibleItemsInfo.firstOrNull { it.key == "queueTop" }?.offset
-            if (scrolling) { startY = y; return@collect }
-            val start = startY
-            startY = null
-            if (y == null || history.isEmpty()) return@collect
+            val start = restY
+            restY = y
+            if (y == null || history.isEmpty()) return@collectLatest
             val h = info.viewportSize.height
-            val cameFromHistory = (start ?: 0) > 4
-            if ((y > 4 && y < h / 2) || (cameFromHistory && y < -4 && y > -h * 35 / 100)) listState.animateScrollToItem(anchor)
+            val cameFromHistory = (start ?: Int.MAX_VALUE) > 4
+            if ((y > 4 && y < h / 2) || (cameFromHistory && y < -4 && y > -h * 35 / 100)) {
+                listState.animateScrollToItem(anchor)
+                restY = 0
+            }
         }
     }
     val fg = if (onDark) Color.White else MaterialTheme.colorScheme.onBackground
@@ -312,7 +320,7 @@ fun UpNextPanel(modifier: Modifier, onDark: Boolean = false) {
                         TextButton(onClick = { App.clearHistory() }) { Text("Clear") }
                     }
                 }
-                itemsIndexed(history, key = { _, h -> "h" + h.first.song + h.first.at }) { _, (h, s) ->
+                itemsIndexed(history, key = { i, _ -> "h$i" }) { _, (h, s) ->
                     QueueRowView(s, "${s.artist} · ${agoText(h.at)}", fg, dim, dimmed = true, onClick = { Player.play(listOf(s)) })
                 }
             }

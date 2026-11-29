@@ -27,27 +27,46 @@ object LocalMusic {
 
     fun songId(path: String) = "file:$path"
 
-    /** Scans [folders] (skipping [skip], the downloads folder). [progress] gets the count so far. */
-    fun scan(folders: List<String>, skip: String?, progress: (Int) -> Unit = {}): List<Song> {
+    /**
+     * Scans [folders] (skipping [skip], the downloads folder). First lists the audio files, then
+     * reads the new or changed ones several at a time (one per processor core, up to 8), since
+     * reading tags is the slow part. [progress] gets (files read, files found).
+     */
+    fun scan(folders: List<String>, skip: String?, progress: (Int, Int) -> Unit = { _, _ -> }): List<Song> {
         val cache = (Files.load(ListSerializer(Cached.serializer()), "local_library.json") ?: emptyList()).associateBy { it.path }
         val skipDir = skip?.let { File(it).absolutePath.lowercase() }
-        val out = ArrayList<Cached>()
+        val files = ArrayList<File>()
         for (folder in folders) {
             val root = File(folder)
             if (!root.isDirectory) continue
             root.walkTopDown().onEnter { dir -> skipDir == null || !dir.absolutePath.lowercase().startsWith(skipDir) }
                 .filter { it.isFile && it.extension.lowercase() in extensions }
-                .forEach { f ->
+                .forEach { files += it; if (files.size % 500 == 0) progress(0, files.size) }
+        }
+        val total = files.size
+        val done = java.util.concurrent.atomic.AtomicInteger(0)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        val results = arrayOfNulls<Cached>(total)
+        try {
+            files.mapIndexed { i, f ->
+                pool.submit {
                     val path = f.absolutePath
                     val old = cache[path]
-                    val entry = if (old != null && old.size == f.length() && old.modified == f.lastModified()) old
-                    else read(f)?.let { Cached(path, f.length(), f.lastModified(), it) }
-                    if (entry != null) {
-                        out += entry
-                        if (out.size % 200 == 0) progress(out.size)
+                    results[i] = if (old != null && old.size == f.length() && old.modified == f.lastModified()) {
+                        // Older versions named PC albums without their folder: fix that without reading the file again.
+                        if (old.song.albumId.count { it == '|' } >= 2) old
+                        else old.copy(song = old.song.copy(albumId = albumIdFor(f, old.song.albumArtist.ifBlank { old.song.artist }, old.song.album)))
                     }
+                    else read(f)?.let { Cached(path, f.length(), f.lastModified(), it) }
+                    val n = done.incrementAndGet()
+                    if (n % 100 == 0 || n == total) progress(n, total)
                 }
+            }.forEach { it.get() }
+        } finally {
+            pool.shutdown()
         }
+        val out = results.filterNotNull()
         Files.save(out, ListSerializer(Cached.serializer()), "local_library.json")
         return out.map { it.song }
     }
@@ -72,7 +91,7 @@ object LocalMusic {
             artist = artist,
             album = album,
             albumArtist = albumArtist,
-            albumId = "file-album:" + matchKey(albumArtist.ifBlank { artist }) + "|" + matchKey(album),
+            albumId = albumIdFor(f, albumArtist.ifBlank { artist }, album),
             duration = header?.preciseTrackLength ?: header?.trackLength?.toDouble() ?: 0.0,
             track = num(t(FieldKey.TRACK)),
             disc = num(t(FieldKey.DISC_NO)),
@@ -90,9 +109,20 @@ object LocalMusic {
         // Unreadable tags: still list the file by its name.
         Song(
             id = songId(f.absolutePath), title = f.nameWithoutExtension, artist = "Unknown artist",
-            album = f.parentFile?.name ?: "Unknown album", albumId = "file-album:" + matchKey(f.parentFile?.name ?: ""),
+            album = f.parentFile?.name ?: "Unknown album", albumId = albumIdFor(f, "", f.parentFile?.name ?: ""),
             created = f.lastModified() / 1000, suffix = f.extension.lowercase(), size = f.length(), path = f.absolutePath,
         )
+    }
+
+    /**
+     * An album on the PC: its name and artist, and the folder it's in (so two different albums
+     * with the same name, like a single and the album it's from, stay apart). "CD1" / "Disc 2"
+     * folders count as their parent folder.
+     */
+    private fun albumIdFor(f: File, artist: String, album: String): String {
+        var dir = f.parentFile
+        if (dir != null && Regex("(?i)^(cd|disc|disk)\\s*\\d+.*").matches(dir.name)) dir = dir.parentFile
+        return "file-album:" + matchKey(artist) + "|" + matchKey(album) + "|" + (dir?.absolutePath?.lowercase()?.hashCode() ?: 0)
     }
 
     /** The cover embedded in a file (or a cover.jpg / folder.jpg next to it). */

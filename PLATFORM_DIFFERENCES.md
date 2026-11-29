@@ -120,7 +120,7 @@ AutoEq/APO import, volume leveling, sleep timer and A–B loop (right-click the 
 |---|---|
 | Sound | WASAPI through libmpv. **Bit-perfect** (exclusive mode) is an option the phones don't have; it turns off the volume slider, EQ and leveling. |
 | Music on the device | Folders chosen in Settings → Library (tags read with jaudiotagger), not editable. |
-| Selecting songs | Click / Ctrl+click / Shift+click; double-click plays; right-click for the menu. |
+| Selecting songs | Click a song to start selecting, then click more (in play order); Shift+click for a range; double-click plays; right-click for the menu. The Link bar is at the bottom of the page. |
 | Media controls | The keyboard's media keys (Windows hotkeys). Not yet: the Windows media overlay (SMTC) and taskbar buttons. |
 | Link colors | Custom colors or the accent; not the album-art colors yet. |
 | Left out (for now) | Tag editor, Missing Info, artwork changes, backups to a file, the watch, DLNA casting, home-screen widget, import play counts from Last.fm. |
