@@ -299,7 +299,7 @@ object Player {
     }
 
     /** Up Next's shuffle: reshuffles what's after the playing song (the rest of its linked group stays right after it), or puts the queue back. */
-    fun setShuffle(mode: QueueShuffle) {
+    fun changeShuffle(mode: QueueShuffle) {
         val playingSong = current
         if (playingSong == null) { shuffle = mode; return }
         if (mode == QueueShuffle.Off) {

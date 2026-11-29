@@ -49,7 +49,7 @@ fun PlayerBar() {
     val s = Player.current
     Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         // Shuffle, previous, play/pause, next, repeat
-        IconButton(onClick = { Player.setShuffle(if (Player.shuffle == QueueShuffle.Off) (if (App.smartShuffle) QueueShuffle.Smart else QueueShuffle.Shuffle) else QueueShuffle.Off) }) {
+        IconButton(onClick = { Player.changeShuffle(if (Player.shuffle == QueueShuffle.Off) (if (App.smartShuffle) QueueShuffle.Smart else QueueShuffle.Shuffle) else QueueShuffle.Off) }) {
             Icon(if (Player.shuffle == QueueShuffle.Smart) Icons.Filled.AutoAwesome else Icons.Filled.Shuffle, "Shuffle", tint = if (Player.shuffle != QueueShuffle.Off) MaterialTheme.colorScheme.primary else Secondary)
         }
         IconButton(onClick = { Player.previous() }) { Icon(Icons.Filled.FastRewind, "Previous", modifier = Modifier.size(28.dp)) }
@@ -320,7 +320,7 @@ fun UpNextPanel(modifier: Modifier, onDark: Boolean = false) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         QueueToggle(Player.shuffle != QueueShuffle.Off, Modifier.weight(1f), {
-                            Player.setShuffle(if (Player.shuffle == QueueShuffle.Off) (if (App.smartShuffle) QueueShuffle.Smart else QueueShuffle.Shuffle) else QueueShuffle.Off)
+                            Player.changeShuffle(if (Player.shuffle == QueueShuffle.Off) (if (App.smartShuffle) QueueShuffle.Smart else QueueShuffle.Shuffle) else QueueShuffle.Off)
                         }) { Icon(if (Player.shuffle == QueueShuffle.Smart) Icons.Filled.AutoAwesome else Icons.Filled.Shuffle, "Shuffle") }
                         QueueToggle(Player.repeatMode != RepeatMode.Off, Modifier.weight(1f), { Player.cycleRepeat() }) {
                             Icon(if (Player.repeatMode == RepeatMode.One) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat")
