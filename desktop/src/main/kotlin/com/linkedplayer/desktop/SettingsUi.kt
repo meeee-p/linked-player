@@ -1,0 +1,291 @@
+package com.linkedplayer.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import javax.swing.JFileChooser
+
+/** A grouped card, like the phones' settings. */
+@Composable
+fun Card(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 760.dp)) {
+        if (title != null) Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Secondary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+        if (footer != null) Text(footer, fontSize = 12.sp, color = Secondary, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, detail: String? = null, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (enabled) Color.Unspecified else Secondary)
+            if (detail != null) Text(detail, fontSize = 12.sp, color = Secondary)
+        }
+        Switch(checked, onChange, enabled = enabled)
+    }
+}
+
+// ---------------- Server ----------------
+
+@Composable
+fun ServerPage() {
+    val c = App.server
+    var url by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var connecting by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PageHeader("Server")
+        if (c == null) {
+            Card(footer = "Your password isn't saved; the app keeps a secure token instead.") {
+                Text("Stream your own music from your Navidrome (or other Subsonic) server. At home, its local address works (like http://192.168.1.20:4533); away from home, use its Tailscale Funnel address (https://…ts.net).", fontSize = 13.sp, color = Secondary)
+                OutlinedTextField(url, { url = it }, label = { Text("Server address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = {
+                        connecting = true
+                        appScope.launch { App.connect(url, user, password); password = ""; connecting = false }
+                    }, enabled = !connecting && url.isNotBlank() && user.isNotBlank() && password.isNotBlank()) { Text("Connect") }
+                    if (connecting) { Spacer(Modifier.width(12.dp)); CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                }
+                App.libraryStatus?.let { Text(it, fontSize = 13.sp, color = Secondary) }
+            }
+            return@Column
+        }
+        Card {
+            Text("Connected as ${c.user}", fontWeight = FontWeight.SemiBold)
+            Text(c.url, color = Secondary, fontSize = 13.sp)
+            Text("${songCount(App.serverSongs.size)} on the server", color = Secondary, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { appScope.launch { App.syncLibrary(); Sync.sync() } }, enabled = !App.librarySyncing) { Text("Sync Now") }
+                if (App.librarySyncing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                TextButton(onClick = { App.disconnect() }) { Text("Disconnect") }
+            }
+            App.libraryStatus?.let { Text(it, fontSize = 13.sp, color = Secondary) }
+        }
+        Card("Sync", footer = "Favorites, playlists, links, play counts and History stay the same as on your phones. They're kept on your server in a hidden playlist called “${Subsonic.SYNC_PLAYLIST}”.") {
+            SwitchRow("Keep in sync through the server", checked = Sync.enabled) { Sync.changeEnabled(it) }
+            if (Sync.enabled) {
+                val _tick = App.syncTick
+                Text(
+                    when {
+                        Sync.syncing -> "Syncing…"
+                        Sync.lastError != null -> Sync.lastError!!
+                        Sync.lastSynced > 0 -> "Last synced " + agoText(Sync.lastSynced)
+                        else -> "Not synced yet"
+                    },
+                    fontSize = 13.sp, color = if (Sync.lastError != null && !Sync.syncing) MaterialTheme.colorScheme.error else Secondary
+                )
+            }
+        }
+        Card("Streaming Quality", footer = "Original sends each file as it is (FLAC stays FLAC). The others ask the server to convert to MP3, which uses less data.") {
+            StreamQuality.entries.forEach { q -> RadioRow(q.label, App.quality == q) { App.changeQuality(q) } }
+        }
+        Card("Library", footer = "Play the better copy: when this PC's file is compressed (AAC or MP3) and your server has the song lossless, the server's copy plays instead, while streaming quality is Original.") {
+            SwitchRow("Hide server copies of songs on this PC", if (App.hideCopies && App.hiddenCopies > 0) "${App.hiddenCopies} server songs are also on this PC, so only the PC's copy is shown." else null, App.hideCopies) { App.changeHideCopies(it) }
+            SwitchRow("Play the better copy", checked = App.preferBetterCopy) { App.changePreferBetterCopy(it) }
+        }
+        Card("Downloads", footer = "Downloaded songs play from this PC, without the server. Right-click a song or use the download button on an album.") {
+            Text("Save to: ${Downloads.folder.absolutePath}", fontSize = 13.sp)
+            TextButton(onClick = { pickFolder("Where should downloads go?")?.let { Downloads.changeFolder(it) } }) { Text("Change Folder…") }
+            Text("Quality", fontWeight = FontWeight.SemiBold)
+            StreamQuality.entries.forEach { q -> RadioRow(if (q == StreamQuality.Original) "Original (as on the server)" else "MP3 ${q.label}", Downloads.quality == q) { Downloads.changeQuality(q) } }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected, onClick)
+        Text(label)
+    }
+}
+
+fun pickFolder(title: String): String? {
+    val chooser = JFileChooser().apply { dialogTitle = title; fileSelectionMode = JFileChooser.DIRECTORIES_ONLY; isAcceptAllFileFilterUsed = false }
+    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile.absolutePath else null
+}
+
+// ---------------- Settings ----------------
+
+@Composable
+fun SettingsPage() {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PageHeader("Settings")
+        Card("Appearance") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeMode.entries.forEach { t -> FilterChip(App.theme == t, onClick = { App.changeTheme(t) }, label = { Text(t.label) }) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AccentChoice.entries.forEach { a ->
+                    Box(Modifier.size(30.dp).clip(CircleShape).background(a.color).clickable { App.changeAccent(a) }, contentAlignment = Alignment.Center) {
+                        if (App.accent == a) Icon(Icons.Filled.Check, a.label, tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        SoundSettings()
+        Card("Library", footer = "Every song in these folders (and their subfolders) is in your library, like the songs on your phone.") {
+            App.musicFolders.forEach { f ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(f, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { App.changeMusicFolders(App.musicFolders - f) }) { Icon(Icons.Filled.Close, "Remove folder", tint = Secondary) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { pickFolder("Add a music folder")?.let { App.changeMusicFolders(App.musicFolders + it) } }) { Text("Add Folder…") }
+                TextButton(onClick = { App.scanLocal() }, enabled = !App.localScanning) { Text("Rescan") }
+                if (App.localScanning) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Reading your music…", fontSize = 13.sp, color = Secondary) }
+                else Text("${songCount(App.localSongs.size)} on this PC", fontSize = 13.sp, color = Secondary)
+            }
+            SwitchRow("Smart shuffle", "Spreads artists out (linked songs always stay together).", App.smartShuffle) { App.changeSmartShuffle(it) }
+        }
+        LastFmSettings()
+        Card("About") {
+            Text("Linked Player for Windows ${BuildInfo.VERSION} (build ${BuildInfo.BUILD})", fontWeight = FontWeight.SemiBold)
+            Text(if (Player.available) "Playback: libmpv, WASAPI" else "Playback isn't available: libmpv-2.dll is missing.", fontSize = 13.sp, color = Secondary)
+            Text("Shuffle that keeps your linked songs together and in order.", fontSize = 13.sp, color = Secondary)
+            Text("Data folder: ${Files.dir.absolutePath}", fontSize = 12.sp, color = Secondary)
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SoundSettings() {
+    LaunchedEffect(Unit) { Player.refreshDevices() }
+    Card("Sound", footer = if (Player.bitPerfect)
+        "Bit-perfect: Linked Player takes the output device for itself (WASAPI exclusive mode) and sends each file's samples untouched, at its own sample rate. Other apps can't play sound meanwhile, and the volume slider, equalizer and volume leveling are off: use your DAC's volume."
+    else "Shared mode: Windows mixes Linked Player with other sounds, and the volume slider, equalizer and volume leveling work.") {
+        var deviceMenu by remember { mutableStateOf(false) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Output", modifier = Modifier.weight(1f))
+            Box {
+                TextButton(onClick = { Player.refreshDevices(); deviceMenu = true }) {
+                    Text(Player.devices.firstOrNull { it.name == Player.device }?.description ?: if (Player.device == "auto") "Windows default" else Player.device)
+                }
+                DropdownMenu(deviceMenu, onDismissRequest = { deviceMenu = false }) {
+                    Player.devices.forEach { d ->
+                        DropdownMenuItem(text = { Text(if (d.name == "auto") "Windows default" else d.description) }, onClick = { deviceMenu = false; Player.changeDevice(d.name) },
+                            trailingIcon = { if (d.name == Player.device) Icon(Icons.Filled.Check, null) })
+                    }
+                }
+            }
+        }
+        SwitchRow("Bit-perfect (exclusive mode)", "For a DAC: the file's own sample rate and bits, nothing changed.", Player.bitPerfect) { Player.changeBitPerfect(it) }
+        Text("Volume leveling", color = if (Player.bitPerfect) Secondary else Color.Unspecified)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("no" to "Off", "track" to "By song", "album" to "By album").forEach { (v, l) ->
+                FilterChip(Player.leveling == v, onClick = { Player.changeLeveling(v) }, label = { Text(l) }, enabled = !Player.bitPerfect)
+            }
+        }
+        Text("Uses ReplayGain tags in your files.", fontSize = 12.sp, color = Secondary)
+    }
+    EqualizerSettings()
+}
+
+@Composable
+private fun EqualizerSettings() {
+    var importing by remember { mutableStateOf(false) }
+    Card("Equalizer", footer = "Graphic: 10 bands. Headphone EQ: paste or open an AutoEq, Equalizer APO or PEQdB profile (Preamp and Filter lines).") {
+        SwitchRow("Equalizer", if (Player.bitPerfect) "Off in bit-perfect mode." else null, Equalizer.enabled, enabled = !Player.bitPerfect) { Equalizer.changeEnabled(it) }
+        if (Equalizer.enabled && !Player.bitPerfect) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(Equalizer.mode == "graphic", onClick = { Equalizer.changeMode("graphic") }, label = { Text("Graphic") })
+                FilterChip(Equalizer.mode == "parametric", onClick = { Equalizer.changeMode("parametric") }, label = { Text("Headphone EQ") })
+            }
+            if (Equalizer.mode == "graphic") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Equalizer.Preset.entries.forEach { p -> AssistChip(onClick = { Equalizer.usePreset(p) }, label = { Text(p.label, fontSize = 12.sp) }) }
+                }
+                Equalizer.bands.forEachIndexed { i, f ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (f >= 1000) "${f / 1000}k" else "$f", fontSize = 12.sp, modifier = Modifier.width(40.dp))
+                        Slider(Equalizer.gains[i].toFloat(), { Equalizer.setGain(i, Math.round(it * 2) / 2.0) }, valueRange = -12f..12f, modifier = Modifier.weight(1f))
+                        Text("%+.1f dB".format(Equalizer.gains[i]), fontSize = 12.sp, modifier = Modifier.width(64.dp))
+                    }
+                }
+            } else {
+                Text(if (Equalizer.filters.isEmpty()) "No profile yet." else "${Equalizer.profileName.ifBlank { "Profile" }}: ${Equalizer.filters.size} filters, preamp ${Equalizer.preamp} dB", fontSize = 13.sp)
+                Row {
+                    TextButton(onClick = { importing = true }) { Text("Paste a Profile…") }
+                    TextButton(onClick = {
+                        val d = FileDialog(null as Frame?, "Open an EQ profile", FileDialog.LOAD).apply { isVisible = true }
+                        val name = d.file
+                        if (name != null) {
+                            val n = Equalizer.importParametric(runCatching { File(d.directory, name).readText() }.getOrDefault(""), name.substringBeforeLast('.'))
+                            App.showSnack(if (n > 0) "Loaded $n filters" else "No filters found in that file")
+                        }
+                    }) { Text("Open a File…") }
+                }
+            }
+        }
+    }
+    if (importing) {
+        var text by remember { mutableStateOf("") }
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { importing = false },
+            title = { Text("Headphone EQ Profile") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name (your headphones)") }, singleLine = true)
+                    OutlinedTextField(text, { text = it }, label = { Text("Paste the profile text") }, modifier = Modifier.height(220.dp).width(460.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { val n = Equalizer.importParametric(text, name); App.showSnack(if (n > 0) "Loaded $n filters" else "No filters found"); importing = false }) { Text("Use") } },
+            dismissButton = { TextButton(onClick = { importing = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun LastFmSettings() {
+    Card("Last.fm", footer = "Your whole Last.fm history can be brought into Stats, next to your plays in Linked Player.") {
+        when {
+            !LastFm.isConfigured -> Text("This build has no Last.fm key, so scrobbling is off.", color = Secondary)
+            LastFm.signedIn -> {
+                Text("Signed in as ${LastFm.user}", fontWeight = FontWeight.SemiBold)
+                Text(if (LastFm.pendingCount > 0) "${LastFm.pendingCount} scrobbles waiting to be sent" else "All scrobbles sent", fontSize = 13.sp, color = Secondary)
+                SwitchRow("Love favorites on Last.fm", "Favoriting a song also marks it as loved on your profile.", LastFm.loveFavorites) { LastFm.changeLoveFavorites(it) }
+                TextButton(onClick = { LastFm.signOut() }) { Text("Sign Out") }
+            }
+            else -> {
+                Text("Scrobble what you play, love your favorites, and see all your listening in Stats.", fontSize = 13.sp, color = Secondary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { LastFm.signIn() }, enabled = !LastFm.busy) { Text("Sign in with Last.fm") }
+                    if (LastFm.busy) { Spacer(Modifier.width(12.dp)); CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                }
+                LastFm.status?.let { Text(it, fontSize = 13.sp, color = Secondary) }
+            }
+        }
+    }
+}

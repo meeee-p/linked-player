@@ -1,11 +1,22 @@
-package com.linkedplayer.app
+package com.linkedplayer.shared
 
 import java.util.Calendar
 import java.util.TimeZone
 
 /**
- * The numbers behind the Stats tab, worked out off the main thread from [CombinedStats.Play]s
- * sorted by time (this app's plays, or the Last.fm history joined with them). The same rules as
+ * One play for the stats: in Linked Player (any device) or a Last.fm scrobble from anywhere.
+ * [songId] is the library song when there is one (as a string, so every app can use its own ids);
+ * the keys are normalized names. [length] is the song's length in seconds when known, else 0.
+ */
+class StatsPlay(
+    val time: Long, val artist: String, val title: String, val album: String, val songId: String?, val fromApp: Boolean,
+    val artistKey: String, val songKey: String, val albumKey: String,
+    val length: Long = 0,
+)
+
+/**
+ * The numbers behind the Stats tab, worked out off the main thread from [StatsPlay]s
+ * sorted by time (an app's plays, or the Last.fm history joined with them). The same rules as
  * the iPhone app's StatsEngine.swift. Pure: tested in StatsEngineTest.
  */
 object StatsEngine {
@@ -14,7 +25,7 @@ object StatsEngine {
     /** A bar: plays from [start] up to [end] (epoch seconds). */
     data class Bucket(val start: Long, val end: Long, val plays: Int)
 
-    data class Entry(val key: String, val name: String, val detail: String, val plays: Int, val appPlays: Int, val songId: Long?)
+    data class Entry(val key: String, val name: String, val detail: String, val plays: Int, val appPlays: Int, val songId: String?)
 
     class Summary(
         val plays: Int,
@@ -26,7 +37,7 @@ object StatsEngine {
         val topArtists: List<Entry>,
         val topAlbums: List<Entry>,
         /** Newest first. */
-        val recent: List<CombinedStats.Play>,
+        val recent: List<StatsPlay>,
         val unit: Span,
         val buckets: List<Bucket>,
         /** Plays by weekday (0 = Monday … 6 = Sunday) and hour. */
@@ -46,7 +57,7 @@ object StatsEngine {
         val plays: Int, val appPlays: Int, val first: Long?, val last: Long?,
         val unit: Span, val buckets: List<Bucket>,
         val topSongs: List<Entry>, val topAlbums: List<Entry>,
-        val name: String, val detail: String, val songId: Long?,
+        val name: String, val detail: String, val songId: String?,
     )
 
     /** The local day number of a time (days since 1970 in this time zone). */
@@ -54,7 +65,7 @@ object StatsEngine {
 
     fun offsetNow(): Long = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000L
 
-    fun lowerBound(plays: List<CombinedStats.Play>, t: Long): Int {
+    fun lowerBound(plays: List<StatsPlay>, t: Long): Int {
         var lo = 0
         var hi = plays.size
         while (lo < hi) {
@@ -64,11 +75,11 @@ object StatsEngine {
         return lo
     }
 
-    private class Counter(val first: CombinedStats.Play) {
+    private class Counter(val first: StatsPlay) {
         var plays = 0
         var app = 0
-        var songId: Long? = null
-        fun add(p: CombinedStats.Play) {
+        var songId: String? = null
+        fun add(p: StatsPlay) {
             plays++
             if (p.fromApp) app++
             if (songId == null) songId = p.songId
@@ -77,14 +88,14 @@ object StatsEngine {
 
     private fun top(
         d: Map<String, Counter>, n: Int,
-        name: (CombinedStats.Play) -> String, detail: (CombinedStats.Play) -> String,
+        name: (StatsPlay) -> String, detail: (StatsPlay) -> String,
     ): List<Entry> = d.entries
         .sortedWith(compareByDescending<Map.Entry<String, Counter>> { it.value.plays }.thenBy { it.key })
         .take(n)
         .map { Entry(it.key, name(it.value.first), detail(it.value.first), it.value.plays, it.value.app, it.value.songId) }
 
     /** The bars from [start] to [end] (epoch seconds), one per [unit]. */
-    fun buckets(plays: List<CombinedStats.Play>, start: Long, end: Long, unit: Span): List<Bucket> {
+    fun buckets(plays: List<StatsPlay>, start: Long, end: Long, unit: Span): List<Bucket> {
         val c = Calendar.getInstance()
         c.timeInMillis = start * 1000
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
@@ -116,7 +127,7 @@ object StatsEngine {
 
     /** Everything for the plays from [from] up to [to] (epoch seconds). [all] is sorted by time. */
     fun summary(
-        all: List<CombinedStats.Play>, from: Long, to: Long = Long.MAX_VALUE, unit: Span? = null, topCount: Int = 10,
+        all: List<StatsPlay>, from: Long, to: Long = Long.MAX_VALUE, unit: Span? = null, topCount: Int = 10,
         now: Long = System.currentTimeMillis() / 1000, offset: Long = offsetNow(),
     ): Summary {
         val lo = lowerBound(all, from)
@@ -173,7 +184,7 @@ object StatsEngine {
     }
 
     /** Days in a row with at least one play, over the whole history. */
-    fun streaks(all: List<CombinedStats.Play>, now: Long = System.currentTimeMillis() / 1000, offset: Long = offsetNow()): Streaks {
+    fun streaks(all: List<StatsPlay>, now: Long = System.currentTimeMillis() / 1000, offset: Long = offsetNow()): Streaks {
         val days = all.asSequence().map { day(it.time, offset) }.toSortedSet().toList()
         var longest = 0
         var longestEnd: Long? = null
@@ -195,7 +206,7 @@ object StatsEngine {
     }
 
     /** Plays on this day one year ago, one per song. */
-    fun yearAgo(all: List<CombinedStats.Play>): List<CombinedStats.Play> {
+    fun yearAgo(all: List<StatsPlay>): List<StatsPlay> {
         val c = Calendar.getInstance()
         c.add(Calendar.YEAR, -1)
         c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
@@ -207,7 +218,7 @@ object StatsEngine {
     }
 
     /** One song, artist or album: plays over time, first and last play, its top songs (and albums). */
-    fun detail(all: List<CombinedStats.Play>, kind: Kind, key: String, now: Long = System.currentTimeMillis() / 1000): Detail {
+    fun detail(all: List<StatsPlay>, kind: Kind, key: String, now: Long = System.currentTimeMillis() / 1000): Detail {
         val mine = all.filter {
             when (kind) {
                 Kind.Song -> it.songKey

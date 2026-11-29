@@ -1,4 +1,4 @@
-package com.linkedplayer.app
+package com.linkedplayer.shared
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -6,7 +6,7 @@ import org.junit.Test
 
 class StatsEngineTest {
     private fun play(t: Long, artist: String, title: String, app: Boolean = true, length: Long = 200) =
-        CombinedStats.Play(t, artist, title, "Album", 1L, app, artist.lowercase(), artist.lowercase() + "|" + title.lowercase(), artist.lowercase() + "|album", length)
+        StatsPlay(t, artist, title, "Album", "1", app, artist.lowercase(), artist.lowercase() + "|" + title.lowercase(), artist.lowercase() + "|album", length)
 
     private val day = 86_400L
 
