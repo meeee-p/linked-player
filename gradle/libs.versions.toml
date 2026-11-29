@@ -2,7 +2,7 @@
 # Dependabot (.github/dependabot.yml) reads this file and opens a pull request when one has an update.
 
 [versions]
-agp = "9.4.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
 ksp = "2.3.14"
 composeBom = "2026.11.01"
