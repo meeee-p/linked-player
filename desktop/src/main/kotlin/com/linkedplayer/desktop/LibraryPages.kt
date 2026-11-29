@@ -113,13 +113,13 @@ fun SongsPage() {
             }
         }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { PlayShuffle(list) }
-        SelectionBar(selection, list)
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f)) {
             for ((label, items) in sections) {
                 if (label.isNotEmpty()) stickyHeader(key = "h-$label") { LetterHeader(label) }
                 items(items, key = { it.value.id }) { (i, s) -> SongRow(s, i, list, selection, onPlay = { Player.play(list, i) }) }
             }
         }
+        SelectionBar(selection, list)
     }
 }
 
@@ -226,7 +226,8 @@ fun AlbumPage(id: String) {
     val album = App.albumsById[id]
     if (album == null) { Column { PageHeader("Album"); Text("This album isn't in your library any more.", color = Secondary, modifier = Modifier.padding(20.dp)) }; return }
     val selection = remember { Selection() }
-    LazyColumn(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.weight(1f)) {
         item {
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.Bottom) {
                 if (Nav.stack.size > 1) IconButton(onClick = { Nav.back() }, modifier = Modifier.align(Alignment.Top)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.primary) }
@@ -244,13 +245,14 @@ fun AlbumPage(id: String) {
                 }
             }
         }
-        item { SelectionBar(selection, album.songs) }
         itemsIndexed(album.songs, key = { _, s -> s.id }) { i, s ->
             // The artist only shows when it isn't the album's own (a guest, a compilation).
             SongRow(s, i, album.songs, selection, onPlay = { Player.play(album.songs, i) }, trackNumber = s.track,
                 hideArtist = nameKey(s.artist) == nameKey(album.artist), showAlbum = false)
         }
         item { Text(lengthText(album.songs), color = Secondary, fontSize = 13.sp, modifier = Modifier.padding(20.dp)) }
+    }
+    SelectionBar(selection, album.songs)
     }
 }
 
@@ -267,13 +269,13 @@ fun SmartPage(kind: String) {
     Column(Modifier.fillMaxSize()) {
         PageHeader(title, songCount(songs.size))
         Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) { PlayShuffle(songs) }
-        SelectionBar(selection, songs)
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f)) {
             itemsIndexed(songs, key = { _, s -> s.id }) { i, s ->
                 SongRow(s, i, songs, selection, onPlay = { Player.play(songs, i) }, detail = if (kind == "most") "${s.artist} · ${playCount(App.playCount(s))}" else null)
             }
             if (songs.isEmpty()) item { Text("Nothing here yet.", color = Secondary, modifier = Modifier.padding(20.dp)) }
         }
+        SelectionBar(selection, songs)
     }
 }
 
@@ -286,7 +288,7 @@ fun LinkedPage() {
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageHeader("Linked", "Shuffle keeps these together and in order.") }
         if (groups.isEmpty() && playlistGroups.isEmpty()) item {
-            Text("Link songs that belong together (an intro and the next track, a suite): select them in order with Ctrl+click on Songs or in a playlist, then Link.", color = Secondary, modifier = Modifier.padding(20.dp))
+            Text("Link songs that belong together (an intro and the next track, a suite): click them in order on Songs or in a playlist, then Link in the bar at the bottom.", color = Secondary, modifier = Modifier.padding(20.dp))
         }
         items(groups, key = { it.id }) { g -> GroupCard(g, null, "Library") }
         for (p in playlistGroups) items(p.groups, key = { p.id + it.id }) { g -> GroupCard(g, p.id, p.name) }

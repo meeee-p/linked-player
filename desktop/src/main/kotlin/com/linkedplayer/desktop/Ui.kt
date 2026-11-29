@@ -31,10 +31,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.text.TextStyle
@@ -117,10 +123,15 @@ fun AppWindow() {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(Modifier.weight(1f)) {
                             Box(Modifier.weight(1f).fillMaxHeight()) { Pages() }
-                            AnimatedVisibility(Nav.showUpNext, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-                                Row {
-                                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    UpNextPanel(Modifier.width(340.dp).fillMaxHeight())
+                            // Up Next grows in from the right; the page beside it narrows with it
+                            // instead of jumping to its new size.
+                            val panel by animateDpAsState(if (Nav.showUpNext) 341.dp else 0.dp, tween(280))
+                            if (panel > 0.dp) {
+                                Box(Modifier.width(panel).fillMaxHeight().clipToBounds()) {
+                                    Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(341.dp)) {
+                                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        UpNextPanel(Modifier.width(340.dp).fillMaxHeight())
+                                    }
                                 }
                             }
                         }
@@ -249,6 +260,15 @@ private fun Sidebar() {
             item { SideRow("Never Played", Icons.Filled.NewReleases, Route.Smart("never")) }
             items(App.sortedPlaylists, key = { it.id }) { p -> SideRow(p.name, Icons.AutoMirrored.Filled.QueueMusic, Route.PlaylistPage(p.id), star = p.favorite) }
         }
+        if (App.localScanning) {
+            // How far the music folders' scan has got (a big library takes a while the first time).
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(scanText(), fontSize = 12.sp, color = Secondary)
+                Spacer(Modifier.height(4.dp))
+                if (App.scanDone > 0) LinearProgressIndicator(progress = { App.scanDone.toFloat() / maxOf(1, App.scanTotal) }, modifier = Modifier.fillMaxWidth())
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         SideRow("Stats", Icons.Filled.BarChart, Route.Stats)
         SideRow("Server", Icons.Filled.Dns, Route.Server)
@@ -334,7 +354,10 @@ fun SelectionBar(selection: Selection, songs: List<Song>, playlistId: String? = 
     val picked = selection.ids.mapNotNull { id -> songs.firstOrNull { it.id == id } }
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(songCount(picked.size) + " selected", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(songCount(picked.size) + " selected", fontWeight = FontWeight.SemiBold)
+                Text(if (picked.size < 2) "Click more songs, in the order they should play, to link them." else "They'll link in the order you picked them.", fontSize = 12.sp, color = Secondary)
+            }
             TextButton(onClick = { App.link(picked.map { it.id }, if (linkInPlaylist) playlistId else null); selection.clear() }, enabled = picked.size >= 2) {
                 Icon(Icons.Filled.Link, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(if (linkInPlaylist) "Link in Playlist" else "Link")
             }
@@ -399,22 +422,26 @@ fun SongRow(
     val group = App.group(s.id, if (playlistId == FAVORITES) null else playlistId)
     val selected = selection?.ids?.contains(s.id) == true
     val order = selection?.ids?.indexOf(s.id) ?: -1
-    val window = LocalWindowInfo.current
+    // The keys held at the moment of the click (read from the press itself, which is reliable).
+    var mods by remember { mutableStateOf<PointerKeyboardModifiers?>(null) }
     ContextMenuArea(items = { songMenu(s, playlistId, onAlbumPage = trackNumber != null) }) {
         Row(
             Modifier.fillMaxWidth().height(if (trackNumber != null && hideArtist) 44.dp else 54.dp)
                 .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                .onPointerEvent(PointerEventType.Press) { mods = it.keyboardModifiers }
                 .combinedClickable(
                     onClick = {
                         if (selection == null) { onPlay(); return@combinedClickable }
-                        val mods = window.keyboardModifiers
+                        // Like the phones' selection mode: each click adds a song (in the order
+                        // they should play, which is the order they link in) or takes it out.
+                        // Shift+click adds everything between. Double-click plays.
+                        val m = mods
                         when {
-                            mods.isShiftPressed && selection.anchor >= 0 -> {
+                            m != null && m.isShiftPressed && selection.anchor >= 0 -> {
                                 val range = if (selection.anchor <= index) selection.anchor..index else index..selection.anchor
                                 for (i in range) list.getOrNull(i)?.id?.let { if (it !in selection.ids) selection.ids.add(it) }
                             }
-                            mods.isCtrlPressed -> { if (selected) selection.ids.remove(s.id) else selection.ids.add(s.id); selection.anchor = index }
-                            selection.active -> { selection.ids.clear(); selection.ids.add(s.id); selection.anchor = index }
+                            selected -> selection.ids.remove(s.id)
                             else -> { selection.ids.add(s.id); selection.anchor = index }
                         }
                     },

@@ -82,6 +82,11 @@ object App {
     var libraryStatus by mutableStateOf<String?>(null)
     var localScanning by mutableStateOf(false)
         private set
+    /** While scanning: files read so far, and files found (0 while still looking). */
+    var scanDone by mutableStateOf(0)
+        private set
+    var scanTotal by mutableStateOf(0)
+        private set
 
     // ---------------- The library ----------------
     var serverSongs by mutableStateOf(Files.load(ListSerializer(Song.serializer()), "server_library.json") ?: emptyList())
@@ -147,7 +152,10 @@ object App {
         val folders = musicFolders
         val skip = Downloads.folder.absolutePath
         appScope.launch {
-            val found = withContext(Dispatchers.IO) { LocalMusic.scan(folders, skip) }
+            scanDone = 0; scanTotal = 0
+            val found = withContext(Dispatchers.IO) {
+                LocalMusic.scan(folders, skip) { done, total -> appScope.launch(Dispatchers.Main) { scanDone = done; scanTotal = total } }
+            }
             localSongs = found
             localScanning = false
             rebuildLibrary()
@@ -358,6 +366,23 @@ object App {
         change { s -> s.copy(favorites = shown + rest) }
     }
 
+    /**
+     * After a song was dragged in a playlist (or Favorite Songs): its linked songs come along, so a
+     * group always stays together and in order, like on the phone.
+     */
+    fun gatherLinked(playlistId: String, movedId: String) {
+        val g = group(movedId, if (playlistId == "favorites") null else playlistId) ?: return
+        if (playlistId == "favorites") {
+            val shown = favoriteSongs.map { it.id }
+            val order = gatherGroup(shown, movedId, g.songIds)
+            if (order != shown) change { s -> s.copy(favorites = order + s.favorites.filter { it !in order && canonical(it) !in order }) }
+        } else editPlaylistList(playlistId) { p ->
+            val shown = songs(p.songIds).map { it.id }
+            val order = gatherGroup(shown, movedId, g.songIds)
+            if (order == shown) p else p.copy(songIds = order + p.songIds.filter { it !in order && canonical(it) !in order })
+        }
+    }
+
     // ---------------- Links ----------------
 
     /** Links that apply when shuffling: a playlist's own first (they win), then library-wide ones. */
@@ -493,3 +518,17 @@ object App {
         return Subsonic.coverUrl(c, art, size)
     }
 }
+
+/**
+ * [order] with the rest of [moved]'s linked [group] brought next to it, in the group's order (the
+ * ones before it in the group just before it, the rest just after). Pure; tested.
+ */
+fun gatherGroup(order: List<String>, moved: String, group: List<String>): List<String> {
+    if (moved !in group || moved !in order) return order
+    val members = group.filter { it in order }
+    if (members.size < 2) return order
+    val rest = order.filter { it !in members || it == moved }
+    val at = rest.indexOf(moved)
+    return rest.subList(0, at) + members + rest.subList(at + 1, rest.size)
+}
+

@@ -163,7 +163,7 @@ fun SettingsPage() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { pickFolder("Add a music folder")?.let { App.changeMusicFolders(App.musicFolders + it) } }) { Text("Add Folder…") }
                 TextButton(onClick = { App.scanLocal() }, enabled = !App.localScanning) { Text("Rescan") }
-                if (App.localScanning) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Reading your music…", fontSize = 13.sp, color = Secondary) }
+                if (App.localScanning) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text(scanText(), fontSize = 13.sp, color = Secondary) }
                 else Text("${songCount(App.localSongs.size)} on this PC", fontSize = 13.sp, color = Secondary)
             }
             SwitchRow("Smart shuffle", "Spreads artists out (linked songs always stay together).", App.smartShuffle) { App.changeSmartShuffle(it) }
@@ -289,3 +289,11 @@ private fun LastFmSettings() {
         }
     }
 }
+
+/** "Looking for music… 3,500 files" or "Reading 1,200 of 20,000 songs". */
+fun scanText(): String = when {
+    App.scanTotal == 0 -> "Looking for music…"
+    App.scanDone == 0 -> "Looking for music… %,d files".format(App.scanTotal)
+    else -> "Reading %,d of %,d songs (%d%%)".format(App.scanDone, App.scanTotal, App.scanDone * 100 / maxOf(1, App.scanTotal))
+}
+
