@@ -182,15 +182,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the whole history, so the release notes can list commits since the last release
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: android-release
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: ios-release
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: windows-release
