@@ -25,6 +25,8 @@ struct Song: Codable, Identifiable, Hashable {
     var size: Int64 = 0
     /// For the iPhone's own songs: the file to play (ipod-library://…).
     var assetURL: String? = nil
+    /// Where a server song's file is on the server, to find it again if the server gives it a new id.
+    var serverPath: String? = nil
 
     var isDevice: Bool { id.hasPrefix("device:") }
     /// The artist the library files it under (the album artist when there is one).

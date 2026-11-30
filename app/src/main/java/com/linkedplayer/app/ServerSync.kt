@@ -112,7 +112,7 @@ object ServerSync {
         for (attempt in 1..3) {
             val remote = RemoteLibrary.readSyncData(app)
             val remoteEnv = remote?.second?.let(::decode) ?: SyncEnvelope()
-            val result = SyncMerge.merge(base, mine, remoteEnv.data)
+            val result = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, RemoteLibrary.currentPaths(app))
             if (remote != null && result == remoteEnv.data) {
                 merged = result
                 break
@@ -303,7 +303,9 @@ class SyncIds(private val context: Context, songs: List<Song>, albums: List<Albu
         return RemoteLibrary.track(context, serverId)
     }
 
-    private fun serverKey(id: Long): String? = serverTrack(id)?.serverId
+    // A server song the server now lists under a new id still has its old one here, so server
+    // sync can find it again by its path (instead of treating it as a phone-only song).
+    private fun serverKey(id: Long): String? = serverTrack(id)?.serverId ?: RemoteLibrary.serverIdEverSeen(context, id)
 
     /** The server's id for a song here, or null if it isn't on the server. */
     fun songKey(id: Long): String? = songKeys[id] ?: serverKey(id)

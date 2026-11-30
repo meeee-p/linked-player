@@ -41,6 +41,8 @@ data class RemoteTrack(
     val size: Long,
     /** The server's id for the song's album (the same on every device; used by server sync). */
     val albumServerId: String = "",
+    /** Where the file is on the server ("Lossless/Artist/2001 - Album/01 - Song.flac"), to find it again if its id changes. */
+    val path: String = "",
 )
 
 /**
@@ -449,10 +451,44 @@ object RemoteLibrary {
                 channels = o.optInt("channelCount", 2),
                 size = o.optLong("size"),
                 albumServerId = o.optString("albumId"),
+                path = o.optString("path"),
             )
         }
         tracks = newTracks
         songs = newSongs
+        rememberServerIds(context, newTracks.values.map { it.serverId })
+    }
+
+    /**
+     * Every server id this phone has seen, so a song whose id the server later changed can still be
+     * named (and found again by its path) in server sync, instead of looking like a phone-only song.
+     */
+    private var knownIds: Map<Long, String>? = null
+
+    private fun idsFile(context: Context) = File(context.filesDir, "server_ids.txt")
+
+    private fun rememberServerIds(context: Context, ids: List<String>) {
+        val known = knownIds ?: loadKnownIds(context)
+        val fresh = ids.filter { remoteId("song:$it") !in known }
+        if (fresh.isEmpty()) return
+        knownIds = known + fresh.associateBy { remoteId("song:$it") }
+        runCatching { idsFile(context).appendText(fresh.joinToString("\n", postfix = "\n")) }
+    }
+
+    private fun loadKnownIds(context: Context): Map<Long, String> =
+        runCatching { idsFile(context).readLines().filter { it.isNotBlank() }.associateBy { remoteId("song:$it") } }
+            .getOrDefault(emptyMap()).also { knownIds = it }
+
+    /** The server id a (possibly no longer listed) server song id stood for, if this phone ever saw it. */
+    fun serverIdEverSeen(context: Context, songId: Long): String? {
+        if (!isRemote(songId)) return null
+        return (knownIds ?: loadKnownIds(context))[songId]
+    }
+
+    /** The server's songs right now: server id → file path (for server sync's path matching). */
+    fun currentPaths(context: Context): Map<String, String> {
+        load(context)
+        return tracks.values.filter { it.path.isNotBlank() }.associate { it.serverId to it.path }
     }
 }
 

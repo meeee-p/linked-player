@@ -168,7 +168,8 @@ enum Subsonic {
             bitRate: int("bitRate"),
             sampleRate: int("samplingRate"),
             bitDepth: int("bitDepth"),
-            size: Int64(int("size"))
+            size: Int64(int("size")),
+            serverPath: str("path").isEmpty ? nil : str("path")
         )
     }
 

@@ -162,4 +162,22 @@ class HistoryShareTest {
         val merged = HistoryShare.merge(listOf(HistoryItem(3, "x", "y"), HistoryItem(5, "A", "B")), part.items)
         assertEquals(listOf(3L, 5L, 6L), merged.map { it.time })
     }
+
+    @Test fun songsWithNewServerIdsAreFoundByPath() {
+        // The server was rescanned: song "1" is now "9" (same file), "2" is gone, "3" didn't change.
+        val paths = mapOf("1" to "Lossless/A/2001 - X/01 - One.flac", "2" to "Lossless/A/2001 - X/02 - Two.flac", "3" to "Lossless/B/1999 - Y/01 - Three.flac")
+        val current = mapOf("9" to "lossless\\A\\2001 - X\\01 - One.flac", "3" to paths.getValue("3"))
+        assertEquals(mapOf("1" to "9"), PathMatch.renames(paths, current))
+        val playlist = SyncPlaylist("p", "Mix", songs = listOf("1", "2", "3"), groups = listOf(SyncGroup("g", listOf("1", "3"))))
+        val base = SyncData(favorites = listOf("1"), playlists = listOf(playlist), paths = paths)
+        // This device still has the old ids; the server copy too.
+        val merged = SyncMerge.mergeKeepingPaths(base, base.copy(paths = emptyMap()), base, current)
+        assertEquals(listOf("9"), merged.favorites)
+        assertEquals(listOf("9", "2", "3"), merged.playlists.single().songs)
+        assertEquals(listOf("9", "3"), merged.playlists.single().groups.single().songs)
+        assertEquals(current.getValue("9"), merged.paths["9"])
+        assertEquals(paths.getValue("2"), merged.paths["2"]) // kept, so it can still be found later
+        // Two songs claiming the same path: no guessing.
+        assertEquals(emptyMap<String, String>(), PathMatch.renames(mapOf("1" to "a/b.flac"), mapOf("8" to "a/b.flac", "9" to "A/B.flac")))
+    }
 }
