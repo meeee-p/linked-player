@@ -176,6 +176,35 @@ sudo tailscale serve --bg 4533    # puts the Tailscale-only https address back
 - **Load ahead:** the next songs in your queue download in the background while you listen, so they start instantly and keep playing through weak signal. "Next 3 songs" is the default.
 - **Song cache:** songs you've played stay on your phone (1 GB by default), so replaying them uses no data.
 
+## Checking file names
+
+Linked Player finds a song again by its file path when Navidrome gives it a new id (after a rescan
+or a moved music folder), so playlists and links don't lose it. That works best when every file
+follows one format:
+
+```
+Lossless/Artist Name/Album Year - Album/Track Number - Track Name.flac
+Lossless/Radiohead/1997 - OK Computer/01 - Airbag.flac
+```
+
+`tools/check_music_names.py` (in this repository) lists every folder that doesn't, as a
+spreadsheet. Copy it to the server and run it on the folder that holds `Lossless`:
+
+```
+python3 check_music_names.py /path/to/music -o ~/music-name-check.csv
+```
+
+It only reads (nothing is renamed). Open the `.csv` in Excel, Google Sheets or LibreOffice: one
+row per folder and problem, with how many files, a few examples and a suggested name where it can
+guess one ("2. Paranoid Android" → "02 - Paranoid Android", "Homogenic (1997)" → "1997 - Homogenic").
+Multi-disc albums may number tracks "1-01 - Track Name".
+
+**Report the real path.** By default Navidrome tells apps a path made from the tags, not the real
+one. Turn on Settings → Players → LinkedPlayer → "Report Real Path" (or set
+`ND_SUBSONIC_DEFAULTREPORTREALPATH=true` in Navidrome's environment and restart it), then run
+Sync now in the apps. The tag-made path also works for matching, but only the real one survives
+tag edits.
+
 ## Troubleshooting
 
 - **App says it can't reach the server:** check that Tailscale is on, on both devices (`tailscale status` on the machine), and that the machine is awake. Open the same address in your phone's browser; you should see the Navidrome login page.
