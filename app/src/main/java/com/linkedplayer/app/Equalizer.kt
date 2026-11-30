@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.ln
 import kotlin.math.sqrt
 
@@ -45,6 +46,15 @@ object EqSettings {
         private set
     val activeProfile: PeqProfile? get() = profiles.firstOrNull { it.id == activeProfileId }
 
+    /** Remember a separate setup (on/off, curve, headphone EQ) for each output: headphones, DAC, speaker. */
+    var perDevice by mutableStateOf(false)
+        private set
+    /** The output playing now, as shown on screen ("Phone speaker", "WH-1000XM5"…). */
+    var deviceName by mutableStateOf("Phone speaker")
+        private set
+    private var deviceKey = "speaker"
+    private var deviceSetups = JSONObject()
+
     /** Set by the service if this phone can't run the equalizer. */
     var problem by mutableStateOf<String?>(null)
 
@@ -74,6 +84,35 @@ object EqSettings {
             emptyList()
         }
         activeProfileId = p.getString("activeProfile", null)?.takeIf { id -> profiles.any { it.id == id } }
+        perDevice = p.getBoolean("perDevice", false)
+        deviceSetups = runCatching { JSONObject(p.getString("devices", "{}") ?: "{}") }.getOrDefault(JSONObject())
+    }
+
+    fun changePerDevice(context: Context, on: Boolean) {
+        perDevice = on
+        save(context)
+    }
+
+    /**
+     * The output changed (headphones connected, DAC plugged in, back to the speaker). With
+     * [perDevice] on, the setup last used on that output comes back; a new output starts with
+     * the current setup, which is then remembered for it.
+     */
+    fun switchDevice(context: Context, key: String, name: String) {
+        load(context)
+        if (key == deviceKey) { deviceName = name; return }
+        deviceKey = key
+        deviceName = name
+        if (!perDevice) return
+        deviceSetups.optJSONObject(key)?.let { setup ->
+            enabled = setup.optBoolean("enabled", enabled)
+            bandCount = if (setup.optInt("bands", bandCount) == 15) 15 else 10
+            gains10 = readGains(setup.optString("gains10", null), 10)
+            gains15 = readGains(setup.optString("gains15", null), 15)
+            preset = setup.optString("preset", preset)
+            activeProfileId = setup.optString("activeProfile", "").takeIf { id -> profiles.any { it.id == id } }
+        }
+        save(context)
     }
 
     /** Adds an imported headphone EQ, switches to it and turns the equalizer on. */
@@ -160,7 +199,19 @@ object EqSettings {
     }
 
     private fun save(context: Context) {
+        if (perDevice) {
+            deviceSetups.put(deviceKey, JSONObject()
+                .put("name", deviceName)
+                .put("enabled", enabled)
+                .put("bands", bandCount)
+                .put("gains10", JSONArray(gains10.map { it.toDouble() }).toString())
+                .put("gains15", JSONArray(gains15.map { it.toDouble() }).toString())
+                .put("preset", preset)
+                .put("activeProfile", activeProfileId ?: ""))
+        }
         prefs(context).edit()
+            .putBoolean("perDevice", perDevice)
+            .putString("devices", deviceSetups.toString())
             .putBoolean("enabled", enabled)
             .putInt("bands", bandCount)
             .putString("gains10", JSONArray(gains10.map { it.toDouble() }).toString())

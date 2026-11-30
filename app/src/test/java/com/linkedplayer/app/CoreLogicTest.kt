@@ -66,6 +66,19 @@ class CoreLogicTest {
         assertEquals(listOf(1L, 6, 7, 2, 3, 4, 5, 8), LinkedMove.move(ids, 6, 2, f))
     }
 
+    @Test fun linkedGroupsStartFromTheTop() {
+        val g = listOf(listOf(2L, 3L, 4L))
+        // Right before it already: start earlier.
+        assertEquals(listOf(1L, 2, 3, 4, 5) to 1, LinkedStart.arrange(listOf(1L, 2, 3, 4, 5), 3, g))
+        // Scattered (a list sorted by title): the earlier songs move in front of the tapped one.
+        assertEquals(listOf(1L, 2, 3, 4, 5) to 1, LinkedStart.arrange(listOf(3L, 1, 4, 5, 2), 2, g))
+        assertEquals(listOf(2L, 3, 5, 1) to 0, LinkedStart.arrange(listOf(3L, 5, 1, 2), 0, g))
+        // First song, an unlinked song, or earlier songs not in the list: unchanged.
+        assertEquals(listOf(1L, 2, 3) to 1, LinkedStart.arrange(listOf(1L, 2, 3), 1, g))
+        assertEquals(listOf(1L, 5) to 1, LinkedStart.arrange(listOf(1L, 5), 1, g))
+        assertEquals(listOf(4L, 9) to 0, LinkedStart.arrange(listOf(4L, 9), 0, g))
+    }
+
     @Test fun hexColorsReadAndWrite() {
         assertEquals(0xFFFF9500.toInt(), HexColor.parse("#FF9500"))
         assertEquals(0xFFFF9500.toInt(), HexColor.parse(" ff9500 "))

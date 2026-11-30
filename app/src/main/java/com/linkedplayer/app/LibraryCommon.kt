@@ -156,9 +156,8 @@ internal fun songActions(
     val goTo = goToActions(vm, nav, song, onAlbumPage)
     val edit = if (RemoteLibrary.isRemote(song.id)) emptyList() else listOf("Edit info" to { nav.editSong(song) })
     val download = downloadActions(vm, listOf(song))
-    // Inside a playlist the page's own actions (Remove from playlist) come first.
-    return if (playlist != null) extra + listOf(addTo, next, queue, favorite, radio) + download + goTo + edit
-    else listOf(next, queue, radio, addTo, favorite) + goTo + edit + download + extra
+    // The same order on every page; a page's own actions (Remove from playlist) come first.
+    return extra + listOf(addTo, next, queue, favorite, radio) + download + goTo + edit
 }
 
 /** "Go to album" / "Go to artist", when those pages exist (and you're not on the album already). */
@@ -190,9 +189,9 @@ internal fun listQueueActions(
     except: String? = null,
 ): List<Pair<String, () -> Unit>> =
     listOf(
+        (if (except != null) "Add to another playlist…" else "Add to playlist…") to { nav.addToPlaylist(songs, except) },
         "Play next" to { controller?.playNext(songs); vm.showSnack("Playing next") },
         "Add to queue" to { controller?.addToQueue(songs); vm.showSnack("Added to queue") },
-        (if (except != null) "Add to another playlist…" else "Add to playlist…") to { nav.addToPlaylist(songs, except) },
     ) + (if (songs.isEmpty()) emptyList() else listOf("Start radio" to { vm.startRadio(controller, songs.random()) })) +
         downloadActions(vm, songs)
 

@@ -95,6 +95,30 @@ internal fun EqualizerDialog(onDismiss: () -> Unit) {
                             )
                         }
                     }
+                    // One setup per output: headphones, a DAC and the speaker each keep their own.
+                    Surface(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
+                        shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Remember for each headphones", fontSize = 17.sp)
+                                Text(
+                                    if (EqSettings.perDevice) "Now: ${EqSettings.deviceName}. Changes here are kept for it."
+                                    else "Each pair of headphones, DAC or speaker keeps its own equalizer and switches when it connects.",
+                                    fontSize = 13.sp, color = Secondary
+                                )
+                            }
+                            Switch(
+                                checked = EqSettings.perDevice,
+                                onCheckedChange = { EqSettings.changePerDevice(ctx, it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White,
+                                    checkedBorderColor = Color.Transparent,
+                                )
+                            )
+                        }
+                    }
                     EqSettings.problem?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(20.dp, 6.dp))
                     }

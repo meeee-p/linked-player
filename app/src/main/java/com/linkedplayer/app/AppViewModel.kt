@@ -286,8 +286,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         artColorsEnabled = enabled
         settings.edit().putBoolean("artColors", enabled).apply()
     }
-    var groups by mutableStateOf(store.loadGroups())
-        private set
+    private var groupsState by mutableStateOf(store.loadGroups().also { LinkedStart.libraryGroups = it.map { g -> g.songIds } })
+    /** Library-wide links (also handed to [LinkedStart], so tapping a linked song plays its group from the top). */
+    var groups: List<LinkGroup>
+        get() = groupsState
+        private set(value) {
+            groupsState = value
+            LinkedStart.libraryGroups = value.map { it.songIds }
+        }
     var playlists by mutableStateOf(store.loadPlaylists())
         private set
 

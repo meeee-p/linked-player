@@ -51,6 +51,7 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var lastFm: LastFm
     private lateinit var io: ExecutorService
     private val handler = Handler(Looper.getMainLooper())
+    private var outputWatch: android.media.AudioDeviceCallback? = null
     private val eq = EqEngine()
     private lateinit var preloader: Preloader
 
@@ -201,6 +202,8 @@ class PlaybackService : MediaLibraryService() {
 
         EqSettings.load(this)
         EqSettings.onChange = { handler.post { eq.apply() } }
+        // Each pair of headphones (or DAC, or the speaker) can keep its own equalizer.
+        outputWatch = OutputDevice.watch(this, handler) { key, name -> EqSettings.switchDevice(this, key, name) }
         eq.attach(player.audioSessionId)
         io.execute { lastFm.flush() }
     }
@@ -266,6 +269,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        outputWatch?.let { getSystemService(android.media.AudioManager::class.java)?.unregisterAudioDeviceCallback(it) }
         handler.removeCallbacks(settleForeground)
         saveQueue()
         PlayHistory.leaveCurrent()

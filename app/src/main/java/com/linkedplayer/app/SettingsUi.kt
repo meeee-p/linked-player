@@ -773,6 +773,21 @@ private fun ServerSection(vm: AppViewModel) {
         fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
 
+    SectionHeader("Offline mode")
+    val offlineCtx = LocalContext.current
+    SettingsCard {
+        SwitchRow(
+            "Offline mode",
+            if (Offline.noNetwork) "On now: there's no connection." else "Only show and play songs you have without a connection.",
+            Offline.manual || Offline.noNetwork,
+        ) { Offline.changeManual(offlineCtx, it) }
+    }
+    Text(
+        "Shows songs on this phone, downloads, and streamed songs saved whole in the song cache. " +
+            "It turns on by itself when there's no connection.",
+        fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
+    )
+
     SectionHeader("Load ahead")
     SettingsCard {
         listOf(0 to "Off", 1 to "Next song", 3 to "Next 3 songs", 5 to "Next 5 songs").forEachIndexed { i, (n, label) ->
