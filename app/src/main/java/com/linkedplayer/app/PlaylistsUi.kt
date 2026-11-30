@@ -261,13 +261,6 @@ internal fun PlaylistPage(
                         )
                     }
                     PlayShuffleRow(vm, controller, songs, Modifier.padding(16.dp), playlist = playlist)
-                    if (songs.size >= 2) {
-                        Text(
-                            "Long-press songs, tap them in order, then tap ⋯ to link, favorite or remove them. Links made here only apply in this playlist, and linked songs stay together when you drag them.",
-                            fontSize = 13.sp, color = Secondary, textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 32.dp).padding(bottom = 8.dp)
-                        )
-                    }
                 }
             }
             if (songs.isEmpty()) {

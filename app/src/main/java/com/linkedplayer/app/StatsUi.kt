@@ -310,7 +310,7 @@ private fun LastFmImportCard(vm: AppViewModel, signedIn: Boolean, imported: () -
                         lf.historyBusy -> lf.historyStatus ?: "Importing…"
                         lf.historyStatus != null -> lf.historyStatus!!
                         lf.historyCount == 0 -> "Brings in every scrobble, from any app, so you can see all your listening and which plays came from Linked Player. A long history takes a few minutes (once for all your devices)."
-                        else -> "%,d scrobbles · updated %s".format(lf.historyCount, playedAgo(lf.historyUpdated))
+                        else -> "%,d scrobbles · updated %s · checks daily".format(lf.historyCount, playedAgo(lf.historyUpdated))
                     },
                     fontSize = 13.sp, color = Secondary
                 )

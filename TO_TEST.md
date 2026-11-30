@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.5 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
+Current versions: **Android 2.6 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
@@ -63,6 +63,10 @@ Current versions: **Android 2.5 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.6
+- [ ] The linking tip under a playlist's Play/Shuffle buttons is gone.
+- [ ] Last.fm history updates by itself: open the app a day after the last update and Stats → Last.fm shows "updated just now" ("checks daily").
 
 ### 2.5
 - [ ] In a playlist, linked songs show one drag handle, on the first song; dragging it moves the whole group as one piece, smoothly.
