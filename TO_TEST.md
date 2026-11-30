@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.2 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
+Current versions: **Android 2.3 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
@@ -63,6 +63,9 @@ Current versions: **Android 2.2 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.3
+- [ ] No more crash ("did not then call startForeground") when headphones, the car or the widget press play/pause while the app is closed: it either resumes the last queue or quietly does nothing.
 
 ### 2.2
 - [ ] Up Next: let go between History and the queue and it settles back on the queue.

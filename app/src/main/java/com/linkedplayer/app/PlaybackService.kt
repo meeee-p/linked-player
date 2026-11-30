@@ -207,6 +207,56 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
+    /**
+     * A play/pause press from headphones, the car or the widget starts this service with
+     * startForegroundService, and Android then insists on a notification within a few seconds.
+     * Media3 only shows one once something plays, so a press that plays nothing (a pause with
+     * nothing playing, or no saved queue to resume) crashed the app (2.2 on Android 17). So the
+     * notification goes up straight away, in the same slot Media3's own one uses (it replaces it),
+     * and is taken down again a little later if nothing ended up playing.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON) {
+            runCatching { startForegroundNow() }
+            handler.removeCallbacks(settleForeground)
+            handler.postDelayed(settleForeground, 4_000)
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun startForegroundNow() {
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        val channel = androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+        if (android.os.Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channel) == null) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel(channel, "Now playing", android.app.NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val note = androidx.core.app.NotificationCompat.Builder(this, channel)
+            .setSmallIcon(androidx.media3.session.R.drawable.media3_notification_small_icon)
+            .setContentTitle("Linked Player")
+            .setContentText("Starting…")
+            .setSilent(true)
+            .build()
+        androidx.core.app.ServiceCompat.startForeground(
+            this,
+            androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+            note,
+            if (android.os.Build.VERSION.SDK_INT >= 29) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
+        )
+    }
+
+    /** After a media-button start: if nothing is playing, drop the foreground state again. */
+    private val settleForeground = Runnable {
+        val p = sessionPlayer
+        if (p.isPlaying || (p.playWhenReady && p.mediaItemCount > 0)) return@Runnable
+        // With a queue, Media3 keeps its paused notification; without one, take ours away.
+        val how = if (p.mediaItemCount > 0) androidx.core.app.ServiceCompat.STOP_FOREGROUND_DETACH
+            else androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE
+        runCatching { androidx.core.app.ServiceCompat.stopForeground(this, how) }
+    }
+
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         saveQueue()
         val p = session?.player
@@ -216,6 +266,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(settleForeground)
         saveQueue()
         PlayHistory.leaveCurrent()
         FineVolume.onChange = null
