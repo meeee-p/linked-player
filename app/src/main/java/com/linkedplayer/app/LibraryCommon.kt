@@ -93,10 +93,37 @@ internal fun SongMenu(actions: List<Pair<String, () -> Unit>>, tint: Color? = nu
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             actions.forEach { (label, action) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; action() })
+                val icon = menuIcon(label)
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { if (icon != null) Icon(icon, contentDescription = null) else Spacer(Modifier.size(24.dp)) },
+                    onClick = { open = false; action() },
+                )
             }
         }
     }
+}
+
+/** The icon beside a ⋯ menu item, picked by its wording so every menu matches. */
+internal fun menuIcon(label: String): ImageVector? = when {
+    label == "Remove from playlist" -> Icons.Filled.RemoveCircleOutline
+    label.startsWith("Add to") && label.contains("playlist") -> Icons.AutoMirrored.Filled.PlaylistAdd
+    label == "Play next" -> Icons.AutoMirrored.Filled.PlaylistPlay
+    label == "Add to queue" -> Icons.AutoMirrored.Filled.QueueMusic
+    label == "Favorite" -> Icons.Filled.StarOutline
+    label.startsWith("Remove from Favorite") -> Icons.Filled.Star
+    label == "Start radio" -> Icons.Filled.Radio
+    label.startsWith("Download") -> Icons.Filled.Download
+    label.startsWith("Remove download") -> Icons.Filled.FileDownloadOff
+    label == "Go to album" -> Icons.Filled.Album
+    label == "Go to artist" -> Icons.Filled.Person
+    label.startsWith("Link") -> Icons.Filled.Link
+    label.startsWith("Unlink") -> Icons.Filled.LinkOff
+    label.startsWith("Edit") -> Icons.Filled.Edit
+    label.contains("watch") -> Icons.Filled.Watch
+    label.startsWith("Delete") || label.startsWith("Remove") -> Icons.Filled.DeleteOutline
+    label.startsWith("Save") -> Icons.AutoMirrored.Filled.PlaylistAdd
+    else -> null
 }
 
 /**
@@ -112,23 +139,27 @@ internal fun songActions(
     extra: List<Pair<String, () -> Unit>> = emptyList(),
     playlist: Playlist? = null,
     onAlbumPage: Boolean = false,
-): List<Pair<String, () -> Unit>> = listOf(
-    "Play next" to {
+): List<Pair<String, () -> Unit>> {
+    val next = "Play next" to {
         val songs = vm.withGroup(song, playlist)
         controller?.playNext(songs)
         vm.showSnack(if (songs.size > 1) "Playing next (with ${songs.size - 1} linked)" else "Playing next")
-    },
-    "Add to queue" to {
+    }
+    val queue = "Add to queue" to {
         val songs = vm.withGroup(song, playlist)
         controller?.addToQueue(songs)
         vm.showSnack(if (songs.size > 1) "Added to queue (with ${songs.size - 1} linked)" else "Added to queue")
-    },
-    "Start radio" to { vm.startRadio(controller, song) },
-    (if (playlist != null) "Add to another playlist…" else "Add to playlist…") to { nav.addToPlaylist(listOf(song), playlist?.id) },
-    favoriteAction(vm, song),
-) + goToActions(vm, nav, song, onAlbumPage) +
-    (if (RemoteLibrary.isRemote(song.id)) emptyList() else listOf("Edit info" to { nav.editSong(song) })) +
-    downloadActions(vm, listOf(song)) + extra
+    }
+    val radio = "Start radio" to { vm.startRadio(controller, song) }
+    val addTo = (if (playlist != null) "Add to another playlist…" else "Add to playlist…") to { nav.addToPlaylist(listOf(song), playlist?.id) }
+    val favorite = favoriteAction(vm, song)
+    val goTo = goToActions(vm, nav, song, onAlbumPage)
+    val edit = if (RemoteLibrary.isRemote(song.id)) emptyList() else listOf("Edit info" to { nav.editSong(song) })
+    val download = downloadActions(vm, listOf(song))
+    // Inside a playlist the page's own actions (Remove from playlist) come first.
+    return if (playlist != null) extra + listOf(addTo, next, queue, favorite, radio) + download + goTo + edit
+    else listOf(next, queue, radio, addTo, favorite) + goTo + edit + download + extra
+}
 
 /** "Go to album" / "Go to artist", when those pages exist (and you're not on the album already). */
 private fun goToActions(vm: AppViewModel, nav: LibraryNav, song: Song, onAlbumPage: Boolean): List<Pair<String, () -> Unit>> =

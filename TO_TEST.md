@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.4 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
+Current versions: **Android 2.5 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
@@ -63,6 +63,11 @@ Current versions: **Android 2.4 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.5
+- [ ] In a playlist, linked songs show one drag handle, on the first song; dragging it moves the whole group as one piece, smoothly.
+- [ ] A playlist song's ⋯ menu, top to bottom: Remove from playlist, Add to another playlist, Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist (Edit info last, for phone songs).
+- [ ] Icons beside the items in every ⋯ menu.
 
 ### 2.4
 - [ ] Swipe a song right to queue it: a short swipe (purple, Play Next) or a long one (orange, Add to Queue); linked songs come along; works on Songs, albums, playlists, Favorite Songs and search.
