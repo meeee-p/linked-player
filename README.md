@@ -104,3 +104,5 @@ Requires Android 8.0 or newer. Album art shows on Android 10 or newer.
 | `TagWriter.kt` | Saves edited info into the music files |
 | `AppViewModel.kt` | App state: songs, groups, and playlists |
 | `Models.kt` | Reading songs from the phone, and saving groups and playlists |
+
+**What still needs testing** on each device: [TO_TEST.md](TO_TEST.md).

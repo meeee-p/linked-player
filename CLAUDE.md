@@ -49,6 +49,11 @@ APKs and publishes them as Releases; the owner installs from there.
 - On-screen text: short, plain, friendly, no jargon ("Songs from your server are fixed on the
   server, then synced from the Server tab."). Explain *why* in help text when it isn't obvious.
 - Be honest about what wasn't tested on a real device (see "Not yet verified" below).
+- **`TO_TEST.md`** (repo root) is the owner's checklist of everything not yet tried on a real
+  device, per app, newest first, with a "Confirmed on a device" section at the bottom. Add the new
+  items with every release (same wording as the test list given with the release link), and move
+  items to Confirmed when the owner reports they work. Keep it current: it's how the owner knows
+  what to test.
 
 ## Build, release, versioning
 

@@ -1,0 +1,119 @@
+# To test
+
+Everything that has been built but not yet tried on a real device, newest first within each app.
+Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
+adds new ones with every release.
+
+Current versions: **Android 2.2 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
+(latest release: https://github.com/meeee-p/linked-player/releases/latest)
+
+## Windows app
+
+### 1.1
+- [ ] The app opens again (1.0 could crash on opening after the Up Next panel had been used).
+- [ ] Up Next panel: opens by growing in from the right; the page beside it narrows smoothly.
+- [ ] Up Next: scroll up into History with the mouse wheel, stop part-way, and it settles back on the queue.
+- [ ] Player bar at the top: title, artist, times and progress bar all fit.
+- [ ] Linking: click a song, click more (in play order), then **Link** in the bar at the bottom of the page.
+- [ ] In a playlist, drag one song of a linked pair: the other follows.
+- [ ] Rescan a big music folder: the sidebar shows "Reading N of M songs" with a progress bar, and it's faster than 1.0.
+- [ ] Album covers that were wrong in 1.0 are right now (albums with the same name in different folders).
+
+### Not tried yet (1.0)
+- [ ] Bit-perfect: Settings → Sound → Bit-perfect, play a 24-bit / 96 kHz FLAC; the DAC shows 96 kHz and the badge's details say "To the device: Exclusive · 96 kHz".
+- [ ] Server sync with the phones: favorites, playlists and links match the phones after a moment; a favorite made on the PC reaches the phone.
+- [ ] Hide server copies: songs that are both in a PC folder and on the server show once.
+- [ ] Play the better copy: a compressed PC file whose server copy is FLAC plays the FLAC (badge says FLAC, pill says Streaming).
+- [ ] Last.fm: Settings → Last.fm → Sign in (browser opens), scrobbles arrive, loving favorites works.
+- [ ] Stats: loads; Everything shows the shared Last.fm history without importing it again; chart drag/click, top song/artist pages.
+- [ ] Downloads: right-click → Download, album download button; downloaded songs play without the server.
+- [ ] Equalizer: graphic EQ and presets change the sound; a pasted AutoEq profile loads.
+- [ ] Volume leveling (By song / By album) evens out loudness.
+- [ ] Output device picker, and the volume slider in the player bar.
+- [ ] Shuffle and Smart shuffle keep linked songs together; Repeat; Up Next reorder and remove.
+- [ ] Song radio (right-click → Start Radio).
+- [ ] Sleep timer and A–B loop (right-click the song in the player bar).
+- [ ] Full-window Now Playing (click the cover in the player bar).
+- [ ] Resume where you left off after closing and reopening the app.
+- [ ] Playlists: create, rename, image, delete, Add Music; Favorite Songs page.
+- [ ] Search box (top left).
+- [ ] Settings: theme and accent color.
+- [ ] Installing a newer .msi over the old one keeps settings and data.
+
+## iPhone app
+
+### 2.2
+- [ ] Seeking in a streamed song lands where you tapped and doesn't jump back or replay.
+- [ ] Up Next: let go between History and the queue and it settles back on the queue.
+- [ ] Battery: a long listening session uses noticeably less than before (compare with ~30% before).
+- [ ] The volume slider in Now Playing moves the iPhone's volume (when not on a call).
+
+### Not tried yet (earlier)
+- [ ] Linked bars run continuously down a linked group (fixed in 1.3, not re-checked).
+- [ ] Play the better copy: an iTunes AAC song whose server copy is FLAC plays the FLAC; the badge shows the real format.
+- [ ] The shared Last.fm history arrives from the server (no second import) and Stats → Everything uses it.
+- [ ] Sync between the phones: a favorite, a playlist change and a link made on one phone appear on the other.
+- [ ] Shuffle a playlist with links in it: linked songs stay together and in order.
+- [ ] Linking in a playlist and in Favorite Songs (Select → tap songs → Link in the bottom bar).
+- [ ] Favorite Songs as a playlist: reorder, Add Music, star on a song adds it.
+- [ ] Letter headers on Albums and Artists, A–Z bar jumps.
+- [ ] Settings → Last.fm sign-in still works after the move from its own tab.
+- [ ] Sleep timer and A–B loop; Save Up Next as a playlist.
+- [ ] Song radio.
+- [ ] Resume where you left off after the app was closed.
+
+## Android app
+
+### 2.2
+- [ ] Up Next: let go between History and the queue and it settles back on the queue.
+
+### 2.1 (none of 2.1 has been tried on Android)
+- [ ] Bottom tabs: Library, Stats, Server, Settings and Search; Search opens the search page.
+- [ ] Settings → Last.fm: sign-in, scrobbles, love favorites, import play counts.
+- [ ] Stats tab: recap card, chart drag and tap, top song/artist/album pages, heat map and streaks, New to You, One Year Ago Today, Last.fm import (greyed out when signed out).
+- [ ] Favorite Songs page in Playlists: drag to reorder, link songs, Add Music.
+- [ ] Letter headers on Songs, Artists and Albums; the A–Z bar jumps to them.
+- [ ] Artist page: centered name over a round picture, albums as large covers.
+- [ ] Album page: a track's artist only shows when it isn't the album's.
+- [ ] Genres are gone from Library and Search.
+- [ ] Now Playing: Up Next opens with the playing song at the top; wide Shuffle (hold for Smart shuffle) and Repeat buttons; "Continue Playing · From …"; History above.
+- [ ] The ⋮ menu has no Up Next item; the volume bar is thinner and dimmer.
+
+### Linked Player 2.0 switch-over
+- [ ] After installing the new app and connecting the server, favorites, playlists and links come back through sync.
+- [ ] An Inorder Player backup restores into Linked Player (settings, EQ).
+- [ ] Android Auto shows Linked Player (Unknown sources may need turning on again).
+- [ ] Old downloads in Music/Inorder Player stay hidden from phone songs.
+
+### Not tried yet (1.6x–1.70)
+- [ ] Server sync status in the Server tab says "Last synced …", not an error; the hidden sync playlist exists in Navidrome.
+- [ ] Sync guard: a playlist can't lose a big chunk of songs in one sync; "N songs can't be found" shows when songs are missing.
+- [ ] Play the better copy: a phone MP3/AAC whose server copy is FLAC plays the FLAC on Wi-Fi at Original quality.
+- [ ] Shared Last.fm history: it's uploaded to the server after an import and other devices take it from there.
+- [ ] Listening Stats with a big Last.fm history stays responsive (the 1.66 freeze fix).
+- [ ] Backup / restore and automatic weekly backup; restore onto a different phone.
+- [ ] Home-screen widget (play/pause/next, Shuffle favorites, resumes when the app is closed).
+- [ ] Song radio; Save Up Next as a playlist; resume where you left off.
+- [ ] DLNA casting to the HiBy R1.
+- [ ] Android Auto browsing and voice ("play X on Linked Player").
+- [ ] MusicBrainz suggestions in Missing Info → Suggest Info.
+
+## Watch app
+
+### Not tried yet
+- [ ] The watch and phone find each other after both moved to Linked Player 2.0.
+- [ ] Faster sync (watch 1.13): several songs at a time, compressed server files copied as they are.
+- [ ] Playing on its own with Bluetooth headphones; streaming from the server over Wi-Fi.
+- [ ] Favorites and plays from the watch reach the phone (and Last.fm).
+- [ ] Controlling the phone from the watch, and the phone's "Playing on your watch" bar.
+- [ ] Tile, complication and overnight sync.
+
+## Confirmed on a device
+
+- **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
+  its local address works; gapless playback works.
+- **iPhone 2.1:** Now Playing fills the screen and its gestures work; Up Next works; Stats works;
+  letter headers and the new artist page work; streamed songs no longer stutter between songs.
+- **iPhone 1.x:** installs with SideStore; connects through the Funnel address and the library
+  loads; plays in the background and on the lock screen; FLAC plays; iTunes songs show and play;
+  Last.fm scrobbles; songs are saved ahead ("Saved"); server sync works.
