@@ -152,6 +152,9 @@ fun SettingsPage() {
                 }
             }
         }
+        Card("Linked Songs", footer = "Each linked group's bar takes its color from the album cover (gray for black-and-white covers), unless you pick one on the Linked page.") {
+            SwitchRow("Link colors from album art", checked = GroupArtColors.enabled) { GroupArtColors.changeEnabled(it) }
+        }
         SoundSettings()
         Card("Library", footer = "Every song in these folders (and their subfolders) is in your library, like the songs on your phone.") {
             App.musicFolders.forEach { f ->

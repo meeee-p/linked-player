@@ -207,6 +207,13 @@ object LastFm {
         throw last
     }
 
+    /** The daily check: once imported, newer scrobbles come in by themselves once the last update is a day old. */
+    fun refreshIfDue() {
+        if (!signedIn || historyCount == 0) return
+        if (System.currentTimeMillis() - historyUpdated < 24 * 60 * 60_000L) return
+        updateHistory()
+    }
+
     /** Brings in scrobbles newer than the last import (all of them the first time): 4 pages at a time. */
     fun updateHistory() {
         val u = user ?: return

@@ -1,5 +1,11 @@
 package com.linkedplayer.desktop
 
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.animation.core.animateFloatAsState
+
+import androidx.compose.animation.core.animateDpAsState
+
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,7 +63,7 @@ fun PlaylistPage(id: String) {
         songs = App.songs(p.songIds),
         missing = p.songIds.distinct().size - App.songs(p.songIds).size,
         playlistId = p.id,
-        move = { from, to -> App.movePlaylistSong(p.id, from, to) },
+        reorder = { ids -> App.setPlaylistOrder(p.id, ids) },
         addMusic = { ids -> App.addToPlaylist(p.id, ids) },
         inList = p.songIds.toSet(),
         actions = {
@@ -87,7 +93,7 @@ fun FavoritesPage() {
         songs = App.favoriteSongs,
         missing = 0,
         playlistId = FAVORITES,
-        move = { from, to -> App.moveFavorite(from, to) },
+        reorder = { ids -> App.setFavoritesOrder(ids) },
         addMusic = { ids -> App.setFavorite(App.songs(ids), true) },
         inList = App.favoriteIds,
         empty = "Star songs anywhere (or use Add Music) to keep them here.",
@@ -102,7 +108,7 @@ private fun SongListPage(
     songs: List<Song>,
     missing: Int,
     playlistId: String,
-    move: (Int, Int) -> Unit,
+    reorder: (List<String>) -> Unit,
     addMusic: (List<String>) -> Unit,
     inList: Set<String>,
     empty: String = "This playlist is empty. Use Add Music to fill it.",
@@ -111,10 +117,20 @@ private fun SongListPage(
     val selection = remember { Selection() }
     val listState = rememberLazyListState()
     var shown by remember(songs) { mutableStateOf(songs) }
-    val reorder = rememberReorderableLazyListState(listState) { from, to ->
-        val f = shown.indexOfFirst { it.id == from.key }
-        val t = shown.indexOfFirst { it.id == to.key }
-        if (f >= 0 && t >= 0) { shown = shown.toMutableList().apply { add(t, removeAt(f)) }; move(f, t) }
+    // Linked songs sitting together are one block: one item in the list, dragged as one piece by
+    // the handle on its first song, passing other blocks whole.
+    val groupKey = if (playlistId == FAVORITES) null else playlistId
+    val groupOf = { id: String -> App.group(id, groupKey)?.id }
+    val blocks = remember(shown, App.state) { LinkedBlocks.blocks(shown.map { it.id }, groupOf) }
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        val f = from.key as? String
+        val t = to.key as? String
+        if (f != null && t != null) {
+            val ids = LinkedBlocks.move(shown.map { it.id }, f, t, groupOf)
+            val byId = shown.associateBy { it.id }
+            shown = ids.mapNotNull { byId[it] }
+            reorder(ids)
+        }
     }
     var adding by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -138,19 +154,22 @@ private fun SongListPage(
                 }
             }
         }
-        item {
-            Text(
-                "Click songs in the order they should play, then Link" + (if (playlistId == FAVORITES) "." else " (links made here only apply in this playlist).") + " Drag the handles to reorder.",
-                fontSize = 12.sp, color = Secondary, modifier = Modifier.padding(horizontal = 20.dp)
-            )
-        }
         if (shown.isEmpty()) item { Text(empty, color = Secondary, modifier = Modifier.padding(20.dp)) }
-        itemsIndexed(shown, key = { _, s -> s.id }) { i, s ->
-            ReorderableItem(reorder, key = s.id) { dragging ->
-                Surface(shadowElevation = if (dragging) 6.dp else 0.dp, color = MaterialTheme.colorScheme.background) {
-                    SongRow(s, i, shown, selection, onPlay = { Player.play(shown, i, playlistId) }, playlistId = playlistId, trailing = {
-                        Icon(Icons.Filled.DragHandle, "Drag to reorder", tint = Secondary, modifier = Modifier.draggableHandle(onDragStopped = { App.gatherLinked(playlistId, s.id) }).padding(horizontal = 4.dp))
-                    })
+        items(blocks, key = { shown[it.first].id }) { block ->
+            ReorderableItem(reorderState, key = shown[block.first].id) { dragging ->
+                val lift by animateDpAsState(if (dragging) 10.dp else 0.dp)
+                val scale by animateFloatAsState(if (dragging) 1.01f else 1f)
+                Surface(shadowElevation = lift, color = MaterialTheme.colorScheme.background, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
+                    Column {
+                        for (i in block) {
+                            val s = shown[i]
+                            SongRow(s, i, shown, selection, onPlay = { Player.play(shown, i, playlistId) }, playlistId = playlistId, trailing = {
+                                // One handle per linked group, on its first song: the group moves as one.
+                                if (i == block.first) Icon(Icons.Filled.DragHandle, if (block.count() > 1) "Drag to reorder the linked songs" else "Drag to reorder", tint = Secondary, modifier = Modifier.draggableHandle().padding(horizontal = 4.dp))
+                                else Spacer(Modifier.width(32.dp))
+                            })
+                        }
+                    }
                 }
             }
         }

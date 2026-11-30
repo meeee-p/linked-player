@@ -1,5 +1,9 @@
 package com.linkedplayer.desktop
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -285,40 +289,59 @@ fun SmartPage(kind: String) {
 fun LinkedPage() {
     val groups = App.state.groups
     val playlistGroups = App.state.playlists.filter { it.groups.isNotEmpty() }
+    // Sections (Library, each playlist) fold away; which ones stay folded is remembered.
+    var collapsed by remember { mutableStateOf(Prefs.string("linkedCollapsed").orEmpty().split('\n').filter { it.isNotEmpty() }.toSet()) }
+    fun toggle(key: String) {
+        collapsed = if (key in collapsed) collapsed - key else collapsed + key
+        Prefs.set("linkedCollapsed", collapsed.joinToString("\n"))
+    }
     LazyColumn(Modifier.fillMaxSize()) {
-        item { PageHeader("Linked", "Shuffle keeps these together and in order.") }
+        item { PageHeader("Linked", "Shuffle keeps these together and in order. Click a heading to show or hide its groups.") }
         if (groups.isEmpty() && playlistGroups.isEmpty()) item {
             Text("Link songs that belong together (an intro and the next track, a suite): click them in order on Songs or in a playlist, then Link in the bar at the bottom.", color = Secondary, modifier = Modifier.padding(20.dp))
         }
-        items(groups, key = { it.id }) { g -> GroupCard(g, null, "Library") }
-        for (p in playlistGroups) items(p.groups, key = { p.id + it.id }) { g -> GroupCard(g, p.id, p.name) }
+        if (groups.isNotEmpty()) {
+            item(key = "h-library") { SectionHeading("Everywhere", groups.size, "everywhere" !in collapsed) { toggle("everywhere") } }
+            if ("everywhere" !in collapsed) items(groups, key = { it.id }) { g -> GroupCard(g, null, "Library") }
+        }
+        for (p in playlistGroups) {
+            item(key = "h-" + p.id) { SectionHeading("In “${p.name}”", p.groups.size, p.id !in collapsed) { toggle(p.id) } }
+            if (p.id !in collapsed) items(p.groups, key = { p.id + it.id }) { g -> GroupCard(g, p.id, p.name) }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeading(title: String, count: Int, expanded: Boolean, onToggle: () -> Unit) {
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 90f else 0f)
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(8.dp))
+        Text(if (count == 1) "1 group" else "$count groups", color = Secondary, fontSize = 13.sp)
+        Spacer(Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, if (expanded) "Hide" else "Show", tint = Secondary,
+            modifier = Modifier.graphicsLayer { rotationZ = turn })
     }
 }
 
 @Composable
 private fun GroupCard(g: LinkGroup, playlistId: String?, where: String) {
     val songs = App.songs(g.songIds)
-    var colors by remember { mutableStateOf(false) }
+    var coloring by remember { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(groupColor(g)))
+                Box(Modifier.size(14.dp).clip(CircleShape).background(groupColor(g)).clickable { coloring = true })
                 Spacer(Modifier.width(8.dp))
-                Text("${songCount(songs.size)} · $where", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Box {
-                    TextButton(onClick = { colors = true }) { Text("Color") }
-                    DropdownMenu(colors, onDismissRequest = { colors = false }) {
-                        DropdownMenuItem(text = { Text("Automatic") }, onClick = { colors = false; App.setGroupColor(g.id, null, playlistId) })
-                        AccentChoice.entries.forEach { c ->
-                            DropdownMenuItem(text = { Text(c.label) }, leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(c.color)) },
-                                onClick = { colors = false; App.setGroupColor(g.id, argbOf(c.color), playlistId) })
-                        }
-                    }
-                }
+                Text("${songCount(songs.size)} · $where" + if (g.color != null) " · custom color" else "", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { coloring = true }) { Text("Color…") }
                 TextButton(onClick = { App.unlink(g.id, playlistId) }) { Text("Unlink") }
             }
             songs.forEachIndexed { i, s ->
-                Row(Modifier.fillMaxWidth().clickable { Player.play(songs, i) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { Player.play(songs, i, playlistId) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${i + 1}", color = Secondary, modifier = Modifier.width(24.dp))
                     Text(s.title, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(s.artist, color = Secondary, fontSize = 13.sp, maxLines = 1)
@@ -328,6 +351,7 @@ private fun GroupCard(g: LinkGroup, playlistId: String?, where: String) {
             }
         }
     }
+    if (coloring) GroupColorDialog(g, playlistId) { coloring = false }
 }
 
 /** A color as ARGB in a signed Int (like Android's), for group colors. */

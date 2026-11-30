@@ -142,6 +142,14 @@ object App {
         appScope.launch {
             if (server != null) syncLibrary(quiet = true)
         }
+        // A PC stays on for days: look for new Last.fm scrobbles every hour (fetched once a day).
+        appScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                LastFm.refreshIfDue()
+                kotlinx.coroutines.delay(60 * 60_000L)
+            }
+        }
     }
 
     // ---------------- Loading ----------------
@@ -358,6 +366,16 @@ object App {
     val favoriteSongs: List<Song> get() = songs(state.favorites)
 
     /** Favorite Songs is shown as a playlist: reorder it like one. */
+    /** Favorite Songs in a new order (dragging; linked blocks already kept whole). */
+    fun setFavoritesOrder(shown: List<String>) {
+        change { s -> s.copy(favorites = shown + s.favorites.filter { it !in shown && canonical(it) !in shown }) }
+    }
+
+    /** A playlist in a new order (dragging; linked blocks already kept whole). */
+    fun setPlaylistOrder(id: String, shown: List<String>) = editPlaylistList(id) { p ->
+        p.copy(songIds = shown + p.songIds.filter { it !in shown && canonical(it) !in shown })
+    }
+
     fun moveFavorite(from: Int, to: Int) {
         val shown = favoriteSongs.map { it.id }.toMutableList()
         if (from !in shown.indices || to !in shown.indices) return
