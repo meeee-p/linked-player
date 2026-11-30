@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -180,43 +181,6 @@ internal val PickerColors = listOf(
     0xFFFF453A, 0xFFFF9F0A, 0xFFFFD60A, 0xFF30D158, 0xFF63E6E2, 0xFF30B0C7,
     0xFF0A84FF, 0xFF5E5CE6, 0xFFAF52DE, 0xFFFF375F, 0xFFAC8E68, 0xFF8E8E93,
 ).map { it.toInt() }
-
-/** Pick a custom color for a linked group, or go back to automatic. */
-@Composable
-internal fun GroupColorPickerDialog(current: Int?, onPick: (Int?) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Group color") },
-        text = {
-            Column {
-                PickerColors.chunked(6).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        row.forEach { argb ->
-                            val selected = current == argb
-                            Box(
-                                Modifier.size(36.dp).clip(CircleShape).background(Color(argb))
-                                    .bouncyClickable { onPick(argb) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color.White)
-                            }
-                        }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(null) }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Automatic (from album art)", fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (current == null) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-        },
-        confirmButton = { RedTextButton("Done", onClick = onDismiss) }
-    )
-}
 
 /** For row [index] in [ids], whether the bar should join the rows above and below. */
 internal fun joins(ids: List<Long>, index: Int, tags: Map<Long, GroupTag>): Pair<Boolean, Boolean> {
@@ -748,6 +712,13 @@ internal fun LinkedScreen(vm: AppViewModel) {
     val byId = remember(vm.songs) { vm.songs.associateBy { it.id } }
     var picking by remember { mutableStateOf<Pair<LinkGroup, String?>?>(null) }
     val playlistsWithLinks = vm.playlists.filter { it.groups.isNotEmpty() }
+    // Sections (Everywhere, each playlist) fold away; which ones stay folded is remembered.
+    val prefs = LocalContext.current.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+    var collapsed by remember { mutableStateOf(prefs.getStringSet("linkedCollapsed", emptySet()).orEmpty().toSet()) }
+    fun toggle(key: String) {
+        collapsed = if (key in collapsed) collapsed - key else collapsed + key
+        prefs.edit().putStringSet("linkedCollapsed", collapsed).apply()
+    }
 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
@@ -757,7 +728,7 @@ internal fun LinkedScreen(vm: AppViewModel) {
                     "Linked songs always play back to back, in this order, when you shuffle. " +
                         "Link songs everywhere from Songs, or just inside one playlist from that playlist: " +
                         "long-press a song, tap the others in order, then tap ⋯ → Link (in a playlist: ⋯ → Link in this playlist). " +
-                        "Linked songs also stay together when you drag them in a playlist. Tap a color dot to change a group's color.",
+                        "Linked songs also stay together when you drag them in a playlist. Tap a color dot to change a group's color, and a heading to show or hide its groups.",
                     fontSize = 15.sp, color = Secondary,
                     modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)
                 )
@@ -781,15 +752,27 @@ internal fun LinkedScreen(vm: AppViewModel) {
             }
         }
         if (vm.groups.isNotEmpty()) {
-            item { LinkedSectionHeader("Everywhere") }
-            itemsIndexed(vm.groups, key = { _, g -> g.id }) { i, group ->
-                GroupCard(vm, group, groupColor(vm, i, group), "Group ${i + 1}", byId, null) { picking = group to null }
+            item(key = "header-everywhere") {
+                LinkedSectionHeader("Everywhere", vm.groups.size, "everywhere" !in collapsed) { toggle("everywhere") }
+            }
+            if ("everywhere" !in collapsed) {
+                itemsIndexed(vm.groups, key = { _, g -> g.id }) { i, group ->
+                    Box(Modifier.animateItem()) {
+                        GroupCard(vm, group, groupColor(vm, i, group), "Group ${i + 1}", byId, null) { picking = group to null }
+                    }
+                }
             }
         }
         playlistsWithLinks.forEach { p ->
-            item(key = "header-" + p.id) { LinkedSectionHeader("In \"${p.name}\"") }
-            itemsIndexed(p.groups, key = { _, g -> p.id + g.id }) { i, group ->
-                GroupCard(vm, group, groupColor(vm, vm.groups.size + i, group), "Group ${i + 1}", byId, p.id) { picking = group to p.id }
+            item(key = "header-" + p.id) {
+                LinkedSectionHeader("In \"${p.name}\"", p.groups.size, p.id !in collapsed) { toggle(p.id) }
+            }
+            if (p.id !in collapsed) {
+                itemsIndexed(p.groups, key = { _, g -> p.id + g.id }) { i, group ->
+                    Box(Modifier.animateItem()) {
+                        GroupCard(vm, group, groupColor(vm, vm.groups.size + i, group), "Group ${i + 1}", byId, p.id) { picking = group to p.id }
+                    }
+                }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
@@ -798,18 +781,36 @@ internal fun LinkedScreen(vm: AppViewModel) {
     picking?.let { (group, playlistId) ->
         GroupColorPickerDialog(
             current = group.color,
+            songIds = group.songIds,
             onPick = { color -> vm.setGroupColor(group.id, color, playlistId); picking = null },
             onDismiss = { picking = null }
         )
     }
 }
 
+/** A section title on the Linked page; tap it to show or hide that section's groups. */
 @Composable
-private fun LinkedSectionHeader(text: String) {
-    Text(
-        text, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 2.dp)
-    )
+private fun LinkedSectionHeader(text: String, count: Int, expanded: Boolean, onToggle: () -> Unit) {
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 90f else 0f, label = "chevron")
+    val haptic = LocalHapticFeedback.current
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onToggle() }
+            .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(if (count == 1) "1 group" else "$count groups", fontSize = 14.sp, color = Secondary)
+        Spacer(Modifier.weight(1f))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = if (expanded) "Hide" else "Show",
+            tint = Secondary, modifier = Modifier.graphicsLayer { rotationZ = turn }
+        )
+    }
 }
 
 /** One linked group: color dot (tap to recolor), its songs in order with move buttons, and Unlink. */

@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.6 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
+Current versions: **Android 2.7 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
@@ -63,6 +63,11 @@ Current versions: **Android 2.6 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.7
+- [ ] A linked group whose album art is black and white gets a gray bar (after reopening the app).
+- [ ] Group color picker (tap a group's color dot in Library → Linked): colors from the album cover, presets, the color wheel and brightness slider, typing or pasting a hex code (paste button), Done / Cancel, Automatic.
+- [ ] Library → Linked: tap Everywhere or a playlist's heading to hide or show its groups; stays that way after reopening.
 
 ### 2.6
 - [ ] The linking tip under a playlist's Play/Shuffle buttons is gone.
