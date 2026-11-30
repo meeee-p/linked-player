@@ -105,4 +105,4 @@ Requires Android 8.0 or newer. Album art shows on Android 10 or newer.
 | `AppViewModel.kt` | App state: songs, groups, and playlists |
 | `Models.kt` | Reading songs from the phone, and saving groups and playlists |
 
-**What still needs testing** on each device: [TO_TEST.md](TO_TEST.md).
+**What still needs testing** on each device: [TO_TEST.md](TO_TEST.md). **What isn't built yet:** [TODO.md](TODO.md).
