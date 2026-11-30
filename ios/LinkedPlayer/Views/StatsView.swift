@@ -273,7 +273,7 @@ struct StatsView: View {
         if lastfm.historyBusy { return lastfm.historyStatus ?? "Importing…" }
         if let s = lastfm.historyStatus { return s }
         if lastfm.historyCount == 0 { return "Brings in every scrobble, from any app, so you can see all your listening. A long history takes a few minutes (once for all your devices)." }
-        return "\(lastfm.historyCount) scrobbles · updated \(agoText(lastfm.historyUpdated ?? Date()))"
+        return "\(lastfm.historyCount) scrobbles · updated \(agoText(lastfm.historyUpdated ?? Date())) · checks daily"
     }
 
     private var recapTitle: String {

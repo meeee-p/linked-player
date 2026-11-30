@@ -80,9 +80,6 @@ struct PlaylistDetailView: View {
                     if !p.description.isEmpty { Text(p.description).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
                     if !editing {
                         PlayShuffleButtons(songs: songs, playlistId: p.id).padding(.top, 4)
-                    } else {
-                        Text("Tap songs in the order you want them linked, then Link. Links made here only apply in this playlist.")
-                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -91,6 +88,8 @@ struct PlaylistDetailView: View {
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
                     SongRow(song: song, playlistId: p.id) { player.play(songs, startAt: i, playlistId: p.id) }
                         .tag(song.id)
+                        // One drag handle per linked group, on its first song: the group moves as one.
+                        .moveDisabled(!LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0, playlistId: p.id)?.id })
                 }
                 .onMove { from, to in model.movePlaylistSongs(p.id, from: from, to: to) }
                 .onDelete { offsets in model.removeFromPlaylist(p.id, Set(offsets.map { songs[$0].id })) }
@@ -113,9 +112,9 @@ struct PlaylistDetailView: View {
                     Menu {
                         Button { model.toggleFavorite(playlist: p.id) } label: { Label(p.favorite ? "Unfavorite" : "Favorite", systemImage: p.favorite ? "star.slash" : "star") }
                         Button { editingInfo = true } label: { Label("Edit Name and Image", systemImage: "pencil") }
+                        Button { ui.addToPlaylistExcept = p.id; ui.addToPlaylist = songs } label: { Label("Add to Another Playlist…", systemImage: "text.badge.plus") }
                         Button { player.playNext(songs) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                         Button { player.addToQueue(songs) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-                        Button { ui.addToPlaylistExcept = p.id; ui.addToPlaylist = songs } label: { Label("Add to Another Playlist…", systemImage: "text.badge.plus") }
                         if let seed = songs.randomElement() {
                             Button { Task { await Radio.start(from: seed) } } label: { Label("Start Radio", systemImage: "dot.radiowaves.left.and.right") }
                         }
@@ -170,9 +169,6 @@ struct FavoritesDetailView: View {
                 Text("Favorite Songs").font(.title2.bold())
                 if !editing {
                     PlayShuffleButtons(songs: songs, playlistId: FavoritesPlaylist.id).padding(.top, 4)
-                } else {
-                    Text("Tap songs in the order you want them linked, then Link.")
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -181,6 +177,7 @@ struct FavoritesDetailView: View {
             ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
                 SongRow(song: song) { player.play(songs, startAt: i, playlistId: FavoritesPlaylist.id) }
                     .tag(song.id)
+                    .moveDisabled(!LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0)?.id })
             }
             .onMove { from, to in model.moveFavorites(from: from, to: to) }
             .onDelete { offsets in model.setFavorite(offsets.map { songs[$0] }, false) }
@@ -200,9 +197,9 @@ struct FavoritesDetailView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button { ui.addToPlaylist = songs } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
                     Button { player.playNext(songs) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                     Button { player.addToQueue(songs) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-                    Button { ui.addToPlaylist = songs } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
                     if let seed = songs.randomElement() {
                         Button { Task { await Radio.start(from: seed) } } label: { Label("Start Radio", systemImage: "dot.radiowaves.left.and.right") }
                     }

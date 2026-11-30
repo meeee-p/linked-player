@@ -293,13 +293,13 @@ struct SelectionActions: View {
         Text(ids.isEmpty ? "Select songs" : songCount(ids.count)).font(.subheadline).foregroundStyle(.secondary)
         Spacer()
         Menu {
-            Button { player.playNext(songs); done() } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-            Button { player.addToQueue(songs); done() } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-            Button { ui.addToPlaylistExcept = playlistId; ui.addToPlaylist = songs; done() } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
-            Button { model.setFavorite(songs, true); done() } label: { Label("Favorite", systemImage: "star") }
             if let pid = playlistId {
                 Button(role: .destructive) { model.removeFromPlaylist(pid, Set(ids)); done() } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
             }
+            Button { ui.addToPlaylistExcept = playlistId; ui.addToPlaylist = songs; done() } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
+            Button { player.playNext(songs); done() } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+            Button { player.addToQueue(songs); done() } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+            Button { model.setFavorite(songs, true); done() } label: { Label("Favorite", systemImage: "star") }
         } label: { Image(systemName: "ellipsis.circle") }
             .disabled(ids.isEmpty)
     }
@@ -374,9 +374,9 @@ struct AlbumMenu: View {
     @Environment(UIState.self) private var ui
 
     var body: some View {
+        Button { ui.addToPlaylist = album.songs } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
         Button { player.playNext(album.songs) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
         Button { player.addToQueue(album.songs) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-        Button { ui.addToPlaylist = album.songs } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
         Button { model.toggleFavorite(album: album) } label: {
             Label(model.isFavorite(album: album) ? "Unfavorite" : "Favorite", systemImage: model.isFavorite(album: album) ? "star.slash" : "star")
         }
@@ -554,37 +554,87 @@ struct SmartListView: View {
 struct LinkedView: View {
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
+    /// Sections folded away (Everywhere and playlists), remembered between launches.
+    @AppStorage("linkedCollapsed") private var collapsedText = ""
+    @State private var coloring: (LinkGroup, String?)? = nil
+
+    private var collapsed: Set<String> { Set(collapsedText.split(separator: "\n").map(String.init)) }
+    private func toggle(_ key: String) {
+        var c = collapsed
+        if c.contains(key) { c.remove(key) } else { c.insert(key) }
+        withAnimation { collapsedText = c.sorted().joined(separator: "\n") }
+        Haptics.tap()
+    }
 
     var body: some View {
+        let playlistsWithLinks = model.sortedPlaylists.filter { !model.groups(for: $0.id).isEmpty }
         List {
-            if model.state.groups.isEmpty {
+            if model.state.groups.isEmpty && playlistsWithLinks.isEmpty {
                 Text("Link songs that belong together (an intro and the next track, a suite): on Songs or in a playlist, tap Select, pick them in order, then Link. Shuffle keeps them together and in order.")
                     .foregroundStyle(.secondary)
             }
-            ForEach(model.state.groups) { g in
-                Section {
-                    ForEach(model.songs(g.songIds)) { song in
-                        SongRow(song: song, grouped: true) { player.play(model.songs(g.songIds), startAt: g.songIds.firstIndex(of: song.id) ?? 0) }
-                    }
-                    .onMove { from, to in model.moveInGroup(groupId: g.id, from: from, to: to) }
-                } header: {
-                    HStack {
-                        Circle().fill(groupColor(g, model)).frame(width: 10, height: 10)
-                        Text(songCount(g.songIds.count))
-                        Spacer()
-                        Menu {
-                            Button("Automatic Color") { model.setGroupColor(groupId: g.id, color: nil) }
-                            ForEach(AccentChoice.allCases) { c in
-                                Button(c.rawValue) { model.setGroupColor(groupId: g.id, color: argb(c.color)) }
-                            }
-                            Button("Unlink", role: .destructive) { model.unlink(groupId: g.id) }
-                        } label: { Image(systemName: "ellipsis.circle") }
-                    }
+            if !model.state.groups.isEmpty {
+                area("Everywhere", key: "everywhere", count: model.state.groups.count)
+                if !collapsed.contains("everywhere") {
+                    ForEach(model.state.groups) { g in groupSection(g, playlistId: nil) }
+                }
+            }
+            ForEach(playlistsWithLinks) { p in
+                let groups = model.groups(for: p.id)
+                area("In \u{201C}\(p.name)\u{201D}", key: p.id, count: groups.count)
+                if !collapsed.contains(p.id) {
+                    ForEach(groups) { g in groupSection(g, playlistId: p.id) }
                 }
             }
         }
         .navigationTitle("Linked")
         .environment(\.editMode, .constant(.active))
+        .sheet(isPresented: Binding(get: { coloring != nil }, set: { if !$0 { coloring = nil } })) {
+            if let c = coloring { GroupColorSheet(group: c.0, playlistId: c.1) }
+        }
+    }
+
+    /// A section title: tap to show or hide its groups.
+    private func area(_ title: String, key: String, count: Int) -> some View {
+        Section {
+        } header: {
+            Button { toggle(key) } label: {
+                HStack {
+                    Text(title).font(.title3.bold()).foregroundStyle(.primary).lineLimit(1)
+                    Text(count == 1 ? "1 group" : "\(count) groups").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(collapsed.contains(key) ? 0 : 90))
+                }
+                .textCase(nil)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func groupSection(_ g: LinkGroup, playlistId: String?) -> some View {
+        Section {
+            ForEach(model.songs(g.songIds)) { song in
+                SongRow(song: song, playlistId: playlistId, grouped: true) {
+                    player.play(model.songs(g.songIds), startAt: g.songIds.firstIndex(of: song.id) ?? 0, playlistId: playlistId)
+                }
+            }
+            .onMove { from, to in model.moveInGroup(groupId: g.id, from: from, to: to, playlistId: playlistId) }
+        } header: {
+            HStack {
+                Button { coloring = (g, playlistId) } label: {
+                    Circle().fill(groupColor(g, model)).frame(width: 14, height: 14)
+                }
+                .buttonStyle(.plain)
+                Text(songCount(g.songIds.count) + (g.color != nil ? " · custom color" : ""))
+                Spacer()
+                Menu {
+                    Button { coloring = (g, playlistId) } label: { Label("Color…", systemImage: "paintpalette") }
+                    Button(role: .destructive) { model.unlink(groupId: g.id, playlistId: playlistId) } label: { Label("Unlink", systemImage: "scissors") }
+                } label: { Image(systemName: "ellipsis.circle") }
+            }
+        }
     }
 }
 

@@ -45,14 +45,18 @@ struct LinkedPlayerApp: App {
                         await SyncEngine.shared.sync(model)
                     }
                     await lastfm.flush()
+                    await lastfm.refreshIfDue()
                 }
         }
         .onChange(of: phase) { _, now in
             if now == .background {
                 // Leaving the app: send plays and changes to the server now.
                 Task { await SyncEngine.shared.sync(model) }
-            } else if now == .active, let last = SyncEngine.lastSynced, Date().timeIntervalSince(last) > 60 {
-                Task { await SyncEngine.shared.sync(model) }
+            } else if now == .active {
+                if let last = SyncEngine.lastSynced, Date().timeIntervalSince(last) > 60 {
+                    Task { await SyncEngine.shared.sync(model) }
+                }
+                Task { await lastfm.refreshIfDue() }
             }
         }
     }

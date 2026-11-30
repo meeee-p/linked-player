@@ -115,8 +115,47 @@ final class GroupColors {
             return true
         }
         guard drawn else { return nil }
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(red: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255, blue: CGFloat(px[2]) / 255, alpha: 1).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        return Color(hue: Double(h), saturation: Double(max(s, 0.45)), brightness: Double(max(b, 0.7)))
+        return tune(px[0], px[1], px[2])
+    }
+
+    /// The gray for covers with no color (black and white art).
+    static let gray = Color(red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255)
+
+    /// A color made bright enough to show as a thin bar; gray when it has (almost) no color.
+    static func tune(_ r: UInt8, _ g: UInt8, _ b: UInt8) -> Color {
+        var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
+        UIColor(red: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: 1).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+        if s < 0.12 { return gray }
+        return Color(hue: Double(h), saturation: Double(max(s, 0.45)), brightness: Double(max(v, 0.7)))
+    }
+
+    /// Colors found in a group's covers, for the color picker: the cover cut into a 6×6 grid,
+    /// each square's color tuned for a bar, near-duplicates dropped.
+    static func suggestions(for songs: [Song]) async -> [Color] {
+        var out: [(Color, (Int, Int, Int))] = []
+        for song in songs.prefix(6) {
+            guard let image = await ArtworkLoader.shared.image(for: song, size: 100), let cg = image.cgImage else { continue }
+            let n = 6
+            var px = [UInt8](repeating: 0, count: n * n * 4)
+            let drawn: Bool = px.withUnsafeMutableBytes { buf in
+                guard let ctx = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+                return true
+            }
+            guard drawn else { continue }
+            for i in 0..<(n * n) {
+                let c = tune(px[i * 4], px[i * 4 + 1], px[i * 4 + 2])
+                let rgb = rgbOf(c)
+                if !out.contains(where: { abs($0.1.0 - rgb.0) + abs($0.1.1 - rgb.1) + abs($0.1.2 - rgb.2) < 60 }) { out.append((c, rgb)) }
+            }
+        }
+        return out.prefix(10).map(\.0)
+    }
+
+    private static func rgbOf(_ c: Color) -> (Int, Int, Int) {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return (Int(r * 255), Int(g * 255), Int(b * 255))
     }
 }

@@ -392,8 +392,8 @@ final class AppModel {
 
     /// Favorite Songs, shown as a playlist: reorder it like one.
     func moveFavorites(from: IndexSet, to: Int) {
-        var shown = favoriteSongs.map(\.id)
-        shown.move(fromOffsets: from, toOffset: to)
+        // Linked songs move as one block (the drag handle is on the group's first song).
+        let shown = LinkedMove.move(favoriteSongs.map(\.id), from: from, to: to) { [self] in group(of: $0)?.id }
         // Songs not in the library right now keep their place at the end.
         let rest = state.favorites.filter { id in !shown.contains(id) && !shown.contains(canonical(id)) }
         change { s in s.favorites = shown + rest }
@@ -516,10 +516,13 @@ final class AppModel {
         }
     }
 
+    /// Linked songs move as one block (the drag handle is on the group's first song).
     func movePlaylistSongs(_ id: String, from: IndexSet, to: Int) {
+        guard let p = playlist(id) else { return }
+        let moved = LinkedMove.move(p.songIds, from: from, to: to) { [self] in group(of: $0, playlistId: id)?.id }
         change { s in
             guard let i = s.playlists.firstIndex(where: { $0.id == id }) else { return }
-            s.playlists[i].songIds.move(fromOffsets: from, toOffset: to)
+            s.playlists[i].songIds = moved
         }
     }
 
