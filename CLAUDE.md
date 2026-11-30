@@ -54,6 +54,9 @@ APKs and publishes them as Releases; the owner installs from there.
   items with every release (same wording as the test list given with the release link), and move
   items to Confirmed when the owner reports they work. Keep it current: it's how the owner knows
   what to test.
+- **`TODO.md`** (repo root) lists features and fixes not built yet (ideas the owner mentioned,
+  known limits, what each app is missing). Remove items when built (they go to `TO_TEST.md`), add
+  new ideas the owner mentions but doesn't ask for yet, and move declined ones to "Decided against".
 
 ## Build, release, versioning
 

@@ -83,8 +83,8 @@ both. The watch app has none of these screens and is unchanged.
 
 Everything else in the Android app's feature list is on the iPhone too (built in 1.0 unless the
 tables above say otherwise): Library pages
-(Playlists, Artists, Albums, Songs, Genres, Linked, Recently added, smart playlists,
-Favorites, Listening Stats), search, sort, linked songs (library-wide and
+(Playlists, Artists, Albums, Songs, Linked, Recently added, smart playlists,
+Favorite Songs as a playlist, letter headers, the artist page), the Stats tab, search, sort, linked songs (library-wide and
 per playlist, group colors), shuffle and smart shuffle, Now Playing (gestures, quality badge,
 source pill, buffered progress), Up Next and History, Save Up Next as a playlist, song radio,
 sleep timer, A–B loop, resume where you left off, streaming qualities per network, hide server
