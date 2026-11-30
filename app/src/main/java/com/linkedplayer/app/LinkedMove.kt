@@ -16,6 +16,18 @@ object LinkedMove {
         return start..end
     }
 
+    /** The list cut into its blocks, in order (each linked run, or a single song). */
+    fun blocks(ids: List<Long>, groupOf: (Long) -> String?): List<IntRange> {
+        val out = ArrayList<IntRange>()
+        var i = 0
+        while (i < ids.size) {
+            val block = blockAt(ids, i, groupOf)
+            out += block
+            i = block.last + 1
+        }
+        return out
+    }
+
     /** Ids that move together with [songId]: its block, or just itself. */
     fun companions(ids: List<Long>, songId: Long, groupOf: (Long) -> String?): Set<Long> {
         val i = ids.indexOf(songId)

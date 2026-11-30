@@ -32,6 +32,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import sh.calvin.reorderable.ReorderableItem
@@ -197,16 +198,10 @@ internal fun PlaylistPage(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
-    // Linked songs move together: while dragging, the dragged song's group lifts with it, and only
-    // the far edge of every other block is a drop target (so groups are jumped over, never split).
-    var draggingId by remember { mutableStateOf<Long?>(null) }
+    // Linked songs sitting together are one row block in the list, so a group is dragged as one
+    // piece (smoothly, with one handle on its first song) and other groups are passed whole.
     val groupOf = remember(vm.groups, playlist) { vm.playlistGroupOf(playlist) }
-    val dragCompanions = remember(draggingId, songIds, groupOf) {
-        draggingId?.let { LinkedMove.companions(songIds, it, groupOf) } ?: emptySet()
-    }
-    val dropTargets = remember(draggingId, songIds, groupOf) {
-        draggingId?.let { LinkedMove.dropTargets(songIds, it, groupOf) }
-    }
+    val blocks = remember(songIds, groupOf) { LinkedMove.blocks(songIds, groupOf) }
 
     BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
 
@@ -284,17 +279,19 @@ internal fun PlaylistPage(
                     )
                 }
             }
-            itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
-                val (up, down) = joins(songIds, index, groupColors)
-                val pos = selected.indexOf(song.id)
-                ReorderableItem(
-                    reorderState, key = song.id,
-                    enabled = dropTargets == null || song.id == draggingId || song.id in dropTargets,
-                ) { dragging ->
-                    val lift by animateDpAsState(
-                        if (dragging || song.id in dragCompanions) 8.dp else 0.dp, label = "lift"
-                    )
-                    Surface(shadowElevation = lift, color = MaterialTheme.colorScheme.background) {
+            items(blocks, key = { songIds[it.first] }) { block ->
+                ReorderableItem(reorderState, key = songIds[block.first]) { dragging ->
+                    val lift by animateDpAsState(if (dragging) 10.dp else 0.dp, label = "lift")
+                    val scale by androidx.compose.animation.core.animateFloatAsState(if (dragging) 1.02f else 1f, label = "scale")
+                    Surface(
+                        shadowElevation = lift, color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+                    ) {
+                      Column {
+                        for (index in block) {
+                        val song = songs[index]
+                        val (up, down) = joins(songIds, index, groupColors)
+                        val pos = selected.indexOf(song.id)
                         SongRow(
                             song = song,
                             swipePlaylist = playlist,
@@ -320,16 +317,24 @@ internal fun PlaylistPage(
                                             playlist = playlist,
                                         )
                                     )
-                                    Icon(
-                                        Icons.Filled.DragHandle, contentDescription = "Drag to reorder", tint = Secondary,
-                                        modifier = Modifier.draggableHandle(
-                                            onDragStarted = { draggingId = song.id },
-                                            onDragStopped = { draggingId = null },
-                                        ).padding(horizontal = 4.dp)
-                                    )
+                                    // One handle per linked group, on its first song: the group moves as one.
+                                    if (index == block.first) {
+                                        Icon(
+                                            Icons.Filled.DragHandle,
+                                            contentDescription = if (block.count() > 1) "Drag to reorder the linked songs" else "Drag to reorder",
+                                            tint = Secondary,
+                                            modifier = Modifier.draggableHandle(
+                                                onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                            ).padding(horizontal = 4.dp)
+                                        )
+                                    } else {
+                                        Spacer(Modifier.width(32.dp))
+                                    }
                                 }
                             }
                         )
+                        }
+                      }
                     }
                 }
             }
