@@ -296,7 +296,7 @@ internal fun PlaylistPage(
                                 if (selected.isNotEmpty()) {
                                     if (pos >= 0) selected.remove(song.id) else selected.add(song.id)
                                 } else {
-                                    controller?.playList(songs, index)
+                                    controller?.playList(songs, index, playlist.groups.map { it.songIds } + LinkedStart.libraryGroups)
                                     QueueShuffle.fromPlaylist(playlist.id)
                                 }
                             },

@@ -230,6 +230,13 @@ final class LastFmClient {
         throw lastError
     }
 
+    /// The daily check: once the history has been imported, newer scrobbles come in by themselves
+    /// when the app opens and the last update is a day old.
+    func refreshIfDue() async {
+        guard isSignedIn, historyCount > 0, Date().timeIntervalSince(historyUpdated ?? .distantPast) > 24 * 3600 else { return }
+        await updateHistory()
+    }
+
     /// Brings in scrobbles newer than the last import (all of them the first time): 200 a request,
     /// 4 requests at a time, up to the moment it started. Saving happens in the background.
     func updateHistory() async {

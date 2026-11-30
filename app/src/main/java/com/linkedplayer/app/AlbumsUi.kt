@@ -88,8 +88,9 @@ import androidx.media3.session.MediaController
 internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
     val listState = rememberLazyListState()
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
-    val shown = remember(vm.artists, favoritesOnly, vm.favoriteArtistKeys) {
-        if (favoritesOnly) vm.artists.filter { vm.isFavorite(it) } else vm.artists
+    val shown = remember(vm.artists, favoritesOnly, vm.favoriteArtistKeys, Offline.active, Offline.cachedIds) {
+        (if (favoritesOnly) vm.artists.filter { vm.isFavorite(it) } else vm.artists)
+            .filter { a -> !Offline.active || a.songs.any { Offline.canPlay(it) } }
     }
     val scope = rememberCoroutineScope()
     val showIndex = shown.size > 20
@@ -201,11 +202,11 @@ internal fun AlbumsPage(vm: AppViewModel, nav: LibraryNav) {
     var artistName by rememberSaveable { mutableStateOf<String?>(null) }
     var pickArtist by remember { mutableStateOf(false) }
     var source by rememberSaveable { mutableStateOf(SourceFilter.All) }
-    val shown = remember(vm.albums, vm.albumSort, favoritesOnly, artistName, vm.favoriteAlbumIds, source, vm.downloadStates) {
+    val shown = remember(vm.albums, vm.albumSort, favoritesOnly, artistName, vm.favoriteAlbumIds, source, vm.downloadStates, Offline.active, Offline.cachedIds) {
         val key = artistName?.let { Sorting.nameKey(it) }
         Sorting.sortAlbums(vm.albums, vm.albumSort).filter { a ->
             (!favoritesOnly || a.id in vm.favoriteAlbumIds) && (key == null || Sorting.nameKey(a.artist) == key) &&
-                a.songs.any { source.matches(it) }
+                a.songs.any { source.matches(it) && Offline.canPlay(it) }
         }
     }
     val scope = rememberCoroutineScope()

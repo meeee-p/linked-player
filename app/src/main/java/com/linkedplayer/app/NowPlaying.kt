@@ -986,6 +986,30 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
         mutableStateOf((start until end).mapIndexed { i, idx -> QueueRow(i, c!!.getMediaItemAt(idx)) })
     }
     val firstIndex = (controller?.currentMediaItemIndex ?: 0) + 1
+    // Long-press songs in the queue, tap others in order, then Link: links them everywhere and
+    // puts them together in the queue, after the first one picked.
+    val picking = remember { mutableStateListOf<Int>() }
+    LaunchedEffect(ui.index, ui.count, QueueShuffle.version) { picking.clear() }
+    fun linkPicked() {
+        val c = controller ?: return
+        val picked = picking.mapNotNull { uid -> rows.indexOfFirst { it.uid == uid }.takeIf { it >= 0 } }
+        val ids = picked.mapNotNull { rows[it].item.mediaId.toLongOrNull() }
+        if (ids.size < 2) { vm.showSnack("Select at least 2 songs to link"); return }
+        vm.link(ids)
+        // Gather them in the queue: each picked song moves right after the one before it.
+        val order = rows.map { it.uid }.toMutableList()
+        for (k in 1 until picking.size) {
+            val prev = order.indexOf(picking[k - 1])
+            val from = order.indexOf(picking[k])
+            if (prev < 0 || from < 0) continue
+            val to = if (from > prev) prev + 1 else prev
+            if (from != to) {
+                c.moveMediaItem(firstIndex + from, firstIndex + to)
+                order.add(to, order.removeAt(from))
+            }
+        }
+        picking.clear()
+    }
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { PlayHistory.load(ctx) }
     // History sits above the queue, like Apple Music: scroll up to see what played before.
@@ -1197,6 +1221,21 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
                             )
                         }
                     }
+                    if (picking.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { picking.clear() }) { Text("Cancel", color = Color.White) }
+                            Text("${picking.size} selected", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                            TextButton(onClick = { linkPicked() }) {
+                                Icon(Icons.Filled.Link, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Link", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                     if (rows.isEmpty()) {
                         Text("Nothing else in the queue.", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
                     }
@@ -1209,13 +1248,36 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
                         Modifier.fillMaxWidth().height(56.dp)
                             .shadow(lift, RoundedCornerShape(8.dp))
                             .background(if (dragging) Color.White.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable {
-                                val i = rows.indexOf(row)
-                                if (i >= 0) controller?.seekTo(firstIndex + i, 0L)
-                            },
+                            .combinedClickable(
+                                onClick = {
+                                    if (picking.isNotEmpty()) {
+                                        if (row.uid in picking) picking.remove(row.uid) else picking.add(row.uid)
+                                    } else {
+                                        val i = rows.indexOf(row)
+                                        if (i >= 0) controller?.seekTo(firstIndex + i, 0L)
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (row.uid !in picking) picking.add(row.uid)
+                                },
+                            ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Artwork(row.item.mediaId.toLongOrNull(), 44.dp)
+                        Box(contentAlignment = Alignment.Center) {
+                            Artwork(row.item.mediaId.toLongOrNull(), 44.dp)
+                            val n = picking.indexOf(row.uid)
+                            if (n >= 0) {
+                                Box(
+                                    Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.45f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                                        Text("${n + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(

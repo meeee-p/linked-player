@@ -59,6 +59,12 @@ data class SyncData(
     val history: List<SyncHistoryEntry> = emptyList(),
     /** History was cleared at this time (ms); older entries stay gone on every device. */
     val historyClearedAt: Long = 0,
+    /**
+     * Where each song in this document is on the server (server id → file path). When the server
+     * gives songs new ids (a rescan, a moved library), a song is found again by its path, so
+     * playlists, favorites and links don't lose it ([PathMatch], [SyncMerge.mergeKeepingPaths]).
+     */
+    val paths: Map<String, String> = emptyMap(),
 ) {
     companion object {
         const val HISTORY_MAX = 500
@@ -91,6 +97,20 @@ object SyncJson {
 }
 
 object SyncMerge {
+    /**
+     * [merge], but songs the server now knows by a new id are found again by their file path first
+     * ([current]: the server's songs right now, id → path; empty when unknown). The result names
+     * every song's path, so the next device (or the next rescan) can do the same.
+     */
+    fun mergeKeepingPaths(base: SyncData, local: SyncData, remote: SyncData, current: Map<String, String>): SyncData {
+        val known = HashMap<String, String>().apply { putAll(base.paths); putAll(remote.paths); putAll(local.paths) }
+        val map = PathMatch.renames(known, current)
+        val result = merge(base.renamedSongs(map), local.renamedSongs(map), remote.renamedSongs(map))
+        val renamedKnown = known.entries.associate { (id, p) -> (map[id] ?: id) to p }
+        val paths = result.songIds().mapNotNull { id -> (current[id] ?: renamedKnown[id])?.let { id to it } }.toMap()
+        return result.copy(paths = paths)
+    }
+
     /**
      * Combines what this device has ([local]) with the server's copy ([remote]), given both as
      * they were at this device's last sync ([base]; empty the first time, which simply combines
@@ -218,4 +238,62 @@ object SyncMerge {
             }
         }
     }
+}
+
+
+/**
+ * Finding songs again by their file path when the server's ids change. Paths are compared without
+ * case, slashes either way, so "Lossless/Artist/2001 - Album/01 - Song.flac" matches however the
+ * server writes it.
+ */
+object PathMatch {
+    fun key(path: String): String = path.replace('\\', '/').trim().trim('/').lowercase()
+
+    /**
+     * Old id → new id for every song in [known] (id → path) whose id isn't on the server any more
+     * ([current], id → path) but whose path is there under another id. Paths two songs share are skipped.
+     */
+    fun renames(known: Map<String, String>, current: Map<String, String>): Map<String, String> {
+        if (known.isEmpty() || current.isEmpty()) return emptyMap()
+        val byKey = HashMap<String, String>()
+        val shared = HashSet<String>()
+        for ((id, path) in current) {
+            val k = key(path)
+            if (k.isEmpty()) continue
+            if (byKey.put(k, id) != null) shared += k
+        }
+        val out = HashMap<String, String>()
+        for ((id, path) in known) {
+            if (id in current) continue
+            val k = key(path)
+            if (k.isEmpty() || k in shared) continue
+            val now = byKey[k] ?: continue
+            if (now != id) out[id] = now
+        }
+        return out
+    }
+}
+
+/** This document with songs renamed by [map] (old server id → new). */
+fun SyncData.renamedSongs(map: Map<String, String>): SyncData {
+    if (map.isEmpty()) return this
+    fun r(id: String) = map[id] ?: id
+    fun rl(list: List<String>) = list.map(::r).distinct()
+    fun rg(groups: List<SyncGroup>) = groups.map { it.copy(songs = rl(it.songs)) }
+    return copy(
+        favorites = rl(favorites),
+        groups = rg(groups),
+        playlists = playlists.map { it.copy(songs = rl(it.songs), groups = rg(it.groups)) },
+        plays = plays.map { it.copy(song = r(it.song)) },
+        history = history.map { it.copy(song = r(it.song)) },
+        paths = paths.entries.associate { (id, p) -> r(id) to p },
+    )
+}
+
+/** Every song id this document mentions. */
+fun SyncData.songIds(): Set<String> = buildSet {
+    addAll(favorites)
+    groups.forEach { addAll(it.songs) }
+    playlists.forEach { p -> addAll(p.songs); p.groups.forEach { addAll(it.songs) } }
+    history.forEach { add(it.song) }
 }

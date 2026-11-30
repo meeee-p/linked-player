@@ -4,10 +4,22 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.7 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
+Current versions: **Android 2.8 · Watch 2.1 · iPhone 2.3 · Windows 1.2**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
+
+### 1.2
+- [ ] Song menus everywhere in the new order: (Remove from playlist,) Add to playlist, Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist.
+- [ ] Tap the 2nd song of a linked group: the group plays from its first song.
+- [ ] Songs whose server ids change (after a Navidrome rescan) stay in playlists, favorites and links (found again by their file path).
+- [ ] Playlists and Favorite Songs: one drag handle per linked group (on its first song); dragging moves the group as one piece.
+- [ ] Right-click menus have icons.
+- [ ] No linking tip above playlists.
+- [ ] Last.fm history updates by itself once a day (Stats says "checks daily").
+- [ ] Link bars take the album cover's color (gray for black-and-white covers); Settings → Linked Songs switch.
+- [ ] Group color dialog (Linked page → Color…): album-cover colors, presets, color wheel + brightness, hex code with Paste.
+- [ ] Linked page: click Everywhere or a playlist's heading to hide or show its groups; stays that way after reopening.
 
 ### 1.1
 - [ ] The app opens again (1.0 could crash on opening after the Up Next panel had been used).
@@ -42,6 +54,17 @@ Current versions: **Android 2.7 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 
 ## iPhone app
 
+### 2.3
+- [ ] Song menus everywhere in the new order: (Remove from playlist,) Add to playlist, Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist.
+- [ ] Tap the 2nd song of a linked group: the group plays from its first song.
+- [ ] Songs whose server ids change (after a Navidrome rescan) stay in playlists, favorites and links (found again by their file path).
+- [ ] Playlists and Favorite Songs (Select): only the first song of a linked group has a drag handle; the group moves as one.
+- [ ] No linking tip while selecting in a playlist.
+- [ ] Last.fm history updates by itself once a day (Stats says "checks daily").
+- [ ] Black-and-white covers give a gray link bar.
+- [ ] Group color sheet (Library → Linked → tap a group's dot): album-cover colors, presets, color wheel, hex code with Paste.
+- [ ] Library → Linked shows Everywhere and each playlist's groups; tap a heading to hide or show them.
+
 ### 2.2
 - [ ] Seeking in a streamed song lands where you tapped and doesn't jump back or replay.
 - [ ] Up Next: let go between History and the queue and it settles back on the queue.
@@ -63,6 +86,15 @@ Current versions: **Android 2.7 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.8
+- [ ] Song menus everywhere in the new order: (Remove from playlist,) Add to playlist, Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist.
+- [ ] Tap the 2nd song of a linked group: the group plays from its first song.
+- [ ] Songs whose server ids change (after a Navidrome rescan) stay in playlists, favorites and links (found again by their file path).
+- [ ] Offline mode (Server tab, or automatic with no connection): only songs you have show and play; others are dimmed; Library shows an "Offline" note.
+- [ ] Equalizer → "Remember for each headphones": connect different headphones (or a DAC) and each keeps its own EQ.
+- [ ] Up Next: long-press a song, tap others in order, then Link: they're linked and moved together in the queue.
+- [ ] Media3 1.11 (the player library): playback, notification, lock screen, Android Auto, headphone buttons and the widget all still work.
 
 ### 2.7
 - [ ] A linked group whose album art is black and white gets a gray bar (after reopening the app).
@@ -119,6 +151,12 @@ Current versions: **Android 2.7 · Watch 2.0 · iPhone 2.2 · Windows 1.1**
 - [ ] MusicBrainz suggestions in Missing Info → Suggest Info.
 
 ## Watch app
+
+### 2.1
+- [ ] Favorite Songs is at the top of Playlists.
+- [ ] Songs and Artists have letter headers.
+- [ ] Up Next: playing song at the top, Shuffle (shuffles what's next, links kept) and Repeat buttons, then Continue Playing.
+- [ ] Media3 1.11: playing on the watch still works.
 
 ### Not tried yet
 - [ ] The watch and phone find each other after both moved to Linked Player 2.0.

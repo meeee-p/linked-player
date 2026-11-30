@@ -248,8 +248,8 @@ fun WatchLibraryScreen(onOpen: (route: String) -> Unit) {
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = listState) }) {
         ScalingLazyColumn(Modifier.fillMaxSize(), state = listState) {
             item { ListHeader { Text("Library") } }
+            // Favorite Songs is a playlist now (top of Playlists), like on the phones.
             val rows = listOf(
-                Triple("list/favorites/-", "Favorite Songs", Icons.Filled.Star),
                 Triple("lists/playlists", "Playlists", Icons.AutoMirrored.Filled.QueueMusic),
                 Triple("lists/albums", "Albums", Icons.Filled.Album),
                 Triple("lists/artists", "Artists", Icons.Filled.Person),
@@ -278,10 +278,11 @@ fun WatchListsScreen(kind: String, onOpen: (route: String) -> Unit) {
     val lib = WatchLibrary.data
     val rows: List<Triple<String, String, String>> = remember(lib, kind) {
         when (kind) {
-            "playlists" -> lib.playlists.mapNotNull { p ->
-                val n = lib.songsFor(p.songIds).size
-                if (n == 0) null else Triple("list/playlist/${p.id}", p.name, songCount(n) + if (p.synced) " · copied" else "")
-            }
+            "playlists" -> listOf(Triple("list/favorites/-", "★ Favorite Songs", songCount(lib.songsFor(lib.favorites).size))) +
+                lib.playlists.mapNotNull { p ->
+                    val n = lib.songsFor(p.songIds).size
+                    if (n == 0) null else Triple("list/playlist/${p.id}", p.name, songCount(n) + if (p.synced) " · copied" else "")
+                }
             "albums" -> lib.albums.map { a -> Triple("list/album/${a.id}", (if (a.id in lib.favoriteAlbums) "★ " else "") + a.title, a.artist) }
             else -> lib.artists.map { (name, songs) -> Triple("list/artist/${android.net.Uri.encode(name)}", name, songCount(songs.size)) }
         }
@@ -290,7 +291,14 @@ fun WatchListsScreen(kind: String, onOpen: (route: String) -> Unit) {
         ScalingLazyColumn(Modifier.fillMaxSize(), state = listState) {
             item { ListHeader { Text(when (kind) { "playlists" -> "Playlists"; "albums" -> "Albums"; else -> "Artists" }) } }
             if (rows.isEmpty()) item { Text("Nothing here yet", fontSize = 13.sp) }
-            items(rows) { (route, title, subtitle) ->
+            items(rows.size) { i ->
+                val (route, title, subtitle) = rows[i]
+                Column(Modifier.fillMaxWidth()) {
+                // Letter headers (A, B, C…) on Artists, like the phones.
+                if (kind == "artists") {
+                    val letter = indexLetter(title)
+                    if (i == 0 || indexLetter(rows[i - 1].second) != letter) LetterLabel(letter)
+                }
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -298,8 +306,24 @@ fun WatchListsScreen(kind: String, onOpen: (route: String) -> Unit) {
                     colors = ChipDefaults.secondaryChipColors(),
                     onClick = { onOpen(route) },
                 )
+                }
             }
         }
+    }
+}
+
+/** The letter a name files under ("The " ignored, accents dropped, digits under #). */
+fun indexLetter(name: String): String {
+    val c = nameKey(name).firstOrNull { it.isLetterOrDigit() } ?: return "#"
+    val base = java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFD).first().uppercaseChar()
+    return if (base in 'A'..'Z') base.toString() else "#"
+}
+
+/** A small letter above each run of a list (A, B, C…). */
+@Composable
+private fun LetterLabel(letter: String) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(letter, color = WearAccent, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp))
     }
 }
 
@@ -345,6 +369,12 @@ fun WatchSongsScreen(kind: String, key: String, player: WatchPlayer, onPlayed: (
             }
             items(songs.size) { i ->
                 val s = songs[i]
+                Column(Modifier.fillMaxWidth()) {
+                // Letter headers on Songs (by title), like the phones.
+                if (kind == "songs") {
+                    val letter = indexLetter(s.title)
+                    if (i == 0 || indexLetter(songs[i - 1].title) != letter) LetterLabel(letter)
+                }
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(s.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -369,6 +399,7 @@ fun WatchSongsScreen(kind: String, key: String, player: WatchPlayer, onPlayed: (
                         onPlayed()
                     },
                 )
+                }
             }
         }
     }
@@ -396,6 +427,45 @@ fun WatchQueueScreen(player: WatchPlayer, onJumped: () -> Unit) {
     Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = listState) }) {
         ScalingLazyColumn(Modifier.fillMaxSize(), state = listState) {
             item { ListHeader { Text("Up Next") } }
+            // The playing song first, then Shuffle and Repeat, then what's coming (like the phones).
+            rows?.firstOrNull()?.let { (_, title, artist) ->
+                item {
+                    Chip(
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        secondaryLabel = { Text(artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        icon = { Icon(Icons.Filled.GraphicEq, null, tint = WearAccent) },
+                        colors = ChipDefaults.primaryChipColors(),
+                        onClick = { onJumped() },
+                    )
+                }
+            }
+            item {
+                var repeat by remember { mutableIntStateOf(player.controller?.repeatMode ?: Player.REPEAT_MODE_OFF) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    // Shuffle: what's after the playing song, keeping linked songs together.
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            player.controller?.let { c -> shuffleRest(c, WatchLibrary.data) }
+                        },
+                        colors = ButtonDefaults.secondaryButtonColors(),
+                        modifier = Modifier.size(ButtonDefaults.SmallButtonSize),
+                    ) { Icon(Icons.Filled.Shuffle, "Shuffle what's next") }
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            repeat = when (repeat) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+                            player.controller?.repeatMode = repeat
+                        },
+                        colors = if (repeat == Player.REPEAT_MODE_OFF) ButtonDefaults.secondaryButtonColors() else ButtonDefaults.primaryButtonColors(backgroundColor = WearAccent),
+                        modifier = Modifier.size(ButtonDefaults.SmallButtonSize),
+                    ) {
+                        Icon(if (repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                            when (repeat) { Player.REPEAT_MODE_ONE -> "Repeat one"; Player.REPEAT_MODE_ALL -> "Repeat all"; else -> "Repeat off" })
+                    }
+                }
+            }
             // Radio from the playing song, when the watch can reach the server.
             val lib = WatchLibrary.data
             val current = player.controller?.currentMediaItem?.mediaId?.toLongOrNull()?.let { lib.byId[it] }
@@ -423,14 +493,15 @@ fun WatchQueueScreen(player: WatchPlayer, onJumped: () -> Unit) {
                     )
                 }
             }
-            val list = rows
+            val list = rows?.drop(1)
+            item { Text("Continue Playing", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(top = 6.dp)) }
             when {
                 list == null -> item { CircularProgressIndicator(Modifier.size(28.dp), indicatorColor = WearAccent) }
                 list.isEmpty() -> item { Text("Nothing queued", fontSize = 13.sp) }
             }
             items(list.orEmpty().size) { n ->
                 val (index, title, artist) = list!![n]
-                val playing = n == 0
+                val playing = false
                 Chip(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -446,6 +517,16 @@ fun WatchQueueScreen(player: WatchPlayer, onJumped: () -> Unit) {
             }
         }
     }
+}
+
+/** Shuffles the songs after the playing one, keeping linked songs together and in order. */
+private fun shuffleRest(c: androidx.media3.session.MediaController, lib: WatchLibraryData) {
+    val from = c.currentMediaItemIndex + 1
+    if (from >= c.mediaItemCount) return
+    val rest = (from until c.mediaItemCount).mapNotNull { c.getMediaItemAt(it).mediaId.toLongOrNull()?.let { id -> lib.byId[id] } }
+    val shuffled = WatchShuffle.shuffle(rest, lib.groups, lib.smartShuffle)
+    c.removeMediaItems(from, c.mediaItemCount)
+    c.addMediaItems(shuffled.map { MediaItem.Builder().setMediaId(it.id.toString()).build() })
 }
 
 /** Now Playing for music on the watch: cover behind, progress ring, controls; the crown sets volume. */

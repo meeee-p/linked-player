@@ -561,7 +561,9 @@ internal fun SongRow(
     val dragState = androidx.compose.foundation.gestures.rememberDraggableState { delta ->
         drag = (drag + delta).coerceIn(0f, maxOf(rowWidth * 0.85f, nextAt))
     }
-    Box(modifier.fillMaxWidth().height(64.dp).onSizeChanged { rowWidth = it.width.toFloat() }) {
+    // Offline, songs that can't play now are dimmed.
+    val dim = if (Offline.canPlay(song)) 1f else 0.38f
+    Box(modifier.fillMaxWidth().height(64.dp).onSizeChanged { rowWidth = it.width.toFloat() }.graphicsLayer { alpha = dim }) {
     if (drag > 0f) {
         val color = when (zone) { 2 -> Color(0xFFFF9500); 1 -> Color(0xFF5856D6); else -> Color.Gray.copy(alpha = 0.5f) }
         Row(

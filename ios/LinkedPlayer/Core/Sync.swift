@@ -69,7 +69,9 @@ final class SyncEngine {
             for _ in 0..<3 {
                 let remote = try await Subsonic.readSyncData(c)
                 let remoteEnv = try remote.map { try decode($0.text) } ?? Self.emptyEnvelope()
-                let result = SyncMerge.shared.merge(base: base, local: mine, remote: remoteEnv.data)
+                // Songs the server now knows by a new id are found again by their file path.
+                let current = Dictionary(model.serverSongs.compactMap { s in s.serverPath.map { (s.id, $0) } }, uniquingKeysWith: { a, _ in a })
+                let result = SyncMerge.shared.mergeKeepingPaths(base: base, local: mine, remote: remoteEnv.data, current: current)
                 if remote != nil && result.isEqual(remoteEnv.data) {
                     merged = result
                     break
@@ -134,7 +136,8 @@ final class SyncEngine {
             },
             plays: s.plays.compactMap { p in key(p.song, m).map { SyncPlay(song: $0, start: p.start, length: p.length) } },
             history: s.history.filter { $0.at > s.historyClearedAt }.compactMap { h in key(h.song, m).map { SyncHistoryEntry(song: $0, at: h.at) } },
-            historyClearedAt: s.historyClearedAt
+            historyClearedAt: s.historyClearedAt,
+            paths: [:]
         )
     }
 
@@ -209,7 +212,7 @@ final class SyncEngine {
     }
 
     static func emptyData() -> SyncData {
-        SyncData(favorites: [], favoriteAlbums: [], favoriteArtists: [], groups: [], playlists: [], plays: [], history: [], historyClearedAt: 0)
+        SyncData(favorites: [], favoriteAlbums: [], favoriteArtists: [], groups: [], playlists: [], plays: [], history: [], historyClearedAt: 0, paths: [:])
     }
 
     /// [prefix] + base64(raw DEFLATE([text])), as the Android app writes it.

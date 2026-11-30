@@ -32,6 +32,8 @@ data class Song(
     val size: Long = 0,
     /** For the PC's own songs: the file. */
     val path: String? = null,
+    /** For server songs: where the file is on the server, to find it again if its id changes. */
+    val serverPath: String? = null,
 ) {
     val isLocal: Boolean get() = id.startsWith("file:")
     /** The artist the library files it under (the album artist when there is one). */

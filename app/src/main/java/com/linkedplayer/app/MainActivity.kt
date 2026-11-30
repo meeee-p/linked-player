@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
+        Offline.start(this)
         enableEdgeToEdge()
         Accent.load(this)
         // The weekly automatic backup, if a folder is set (Settings → Backup).
@@ -77,25 +78,39 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Puts [songs] right after the current song, or plays them if nothing is queued. */
-fun MediaController.playNext(songs: List<Song>) {
+fun MediaController.playNext(all: List<Song>) {
+    val songs = Offline.playable(all)
     if (songs.isEmpty()) return
     if (mediaItemCount == 0) return playList(songs)
     addMediaItems(currentMediaItemIndex + 1, songs.map { it.toMediaItem() })
 }
 
 /** Adds [songs] to the end of the queue, or plays them if nothing is queued. */
-fun MediaController.addToQueue(songs: List<Song>) {
+fun MediaController.addToQueue(all: List<Song>) {
+    val songs = Offline.playable(all)
     if (songs.isEmpty()) return
     if (mediaItemCount == 0) return playList(songs)
     addMediaItems(songs.map { it.toMediaItem() })
 }
 
-/** Plays [list] starting at [start], in the exact order given. */
-fun MediaController.playList(list: List<Song>, start: Int = 0) {
+/**
+ * Plays [list] starting at [start], in the order given, except that a linked group always starts
+ * from its first song: tapping the 2nd song of a group plays the group from the top ([LinkedStart]).
+ * [groups] are the links that count here (a playlist passes its own first); library-wide by default.
+ */
+fun MediaController.playList(all: List<Song>, start: Int = 0, groups: List<List<Long>> = LinkedStart.libraryGroups) {
+    // Offline, songs that can't play now are left out (starting from the tapped song, or the next one that can).
+    val list = Offline.playable(all)
     if (list.isEmpty()) return
+    val tapped = all.getOrNull(start)
+    @Suppress("NAME_SHADOWING")
+    val start = if (list === all || tapped == null) start
+        else list.indexOf(tapped).takeIf { it >= 0 } ?: all.drop(start).firstNotNullOfOrNull { s -> list.indexOf(s).takeIf { it >= 0 } } ?: 0
     shuffleModeEnabled = false
     QueueShuffle.reset()
-    setMediaItems(list.map { it.toMediaItem() }, start.coerceIn(0, list.lastIndex), 0L)
+    val byId = list.associateBy { it.id }
+    val (ids, from) = LinkedStart.arrange(list.map { it.id }, start.coerceIn(0, list.lastIndex), groups)
+    setMediaItems(ids.mapNotNull { byId[it]?.toMediaItem() }, from, 0L)
     prepare()
     play()
 }

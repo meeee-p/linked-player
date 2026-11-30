@@ -341,6 +341,25 @@ private fun LibraryHome(vm: AppViewModel, nav: LibraryNav) {
                 }
             }
         }
+        if (Offline.active) {
+            item {
+                val ctx = LocalContext.current
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (Offline.noNetwork) "Offline: no connection, showing songs you have" else "Offline mode: showing songs you have",
+                        fontSize = 14.sp, modifier = Modifier.weight(1f)
+                    )
+                    if (Offline.manual && !Offline.noNetwork) RedTextButton("Turn off", fontSize = 14) { Offline.changeManual(ctx, false) }
+                }
+            }
+        }
         item {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).height(38.dp)

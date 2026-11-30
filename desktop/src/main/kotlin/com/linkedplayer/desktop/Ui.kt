@@ -9,6 +9,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.foundation.ContextMenuRepresentation
+import androidx.compose.foundation.ContextMenuState
+import androidx.compose.foundation.LocalContextMenuRepresentation
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +26,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material3.*
@@ -105,7 +110,9 @@ fun LinkedTheme(content: @Composable () -> Unit) {
         surfaceVariant = Color(0xFFF2F2F7), surfaceContainer = Color(0xFFF5F5F7), onSurfaceVariant = Color(0xFF6E6E73),
         outlineVariant = Color(0xFFE0E0E5), secondaryContainer = accent.copy(alpha = 0.15f),
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(LocalContextMenuRepresentation provides IconContextMenu, content = content)
+    }
 }
 
 // ---------------- The window ----------------
@@ -374,28 +381,87 @@ const val FAVORITES = "favorites"
 
 /** A song's right-click menu: the same everywhere (as on the phones). */
 fun songMenu(s: Song, playlistId: String? = null, onAlbumPage: Boolean = false): List<ContextMenuItem> = buildList {
+    // The same order everywhere (and as on the phones).
+    if (playlistId != null && playlistId != FAVORITES) add(ContextMenuItem("Remove from Playlist") { App.removeFromPlaylist(playlistId, setOf(s.id)) })
+    add(ContextMenuItem(if (playlistId == null || playlistId == FAVORITES) "Add to Playlist…" else "Add to Another Playlist…") { Nav.addToPlaylist = listOf(s) })
     add(ContextMenuItem("Play Next") { Player.playNext(App.withGroup(s, playlistId)) })
     add(ContextMenuItem("Add to Queue") { Player.addToQueue(App.withGroup(s, playlistId)) })
-    add(ContextMenuItem(if (playlistId == null || playlistId == FAVORITES) "Add to Playlist…" else "Add to Another Playlist…") { Nav.addToPlaylist = listOf(s) })
     add(ContextMenuItem(if (App.isFavorite(s)) "Unfavorite" else "Favorite") { App.toggleFavorite(s) })
     add(ContextMenuItem("Start Radio") { appScope.launch { Radio.start(s) } })
-    if (!onAlbumPage) add(ContextMenuItem("Go to Album") { Nav.open(Route.AlbumPage(s.albumId)) })
-    add(ContextMenuItem("Go to Artist") { Nav.open(Route.ArtistPage(s.libraryArtist)) })
     if (!s.isLocal || App.serverCopyOfLocal[s.id] != null) {
         val server = App.serverSong(s)
         if (server != null && Downloads.isDownloaded(server)) add(ContextMenuItem("Remove Download") { Downloads.remove(listOf(s)) })
         else if (!s.isLocal) add(ContextMenuItem("Download") { Downloads.download(listOf(s)) })
     }
-    if (playlistId != null && playlistId != FAVORITES) add(ContextMenuItem("Remove from Playlist") { App.removeFromPlaylist(playlistId, setOf(s.id)) })
+    if (!onAlbumPage) add(ContextMenuItem("Go to Album") { Nav.open(Route.AlbumPage(s.albumId)) })
+    add(ContextMenuItem("Go to Artist") { Nav.open(Route.ArtistPage(s.libraryArtist)) })
 }
 
 /** The menu for a whole list (album, playlist, artist). */
 fun listMenu(songs: List<Song>, exceptPlaylist: String? = null): List<ContextMenuItem> = buildList {
+    add(ContextMenuItem("Add to Playlist…") { Nav.addToPlaylist = songs })
     add(ContextMenuItem("Play Next") { Player.playNext(songs) })
     add(ContextMenuItem("Add to Queue") { Player.addToQueue(songs) })
-    add(ContextMenuItem("Add to Playlist…") { Nav.addToPlaylist = songs })
     songs.randomOrNull()?.let { seed -> add(ContextMenuItem("Start Radio") { appScope.launch { Radio.start(seed) } }) }
     if (songs.any { !it.isLocal }) add(ContextMenuItem("Download") { Downloads.download(songs) })
+}
+
+/** The icon beside a right-click menu item, picked by its wording so every menu matches. */
+fun menuIcon(label: String): ImageVector? = when {
+    label == "Remove from Playlist" -> Icons.Filled.RemoveCircleOutline
+    label.startsWith("Add to") && label.contains("Playlist") -> Icons.AutoMirrored.Filled.PlaylistAdd
+    label == "Play Next" -> Icons.AutoMirrored.Filled.PlaylistPlay
+    label == "Add to Queue" -> Icons.AutoMirrored.Filled.QueueMusic
+    label.startsWith("Favorite") -> Icons.Filled.StarOutline
+    label.startsWith("Unfavorite") -> Icons.Filled.Star
+    label == "Start Radio" -> Icons.Filled.Radio
+    label.startsWith("Download") -> Icons.Filled.Download
+    label.startsWith("Remove Download") -> Icons.Filled.FileDownloadOff
+    label == "Go to Album" -> Icons.Filled.Album
+    label == "Go to Artist" -> Icons.Filled.Person
+    label.startsWith("Sleep") -> Icons.Filled.Bedtime
+    label.contains("A–B") || label.contains("Loop") -> Icons.Filled.Repeat
+    else -> null
+}
+
+/**
+ * Right-click menus drawn like the app's other menus, with an icon beside each item
+ * (Compose's default context menu has text only).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+object IconContextMenu : ContextMenuRepresentation {
+    @Composable
+    override fun Representation(state: ContextMenuState, items: () -> List<ContextMenuItem>) {
+        val status = state.status
+        if (status !is ContextMenuState.Status.Open) return
+        val list = remember(status) { items() }
+        androidx.compose.ui.window.Popup(
+            popupPositionProvider = androidx.compose.ui.window.rememberPopupPositionProviderAtPosition(status.rect.center),
+            onDismissRequest = { state.status = ContextMenuState.Status.Closed },
+            properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp), tonalElevation = 3.dp, shadowElevation = 8.dp,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Column(Modifier.width(IntrinsicSize.Max).widthIn(min = 200.dp).padding(vertical = 6.dp)) {
+                    list.forEach { item ->
+                        val icon = menuIcon(item.label)
+                        Row(
+                            Modifier.fillMaxWidth().clickable { state.status = ContextMenuState.Status.Closed; item.onClick() }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (icon != null) Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            else Spacer(Modifier.size(18.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(item.label, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -494,6 +560,7 @@ fun SongRow(
 @Composable
 fun groupColor(g: LinkGroup): Color {
     g.color?.let { return Color(it) }
+    GroupArtColors.colorFor(g)?.let { return Color(it) }
     return MaterialTheme.colorScheme.primary
 }
 

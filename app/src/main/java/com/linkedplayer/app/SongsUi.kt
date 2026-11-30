@@ -94,11 +94,11 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
     var pickArtist by remember { mutableStateOf(false) }
 
     val sorted = remember(vm.songs, vm.songSort) { Sorting.sortSongs(vm.songs, vm.songSort) }
-    val filtered = remember(sorted, query, favoritesOnly, artistName, vm.favoriteIds, source, vm.downloadStates) {
+    val filtered = remember(sorted, query, favoritesOnly, artistName, vm.favoriteIds, source, vm.downloadStates, Offline.active, Offline.cachedIds) {
         val q = query.trim()
         val key = artistName?.let { Sorting.nameKey(it) }
         sorted.filter { s ->
-            (!favoritesOnly || s.id in vm.favoriteIds) && matchesArtist(s, key) && source.matches(s) &&
+            (!favoritesOnly || s.id in vm.favoriteIds) && matchesArtist(s, key) && source.matches(s) && Offline.canPlay(s) &&
                 (q.isEmpty() || s.title.contains(q, true) || s.artist.contains(q, true) || s.album.contains(q, true))
         }
     }
@@ -224,11 +224,11 @@ internal fun selectionActions(
             if (picked.size < 2) vm.showSnack("Select at least 2 songs to link")
             else { link(); onDone() }
         },
+        (if (playlistId != null) "Add to another playlist…" else "Add to playlist…") to { nav.addToPlaylist(picked, playlistId); onDone() },
         "Play next" to { controller?.playNext(picked); vm.showSnack("Playing next"); onDone() },
         "Add to queue" to { controller?.addToQueue(picked); vm.showSnack("Added to queue"); onDone() },
-        (if (playlistId != null) "Add to another playlist…" else "Add to playlist…") to { nav.addToPlaylist(picked, playlistId); onDone() },
         (if (allFavorite) "Remove from Favorite Songs" else "Favorite") to { vm.setFavorite(picked, !allFavorite); onDone() },
-    ) + extra
+    ).let { it.take(1) + extra + it.drop(1) } // Link, then the page's own (Remove from playlist), then the rest
 }
 
 /** Top bar while songs are selected: Cancel, the count, and actions. */

@@ -231,7 +231,7 @@ private fun LastFmImport() {
                             LastFm.historyBusy -> LastFm.historyStatus ?: "Importing…"
                             LastFm.historyStatus != null -> LastFm.historyStatus!!
                             LastFm.historyCount == 0 -> "Brings in every scrobble, from any app, so you can see all your listening and which plays came from Linked Player. Taken from your server if another device already imported it."
-                            else -> "%,d scrobbles · updated %s".format(LastFm.historyCount, agoText(LastFm.historyUpdated))
+                            else -> "%,d scrobbles · updated %s · checks daily".format(LastFm.historyCount, agoText(LastFm.historyUpdated))
                         },
                         fontSize = 13.sp, color = Secondary
                     )

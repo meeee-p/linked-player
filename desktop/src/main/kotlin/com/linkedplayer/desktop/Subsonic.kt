@@ -156,6 +156,7 @@ object Subsonic {
             sampleRate = o.int("samplingRate"),
             bitDepth = o.int("bitDepth"),
             size = (o["size"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L,
+            serverPath = o.str("path").ifBlank { null },
         )
     }
 

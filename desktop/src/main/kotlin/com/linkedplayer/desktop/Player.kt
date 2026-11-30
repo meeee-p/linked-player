@@ -191,8 +191,12 @@ object Player {
 
     fun play(songs: List<Song>, startAt: Int = 0, playlistId: String? = null) {
         if (songs.isEmpty()) return
-        queue = songs
-        index = startAt.coerceIn(0, songs.size - 1)
+        // A linked group always plays from its first song (as on the phones).
+        val byId = songs.associateBy { it.id }
+        val gid = if (playlistId == FAVORITES) null else playlistId
+        val (ids, from) = LinkedBlocks.arrange(songs.map { it.id }, startAt.coerceIn(0, songs.size - 1)) { App.group(it, gid)?.songIds }
+        queue = ids.mapNotNull { byId[it] }
+        index = from.coerceIn(0, queue.size - 1)
         shuffle = QueueShuffle.Off
         unshuffled = null
         this.playlistId = playlistId

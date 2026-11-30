@@ -72,7 +72,9 @@ object Sync {
             for (attempt in 0 until 3) {
                 val remote = Subsonic.readSyncData(c)
                 val remoteEnv = remote?.let { decode(it.second) } ?: SyncEnvelope()
-                val result = SyncMerge.merge(base, mine, remoteEnv.data)
+                // Songs the server now knows by a new id are found again by their file path.
+                val current = App.serverSongs.mapNotNull { s -> s.serverPath?.let { s.id to it } }.toMap()
+                val result = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
                 if (remote != null && result == remoteEnv.data) { merged = result; break }
                 val text = encode(SyncEnvelope(1, remoteEnv.rev + 1, deviceId, result))
                 val id = Subsonic.writeSyncData(c, remote?.first, text)

@@ -81,12 +81,18 @@ struct SongMenu: View {
     @Environment(Player.self) private var player
     @Environment(UIState.self) private var ui
 
+    // Same order everywhere (and as on Android): Remove from Playlist, Add to Playlist, Play Next,
+    // Add to Queue, Favorite, Start Radio, Go to Album, Go to Artist.
     var body: some View {
-        Button { player.playNext(model.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-        Button { player.addToQueue(model.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+        if let pid = playlistId {
+            Button(role: .destructive) { model.removeFromPlaylist(pid, [song.id]) } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
+            Divider()
+        }
         Button { ui.addToPlaylistExcept = playlistId; ui.addToPlaylist = [song] } label: {
             Label(playlistId == nil ? "Add to Playlist…" : "Add to Another Playlist…", systemImage: "text.badge.plus")
         }
+        Button { player.playNext(model.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+        Button { player.addToQueue(model.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
         Button { model.toggleFavorite(song) } label: {
             Label(model.isFavorite(song) ? "Unfavorite" : "Favorite", systemImage: model.isFavorite(song) ? "star.slash" : "star")
         }
@@ -96,10 +102,6 @@ struct SongMenu: View {
             Button { ui.showNowPlaying = false; ui.tab = .library; ui.libraryPath.append(.album(song.albumId)) } label: { Label("Go to Album", systemImage: "square.stack") }
         }
         Button { ui.showNowPlaying = false; ui.tab = .library; ui.libraryPath.append(.artist(song.libraryArtist)) } label: { Label("Go to Artist", systemImage: "music.microphone") }
-        if let pid = playlistId {
-            Divider()
-            Button(role: .destructive) { model.removeFromPlaylist(pid, [song.id]) } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
-        }
     }
 }
 

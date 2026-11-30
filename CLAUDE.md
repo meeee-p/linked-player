@@ -54,7 +54,7 @@ APKs and publishes them as Releases; the owner installs from there.
   items with every release (same wording as the test list given with the release link), and move
   items to Confirmed when the owner reports they work. Keep it current: it's how the owner knows
   what to test.
-- **`TODO.md`** (repo root) lists features and fixes not built yet (ideas the owner mentioned,
+- **`TODO.md`** (repo root) starts with "Waiting on you" (every open question or decision for the owner: add new ones there, remove answered ones) and lists features and fixes not built yet (ideas the owner mentioned,
   known limits, what each app is missing). Remove items when built (they go to `TO_TEST.md`), add
   new ideas the owner mentions but doesn't ask for yet, and move declined ones to "Decided against".
 
@@ -652,6 +652,42 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   features; when adding a feature to one app, add it to the other or record it there.
 - `WEAR_SETUP.md`: installing the watch app with adb wireless debugging from a Windows PC
   (Platform-Tools zip in `C:\platform-tools`, PowerShell `.\adb`), with troubleshooting.
+
+## Added in Android 2.8 / iPhone 2.3 / Windows 1.2 / watch 2.1 (Dec 2026)
+
+- **Libraries:** Media3 1.11 (was 1.5.1), AGP 9.5.3, Gradle 9.9.2, org.json 20260814,
+  download-artifact 8 (the Dependabot PRs, tested on the branch first).
+- **Song menus** use one order on every page and app: (Remove from playlist), Add to playlist,
+  Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist (Edit info
+  last on Android). Icons by label: Android `menuIcon` (LibraryCommon.kt), Windows `menuIcon` +
+  `IconContextMenu` (a custom `ContextMenuRepresentation`).
+- **Linked groups play from the top:** `LinkedStart.arrange` (Android, `MediaController.playList`
+  with library groups from `LinkedStart.libraryGroups`, kept by `AppViewModel.groups`), iPhone
+  `LinkedStart` in `Core/LinkedMoves.swift` (`Player.play`), Windows `LinkedBlocks.arrange`
+  (`Player.play`). Tested.
+- **One drag handle per linked group:** playlists render each linked run as one lazy item
+  (`LinkedMove.blocks` Android, `LinkedBlocks` Windows); iPhone uses `.moveDisabled` on all but the
+  first song and `LinkedMove.move` (Swift) moves the whole block.
+- **Group colors:** gray (#8E8E93) for black-and-white covers (`ArtColors.GRAY`,
+  `GroupColors.gray`, `GroupArtColors.GRAY`); color picker with cover colors, presets, wheel and hex
+  (`GroupColorPicker.kt` Android, `GroupColorSheet.swift`, desktop `GroupColors.kt`). Windows got
+  album-art link colors (Settings → Linked Songs). Linked page sections fold (prefs
+  `linkedCollapsed` on each app).
+- **Daily Last.fm history check:** `refreshIfDue` (Android `LastFmState`, called from
+  `MainActivity.onStart`; iPhone `LastFmClient` on launch/foreground; Windows hourly loop in
+  `App.start`), only once the history has been imported.
+- **Android only (asked about the others in TODO.md):** `Offline.kt` (offline mode, Server tab,
+  automatic with no network; `Offline.canPlay` filters pages and `playList`/`playNext`/`addToQueue`,
+  dims rows), EQ per output (`EqSettings.perDevice`, `OutputDevice.kt`, prefs `eq/devices`), linking
+  from Up Next (long-press in `UpNext`, gathers them in the queue).
+- **Path matching:** `SyncData.paths` (server id → path) and `SyncMerge.mergeKeepingPaths` (:core,
+  tested) rename songs whose server id changed by their path before merging; every app passes the
+  server's current id → path map (Android `RemoteLibrary.currentPaths`, iPhone `Song.serverPath`,
+  Windows `Song.serverPath`). Android also keeps `filesDir/server_ids.txt` (every server id seen) so
+  `SyncIds.songKey` still names a song whose id vanished. `tools/check_music_names.py` audits the
+  server's file names (SERVER_SETUP.md → Checking file names).
+- **Watch 2.1:** Favorite Songs at the top of Playlists, letter headers on Songs/Artists, Up Next
+  with the playing song, Shuffle (rest of the queue, links kept) and Repeat.
 
 ## Ideas the owner has discussed but not asked for yet
 

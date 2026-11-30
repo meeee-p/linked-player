@@ -114,8 +114,10 @@ final class Player {
     /// Plays [songs] from [startAt]. [playlistId]: the playlist they came from (its links count when shuffling).
     func play(_ songs: [Song], startAt: Int = 0, playlistId: String? = nil) {
         guard !songs.isEmpty else { return }
-        queue = songs
-        index = max(0, min(startAt, songs.count - 1))
+        // A linked group always plays from its first song (as on Android).
+        let (ordered, from) = LinkedStart.arrange(songs, start: max(0, min(startAt, songs.count - 1))) { model.group(of: $0, playlistId: playlistId)?.songIds }
+        queue = ordered
+        index = from
         shuffle = .off
         unshuffled = nil
         self.playlistId = playlistId
