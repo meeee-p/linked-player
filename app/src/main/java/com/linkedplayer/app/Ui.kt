@@ -13,6 +13,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -439,7 +443,8 @@ fun App(vm: AppViewModel, controller: MediaController?) {
         vm.clearSnack(snack)
     }
 
-    CompositionLocalProvider(LocalNowPlaying provides player, LocalFavorites provides vm.favoriteIds, LocalFlagMissing provides vm.flagMissingInfo) {
+    val queueSwipe = remember(vm, controller) { QueueSwipe(vm, controller) }
+    CompositionLocalProvider(LocalQueueSwipe provides queueSwipe, LocalNowPlaying provides player, LocalFavorites provides vm.favoriteIds, LocalFlagMissing provides vm.flagMissingInfo) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -581,15 +586,58 @@ internal fun SongRow(
     onLongClick: () -> Unit = {},
     trailing: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
+    swipePlaylist: Playlist? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val nowPlaying = LocalNowPlaying.current
     val isCurrent = nowPlaying?.mediaId == song.id
+    // Swipe right to queue (like the iPhone): a short swipe is Play Next, a long one Add to Queue.
+    val queueSwipe = LocalQueueSwipe.current.takeIf { selectionNumber == null }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var rowWidth by remember { mutableStateOf(0f) }
+    var drag by remember { mutableStateOf(0f) }
+    val nextAt = with(density) { 72.dp.toPx() }
+    val queueAt = maxOf(rowWidth * 0.5f, with(density) { 170.dp.toPx() })
+    val zone = when { drag >= queueAt -> 2; drag >= nextAt -> 1; else -> 0 }
+    LaunchedEffect(zone) { if (zone > 0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    val dragState = androidx.compose.foundation.gestures.rememberDraggableState { delta ->
+        drag = (drag + delta).coerceIn(0f, maxOf(rowWidth * 0.85f, nextAt))
+    }
+    Box(modifier.fillMaxWidth().height(64.dp).onSizeChanged { rowWidth = it.width.toFloat() }) {
+    if (drag > 0f) {
+        val color = when (zone) { 2 -> Color(0xFFFF9500); 1 -> Color(0xFF5856D6); else -> Color.Gray.copy(alpha = 0.5f) }
+        Row(
+            Modifier.matchParentSize().background(color).padding(start = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                if (zone == 2) Icons.AutoMirrored.Filled.QueueMusic else Icons.AutoMirrored.Filled.PlaylistPlay,
+                contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(if (zone == 2) "Add to Queue" else "Play Next", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
     Row(
-        modifier.fillMaxWidth().height(64.dp).combinedClickable(
-            onClick = onClick,
-            onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() }
-        ),
+        Modifier.fillMaxSize()
+            .offset { androidx.compose.ui.unit.IntOffset(drag.toInt(), 0) }
+            .background(if (drag > 0f) MaterialTheme.colorScheme.background else Color.Transparent)
+            .then(
+                if (queueSwipe == null) Modifier else Modifier.draggable(
+                    dragState, androidx.compose.foundation.gestures.Orientation.Horizontal,
+                    onDragStopped = {
+                        when (if (drag >= queueAt) 2 else if (drag >= nextAt) 1 else 0) {
+                            2 -> queueSwipe.queue(song, swipePlaylist, next = false)
+                            1 -> queueSwipe.queue(song, swipePlaylist, next = true)
+                        }
+                        androidx.compose.animation.core.animate(drag, 0f, animationSpec = androidx.compose.animation.core.spring(stiffness = 600f)) { v, _ -> drag = v }
+                    }
+                )
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() }
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Thin colored bar marks songs that are linked into a group.
@@ -674,7 +722,21 @@ internal fun SongRow(
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
+    }
 }
+
+/** What a song row's swipe does: Play Next or Add to Queue, with the song's linked group. */
+internal class QueueSwipe(private val vm: AppViewModel, private val controller: MediaController?) {
+    fun queue(song: Song, playlist: Playlist?, next: Boolean) {
+        val songs = vm.withGroup(song, playlist)
+        if (next) controller?.playNext(songs) else controller?.addToQueue(songs)
+        val linked = if (songs.size > 1) " (with ${songs.size - 1} linked)" else ""
+        vm.showSnack((if (next) "Playing next" else "Added to queue") + linked)
+    }
+}
+
+/** Set by the app so every song row can be swiped to queue it. */
+internal val LocalQueueSwipe = androidx.compose.runtime.compositionLocalOf<QueueSwipe?> { null }
 
 /** Marks songs and fields with missing info. */
 internal val MissingColor = Color(0xFFFF9F0A)
