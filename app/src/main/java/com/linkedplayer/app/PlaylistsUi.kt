@@ -518,6 +518,7 @@ private fun PlaylistGroupsDialog(vm: AppViewModel, playlist: Playlist, onDismiss
     picking?.let { group ->
         GroupColorPickerDialog(
             current = group.color,
+            songIds = group.songIds,
             onPick = { color -> vm.setGroupColor(group.id, color, current.id); picking = null },
             onDismiss = { picking = null }
         )

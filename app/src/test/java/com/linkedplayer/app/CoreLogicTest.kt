@@ -66,6 +66,16 @@ class CoreLogicTest {
         assertEquals(listOf(1L, 6, 7, 2, 3, 4, 5, 8), LinkedMove.move(ids, 6, 2, f))
     }
 
+    @Test fun hexColorsReadAndWrite() {
+        assertEquals(0xFFFF9500.toInt(), HexColor.parse("#FF9500"))
+        assertEquals(0xFFFF9500.toInt(), HexColor.parse(" ff9500 "))
+        assertEquals(0xFFFF9900.toInt(), HexColor.parse("#f90"))
+        assertEquals(0xFF123456.toInt(), HexColor.parse("80123456"))
+        assertEquals(null, HexColor.parse("#GG0000"))
+        assertEquals(null, HexColor.parse("#12345"))
+        assertEquals("#FF9500", HexColor.format(0xFFFF9500.toInt()))
+    }
+
     @Test fun downloadNamesFollowTheTemplate() {
         val s = DownloadNames.sample
         assertEquals("Radiohead/OK Computer/03 Subterranean Homesick Alien", DownloadNames.build(s, "{albumartist}/{album}/[{disc}-]{track} {title}", multiDisc = false))

@@ -11,10 +11,11 @@ object ArtColors {
 
     /**
      * Returns a color taken from the album art of the first song in [songIds] that has colorful art,
-     * or null if none do (no art, black-and-white art, or Android older than 10).
+     * gray when the art is only black and white, or null when there's no art.
      * Slow: call off the main thread.
      */
     fun colorFor(context: Context, songIds: List<Long>): Int? {
+        var sawGray = false
         for (id in songIds) {
             val bitmap = ArtLoader.load(context, id, 200) ?: continue
 
@@ -24,9 +25,43 @@ object ArtColors {
                 ?: palette.darkVibrantSwatch
                 ?: palette.dominantSwatch
                 ?: continue
-            return tune(swatch.rgb) ?: continue
+            val tuned = tune(swatch.rgb)
+            if (tuned != null) return tuned
+            sawGray = true
         }
-        return null
+        // Black-and-white art (and no colorful art in the group): a gray that shows on both themes.
+        return if (sawGray) GRAY else null
+    }
+
+    /** The gray used for groups whose album art has no color. */
+    const val GRAY = 0xFF8E8E93.toInt()
+
+    /**
+     * Colors suggested from the group's album covers for the color picker: every distinct
+     * swatch of the art, made bright enough to show as a bar (gray for black-and-white art).
+     * Slow: call off the main thread.
+     */
+    fun suggestionsFor(context: Context, songIds: List<Long>): List<Int> {
+        val out = LinkedHashSet<Int>()
+        for (id in songIds.distinct().take(6)) {
+            val bitmap = ArtLoader.load(context, id, 200) ?: continue
+            val palette = Palette.from(bitmap).maximumColorCount(16).generate()
+            listOfNotNull(
+                palette.vibrantSwatch, palette.lightVibrantSwatch, palette.darkVibrantSwatch,
+                palette.mutedSwatch, palette.lightMutedSwatch, palette.darkMutedSwatch, palette.dominantSwatch,
+            ).forEach { out += tune(it.rgb) ?: GRAY }
+        }
+        // Drop near-duplicates so the row shows different colors.
+        val distinct = ArrayList<Int>()
+        for (c in out) if (distinct.none { close(it, c) }) distinct += c
+        return distinct.take(10)
+    }
+
+    private fun close(a: Int, b: Int): Boolean {
+        val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
+        val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
+        val db = (a and 0xFF) - (b and 0xFF)
+        return dr * dr + dg * dg + db * db < 30 * 30
     }
 
     /**
