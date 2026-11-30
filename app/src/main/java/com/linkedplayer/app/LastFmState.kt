@@ -48,6 +48,16 @@ class LastFmState(private val vm: AppViewModel) {
     var historyVersion by mutableIntStateOf(0)
         private set
 
+    /**
+     * The daily check: once the history has been imported, new scrobbles (from anywhere) are
+     * fetched by themselves when the app opens and the last check is a day old.
+     */
+    fun refreshIfDue() {
+        if (!client.isLoggedIn || historyCount == 0) return
+        if (System.currentTimeMillis() - historyUpdated < 24 * 60 * 60_000L) return
+        updateHistory()
+    }
+
     /** Fetches scrobbles newer than the last import (all of them the first time). */
     fun updateHistory() {
         if (historyBusy || !client.isLoggedIn) return
