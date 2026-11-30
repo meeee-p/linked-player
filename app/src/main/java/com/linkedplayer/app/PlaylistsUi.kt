@@ -297,6 +297,7 @@ internal fun PlaylistPage(
                     Surface(shadowElevation = lift, color = MaterialTheme.colorScheme.background) {
                         SongRow(
                             song = song,
+                            swipePlaylist = playlist,
                             groupColor = groupColors[song.id]?.color,
                             joinTop = up,
                             joinBottom = down,
