@@ -176,12 +176,6 @@ internal fun groupTagsFor(vm: AppViewModel, playlist: Playlist?): Map<Long, Grou
     return map
 }
 
-/** Colors offered for linked groups. */
-internal val PickerColors = listOf(
-    0xFFFF453A, 0xFFFF9F0A, 0xFFFFD60A, 0xFF30D158, 0xFF63E6E2, 0xFF30B0C7,
-    0xFF0A84FF, 0xFF5E5CE6, 0xFFAF52DE, 0xFFFF375F, 0xFFAC8E68, 0xFF8E8E93,
-).map { it.toInt() }
-
 /** For row [index] in [ids], whether the bar should join the rows above and below. */
 internal fun joins(ids: List<Long>, index: Int, tags: Map<Long, GroupTag>): Pair<Boolean, Boolean> {
     val g = tags[ids[index]]?.groupId ?: return false to false
