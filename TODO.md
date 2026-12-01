@@ -64,6 +64,31 @@ Ideas that fit how you use the app. Say which ones you want.
       playlists, links), with "Restore playlist from yesterday". Protects against anything like
       the playlist that lost songs in November.
 
+**Server (Arch + Navidrome + Tailscale)**
+- [ ] **Back up Navidrome's database** (`navidrome.db`) every night, keeping a week of copies. It
+      holds the hidden sync playlist, so it's the one copy of your playlists, favorites, links,
+      play history and Last.fm history parts. Losing it loses all of that on every device.
+- [ ] **Back up the music itself:** a second disk or an off-site copy (e.g. restic or rsync to a
+      USB drive or a cloud bucket), on a schedule.
+- [ ] **ReplayGain tags for the whole library** with `rsgain` (`rsgain easy -S ~/Music/Lossless`),
+      also run after each upload by the watcher. The apps then level volume from the tags, and the
+      phone no longer needs its own loudness scan.
+- [ ] **Let Navidrome rescan by itself after uploads** (its file watcher, `Scanner.WatcherWait`),
+      so new albums show up in the apps without a manual scan.
+- [ ] **Album art check** in the file name check: every album folder has a `cover.jpg` (or
+      embedded art) of a sensible size.
+- [ ] **Tag check** next to the file name check: the artist, album, year and track tags match the
+      folder and file names, so the library looks the same in the apps as on disk.
+- [ ] **Safety on the Funnel address:** the server is reachable from the internet through Tailscale
+      Funnel. Use a non-admin Navidrome user for the apps, a long password, and turn off Navidrome
+      features you don't use (sharing, public playlists).
+- [ ] **Disk health warnings:** `smartd` checks the drives and sends a phone notification
+      (the same ntfy topic) when one starts to fail.
+- [ ] **Surviving power cuts / reboots:** everything starts by itself, the disk is checked, and
+      a notification says the server is back (already listed under "Ideas you've mentioned").
+- [ ] **A "server status" line in the apps' Server tab:** Navidrome version, library size, last
+      scan, free disk space.
+
 **Windows**
 - [ ] **Mini player window** (small, always on top) and a tray icon with play/pause/next.
 
