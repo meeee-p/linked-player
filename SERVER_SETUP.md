@@ -176,6 +176,34 @@ sudo tailscale serve --bg 4533    # puts the Tailscale-only https address back
 - **Load ahead:** the next songs in your queue download in the background while you listen, so they start instantly and keep playing through weak signal. "Next 3 songs" is the default.
 - **Song cache:** songs you've played stay on your phone (1 GB by default), so replaying them uses no data.
 
+## Uploading music from Windows
+
+To keep the server's `Lossless` folder the same as the one on your PC, use
+`tools/windows/Upload music.bat` from this repository. It sends only new or changed files, and
+removes from the server what you deleted or renamed on the PC, so a renamed album doesn't end up
+there twice. It shows what would change first and asks before doing anything.
+
+1. Install **WinSCP** (free, https://winscp.net). It talks SFTP like FileZilla.
+2. In WinSCP: **Tools → Import Sites → FileZilla** (or add the server by hand), and save the site
+   as **Music server**, with its password or key.
+3. Open `Upload music.bat` in Notepad and set the two folders at the top: `LOCAL` (the
+   `Lossless` folder on your PC) and `REMOTE` (the `Lossless` folder on the server, e.g.
+   `/home/you/Music/Lossless`).
+4. Double-click it. It lists what would be uploaded or removed, then asks **y/n**.
+
+Treat the PC as the master copy: anything in the server's `Lossless` folder that isn't on the PC
+is removed (after the preview). If the server's file name watcher is set up (below), it checks
+the uploaded albums a minute later.
+
+**Why not FileZilla?** Its synchronized browsing with "Overwrite if source file is newer" also skips
+unchanged files, but it never deletes, so every renamed file or folder is left behind on the
+server as a duplicate.
+
+**Renaming files you've already listened to.** Recent Navidrome versions (0.55 and newer) keep a
+song's id when its file is renamed or moved, as long as its tags don't change, so playlists and
+links keep it. Older versions give it a new id; the apps then show it under "N songs can't be
+found" in playlists. Check with `navidrome --version`.
+
 ## Checking file names
 
 Linked Player finds a song again by its file path when Navidrome gives it a new id (after a rescan
