@@ -1,0 +1,11 @@
+# Runs the check every 15 minutes (only new or changed albums are read, so it's quick).
+[Unit]
+Description=Check new music file names every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -187,6 +187,14 @@ Lossless/Artist Name/Album Year - Album/Track Number - Track Name.flac
 Lossless/Radiohead/1997 - OK Computer/01 - Airbag.flac
 ```
 
+Albums with more than one disc put the disc number first, on every track (and one-disc albums
+don't use it):
+
+```
+Lossless/Pink Floyd/1979 - The Wall/1-01 - In the Flesh.flac
+Lossless/Pink Floyd/1979 - The Wall/2-01 - Hey You.flac
+```
+
 `tools/check_music_names.py` (in this repository) lists every folder that doesn't, as a
 spreadsheet. Copy it to the server and run it on the folder that holds `Lossless`:
 
@@ -197,7 +205,46 @@ python3 check_music_names.py /path/to/music -o ~/music-name-check.csv
 It only reads (nothing is renamed). Open the `.csv` in Excel, Google Sheets or LibreOffice: one
 row per folder and problem, with how many files, a few examples and a suggested name where it can
 guess one ("2. Paranoid Android" → "02 - Paranoid Android", "Homogenic (1997)" → "1997 - Homogenic").
-Multi-disc albums may number tracks "1-01 - Track Name".
+It also catches a disc number on a one-disc album, tracks missing their disc number on a
+multi-disc album, and two files with the same number.
+
+### Checking new music automatically
+
+So every album you add is checked by itself, run the check every 15 minutes with a systemd timer.
+It only reads albums added, moved or changed since its last run (plus any that still had problems
+last time), so it's quick even on a big library. Once, on the server:
+
+```sh
+# 1. The script, somewhere of your own
+mkdir -p ~/linked-player-tools
+curl -L -o ~/linked-player-tools/check_music_names.py \
+  https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/check_music_names.py
+
+# 2. The timer (as your own user, no sudo)
+mkdir -p ~/.config/systemd/user
+cd ~/.config/systemd/user
+curl -LO https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/systemd/music-name-check.service
+curl -LO https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/systemd/music-name-check.timer
+
+# 3. If your music isn't in ~/Music, change that path in the ExecStart line
+nano music-name-check.service
+
+# 4. Turn it on, and keep your user's timers running when you're not logged in
+systemctl --user daemon-reload
+systemctl --user enable --now music-name-check.timer
+sudo loginctl enable-linger "$USER"
+```
+
+The first run checks the whole library once; after that only what's new. What it finds:
+
+- **`~/music-name-problems.csv`**: the spreadsheet of what still needs fixing (it disappears when
+  everything is fixed). Fixed folders drop off it on the next run.
+- **The log:** `journalctl --user -u music-name-check -n 30` lists each folder and problem.
+- **Run it now** (right after copying an album): `systemctl --user start music-name-check`
+- **A notification on your phone** (optional): install the free **ntfy** app, subscribe to a topic
+  only you know (e.g. `music-check-7fq2k`), and add `--notify https://ntfy.sh/music-check-7fq2k`
+  at the end of the `ExecStart` line, then `systemctl --user daemon-reload`. You get a message
+  listing the folders whenever new music doesn't follow the format.
 
 **Report the real path.** By default Navidrome tells apps a path made from the tags, not the real
 one. Turn on Settings → Players → LinkedPlayer → "Report Real Path" (or set

@@ -8,6 +8,8 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **Set up the automatic file name check** on the server (SERVER_SETUP.md → "Checking new
+      music automatically"); optional phone notifications with ntfy.
 - [ ] **Run the file name check** on the server and fix (or send Claude) the spreadsheet:
       `python3 check_music_names.py /path/to/music` (the script is `tools/check_music_names.py`;
       see SERVER_SETUP.md → "Checking file names").

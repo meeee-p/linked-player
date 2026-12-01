@@ -685,7 +685,11 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   server's current id → path map (Android `RemoteLibrary.currentPaths`, iPhone `Song.serverPath`,
   Windows `Song.serverPath`). Android also keeps `filesDir/server_ids.txt` (every server id seen) so
   `SyncIds.songKey` still names a song whose id vanished. `tools/check_music_names.py` audits the
-  server's file names (SERVER_SETUP.md → Checking file names).
+  server's file names (format `Lossless/Artist/YYYY - Album/NN - Title`, multi-disc albums
+  `D-NN - Title` on every track, one-disc albums never; SERVER_SETUP.md → Checking file names);
+  `--changed` checks only albums changed since its last run (state file keeps still-flagged
+  folders), `--notify URL` posts to ntfy; `tools/systemd/music-name-check.{service,timer}` run it
+  every 15 minutes as a user timer.
 - **Watch 2.1:** Favorite Songs at the top of Playlists, letter headers on Songs/Artists, Up Next
   with the playing song, Shuffle (rest of the queue, links kept) and Repeat.
 
