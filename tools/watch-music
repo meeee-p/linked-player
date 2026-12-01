@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Watches the music folder and runs check-music once uploads have stopped for a minute, so every
+# album copied over SFTP (FileZilla), Samba or anything else is checked by itself.
+# Needs inotify-tools (sudo pacman -S inotify-tools). Runs as the music-name-watch user service.
+set -u
+CONF="$HOME/.config/linked-player/check-music.conf"
+[ -f "$CONF" ] && . "$CONF"
+MUSIC="${MUSIC:-$HOME/Music}"
+QUIET="${QUIET:-60}"   # seconds without new files before checking
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+
+command -v inotifywait >/dev/null || { echo "inotifywait is missing: sudo pacman -S inotify-tools"; exit 1; }
+echo "Watching $MUSIC (checks $QUIET seconds after the last change)"
+inotifywait -m -r -q -e close_write,moved_to,moved_from,create,delete --format '%w%f' "$MUSIC" |
+while read -r _; do
+    # Something changed: wait until nothing has for $QUIET seconds (the whole album is up).
+    while read -r -t "$QUIET" _; do :; done
+    "$HERE/check-music"
+done

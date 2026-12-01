@@ -1,0 +1,14 @@
+# Checks new music file names a minute after uploads stop (tools/watch-music).
+# Install: see SERVER_SETUP.md -> "Checking new music automatically".
+[Unit]
+Description=Check music file names after uploads
+
+[Service]
+ExecStart=%h/linked-player-tools/watch-music
+Restart=on-failure
+RestartSec=30
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target

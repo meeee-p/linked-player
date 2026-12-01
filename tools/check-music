@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Checks the music added or changed since the last check against the naming format
+# (check_music_names.py --changed) and prints what doesn't follow it.
+# Run it by hand after uploading, or let watch-music run it for you.
+#
+# Settings (optional) in ~/.config/linked-player/check-music.conf:
+#   MUSIC="$HOME/Music"                           # the folder that holds Lossless
+#   NOTIFY="https://ntfy.sh/your-secret-topic"   # phone notification when something's wrong
+#   REPORT="$HOME/music-name-problems.csv"       # the spreadsheet of what to fix
+#
+# Pass --all to check the whole library instead of only what's new.
+set -u
+CONF="$HOME/.config/linked-player/check-music.conf"
+[ -f "$CONF" ] && . "$CONF"
+MUSIC="${MUSIC:-$HOME/Music}"
+REPORT="${REPORT:-$HOME/music-name-problems.csv}"
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+
+args=("$HERE/check_music_names.py" "$MUSIC" -o "$REPORT")
+[ "${1:-}" = "--all" ] || args+=(--changed)
+[ -n "${NOTIFY:-}" ] && args+=(--notify "$NOTIFY")
+python3 "${args[@]}"
