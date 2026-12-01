@@ -8,6 +8,11 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **Try `Upload music.bat`** (WinSCP mirror of the Lossless folder, preview first;
+      SERVER_SETUP.md → "Uploading music from Windows").
+- [ ] **Tell Claude your Navidrome version** (`navidrome --version`): from 0.55 on, renaming files
+      keeps songs' ids (playlists keep them); older versions don't, and then it's worth updating
+      before renaming lots of files.
 - [ ] **Set up the file name check after uploads** on the server (SERVER_SETUP.md → "Checking new
       music automatically"): the watcher service and/or the Windows "Check music" shortcut;
       optional phone notifications with ntfy.

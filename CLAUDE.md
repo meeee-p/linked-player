@@ -691,7 +691,10 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   folders), `--notify URL` posts to ntfy. `tools/check-music` (bash wrapper, settings in
   `~/.config/linked-player/check-music.conf`) runs it; `tools/watch-music` (inotifywait, 60 s quiet
   debounce) runs it after uploads as the user service `tools/systemd/music-name-watch.service`;
-  `tools/windows/Check music.bat` runs it over SSH from the owner's PC (uploads are FileZilla SFTP).
+  `tools/windows/Check music.bat` runs it over SSH from the owner's PC (uploads were FileZilla SFTP);
+  `tools/windows/Upload music.bat` mirrors the PC's Lossless folder to the server with WinSCP
+  (`synchronize remote -delete -criteria=time,size`, preview + y/n first; SERVER_SETUP.md →
+  Uploading music from Windows).
 - **Watch 2.1:** Favorite Songs at the top of Playlists, letter headers on Songs/Artists, Up Next
   with the playing song, Shuffle (rest of the queue, links kept) and Repeat.
 
