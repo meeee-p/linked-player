@@ -42,7 +42,7 @@ fun main() {
         ) {
             Player.minimized = state.isMinimized
             window.minimumSize = java.awt.Dimension(900, 600)
-            AppWindow()
+            AppWindow(window)
         }
     }
 }

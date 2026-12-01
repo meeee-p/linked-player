@@ -1,5 +1,7 @@
 package com.linkedplayer.desktop
 
+import androidx.compose.ui.graphics.luminance
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -118,8 +120,17 @@ fun LinkedTheme(content: @Composable () -> Unit) {
 // ---------------- The window ----------------
 
 @Composable
-fun AppWindow() {
+fun AppWindow(window: java.awt.Window? = null) {
     LinkedTheme {
+        // Windows' title bar takes the app's colors (and follows theme changes).
+        val scheme = MaterialTheme.colorScheme
+        val dark = scheme.background.luminance() < 0.5f
+        LaunchedEffect(window, scheme.background, scheme.onBackground) {
+            if (window != null) repeat(20) {
+                if (TitleBar.apply(window, scheme.background, scheme.onBackground, scheme.outlineVariant, dark)) return@LaunchedEffect
+                kotlinx.coroutines.delay(100)
+            }
+        }
         Surface(color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxSize()) {

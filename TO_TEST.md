@@ -4,10 +4,14 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.8 · Watch 2.1 · iPhone 2.3 · Windows 1.2**
+Current versions: **Android 2.8 · Watch 2.1 · iPhone 2.3 · Windows 1.3**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
+
+### 1.3
+- [ ] The now-playing box in the player bar is taller and nothing is cut off (title, artist, times, progress bar).
+- [ ] The window's title bar has the app's colors (Windows 11; Windows 10 gets a dark or light bar), follows Light/Dark changes, and still drags, snaps, maximizes and resizes normally.
 
 ### 1.2
 - [ ] Song menus everywhere in the new order: (Remove from playlist,) Add to playlist, Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist.

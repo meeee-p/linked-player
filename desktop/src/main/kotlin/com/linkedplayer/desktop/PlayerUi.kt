@@ -48,7 +48,7 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 fun PlayerBar() {
     val s = Player.current
-    Row(Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(100.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         // Shuffle, previous, play/pause, next, repeat
         IconButton(onClick = { Player.changeShuffle(if (Player.shuffle == QueueShuffle.Off) (if (App.smartShuffle) QueueShuffle.Smart else QueueShuffle.Shuffle) else QueueShuffle.Off) }) {
             Icon(if (Player.shuffle == QueueShuffle.Smart) Icons.Filled.AutoAwesome else Icons.Filled.Shuffle, "Shuffle", tint = if (Player.shuffle != QueueShuffle.Off) MaterialTheme.colorScheme.primary else Secondary)
@@ -64,19 +64,20 @@ fun PlayerBar() {
         Spacer(Modifier.width(16.dp))
         // The "now playing" box: cover, title, artist, progress.
         Row(
-            Modifier.weight(1f).height(70.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(end = 12.dp),
+            Modifier.weight(1f).height(80.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(end = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.clickable(enabled = s != null) { Nav.nowPlaying = true }) { Artwork(s, 70.dp, 8.dp, pixels = 200) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.clickable(enabled = s != null) { Nav.nowPlaying = true }) { Artwork(s, 80.dp, 8.dp, pixels = 200) }
+            Spacer(Modifier.width(14.dp))
+            // Explicit line heights: the default (24 sp per line) pushed the times out of the box.
+            Column(Modifier.weight(1f).fillMaxHeight().padding(top = 10.dp, bottom = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 if (s == null) {
-                    Text("Not Playing", color = Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text("Not Playing", color = Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().fillMaxHeight().wrapContentHeight())
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(s.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${s.artist} — ${s.album}", fontSize = 12.sp, color = Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            Text(s.title, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${s.artist} — ${s.album}", fontSize = 12.sp, lineHeight = 16.sp, color = Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable { Nav.open(Route.AlbumPage(s.albumId)) })
                         }
                         IconButton(onClick = { App.toggleFavorite(s) }, modifier = Modifier.size(26.dp)) {
@@ -87,14 +88,14 @@ fun PlayerBar() {
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(formatTime(Player.position), fontSize = 10.sp, color = Secondary, modifier = Modifier.width(38.dp))
+                        Text(formatTime(Player.position), fontSize = 11.sp, lineHeight = 14.sp, color = Secondary, modifier = Modifier.width(40.dp))
                         FlatBar(
                             value = (Player.position / Player.duration.coerceAtLeast(1.0)).toFloat(),
                             loaded = if (Player.source == SongSource.Streaming) (Player.buffered / Player.duration.coerceAtLeast(1.0)).toFloat() else null,
                             modifier = Modifier.weight(1f),
                             onEnd = { Player.seek(it * Player.duration) },
                         )
-                        Text("-" + formatTime((Player.duration - Player.position).coerceAtLeast(0.0)), fontSize = 10.sp, color = Secondary, textAlign = TextAlign.End, modifier = Modifier.width(44.dp))
+                        Text("-" + formatTime((Player.duration - Player.position).coerceAtLeast(0.0)), fontSize = 11.sp, lineHeight = 14.sp, color = Secondary, textAlign = TextAlign.End, modifier = Modifier.width(46.dp))
                     }
                 }
             }
