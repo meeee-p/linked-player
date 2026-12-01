@@ -10,18 +10,15 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 
 - [ ] **Try `Upload music.bat`** (WinSCP mirror of the Lossless folder, preview first;
       SERVER_SETUP.md → "Uploading music from Windows").
-- [ ] **Tell Claude your Navidrome version** (`navidrome --version`): from 0.55 on, renaming files
-      keeps songs' ids (playlists keep them); older versions don't, and then it's worth updating
-      before renaming lots of files.
 - [ ] **Set up the file name check after uploads** on the server (SERVER_SETUP.md → "Checking new
       music automatically"): the watcher service and/or the Windows "Check music" shortcut;
       optional phone notifications with ntfy.
 - [ ] **Run the file name check** on the server and fix (or send Claude) the spreadsheet:
       `python3 check_music_names.py /path/to/music` (the script is `tools/check_music_names.py`;
       see SERVER_SETUP.md → "Checking file names").
-- [ ] **Turn on "Report Real Path" in Navidrome** (Settings → Players → LinkedPlayer, or
-      `ND_SUBSONIC_DEFAULTREPORTREALPATH=true`). Without it Navidrome reports a path made from the
-      tags, which still works for finding songs again, but only the real path survives tag edits.
+- [ ] **Turn on "Report Real Path" in Navidrome** for each Linked Player entry under your user
+      icon → Players (and/or `DefaultReportRealPath = true` under `[Subsonic]` in navidrome.toml),
+      then Sync now in each app. Steps: SERVER_SETUP.md → "Checking file names".
 - [ ] **Bring Android 2.8 to the iPhone and/or Windows?** Say which apps (or none) for each:
   - Offline mode (show and play only songs you have without a connection).
   - Link songs from Up Next.
