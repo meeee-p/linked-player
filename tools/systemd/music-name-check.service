@@ -1,0 +1,14 @@
+# Checks new or changed music against the naming format (tools/check_music_names.py).
+# Install: see SERVER_SETUP.md -> "Checking new music automatically".
+[Unit]
+Description=Check new music file names
+
+[Service]
+Type=oneshot
+# Edit the music folder (the one that holds Lossless). Add  --notify https://ntfy.sh/<your-topic>
+# at the end to get a phone notification when something doesn't follow the format.
+ExecStart=/usr/bin/python3 %h/linked-player-tools/check_music_names.py %h/Music --changed -o %h/music-name-problems.csv
+# Problems found (exit 1) is a normal result, not a failure of the service.
+SuccessExitStatus=1
+Nice=10
+IOSchedulingClass=idle
