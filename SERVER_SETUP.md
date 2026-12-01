@@ -202,7 +202,7 @@ server as a duplicate.
 **Renaming files you've already listened to.** Recent Navidrome versions (0.55 and newer) keep a
 song's id when its file is renamed or moved, as long as its tags don't change, so playlists and
 links keep it. Older versions give it a new id; the apps then show it under "N songs can't be
-found" in playlists. Check with `navidrome --version`.
+found" in playlists. Check with `navidrome --version` (the owner's server runs 0.64, so renames are safe).
 
 ## Checking file names
 
@@ -296,11 +296,35 @@ What you get either way:
 `systemctl --user disable --now music-name-check.timer` and delete the two
 `music-name-check.*` files from `~/.config/systemd/user`.)
 
-**Report the real path.** By default Navidrome tells apps a path made from the tags, not the real
-one. Turn on Settings → Players → LinkedPlayer → "Report Real Path" (or set
-`ND_SUBSONIC_DEFAULTREPORTREALPATH=true` in Navidrome's environment and restart it), then run
-Sync now in the apps. The tag-made path also works for matching, but only the real one survives
-tag edits.
+**Report the real path.** By default Navidrome tells apps a path made from the tags, not the
+real one. The tag-made path also works for finding songs again, but only the real one survives
+tag edits. Turn it on either way (both work in Navidrome 0.64):
+
+*In Navidrome's web page* (open your server's address in a browser on the PC): click your user
+icon (top right) → **Players**. Each app that has connected shows up there (Linked Player on each
+phone, iPhone and PC, possibly once per device). Click each one, switch on **Report Real Path**,
+and Save.
+
+*In the config file*, for every player at once, including ones that connect later:
+
+```sh
+sudoedit /etc/navidrome/navidrome.toml
+```
+
+```toml
+[Subsonic]
+DefaultReportRealPath = true
+```
+
+```sh
+sudo systemctl restart navidrome
+```
+
+This only sets the default for players Navidrome hasn't seen yet. For the ones already listed,
+switch them on in the web page as above (or delete them there, and each comes back with the new
+default the next time that app connects).
+
+Then run **Sync now** in each app (Server tab) so it picks up the real paths.
 
 ## Troubleshooting
 
