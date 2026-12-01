@@ -210,41 +210,63 @@ multi-disc album, and two files with the same number.
 
 ### Checking new music automatically
 
-So every album you add is checked by itself, run the check every 15 minutes with a systemd timer.
-It only reads albums added, moved or changed since its last run (plus any that still had problems
-last time), so it's quick even on a big library. Once, on the server:
+Two ways, use either or both. Both check only the albums added, moved or changed since the last
+check (plus any that still had problems), so they're quick even on a big library. Set up once,
+on the server:
 
 ```sh
-# 1. The script, somewhere of your own
-mkdir -p ~/linked-player-tools
-curl -L -o ~/linked-player-tools/check_music_names.py \
-  https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/check_music_names.py
-
-# 2. The timer (as your own user, no sudo)
-mkdir -p ~/.config/systemd/user
-cd ~/.config/systemd/user
-curl -LO https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/systemd/music-name-check.service
-curl -LO https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/systemd/music-name-check.timer
-
-# 3. If your music isn't in ~/Music, change that path in the ExecStart line
-nano music-name-check.service
-
-# 4. Turn it on, and keep your user's timers running when you're not logged in
-systemctl --user daemon-reload
-systemctl --user enable --now music-name-check.timer
-sudo loginctl enable-linger "$USER"
+sudo pacman -S inotify-tools          # for the automatic watcher
+mkdir -p ~/linked-player-tools && cd ~/linked-player-tools
+for f in check_music_names.py check-music watch-music; do
+  curl -LO "https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/$f"
+done
+chmod +x check-music watch-music
 ```
 
-The first run checks the whole library once; after that only what's new. What it finds:
+If your music isn't in `~/Music`, say where (and, optionally, where to send phone notifications):
 
-- **`~/music-name-problems.csv`**: the spreadsheet of what still needs fixing (it disappears when
-  everything is fixed). Fixed folders drop off it on the next run.
-- **The log:** `journalctl --user -u music-name-check -n 30` lists each folder and problem.
-- **Run it now** (right after copying an album): `systemctl --user start music-name-check`
+```sh
+mkdir -p ~/.config/linked-player
+cat > ~/.config/linked-player/check-music.conf <<'CONF'
+MUSIC="$HOME/Music"
+# NOTIFY="https://ntfy.sh/music-check-7fq2k"
+CONF
+```
+
+**Automatically after each upload (recommended).** A small service watches the music folder and
+runs the check a minute after files stop arriving, so it fires once per FileZilla upload, not once
+per file:
+
+```sh
+mkdir -p ~/.config/systemd/user
+curl -L -o ~/.config/systemd/user/music-name-watch.service \
+  https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/systemd/music-name-watch.service
+systemctl --user daemon-reload
+systemctl --user enable --now music-name-watch
+sudo loginctl enable-linger "$USER"   # keeps it running when you're not logged in
+```
+
+See what it found with `journalctl --user -u music-name-watch -n 30`, or in the spreadsheet below.
+
+**By hand after uploading.** Run `~/linked-player-tools/check-music` in an SSH session, or, from
+Windows without opening a terminal, use `tools/windows/Check music.bat` from this repository:
+change the `SERVER=` line to the user and address you use in FileZilla (like
+`you@192.168.1.20`), put it on your desktop and double-click it after an upload. It asks for your
+password (as FileZilla does) and shows the result. `check-music --all` checks the whole library.
+
+What you get either way:
+
+- **`~/music-name-problems.csv`**: the spreadsheet of what still needs fixing; it's deleted once
+  everything passes. Fixed folders drop off it at the next check.
 - **A notification on your phone** (optional): install the free **ntfy** app, subscribe to a topic
-  only you know (e.g. `music-check-7fq2k`), and add `--notify https://ntfy.sh/music-check-7fq2k`
-  at the end of the `ExecStart` line, then `systemctl --user daemon-reload`. You get a message
-  listing the folders whenever new music doesn't follow the format.
+  only you know (e.g. `music-check-7fq2k`), and set `NOTIFY=` to `https://ntfy.sh/<that topic>`
+  in `check-music.conf`. You get a message listing the folders whenever new music doesn't follow
+  the format.
+- Nothing is ever renamed.
+
+(Earlier versions of this guide used a 15-minute timer. If you set that up:
+`systemctl --user disable --now music-name-check.timer` and delete the two
+`music-name-check.*` files from `~/.config/systemd/user`.)
 
 **Report the real path.** By default Navidrome tells apps a path made from the tags, not the real
 one. Turn on Settings → Players → LinkedPlayer → "Report Real Path" (or set

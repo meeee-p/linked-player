@@ -15,9 +15,9 @@ Two ways to run it, from the folder that holds "Lossless" (Navidrome's music fol
     # Everything, as a spreadsheet (CSV: opens in Excel, Google Sheets, LibreOffice)
     python3 check_music_names.py /path/to/music -o ~/music-name-check.csv
 
-    # Only albums added or changed since the last --changed run (for a timer; see
-    # SERVER_SETUP.md -> "Checking new music automatically"). Prints the problems, writes the
-    # spreadsheet only when there are some, and exits with 1 when there are.
+    # Only albums added or changed since the last --changed run (what tools/check-music and
+    # tools/watch-music run; see SERVER_SETUP.md -> "Checking new music automatically"). Prints
+    # the problems, writes the spreadsheet only when there are some, and exits with 1 when there are.
     python3 check_music_names.py /path/to/music --changed -o ~/music-name-problems.csv
 
 Only reads; nothing is renamed. Needs Python 3.8+ and nothing else.
@@ -217,7 +217,7 @@ def main():
     if args.changed:
         save_state(args.state, started, set(problems))
         if not problems:
-            print(f"Checked {total} music files in {len(only)} new, changed or earlier flagged folders: all follow the format.")
+            print(f"Checked {total} music file{'s' if total != 1 else ''} in {len(only)} new or changed folder{'s' if len(only) != 1 else ''}: all follow the format.")
             if os.path.exists(args.output):
                 os.remove(args.output)  # nothing left to fix
             return 0
@@ -227,7 +227,9 @@ def main():
 
     bad = write_spreadsheet(args.output, problems, suggestions)
     scope = "new, changed or still-flagged music files" if args.changed else "music files"
-    summary = f"{len(problems)} folders have {bad} files that don't follow the format."
+    n = len(problems)
+    summary = (f"{n} folder{'s' if n != 1 else ''} {'have' if n != 1 else 'has'} "
+               f"{bad} file{'s' if bad != 1 else ''} that {'don’t' if bad != 1 else 'doesn’t'} follow the format.")
     print(f"Checked {total} {scope}: {summary}")
     print(f"Spreadsheet: {os.path.abspath(args.output)}")
     if args.notify and problems:
