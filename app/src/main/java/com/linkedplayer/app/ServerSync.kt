@@ -91,6 +91,8 @@ object ServerSync {
         worker.execute {
             val result = runCatching { runSync(app, local) }
             val error = result.exceptionOrNull()?.let { it.message ?: "Couldn't sync with the server." }
+            if (error != null) com.linkedplayer.shared.DebugLog.warn("sync", error, result.exceptionOrNull())
+            else com.linkedplayer.shared.DebugLog.info("sync", "Synced with the server")
             val now = System.currentTimeMillis()
             prefs(app).edit().apply {
                 if (error == null) putLong("lastSynced", now).remove("lastError") else putString("lastError", error)
@@ -112,7 +114,10 @@ object ServerSync {
         for (attempt in 1..3) {
             val remote = RemoteLibrary.readSyncData(app)
             val remoteEnv = remote?.second?.let(::decode) ?: SyncEnvelope()
-            val result = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, RemoteLibrary.currentPaths(app))
+            val current = RemoteLibrary.currentPaths(app)
+            val moved = com.linkedplayer.shared.PathMatch.renames(base.paths + remoteEnv.data.paths + mine.paths, current)
+            if (moved.isNotEmpty()) com.linkedplayer.shared.DebugLog.info("sync", "${moved.size} songs have new server ids; found again by their file path")
+            val result = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
             if (remote != null && result == remoteEnv.data) {
                 merged = result
                 break

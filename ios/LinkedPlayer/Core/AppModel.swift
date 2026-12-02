@@ -211,6 +211,7 @@ final class AppModel {
             if !quiet { libraryStatus = "Up to date: \(songCount(found.count))." }
         } catch {
             libraryStatus = error.localizedDescription
+            DebugLog.warn("server", "Library sync failed: \(error.localizedDescription)")
         }
         librarySyncing = false
     }
@@ -226,6 +227,7 @@ final class AppModel {
             await SyncEngine.shared.sync(self)
         } catch {
             libraryStatus = error.localizedDescription
+            DebugLog.warn("server", "Couldn't connect: \(error.localizedDescription)")
         }
     }
 

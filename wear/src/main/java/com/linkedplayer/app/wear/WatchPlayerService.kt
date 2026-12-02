@@ -96,6 +96,11 @@ class WatchPlayerService : MediaSessionService() {
         Companion.player = player
         // Tell the phone what's playing whenever it changes (it shows a "Playing on your watch" bar).
         player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val title = player.currentMediaItem?.mediaMetadata?.title ?: player.currentMediaItem?.mediaId ?: "?"
+                com.linkedplayer.shared.DebugLog.error("player", "Couldn't play \"$title\" at ${player.currentPosition / 1000} s: ${error.errorCodeName}", error)
+            }
+
             override fun onEvents(p: androidx.media3.common.Player, events: androidx.media3.common.Player.Events) {
                 if (events.containsAny(
                         androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION,

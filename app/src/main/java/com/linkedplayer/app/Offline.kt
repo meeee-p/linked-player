@@ -38,11 +38,11 @@ object Offline {
         noNetwork = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { main.post { noNetwork = false } }
+            override fun onAvailable(network: Network) { main.post { if (noNetwork) com.linkedplayer.shared.DebugLog.info("network", "Connected again"); noNetwork = false } }
             override fun onLost(network: Network) {
                 main.post {
                     noNetwork = cm.activeNetwork == null
-                    if (noNetwork) refreshCache(app)
+                    if (noNetwork) { com.linkedplayer.shared.DebugLog.info("network", "No connection: offline mode"); refreshCache(app) }
                 }
             }
         })

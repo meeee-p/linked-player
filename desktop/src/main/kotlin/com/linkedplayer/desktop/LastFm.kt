@@ -170,7 +170,7 @@ object LastFm {
                 if (s.album.isNotBlank()) p["album[$i]"] = s.album
                 if (s.duration > 0) p["duration[$i]"] = "${s.duration}"
             }
-            try { post("track.scrobble", p) } catch (e: Exception) { return }
+            try { post("track.scrobble", p) } catch (e: Exception) { DebugLog.info("lastfm", "Scrobbles wait: ${e.message}"); return }
             queue = queue.drop(batch.size)
             pendingCount = queue.size
             Files.save(queue, ListSerializer(Pending.serializer()), "scrobble_queue.json")
@@ -258,6 +258,7 @@ object LastFm {
                 if (c != null) { historyStatus = "Saving it on your server for your other devices…"; share(c, u, all) }
                 historyStatus = null
             } catch (e: Exception) {
+                DebugLog.warn("lastfm", "History import failed", e)
                 historyStatus = "Couldn't reach Last.fm. Check your connection."
             } finally {
                 historyBusy = false

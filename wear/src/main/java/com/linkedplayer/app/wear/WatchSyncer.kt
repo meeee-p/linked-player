@@ -108,7 +108,10 @@ class WatchSyncer(
                     if (result.isFailure) result = synchronized(phoneLock) {
                         runCatching { tmp.outputStream().use { receive(nodeId, FILE_PREFIX + song.id, it) } }
                     }
-                    result.exceptionOrNull()?.let { lastError.set(it.message) }
+                    result.exceptionOrNull()?.let {
+                        lastError.set(it.message)
+                        com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't copy \"${song.title}\": ${it.message}")
+                    }
                     if (result.isSuccess && tmp.length() > 0) {
                         tmp.renameTo(target)
                         failedInARow.set(0)

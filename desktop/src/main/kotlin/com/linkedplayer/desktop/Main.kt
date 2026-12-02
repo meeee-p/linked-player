@@ -17,6 +17,7 @@ fun main() {
     Thread.setDefaultUncaughtExceptionHandler { _, e ->
         val text = StringWriter().also { e.printStackTrace(PrintWriter(it)) }.toString()
         runCatching { File(Files.dir, "last_crash.txt").writeText(text.take(20_000)) }
+        runCatching { DebugLog.error("crash", text.take(500)) }
     }
     App.start()
     Player.start()

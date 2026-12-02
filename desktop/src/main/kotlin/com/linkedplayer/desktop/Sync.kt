@@ -92,6 +92,7 @@ object Sync {
             lastError = null; Prefs.remove("syncError")
         } catch (e: Exception) {
             lastError = e.message ?: "Sync failed."; Prefs.set("syncError", lastError)
+            DebugLog.warn("sync", lastError ?: "Sync failed", e)
         } finally {
             syncing = false
             App.syncStatusChanged()

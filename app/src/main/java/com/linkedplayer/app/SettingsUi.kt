@@ -42,11 +42,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -541,6 +546,57 @@ private fun AboutPage() {
         fontSize = 13.sp, color = Secondary,
         modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
+
+    // The debug log: errors and warnings from the last days, the watch's too, ready to paste.
+    val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+    var copying by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    SectionHeader("Debug log")
+    SettingsCard {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = !copying) {
+                copying = true
+                scope.launch {
+                    val text = withContext(Dispatchers.IO) {
+                        val phone = com.linkedplayer.shared.DebugLog.text(ctx, "Linked Player")
+                        val watch = runCatching {
+                            WearNodes.request(ctx, com.linkedplayer.shared.WearPaths.WATCH_GET_LOG)?.let { String(it) }
+                        }.getOrNull()
+                        phone + if (watch.isNullOrBlank()) "\n(No watch log: the watch isn't connected.)\n" else "\n$watch"
+                    }
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                    copied = "Copied ${text.lines().size} lines. Paste them to Claude."
+                    copying = false
+                }
+            }.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(if (copying) "Collecting…" else "Copy debug log", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            if (copying) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        }
+        HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth().clickable { confirmClear = true }.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text("Clear debug log", fontSize = 17.sp, color = MaterialTheme.colorScheme.error)
+        }
+    }
+    Text(
+        copied ?: "Errors and warnings from the last week (playback, server, sync, Last.fm, the watch), " +
+            "for when something goes wrong. Passwords, tokens and server addresses are left out.",
+        fontSize = 13.sp, color = Secondary,
+        modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
+    )
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear the debug log?") },
+            text = { Text("Starts it again from now, on this phone.") },
+            confirmButton = { RedTextButton("Clear") { confirmClear = false; com.linkedplayer.shared.DebugLog.clear(ctx); copied = "Cleared." } },
+            dismissButton = { RedTextButton("Cancel") { confirmClear = false } },
+        )
+    }
 }
 
 @Composable

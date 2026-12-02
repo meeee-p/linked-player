@@ -26,6 +26,13 @@ class WatchListener : WearableListenerService() {
 
     override fun onRequest(nodeId: String, path: String, request: ByteArray): Task<ByteArray> {
         val result = TaskCompletionSource<ByteArray>()
+        // The phone's Copy debug log asks for the watch's log too (messages are ~100 KB at most).
+        if (path == com.linkedplayer.shared.WearPaths.WATCH_GET_LOG) {
+            Thread {
+                result.trySetResult(com.linkedplayer.shared.DebugLog.tail(applicationContext, "Watch", 90_000).toByteArray())
+            }.start()
+            return result.task
+        }
         // The player lives on the main thread.
         main.post {
             try {

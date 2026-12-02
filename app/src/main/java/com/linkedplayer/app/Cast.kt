@@ -260,6 +260,7 @@ class SessionPlayer(
                 Dlna.setUri(context, d, url, meta)
                 if (wantPlaying && gen == generation) Dlna.play(context, d)
             } catch (e: Exception) {
+                com.linkedplayer.shared.DebugLog.warn("cast", "${d.name} couldn't play \"$title\"", e)
                 main.post {
                     if (gen != generation || device?.id != d.id) return@post
                     Cast.message = "${d.name} couldn't play “$title”."

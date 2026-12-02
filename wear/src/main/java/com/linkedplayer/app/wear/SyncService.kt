@@ -64,7 +64,9 @@ class SyncService : Service() {
             working = true
             main.post { SyncState.running = true; SyncState.message = null; SyncState.done = 0; SyncState.total = 0 }
             thread(name = "watch-sync") {
+                com.linkedplayer.shared.DebugLog.info("sync", "Sync started")
                 val problem = runCatching { WatchSyncer(this, ::updateNotification).run() }.exceptionOrNull()
+                if (problem != null) com.linkedplayer.shared.DebugLog.warn("sync", "Sync stopped: ${problem.message}", problem) else com.linkedplayer.shared.DebugLog.info("sync", "Sync finished")
                 working = false
                 main.post {
                     SyncState.running = false

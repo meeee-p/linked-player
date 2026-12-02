@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.9 · Watch 2.1 · iPhone 2.4 · Windows 1.3**
+Current versions: **Android 2.10 · Watch 2.2 · iPhone 2.5 · Windows 1.4**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
+
+### 1.4
+- [ ] Settings → About → **Copy debug log** (Settings → Debug Log card): copies the last week's errors and warnings, ready to paste; no passwords, tokens or server address in it. Clear empties it.
 
 ### 1.3
 - [ ] The now-playing box in the player bar is taller and nothing is cut off (title, artist, times, progress bar).
@@ -58,6 +61,9 @@ Current versions: **Android 2.9 · Watch 2.1 · iPhone 2.4 · Windows 1.3**
 
 ## iPhone app
 
+### 2.5
+- [ ] Settings → About → **Copy debug log** (Settings → Debug Log): copies the last week's errors and warnings, ready to paste; no passwords, tokens or server address in it. Clear empties it.
+
 ### 2.4
 - [ ] Streamed songs no longer start over around the 3-minute mark. If the stream drops, the song carries on from where it was, with the message "The stream dropped at 3:02, picked up again" (tell Claude if you see it, and your streaming quality).
 
@@ -93,6 +99,9 @@ Current versions: **Android 2.9 · Watch 2.1 · iPhone 2.4 · Windows 1.3**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.10
+- [ ] Settings → About → **Copy debug log** (the watch's log is added when the watch is connected): copies the last week's errors and warnings, ready to paste; no passwords, tokens or server address in it. Clear empties it.
 
 ### 2.9
 - [ ] Library → Linked → **Unlink All** (asks first): every linked group goes, everywhere and in every playlist; Undo brings them back; after a sync they're gone on the iPhone and PC too.
@@ -161,6 +170,9 @@ Current versions: **Android 2.9 · Watch 2.1 · iPhone 2.4 · Windows 1.3**
 - [ ] MusicBrainz suggestions in Missing Info → Suggest Info.
 
 ## Watch app
+
+### 2.2
+- [ ] The watch keeps its own debug log (playback and sync problems); the phone's Copy debug log includes it.
 
 ### 2.1
 - [ ] Favorite Songs is at the top of Playlists.

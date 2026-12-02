@@ -440,6 +440,7 @@ object Player {
         source = r?.source ?: if (s.isLocal) SongSource.Local else SongSource.Streaming
         streamQuality = r?.quality
         playingFrom = r?.from ?: s
+        DebugLog.info("player", "Playing \"${s.title}\" (${source.label}${streamQuality?.let { ", " + it.name } ?: ""})")
         formatInfo = ""
         outputInfo = ""
         clearLoop()
@@ -519,8 +520,16 @@ object Player {
 
     private fun endedEntry(entry: Long, reason: Int) {
         val i = entries[entry]
+        // A stream that stopped well before the end (connection dropped): worth knowing.
+        if (reason == MpvLib.END_EOF && i == index && source == SongSource.Streaming) {
+            val s = queue.getOrNull(i)
+            if (s != null && s.duration > 30 && position > 3 && position < s.duration - 10) {
+                DebugLog.warn("player", "Stream of \"${s.title}\" ended early at ${formatTime(position)} of ${formatTime(s.duration)}")
+            }
+        }
         if (reason == MpvLib.END_ERROR && i != null) {
             val s = queue.getOrNull(i) ?: return
+            DebugLog.warn("player", "\"${s.title}\" couldn't play" + if (s.id !in triedFallback && !s.isLocal) "; trying MP3 instead" else "")
             if (s.id !in triedFallback && !s.isLocal) {
                 triedFallback += s.id
                 if (i == index) load(true) else rebuildNext()
