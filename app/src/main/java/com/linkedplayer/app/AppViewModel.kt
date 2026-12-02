@@ -485,6 +485,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         showSnack("Songs unlinked", "Undo") { setGroupsFor(playlistId, before) }
     }
 
+    /** How many linked groups there are: library-wide plus every playlist's own. */
+    val linkedGroupCount: Int get() = groups.size + playlists.sumOf { it.groups.size }
+
+    /**
+     * Removes every link, library-wide and in every playlist (the songs stay where they are).
+     * Server sync passes it on, so the other devices lose them too. Undo puts them all back.
+     */
+    fun unlinkAll() {
+        val beforeGroups = groups
+        val beforePlaylists = playlists
+        val n = linkedGroupCount
+        if (n == 0) return
+        updateGroups(emptyList())
+        updatePlaylists(playlists.map { if (it.groups.isEmpty()) it else it.copy(groups = emptyList()) })
+        showSnack(if (n == 1) "1 linked group removed" else "$n linked groups removed", "Undo") {
+            updateGroups(beforeGroups)
+            updatePlaylists(playlists.map { p -> beforePlaylists.firstOrNull { it.id == p.id }?.let { p.copy(groups = it.groups) } ?: p })
+        }
+    }
+
     fun deleteGroup(groupId: String) = updateGroups(groups.filterNot { it.id == groupId })
 
     /** Custom bar color for a group (ARGB), or null for automatic. */
