@@ -719,7 +719,29 @@ internal fun LinkedScreen(vm: AppViewModel) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Column {
-                LargeTitle("Linked")
+                var confirmUnlinkAll by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { LargeTitle("Linked") }
+                    if (vm.linkedGroupCount > 0) {
+                        RedTextButton("Unlink All", fontSize = 15) { confirmUnlinkAll = true }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
+                if (confirmUnlinkAll) {
+                    val n = vm.linkedGroupCount
+                    AlertDialog(
+                        onDismissRequest = { confirmUnlinkAll = false },
+                        title = { Text("Unlink all songs?") },
+                        text = {
+                            Text(
+                                "Removes all $n linked groups, everywhere and in every playlist, on all your devices " +
+                                    "(server sync passes it on). The songs themselves, playlists and favorites stay as they are."
+                            )
+                        },
+                        confirmButton = { RedTextButton("Unlink All") { confirmUnlinkAll = false; vm.unlinkAll() } },
+                        dismissButton = { RedTextButton("Cancel") { confirmUnlinkAll = false } },
+                    )
+                }
                 Text(
                     "Linked songs always play back to back, in this order, when you shuffle. " +
                         "Link songs everywhere from Songs, or just inside one playlist from that playlist: " +
