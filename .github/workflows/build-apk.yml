@@ -213,17 +213,19 @@ jobs:
             echo
             echo "Built from ${GITHUB_SHA}."
           } > release-notes.md
-      - name: Carry over the apps that didn't change
+      - name: Carry over the apps that didn't change, and list each app's version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tags=$(gh release list -R "$GITHUB_REPOSITORY" -L 40 --json tagName -q '.[].tagName')
           carried=""
+          declare -A from
           for file in LinkedPlayer.apk LinkedPlayer-Watch.apk LinkedPlayer.ipa LinkedPlayer-Windows.msi; do
-            [ -f "$file" ] && continue
+            if [ -f "$file" ]; then from[$file]="build-${GITHUB_RUN_NUMBER}"; continue; fi
             for tag in $tags; do
               if gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$file" 2>/dev/null; then
                 carried="$carried\n- $file is unchanged, from $tag."
+                from[$file]="$tag"
                 break
               fi
             done
@@ -231,6 +233,37 @@ jobs:
           if [ -n "$carried" ]; then
             printf "\n### Not rebuilt (no changes)%b\n" "$carried" >> release-notes.md
           fi
+
+          # Each app's version and the build it was made in (what its About screen shows), so
+          # you can check you're up to date on each device. Read from the source at that build.
+          version_of() {
+            local ref="$1" path="$2" pattern="$3"
+            [ "$ref" = "build-${GITHUB_RUN_NUMBER}" ] && ref=HEAD
+            # (Never stops the release: an unreadable file just shows "?".)
+            { git show "$ref:$path" 2>/dev/null | sed -n "s/.*${pattern}\"\([^\"]*\)\".*/\1/p" | head -n 1; } || true
+          }
+          row() {
+            local name="$1" file="$2" path="$3" pattern="$4" tag="${from[$2]:-}"
+            if [ -z "$tag" ]; then echo "| $name | not built yet | |"; return; fi
+            local v; v=$(version_of "$tag" "$path" "$pattern")
+            local note=""; [ "$tag" = "build-${GITHUB_RUN_NUMBER}" ] && note=" (new)"
+            echo "| $name | ${v:-?} | ${tag#build-}$note |"
+          }
+          {
+            echo "### Latest versions"
+            echo "Check each device's About screen against this: version and build should match."
+            echo
+            echo "| App | Version | Build |"
+            echo "|---|---|---|"
+            row "Android phone" LinkedPlayer.apk app/build.gradle.kts 'versionName = '
+            row "Wear OS watch" LinkedPlayer-Watch.apk wear/build.gradle.kts 'versionName = '
+            row "iPhone" LinkedPlayer.ipa ios/project.yml 'MARKETING_VERSION: '
+            row "Windows" LinkedPlayer-Windows.msi desktop/build.gradle.kts 'appVersion = '
+            echo
+          } > versions.md
+          # Right below the download lines, above "What's new".
+          { sed '/^### What.s new/,$d' release-notes.md; cat versions.md; sed -n '/^### What.s new/,$p' release-notes.md; } > notes.tmp
+          mv notes.tmp release-notes.md
           cat release-notes.md
       - name: Note a failed iPhone build
         if: needs.ios.result == 'failure' || needs.ios.result == 'cancelled'
