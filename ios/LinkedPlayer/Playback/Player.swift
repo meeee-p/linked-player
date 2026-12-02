@@ -61,6 +61,11 @@ final class Player {
     private var inHistory = false
     private var nowPlayingSent = false
     private var triedFallback = Set<String>()
+    /// A stream that dropped partway through is picked up again where it was (see [recover]).
+    private var resumeAt: Double? = nil
+    private var recoveringSongId: String? = nil
+    private var recoveries = 0
+    private var lastRecovery = Date.distantPast
 
     private var timeObserver: Any?
     /// How often the player is checked: twice a second on screen, every 2 seconds in the
@@ -100,6 +105,14 @@ final class Player {
         NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             let item = note.object as? AVPlayerItem
             MainActor.assumeIsolated { self?.itemEnded(item) }
+        }
+        // A stream that fails partway through (connection lost): picked up again where it was.
+        NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+            let item = note.object as? AVPlayerItem
+            MainActor.assumeIsolated {
+                guard let self, let item, item === self.av.currentItem, let song = self.current else { return }
+                self.recover(song, reason: (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription)
+            }
         }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let info = note.userInfo
@@ -438,10 +451,25 @@ final class Player {
     /// If a song can't be played (an original file iPhones can't play), it plays as MP3 instead.
     private func watch(_ item: AVPlayerItem, song: Song) {
         let obs = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            if item.status == .readyToPlay {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, item === self.av.currentItem, let t = self.resumeAt else { return }
+                        self.resumeAt = nil
+                        self.seek(to: t)
+                    }
+                }
+                return
+            }
             guard item.status == .failed else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    // It had been playing: the connection dropped, the file is fine. Carry on.
+                    if item === self.av.currentItem, self.current?.id == song.id, self.playedPosition() > 3 {
+                        self.recover(song, reason: item.error?.localizedDescription)
+                        return
+                    }
                     if !self.triedFallback.contains(song.id) {
                         self.triedFallback.insert(song.id)
                         if item === self.nextItem {
@@ -463,6 +491,15 @@ final class Player {
     /// the end of the queue need handling.
     private func itemEnded(_ item: AVPlayerItem?) {
         guard let item, item === av.currentItem || av.currentItem == nil else { return }
+        // A stream that "ended" well before the song does: the server or the connection stopped
+        // sending. Pick it up again instead of skipping to the next song (or starting over).
+        if source == .streaming, let song = current, song.duration > 30 {
+            let at = playedPosition()
+            if at > 3 && at < song.duration - 10 && at < song.duration * 0.92 {
+                recover(song, reason: nil)
+                return
+            }
+        }
         if sleepAtEndOfSong {
             sleepAtEndOfSong = false
             av.pause()
@@ -527,6 +564,36 @@ final class Player {
               let next = nextItem, next !== av.currentItem else { return }
         nextItemSongId = nil
         rebuildNext()
+    }
+
+    /// Where the playing song is now (the player's own clock, else the last tick).
+    private func playedPosition() -> Double {
+        let t = av.currentTime().seconds
+        return max(t.isFinite ? t : 0, position)
+    }
+
+    /// The playing stream dropped partway through: load the same song again and go on from a
+    /// couple of seconds before where it stopped. It still counts as one play (scrobble, History).
+    /// After three drops of the same song in a row, it moves on.
+    private func recover(_ song: Song, reason: String?) {
+        // The same drop can be reported twice (the item fails and says it couldn't reach the end).
+        guard current?.id == song.id, Date().timeIntervalSince(lastRecovery) > 2 else { return }
+        lastRecovery = Date()
+        if recoveringSongId == song.id { recoveries += 1 } else { recoveringSongId = song.id; recoveries = 1 }
+        guard recoveries <= 3 else {
+            model.showSnack("Couldn't keep streaming \(song.title)")
+            next()
+            return
+        }
+        let at = max(0, playedPosition() - 2)
+        let keep = (startedAt, playedSeconds, counted, inHistory, nowPlayingSent)
+        resumeAt = at > 1 ? at : nil
+        load(play: true)
+        (startedAt, playedSeconds, counted, inHistory, nowPlayingSent) = keep
+        position = at
+        lastTick = at
+        model.showSnack("The stream dropped at \(formatTime(at)), picked up again")
+        if let reason { print("Stream dropped: \(reason)") }
     }
 
     // MARK: Every half second

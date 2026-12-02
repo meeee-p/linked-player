@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.9 · Watch 2.1 · iPhone 2.3 · Windows 1.3**
+Current versions: **Android 2.9 · Watch 2.1 · iPhone 2.4 · Windows 1.3**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
@@ -57,6 +57,9 @@ Current versions: **Android 2.9 · Watch 2.1 · iPhone 2.3 · Windows 1.3**
 - [ ] Installing a newer .msi over the old one keeps settings and data.
 
 ## iPhone app
+
+### 2.4
+- [ ] Streamed songs no longer start over around the 3-minute mark. If the stream drops, the song carries on from where it was, with the message "The stream dropped at 3:02, picked up again" (tell Claude if you see it, and your streaming quality).
 
 ### 2.3
 - [ ] Song menus everywhere in the new order: (Remove from playlist,) Add to playlist, Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist.
