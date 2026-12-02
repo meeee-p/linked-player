@@ -68,6 +68,10 @@ final class Player {
     private var lastRecovery = Date.distantPast
     /// A seek the stream couldn't do (a converted stream can't jump): done once the song is saved.
     private var seekWhenSaved: Double? = nil
+    private var startingSong: String? = nil
+    private var startingAt = Date()
+    private var waitingSince: Date? = nil
+    private var statusObserver: NSKeyValueObservation?
 
     private var timeObserver: Any?
     /// How often the player is checked: twice a second on screen, every 2 seconds in the
@@ -99,6 +103,27 @@ final class Player {
         }
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.startTicking(0.5) }
+        }
+        // For the debug log: how long a song took to start, and how long the music waited for data.
+        statusObserver = av.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+            let status = player.timeControlStatus
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if status == .playing {
+                        if let s = self.startingSong {
+                            DebugLog.info("player", "Playing \(s), started in \(Int(Date().timeIntervalSince(self.startingAt) * 1000)) ms")
+                            self.startingSong = nil
+                        }
+                        if let w = self.waitingSince {
+                            DebugLog.warn("player", "Waited \(String(format: "%.1f", Date().timeIntervalSince(w))) s for data at \(formatTime(self.position)) of \"\(self.current?.title ?? "?")\"")
+                            self.waitingSince = nil
+                        }
+                    } else if status == .waitingToPlayAtSpecifiedRate, self.startingSong == nil, self.position > 1 {
+                        if self.waitingSince == nil { self.waitingSince = Date() }
+                    }
+                }
+            }
         }
         // The player moved on to the item behind the playing one: that's the next song starting.
         currentItemObserver = av.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
@@ -589,7 +614,9 @@ final class Player {
         source = r?.source ?? (song.isDevice ? .device : .streaming)
         streamQuality = r?.quality
         playingFrom = r?.from ?? song
-        DebugLog.info("player", "Playing \"\(song.title)\" (\(source == .streaming ? "streaming" : source == .saved ? "saved copy" : "iPhone file")\(streamQuality.map { ", " + $0.rawValue } ?? ""))")
+        // Logged once it actually plays, with how long that took.
+        startingSong = "\"\(song.title)\" (\(source == .streaming ? "streaming" : source == .saved ? "saved copy" : "iPhone file")\(streamQuality.map { ", " + $0.rawValue } ?? ""))"
+        startingAt = Date()
         // The iPhone's own files: find out their format for the quality badge.
         if source == .device { Task { await model.probe(song) } }
         clearLoop()

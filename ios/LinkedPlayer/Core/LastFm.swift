@@ -182,6 +182,7 @@ final class LastFmClient {
             }
             do {
                 _ = try await post("track.scrobble", p)
+                DebugLog.info("lastfm", "Sent \(batch.count) scrobbles")
                 queue.removeFirst(batch.count)
                 Files.save(queue, "scrobble_queue.json")
             } catch {

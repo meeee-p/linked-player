@@ -189,8 +189,10 @@ final class AppModel {
     func loadDeviceLibrary() async {
         defer { libraryReady = true }
         guard useDeviceLibrary else { return }
+        let t0 = Date()
         let found = await DeviceLibrary.songs()
         deviceSongs = found
+        DebugLog.info("library", "Loaded \(found.count) iPhone songs in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         rebuildLibrary()
         Task { await probeDeviceCopies() }
     }
@@ -201,8 +203,10 @@ final class AppModel {
         librarySyncing = true
         if !quiet { libraryStatus = "Syncing…" }
         do {
+            let t0 = Date()
             let found = try await Subsonic.allSongs(c)
             serverSongs = found
+            DebugLog.info("server", "Library synced: \(found.count) songs in \(Int(Date().timeIntervalSince(t0))) s")
             Files.save(found, "server_library.json")
             lastLibrarySync = Date()
             defaults.set(lastLibrarySync, forKey: "lastLibrarySync")
@@ -433,10 +437,12 @@ final class AppModel {
             .filter { $0.songIds.count >= 2 }
         setGroups(cleaned + [LinkGroup(id: UUID().uuidString.lowercased(), songIds: unique)], for: playlistId)
         Haptics.success()
+        DebugLog.info("library", "Linked \(unique.count) songs" + (playlistId == nil ? " (everywhere)" : " in playlist \"\(playlist(playlistId!)?.name ?? "?")\""))
         showSnack("Linked \(unique.count) songs" + (playlistId == nil ? "" : " in this playlist"))
     }
 
     func unlink(groupId: String, playlistId: String? = nil) {
+        DebugLog.info("library", "Unlinked a group" + (playlistId == nil ? "" : " (in a playlist)"))
         setGroups(groups(for: playlistId).filter { $0.id != groupId }, for: playlistId)
         showSnack("Songs unlinked")
     }
@@ -490,6 +496,7 @@ final class AppModel {
         let p = Playlist(id: UUID().uuidString.lowercased(), name: name.trimmingCharacters(in: .whitespaces).isEmpty ? "New Playlist" : name,
                          songIds: songIds.filter { seen.insert($0).inserted })
         change { $0.playlists.append(p) }
+        DebugLog.info("library", "Created playlist \"\(p.name)\" with \(p.songIds.count) songs")
         showSnack("Created \(p.name)")
         return p.id
     }
@@ -497,6 +504,7 @@ final class AppModel {
     func deletePlaylist(_ id: String) {
         let name = playlist(id)?.name ?? "playlist"
         change { $0.playlists.removeAll { $0.id == id } }
+        DebugLog.info("library", "Deleted playlist \"\(name)\"")
         showSnack("Deleted \"\(name)\"")
     }
 
@@ -512,6 +520,7 @@ final class AppModel {
     }
 
     func removeFromPlaylist(_ id: String, _ ids: Set<String>) {
+        DebugLog.info("library", "Removed \(ids.count) songs from playlist \"\(playlist(id)?.name ?? "?")\"")
         change { s in
             guard let i = s.playlists.firstIndex(where: { $0.id == id }) else { return }
             s.playlists[i].songIds.removeAll { ids.contains($0) }

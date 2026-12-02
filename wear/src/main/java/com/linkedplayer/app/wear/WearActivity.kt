@@ -60,6 +60,7 @@ class WearActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) com.linkedplayer.shared.DebugLog.info("app", "Opened; ${WatchLibrary.data.songs.size} songs on the watch, streaming " + if (WatchLibrary.data.server != null) "set up" else "off")
         val link = PhoneLink(this)
         player = WatchPlayer(this)
         SyncState.load(this)

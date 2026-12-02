@@ -440,7 +440,9 @@ object Player {
         source = r?.source ?: if (s.isLocal) SongSource.Local else SongSource.Streaming
         streamQuality = r?.quality
         playingFrom = r?.from ?: s
-        DebugLog.info("player", "Playing \"${s.title}\" (${source.label}${streamQuality?.let { ", " + it.name } ?: ""})")
+        // Logged once the file is loaded, with how long that took.
+        startingSong = "\"${s.title}\" (${source.label}${streamQuality?.let { ", " + it.name } ?: ""})"
+        startingAt = System.currentTimeMillis()
         formatInfo = ""
         outputInfo = ""
         clearLoop()
@@ -502,7 +504,11 @@ object Player {
         }
     }
 
+    private var startingSong: String? = null
+    private var startingAt = 0L
+
     private fun fileLoaded() {
+        startingSong?.let { DebugLog.info("player", "Playing $it, started in ${System.currentTimeMillis() - startingAt} ms"); startingSong = null }
         pendingSeek?.let { t -> pendingSeek = null; seek(t) }
         readFormats()
     }

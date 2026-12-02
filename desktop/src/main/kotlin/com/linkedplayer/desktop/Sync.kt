@@ -64,6 +64,7 @@ object Sync {
         if (!enabled || syncing || !App.libraryReady) return
         syncing = true
         App.syncStatusChanged()
+        val t0 = System.currentTimeMillis()
         try {
             val before = App.state
             val mine = toSync(before)
@@ -90,6 +91,7 @@ object Sync {
             if (App.state == before) App.replaceFromSync(fromSync(result, before)) else syncSoon()
             lastSynced = System.currentTimeMillis(); Prefs.set("syncLast", lastSynced)
             lastError = null; Prefs.remove("syncError")
+            DebugLog.info("sync", "Synced with the server in ${System.currentTimeMillis() - t0} ms")
         } catch (e: Exception) {
             lastError = e.message ?: "Sync failed."; Prefs.set("syncError", lastError)
             DebugLog.warn("sync", lastError ?: "Sync failed", e)

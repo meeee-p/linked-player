@@ -19,6 +19,8 @@ fun main() {
         runCatching { File(Files.dir, "last_crash.txt").writeText(text.take(20_000)) }
         runCatching { DebugLog.error("crash", text.take(500)) }
     }
+    DebugLog.info("app", "Started: server " + (if (App.server == null) "not set up" else "connected") +
+        ", output " + (if (Prefs.bool("bitPerfect", false)) "bit-perfect" else "shared") + ", ${App.musicFolders.size} music folders")
     App.start()
     Player.start()
     MediaKeys.start()

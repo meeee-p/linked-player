@@ -706,7 +706,10 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
 Every app keeps a debug log the owner can paste when something goes wrong (ask for it!): Settings →
 About → **Copy debug log** (iPhone: Settings → Debug Log; Windows: the Debug Log card). One line
 per event, `yyyy-MM-dd HH:mm:ss L area: message` (L = I/W/E; areas player, sync, server, lastfm,
-watch, network, cast, crash), a week / 3,000 lines kept. Text and redaction (server hosts, Subsonic
+watch, network, cast, crash, app, library, download), a week / 5,000 lines kept. Since Android 2.11 /
+iPhone 2.8 / Windows 1.5 / watch 2.3 it also records info lines: startup settings, library load counts and
+times, server library and sync durations, each song's start time ("Playing … started in N ms"), waits for
+data ("Waited N s"), link/unlink/playlist changes, scrobbles sent, downloads, network type, app open/background. Text and redaction (server hosts, Subsonic
 `u/t/s/p` and other secret query parameters, IPs, e-mails) are shared: `DebugText` in :core (tested
 in `DebugTextTest`). Files: phone and watch `filesDir/debug.log` (`DebugLog` in :shared, started by
 `LinkedApp` / `WatchApp`); iPhone `Application Support/LinkedPlayer/debug.log` (`Core/DebugLog.swift`);

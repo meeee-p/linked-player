@@ -28,7 +28,7 @@ android {
         // The build number from GitHub Actions, so every release installs over the last one
         // without anyone having to remember to raise it. versionName is still set by hand.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "2.10"
+        versionName = "2.11"
 
         buildConfigField("String", "LASTFM_API_KEY", "\"${secret("LASTFM_API_KEY")}\"")
         buildConfigField("String", "LASTFM_API_SECRET", "\"${secret("LASTFM_API_SECRET")}\"")

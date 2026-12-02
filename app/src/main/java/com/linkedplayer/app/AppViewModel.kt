@@ -122,6 +122,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val local = ServerSync.Local(SyncIds(ctx, songs, albums), PlayHistory.entries, PlayHistory.clearedAt)
         ServerSync.sync(ctx, local) { applied ->
             if (applied == null) return@sync
+            com.linkedplayer.shared.DebugLog.info("sync", "From other devices: " + listOfNotNull(
+                "library changes".takeIf { applied.libraryChanged },
+                "${applied.newPlays} plays".takeIf { applied.newPlays > 0 },
+                "History".takeIf { applied.history != null },
+            ).ifEmpty { listOf("nothing new") }.joinToString(", "))
             if (applied.libraryChanged) reloadLibraryData()
             applied.history?.let { PlayHistory.replaceFromSync(ctx, it, applied.historyClearedAt) }
         }
@@ -313,6 +318,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun loadSongs(thenSync: Boolean = false) {
         val ctx = getApplication<Application>()
         thread {
+            val started = System.currentTimeMillis()
             val local = MusicRepository.loadSongs(ctx)
             val remote = RemoteLibrary.songs(ctx)
             val (loaded, hidden) = if (hideStreamingCopies) Dedup.merge(local, remote) else (local + remote) to 0
@@ -320,6 +326,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val loadedArtists = Sorting.artists(loadedAlbums)
             val loadedGenres = Sorting.genres(loaded)
             Downloads.load(ctx)
+            com.linkedplayer.shared.DebugLog.info("library", "Loaded ${local.size} phone songs and ${remote.size} server songs ($hidden server copies hidden) in ${System.currentTimeMillis() - started} ms")
             // Which phone files are compressed while the server has them lossless (BetterCopy).
             thread(priority = Thread.MIN_PRIORITY) { BetterCopy.scan(ctx, local) }
             main.post {
@@ -473,6 +480,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .map { it.copy(songIds = it.songIds.filterNot { id -> id in idSet }) }
             .filter { it.songIds.size >= 2 }
         setGroupsFor(playlistId, cleaned + LinkGroup(LibraryStore.newId(), unique))
+        com.linkedplayer.shared.DebugLog.info("library", "Linked ${unique.size} songs" + if (playlistId == null) " (everywhere)" else " in playlist \"${playlists.firstOrNull { it.id == playlistId }?.name}\"")
         val where = if (playlistId == null) "" else " in this playlist"
         showSnack("Linked ${unique.size} songs$where", "Undo") { setGroupsFor(playlistId, before) }
     }
@@ -482,6 +490,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val before = groupsFor(playlistId)
         if (before.none { it.id == groupId }) return
         setGroupsFor(playlistId, before.filterNot { it.id == groupId })
+        com.linkedplayer.shared.DebugLog.info("library", "Unlinked a group of ${before.firstOrNull { it.id == groupId }?.songIds?.size} songs" + if (playlistId == null) "" else " (in a playlist)")
         showSnack("Songs unlinked", "Undo") { setGroupsFor(playlistId, before) }
     }
 
@@ -497,6 +506,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val beforePlaylists = playlists
         val n = linkedGroupCount
         if (n == 0) return
+        com.linkedplayer.shared.DebugLog.info("library", "Unlink All: removed $n linked groups")
         updateGroups(emptyList())
         updatePlaylists(playlists.map { if (it.groups.isEmpty()) it else it.copy(groups = emptyList()) })
         showSnack(if (n == 1) "1 linked group removed" else "$n linked groups removed", "Undo") {
@@ -667,6 +677,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun createPlaylist(name: String, songIds: List<Long> = emptyList()): String {
         val p = Playlist(LibraryStore.newId(), name.trim().ifBlank { "New playlist" }, songIds.distinct())
         updatePlaylists(playlists + p)
+        com.linkedplayer.shared.DebugLog.info("library", "Created playlist \"${p.name}\" with ${p.songIds.size} songs")
         showSnack("Created ${p.name}")
         return p.id
     }
@@ -675,6 +686,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val before = playlists
         val name = before.firstOrNull { it.id == id }?.name ?: return
         updatePlaylists(before.filterNot { it.id == id })
+        com.linkedplayer.shared.DebugLog.info("library", "Deleted playlist \"$name\"")
         showSnack("Deleted \"$name\"", "Undo") { updatePlaylists(before) }
     }
 
@@ -772,6 +784,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFromPlaylist(playlistId: String, songIds: Collection<Long>) {
         val before = playlists
         val ids = songIds.toSet()
+        com.linkedplayer.shared.DebugLog.info("library", "Removed ${ids.size} songs from playlist \"${before.firstOrNull { it.id == playlistId }?.name}\"")
         showSnack(if (ids.size == 1) "Removed from playlist" else "Removed ${ids.size} songs from playlist", "Undo") {
             updatePlaylists(before)
         }

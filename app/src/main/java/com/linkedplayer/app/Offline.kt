@@ -38,6 +38,19 @@ object Offline {
         noNetwork = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            private var lastKind = ""
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                val kind = when {
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                    else -> "other"
+                }
+                if (kind != lastKind) {
+                    lastKind = kind
+                    com.linkedplayer.shared.DebugLog.info("network", "On $kind")
+                }
+            }
             override fun onAvailable(network: Network) { main.post { if (noNetwork) com.linkedplayer.shared.DebugLog.info("network", "Connected again"); noNetwork = false } }
             override fun onLost(network: Network) {
                 main.post {
