@@ -67,6 +67,10 @@ Ideas that fit how you use the app. Say which ones you want.
       the playlist that lost songs in November.
 
 **Server (Arch + Navidrome + Tailscale)**
+- [ ] **Faster song starts:** a bigger Navidrome transcoding cache (`TranscodingCacheSize`, 100 MB by
+      default) so converted (320 kbps) songs are made once and reused; stop the hard drive from
+      going to sleep (spin-up takes 5–10 s); check whether Tailscale connects directly or through a
+      relay; optionally pre-make the 320 kbps copies of favorites/playlists overnight.
 - [ ] **Back up Navidrome's database** (`navidrome.db`) every night, keeping a week of copies. It
       holds the hidden sync playlist, so it's the one copy of your playlists, favorites, links,
       play history and Last.fm history parts. Losing it loses all of that on every device.
