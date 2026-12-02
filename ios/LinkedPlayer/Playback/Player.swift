@@ -66,6 +66,8 @@ final class Player {
     private var recoveringSongId: String? = nil
     private var recoveries = 0
     private var lastRecovery = Date.distantPast
+    /// A seek the stream couldn't do (a converted stream can't jump): done once the song is saved.
+    private var seekWhenSaved: Double? = nil
 
     private var timeObserver: Any?
     /// How often the player is checked: twice a second on screen, every 2 seconds in the
@@ -261,6 +263,19 @@ final class Player {
             source = .saved
             currentResolved = Resolved(url: saved, from: playingFrom ?? song, source: .saved, quality: streamQuality)
         }
+        // A stream that can't jump there (the server converts it as it goes, so only what has
+        // arrived can be reached): save the whole song and jump once it's saved (seconds on Wi-Fi).
+        if source == .streaming, let item = av.currentItem, item.status == .readyToPlay {
+            let target = CMTime(seconds: t, preferredTimescale: 600)
+            let reachable = item.seekableTimeRanges.contains { $0.timeRangeValue.containsTime(target) }
+            if !reachable {
+                seekWhenSaved = t
+                saveCurrentSong()
+                model.showSnack("Jumps there once the song has loaded")
+                DebugLog.info("player", "Can't jump to \(formatTime(t)) in the stream of \"\(current?.title ?? "?")\" yet; saving it first")
+                return
+            }
+        }
         av.currentItem?.cancelPendingSeeks()
         seekTarget = t
         position = t
@@ -280,6 +295,19 @@ final class Player {
             }
         }
         updateNowPlaying()
+    }
+
+    /// Saves the playing song in full (in the background). Seeking then plays from the saved file,
+    /// and a later drop picks up from it instead of the stream.
+    private func saveCurrentSong() {
+        guard let song = current else { return }
+        let from = playingFrom ?? song
+        let q = streamQuality ?? model.currentQuality
+        StreamCache.preload([from], quality: q) { [weak self] saved in
+            guard let self, saved.id == from.id, self.current?.id == song.id, let t = self.seekWhenSaved else { return }
+            self.seekWhenSaved = nil
+            self.seek(to: t)
+        }
     }
 
     private func startTicking(_ interval: Double) {
@@ -558,6 +586,9 @@ final class Player {
         // The iPhone's own files: find out their format for the quality badge.
         if source == .device { Task { await model.probe(song) } }
         clearLoop()
+        seekWhenSaved = nil
+        // A converted stream (MP3) can't jump around: save it whole now so seeking works soon.
+        if source == .streaming, (streamQuality ?? .original) != .original { saveCurrentSong() }
         // Download the next songs now, so they start at once and play again without data.
         let upcoming = Array(upNext.prefix(2))
         if !upcoming.isEmpty {
@@ -596,6 +627,8 @@ final class Player {
             return
         }
         let at = max(0, playedPosition() - 2)
+        // Save it whole too, so another drop (or a jump) plays from the file.
+        saveCurrentSong()
         let keep = (startedAt, playedSeconds, counted, inHistory, nowPlayingSent)
         resumeAt = at > 1 ? at : nil
         load(play: true)
