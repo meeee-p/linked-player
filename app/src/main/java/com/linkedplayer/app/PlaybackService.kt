@@ -116,7 +116,10 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
-                if (state == Player.STATE_BUFFERING && lastState == Player.STATE_READY && player.playWhenReady) PlaybackHealth.waited()
+                if (state == Player.STATE_BUFFERING && lastState == Player.STATE_READY && player.playWhenReady) {
+                    PlaybackHealth.waited()
+                    com.linkedplayer.shared.DebugLog.warn("player", "Waiting for data at ${player.currentPosition / 1000} s of \"${player.currentMediaItem?.mediaMetadata?.title ?: "?"}\"")
+                }
                 lastState = state
             }
 
@@ -127,13 +130,21 @@ class PlaybackService : MediaLibraryService() {
                 error: java.io.IOException,
                 wasCanceled: Boolean,
             ) {
-                if (!wasCanceled) PlaybackHealth.connectionError()
+                if (!wasCanceled) {
+                    PlaybackHealth.connectionError()
+                    val title = player.currentMediaItem?.mediaMetadata?.title ?: "?"
+                    com.linkedplayer.shared.DebugLog.warn("player", "Loading \"$title\" failed (${error.message}); the player retries", error)
+                }
             }
         })
 
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 PlaybackHealth.reset(mediaItem?.mediaId)
+                mediaItem?.let { m ->
+                    val from = when (m.localConfiguration?.uri?.scheme) { "http", "https" -> "streaming"; null -> "?"; else -> "from a file" }
+                    com.linkedplayer.shared.DebugLog.info("player", "Playing \"${m.mediaMetadata.title ?: m.mediaId}\" ($from)")
+                }
                 startTracking(mediaItem)
                 preloadUpcoming()
                 saveQueue()
@@ -147,6 +158,11 @@ class PlaybackService : MediaLibraryService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 // Paused or stopped: remember exactly where.
                 if (!isPlaying) saveQueue()
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val title = player.currentMediaItem?.mediaMetadata?.title ?: "?"
+                com.linkedplayer.shared.DebugLog.error("player", "Couldn't play \"$title\" at ${player.currentPosition / 1000} s: ${error.errorCodeName}", error)
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {

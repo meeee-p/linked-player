@@ -32,6 +32,8 @@ object WearPaths {
     const val WATCH_CLEAR_CACHE = "/linked-watch/clearcache"
     const val WATCH_GET_STATE = "/linked-watch/state"
     const val WATCH_CONTROL = "/linked-watch/control"
+    /** Request: the watch's debug log (the newest part, as text), for the phone's Copy debug log. */
+    const val WATCH_GET_LOG = "/linked-watch/log"
 }
 
 /**

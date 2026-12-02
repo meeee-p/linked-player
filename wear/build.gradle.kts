@@ -15,7 +15,7 @@ android {
         targetSdk = 35
         // The GitHub Actions build number (see app/build.gradle.kts); versionName is set by hand.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "2.1"
+        versionName = "2.2"
     }
 
     signingConfigs {

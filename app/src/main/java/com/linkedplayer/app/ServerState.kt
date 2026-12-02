@@ -53,6 +53,7 @@ class ServerState(private val vm: AppViewModel) {
                 val n = RemoteLibrary.sync(ctx)
                 "Connected. $n songs added to your library."
             } catch (e: Exception) {
+                com.linkedplayer.shared.DebugLog.warn("server", "Couldn't connect", e)
                 e.message ?: "Couldn't connect."
             }
             main.post {
@@ -76,6 +77,7 @@ class ServerState(private val vm: AppViewModel) {
             val msg = try {
                 "Up to date: ${songCount(RemoteLibrary.sync(ctx))}."
             } catch (e: Exception) {
+                com.linkedplayer.shared.DebugLog.warn("server", "Library sync failed", e)
                 e.message ?: "Couldn't sync."
             }
             main.post {

@@ -106,6 +106,13 @@ final class Player {
             let item = note.object as? AVPlayerItem
             MainActor.assumeIsolated { self?.itemEnded(item) }
         }
+        // A stream waiting for data (worth knowing when songs stop or skip).
+        NotificationCenter.default.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let item = note.object as? AVPlayerItem, item === self.av.currentItem, let song = self.current else { return }
+                DebugLog.warn("player", "Waiting for data at \(formatTime(self.position)) of \"\(song.title)\"")
+            }
+        }
         // A stream that fails partway through (connection lost): picked up again where it was.
         NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             let item = note.object as? AVPlayerItem
@@ -470,6 +477,7 @@ final class Player {
                         self.recover(song, reason: item.error?.localizedDescription)
                         return
                     }
+                    DebugLog.warn("player", "\"\(song.title)\" couldn't play: \(item.error?.localizedDescription ?? "unknown error")")
                     if !self.triedFallback.contains(song.id) {
                         self.triedFallback.insert(song.id)
                         if item === self.nextItem {
@@ -546,6 +554,7 @@ final class Player {
         source = r?.source ?? (song.isDevice ? .device : .streaming)
         streamQuality = r?.quality
         playingFrom = r?.from ?? song
+        DebugLog.info("player", "Playing \"\(song.title)\" (\(source == .streaming ? "streaming" : source == .saved ? "saved copy" : "iPhone file")\(streamQuality.map { ", " + $0.rawValue } ?? ""))")
         // The iPhone's own files: find out their format for the quality badge.
         if source == .device { Task { await model.probe(song) } }
         clearLoop()
@@ -582,6 +591,7 @@ final class Player {
         if recoveringSongId == song.id { recoveries += 1 } else { recoveringSongId = song.id; recoveries = 1 }
         guard recoveries <= 3 else {
             model.showSnack("Couldn't keep streaming \(song.title)")
+            DebugLog.error("player", "Gave up on \"\(song.title)\" after 3 drops")
             next()
             return
         }
@@ -593,7 +603,7 @@ final class Player {
         position = at
         lastTick = at
         model.showSnack("The stream dropped at \(formatTime(at)), picked up again")
-        if let reason { print("Stream dropped: \(reason)") }
+        DebugLog.warn("player", "Stream of \"\(song.title)\" dropped at \(formatTime(at)) (\(streamQuality?.rawValue ?? "?") quality)\(reason.map { ": " + $0 } ?? ""); picked up again (\(recoveries) of 3)")
     }
 
     // MARK: Every half second

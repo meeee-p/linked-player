@@ -185,6 +185,7 @@ final class LastFmClient {
                 queue.removeFirst(batch.count)
                 Files.save(queue, "scrobble_queue.json")
             } catch {
+                DebugLog.info("lastfm", "Scrobbles wait: \(error.localizedDescription)")
                 return // offline: try again later
             }
         }
@@ -300,6 +301,7 @@ final class LastFmClient {
             }
             historyStatus = nil
         } catch {
+            DebugLog.warn("lastfm", "History import failed: \(error.localizedDescription)")
             historyStatus = "Couldn't reach Last.fm. Check your connection."
         }
     }

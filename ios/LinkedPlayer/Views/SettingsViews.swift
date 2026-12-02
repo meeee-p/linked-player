@@ -1,5 +1,6 @@
 import SwiftUI
 import SafariServices
+import UIKit
 
 // MARK: Server tab
 
@@ -258,6 +259,7 @@ struct SettingsView: View {
                 LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (build \(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                 Text("Linked Player: shuffle that keeps your linked songs together and in order.").font(.footnote).foregroundStyle(.secondary)
             }
+            DebugLogSection()
         }
         .navigationTitle("Settings")
     }
@@ -292,6 +294,32 @@ struct CrashSheet: View {
                 ToolbarItem(placement: .topBarLeading) { Button("Copy") { UIPasteboard.general.string = CrashLog.lastCrash } }
                 ToolbarItem(placement: .confirmationAction) { Button("Close") { CrashLog.clear(); dismiss() } }
             }
+        }
+    }
+}
+
+
+/// Settings → Debug log: copy the last week's errors and warnings to paste to Claude.
+struct DebugLogSection: View {
+    @State private var note: String? = nil
+    @State private var confirmClear = false
+
+    var body: some View {
+        Section {
+            Button("Copy Debug Log") {
+                let text = DebugLog.text()
+                UIPasteboard.general.string = text
+                note = "Copied \(text.split(separator: "\n").count) lines. Paste them to Claude."
+                Haptics.tap()
+            }
+            Button("Clear Debug Log", role: .destructive) { confirmClear = true }
+        } header: {
+            Text("Debug Log")
+        } footer: {
+            Text(note ?? "Errors and warnings from the last week (playback, server, sync, Last.fm), for when something goes wrong. Passwords, tokens and server addresses are left out.")
+        }
+        .confirmationDialog("Clear the debug log?", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("Clear", role: .destructive) { DebugLog.clear(); note = "Cleared." }
         }
     }
 }

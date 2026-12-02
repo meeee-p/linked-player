@@ -698,6 +698,20 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
 - **Watch 2.1:** Favorite Songs at the top of Playlists, letter headers on Songs/Artists, Up Next
   with the playing song, Shuffle (rest of the queue, links kept) and Repeat.
 
+## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
+
+Every app keeps a debug log the owner can paste when something goes wrong (ask for it!): Settings →
+About → **Copy debug log** (iPhone: Settings → Debug Log; Windows: the Debug Log card). One line
+per event, `yyyy-MM-dd HH:mm:ss L area: message` (L = I/W/E; areas player, sync, server, lastfm,
+watch, network, cast, crash), a week / 3,000 lines kept. Text and redaction (server hosts, Subsonic
+`u/t/s/p` and other secret query parameters, IPs, e-mails) are shared: `DebugText` in :core (tested
+in `DebugTextTest`). Files: phone and watch `filesDir/debug.log` (`DebugLog` in :shared, started by
+`LinkedApp` / `WatchApp`); iPhone `Application Support/LinkedPlayer/debug.log` (`Core/DebugLog.swift`);
+Windows `%APPDATA%\Linked Player\debug.log` (`DebugLog.kt`). The phone's copy also asks the watch for
+its log (`WearPaths.WATCH_GET_LOG`, answered by `WatchListener`, newest 90 KB). When adding code
+that can fail in a way the owner would report, log it (`DebugLog.warn/error`) with the song title
+and position where it helps.
+
 ## Ideas the owner has discussed but not asked for yet
 
 - Detecting ALAC vs AAC for server `.m4a` files from the server's content type.

@@ -187,6 +187,7 @@ object App {
             Sync.sync()
         } catch (e: Exception) {
             libraryStatus = e.message
+            DebugLog.warn("server", "Library sync failed", e)
         }
         librarySyncing = false
     }
@@ -202,6 +203,7 @@ object App {
             syncLibrary()
         } catch (e: Exception) {
             libraryStatus = e.message
+            DebugLog.warn("server", "Couldn't connect", e)
         }
     }
 

@@ -139,6 +139,7 @@ class LastFm(context: Context) {
                     call("track.scrobble", params)
                     dropFirst(queue, batchSize)
                 } catch (e: LastFmException) {
+                    com.linkedplayer.shared.DebugLog.warn("lastfm", "Scrobbling failed (Last.fm error ${e.code}: ${e.message})")
                     when (e.code) {
                         9 -> { logout(); return "Last.fm session expired. Please log in again." }
                         11, 16, 29 -> return "Last.fm is busy, will retry later."
@@ -148,6 +149,7 @@ class LastFm(context: Context) {
                         }
                     }
                 } catch (e: Exception) {
+                    com.linkedplayer.shared.DebugLog.info("lastfm", "Scrobbles wait: no connection (${e.javaClass.simpleName})")
                     return "Offline, will retry later."
                 }
             }

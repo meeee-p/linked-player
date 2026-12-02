@@ -216,6 +216,7 @@ object WatchSync {
     fun lastEvent(context: Context): String? = prefs(context).getString("lastEvent", null)
 
     private fun note(context: Context, text: String) {
+        if (text.startsWith("Couldn't")) com.linkedplayer.shared.DebugLog.warn("watch", text) else com.linkedplayer.shared.DebugLog.info("watch", text)
         val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date())
         prefs(context).edit().putString("lastEvent", "$time · $text").apply()
     }

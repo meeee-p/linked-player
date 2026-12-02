@@ -178,6 +178,7 @@ fun SettingsPage() {
             Text("Shuffle that keeps your linked songs together and in order.", fontSize = 13.sp, color = Secondary)
             Text("Data folder: ${Files.dir.absolutePath}", fontSize = 12.sp, color = Secondary)
         }
+        DebugLogCard()
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -300,3 +301,29 @@ fun scanText(): String = when {
     else -> "Reading %,d of %,d songs (%d%%)".format(App.scanDone, App.scanTotal, App.scanDone * 100 / maxOf(1, App.scanTotal))
 }
 
+
+
+/** Settings → Debug log: copy the last week's errors and warnings to paste to Claude. */
+@Composable
+private fun DebugLogCard() {
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var note by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    Card("Debug Log", footer = note ?: "Errors and warnings from the last week (playback, server, sync, Last.fm), for when something goes wrong. Passwords, tokens and server addresses are left out.") {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = {
+                val text = DebugLog.text()
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                note = "Copied ${text.lines().size} lines. Paste them to Claude."
+            }) { Text("Copy debug log") }
+            TextButton(onClick = { confirmClear = true }) { Text("Clear") }
+        }
+    }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("Clear the debug log?") },
+        text = { Text("Starts it again from now, on this PC.") },
+        confirmButton = { TextButton(onClick = { confirmClear = false; DebugLog.clear(); note = "Cleared." }) { Text("Clear") } },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+    )
+}

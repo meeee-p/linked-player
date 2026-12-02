@@ -8,11 +8,6 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
-- [ ] **Debug log in the apps?** A "Copy debug log" button (Settings → About) with the last few
-      days of errors and warnings: playback failures and stream drops, server and sync errors,
-      Last.fm errors, watch sync. Passwords, tokens and server addresses left out. Which apps:
-      Android, iPhone, Windows, watch (shown on the phone)?
-
 - [ ] **Try `Upload music.bat`** (WinSCP mirror of the Lossless folder, preview first;
       SERVER_SETUP.md → "Uploading music from Windows").
 - [ ] **Set up the file name check after uploads** on the server (SERVER_SETUP.md → "Checking new

@@ -99,8 +99,10 @@ final class SyncEngine {
             }
             Self.lastSynced = Date()
             Self.lastError = nil
+            DebugLog.info("sync", "Synced with the server")
         } catch {
             Self.lastError = error.localizedDescription
+            DebugLog.warn("sync", error.localizedDescription)
         }
     }
 

@@ -91,8 +91,10 @@ class LastFmState(private val vm: AppViewModel) {
                 }
                 null
             } catch (e: LastFmException) {
+                com.linkedplayer.shared.DebugLog.warn("lastfm", "History import failed", e)
                 e.message ?: "Last.fm error"
             } catch (e: Exception) {
+                com.linkedplayer.shared.DebugLog.warn("lastfm", "History import failed", e)
                 "Couldn't reach Last.fm. Check your connection."
             }
             main.post {
