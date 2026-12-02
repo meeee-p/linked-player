@@ -328,7 +328,7 @@ final class Player {
         guard let song = current else { return }
         let from = playingFrom ?? song
         let q = streamQuality ?? model.currentQuality
-        StreamCache.preload([from], quality: q) { [weak self] saved in
+        StreamCache.preload([from], quality: q, saved: { [weak self] saved in
             guard let self, saved.id == from.id, self.current?.id == song.id else { return }
             if let t = self.seekWhenSaved {
                 self.seekWhenSaved = nil
@@ -339,7 +339,11 @@ final class Player {
                 DebugLog.info("player", "\"\(song.title)\" saved; playing on from the file")
                 self.seek(to: self.playedPosition())
             }
-        }
+        }, failed: { [weak self] failedSong, _ in
+            guard let self, failedSong.id == from.id, self.current?.id == song.id, self.seekWhenSaved != nil else { return }
+            self.seekWhenSaved = nil
+            self.model.showSnack("Couldn't load the whole song to jump there")
+        })
     }
 
     private func startTicking(_ interval: Double) {

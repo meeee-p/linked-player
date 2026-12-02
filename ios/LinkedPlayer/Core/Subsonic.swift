@@ -173,14 +173,17 @@ enum Subsonic {
         )
     }
 
-    static func streamURL(_ c: ServerConfig, songId: String, quality: StreamQuality) -> URL? {
+    /// [forSaving]: a whole-file download. It doesn't ask the server to estimate the converted
+    /// size: the estimate can be bigger than the real file, and a download then waits for bytes
+    /// that never come and fails. The player still needs it (to know the song's length).
+    static func streamURL(_ c: ServerConfig, songId: String, quality: StreamQuality, forSaving: Bool = false) -> URL? {
         var p = ["id": songId]
         if quality == .original {
             p["format"] = "raw"
         } else {
             p["maxBitRate"] = "\(quality.kbps)"
             p["format"] = "mp3"
-            p["estimateContentLength"] = "true"
+            if !forSaving { p["estimateContentLength"] = "true" }
         }
         return url(c, "stream", p)
     }

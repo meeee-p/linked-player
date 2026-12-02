@@ -18,6 +18,16 @@ enum StreamCache {
 
     private static var downloading = Set<String>()
 
+    /// Long timeouts: a converted song arrives as fast as the server makes it, and on mobile data
+    /// a long song can take minutes.
+    nonisolated private static let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 120
+        config.timeoutIntervalForResource = 3600
+        config.waitsForConnectivity = true
+        return URLSession(configuration: config)
+    }()
+
     private static func file(_ song: Song, _ q: StreamQuality) -> URL {
         let ext = q == .original ? (song.suffix.isEmpty ? "audio" : song.suffix.lowercased()) : "mp3"
         let safe = song.id.replacingOccurrences(of: "/", with: "_")
@@ -37,25 +47,44 @@ enum StreamCache {
     }
 
     /// Downloads these songs (server songs not saved yet), one after another, in the background.
-    static func preload(_ songs: [Song], quality: StreamQuality, saved: (@MainActor (Song) -> Void)? = nil) {
+    static func preload(_ songs: [Song], quality: StreamQuality, saved: (@MainActor (Song) -> Void)? = nil, failed: (@MainActor (Song, String) -> Void)? = nil) {
         guard let c = AppModel.shared.server else { return }
         for song in songs where !song.isDevice && cached(song, quality) == nil {
             let key = song.id + "@" + quality.rawValue
-            guard !downloading.contains(key), let url = Subsonic.streamURL(c, songId: song.id, quality: quality) else { continue }
+            guard !downloading.contains(key), let url = Subsonic.streamURL(c, songId: song.id, quality: quality, forSaving: true) else { continue }
             downloading.insert(key)
             let target = file(song, quality)
+            let started = Date()
             Task.detached(priority: .utility) {
-                var ok = false
-                if let (tmp, response) = try? await URLSession.shared.download(from: url),
-                   let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) {
-                    try? FileManager.default.removeItem(at: target)
-                    ok = (try? FileManager.default.moveItem(at: tmp, to: target)) != nil
+                var problem: String? = nil
+                var bytes: Int64 = 0
+                do {
+                    let (tmp, response) = try await session.download(from: url)
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    if (200...299).contains(status) {
+                        bytes = (try? FileManager.default.attributesOfItem(atPath: tmp.path)[.size] as? Int64) ?? 0
+                        try? FileManager.default.removeItem(at: target)
+                        if bytes < 1024 { problem = "the server sent an empty file" }
+                        else if (try? FileManager.default.moveItem(at: tmp, to: target)) == nil { problem = "couldn't store it" }
+                    } else {
+                        problem = "the server answered \(status)"
+                    }
+                } catch {
+                    problem = error.localizedDescription
                 }
-                let done = ok
+                let seconds = Int(Date().timeIntervalSince(started))
+                let failure = problem
+                let size = bytes
                 await MainActor.run {
                     downloading.remove(key)
                     trim()
-                    if done { saved?(song) }
+                    if let failure {
+                        DebugLog.warn("cache", "Couldn't save \"\(song.title)\" (\(quality.rawValue)) after \(seconds) s: \(failure)")
+                        failed?(song, failure)
+                    } else {
+                        DebugLog.info("cache", "Saved \"\(song.title)\" (\(quality.rawValue), \(size >> 20) MB) in \(seconds) s")
+                        saved?(song)
+                    }
                 }
             }
         }
