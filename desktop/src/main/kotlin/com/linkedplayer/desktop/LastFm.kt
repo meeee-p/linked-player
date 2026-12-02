@@ -171,6 +171,7 @@ object LastFm {
                 if (s.duration > 0) p["duration[$i]"] = "${s.duration}"
             }
             try { post("track.scrobble", p) } catch (e: Exception) { DebugLog.info("lastfm", "Scrobbles wait: ${e.message}"); return }
+            DebugLog.info("lastfm", "Sent scrobbles")
             queue = queue.drop(batch.size)
             pendingCount = queue.size
             Files.save(queue, ListSerializer(Pending.serializer()), "scrobble_queue.json")

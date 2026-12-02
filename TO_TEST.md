@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.10 · Watch 2.2 · iPhone 2.7 · Windows 1.4**
+Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.8 · Windows 1.5**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
+
+### 1.5
+- [ ] The debug log also has: startup settings, library loads (counts and times), server library and sync times, how long each song took to start, links/unlinks and playlist changes, scrobbles sent, downloads, PC folder scans.
 
 ### 1.4
 - [ ] Settings → About → **Copy debug log** (Settings → Debug Log card): copies the last week's errors and warnings, ready to paste; no passwords, tokens or server address in it. Clear empties it.
@@ -61,6 +64,9 @@ Current versions: **Android 2.10 · Watch 2.2 · iPhone 2.7 · Windows 1.4**
 
 ## iPhone app
 
+### 2.8
+- [ ] The debug log also has: startup settings, library loads (counts and times), server library and sync times, how long each song took to start, how long music waited for data, links/unlinks and playlist changes, scrobbles sent, Wi-Fi/mobile data changes, app opened/backgrounded.
+
 ### 2.7
 - [ ] At 320 kbps (or any MP3 setting), start a song that isn't saved yet: a few seconds in it quietly moves to the saved copy, it doesn't restart, and the progress bar jumps anywhere.
 
@@ -106,6 +112,9 @@ Current versions: **Android 2.10 · Watch 2.2 · iPhone 2.7 · Windows 1.4**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.11
+- [ ] The debug log also has: startup settings, library loads (counts and times), server library and sync times, how long each song took to start, how long music waited for data, links/unlinks and playlist changes, scrobbles sent, downloads, Wi-Fi/mobile data changes, app opened/backgrounded.
 
 ### 2.10
 - [ ] Settings → About → **Copy debug log** (the watch's log is added when the watch is connected): copies the last week's errors and warnings, ready to paste; no passwords, tokens or server address in it. Clear empties it.
@@ -177,6 +186,9 @@ Current versions: **Android 2.10 · Watch 2.2 · iPhone 2.7 · Windows 1.4**
 - [ ] MusicBrainz suggestions in Missing Info → Suggest Info.
 
 ## Watch app
+
+### 2.3
+- [ ] The watch's log (inside the phone's Copy debug log) also says when the app opened and how long each song took to start.
 
 ### 2.2
 - [ ] The watch keeps its own debug log (playback and sync problems); the phone's Copy debug log includes it.

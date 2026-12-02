@@ -56,9 +56,11 @@ object Downloads {
                 if (ok != null) {
                     files = files + (s.id to ok.absolutePath)
                     states[s.id] = State.Done
+                    DebugLog.info("download", "Downloaded \"${s.title}\" (${q.name})")
                     save()
                 } else {
                     states.remove(s.id)
+                    DebugLog.warn("download", "Download of \"${s.title}\" failed")
                     App.showSnack("Couldn't download ${s.title}")
                 }
             }

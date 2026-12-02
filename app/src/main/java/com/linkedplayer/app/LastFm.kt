@@ -138,6 +138,7 @@ class LastFm(context: Context) {
                 try {
                     call("track.scrobble", params)
                     dropFirst(queue, batchSize)
+                    com.linkedplayer.shared.DebugLog.info("lastfm", "Sent $batchSize scrobbles")
                 } catch (e: LastFmException) {
                     com.linkedplayer.shared.DebugLog.warn("lastfm", "Scrobbling failed (Last.fm error ${e.code}: ${e.message})")
                     when (e.code) {

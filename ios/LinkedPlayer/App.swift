@@ -38,6 +38,9 @@ struct LinkedPlayerApp: App {
                 .preferredColorScheme(model.theme.scheme)
                 .task {
                     CrashLog.install()
+                    DebugLog.info("app", "Started: server " + (model.server == nil ? "not set up" : "connected") +
+                        ", Wi-Fi quality \(model.wifiQuality.rawValue), mobile quality \(model.mobileQuality.rawValue)" +
+                        ", Last.fm " + (lastfm.isSignedIn ? "signed in" : "signed out"))
                     await model.loadDeviceLibrary()
                     player.restore()
                     if model.server != nil {
@@ -49,6 +52,8 @@ struct LinkedPlayerApp: App {
                 }
         }
         .onChange(of: phase) { _, now in
+            if now == .background { DebugLog.info("app", "Went to the background") }
+            if now == .active { DebugLog.info("app", "Opened") }
             if now == .background {
                 // Leaving the app: send plays and changes to the server now.
                 Task { await SyncEngine.shared.sync(model) }

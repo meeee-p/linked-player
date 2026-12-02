@@ -6,7 +6,7 @@ package com.linkedplayer.shared
  */
 object DebugText {
     /** Kept: this many lines, at most this many days back. */
-    const val MAX_LINES = 3000
+    const val MAX_LINES = 5000
     const val MAX_DAYS = 7
 
     private val secretParams = Regex("""(?i)([?&](?:t|s|p|u|c|token|password|api_key|api_sig|sk|key|session)=)[^&\s"']+""")

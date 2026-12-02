@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         CrashLog.install(this)
         Offline.start(this)
+        if (savedInstanceState == null) logStartup()
         enableEdgeToEdge()
         Accent.load(this)
         // The weekly automatic backup, if a folder is set (Settings → Backup).
@@ -32,8 +33,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** One line with the settings that matter when something goes wrong. */
+    private fun logStartup() {
+        val ctx = applicationContext
+        val server = RemoteLibrary.config(ctx) != null
+        com.linkedplayer.shared.DebugLog.info("app", "Started " + listOf(
+            "server " + if (server) "connected" else "not set up",
+            "Wi-Fi quality ${RemoteLibrary.wifiQuality(ctx).name}",
+            "mobile quality ${RemoteLibrary.mobileQuality(ctx).name}",
+            "sync " + if (ServerSync.enabled(ctx)) "on" else "off",
+            "offline mode " + if (Offline.manual) "on" else "off",
+            "Last.fm " + if (LastFm(ctx).isLoggedIn) "signed in" else "signed out",
+        ).joinToString(", "))
+    }
+
     override fun onStart() {
         super.onStart()
+        com.linkedplayer.shared.DebugLog.info("app", "Opened")
         vm.syncIfStale()
         vm.lastFm.refreshIfDue()
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
@@ -68,6 +84,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        com.linkedplayer.shared.DebugLog.info("app", "Went to the background")
         // Going to the background: send what changed (plays, favorites…) to the server now.
         vm.syncWithServer()
         controllerFuture?.let { MediaController.releaseFuture(it) }

@@ -161,10 +161,12 @@ object App {
         val skip = Downloads.folder.absolutePath
         appScope.launch {
             scanDone = 0; scanTotal = 0
+            val t0 = System.currentTimeMillis()
             val found = withContext(Dispatchers.IO) {
                 LocalMusic.scan(folders, skip) { done, total -> appScope.launch(Dispatchers.Main) { scanDone = done; scanTotal = total } }
             }
             localSongs = found
+            DebugLog.info("library", "Read ${found.size} songs from ${folders.size} PC folders in ${(System.currentTimeMillis() - t0) / 1000} s")
             localScanning = false
             rebuildLibrary()
             libraryReady = true
@@ -179,8 +181,10 @@ object App {
         librarySyncing = true
         if (!quiet) libraryStatus = "Syncing…"
         try {
+            val t0 = System.currentTimeMillis()
             val found = withContext(Dispatchers.IO) { Subsonic.allSongs(c) }
             serverSongs = found
+            DebugLog.info("server", "Library synced: ${found.size} songs in ${(System.currentTimeMillis() - t0) / 1000} s")
             withContext(Dispatchers.IO) { Files.save(found, ListSerializer(Song.serializer()), "server_library.json") }
             rebuildLibrary()
             if (!quiet) libraryStatus = "Up to date: ${songCount(found.size)}."
@@ -424,10 +428,12 @@ object App {
         val set = unique.toSet()
         val cleaned = groupsFor(playlistId).map { it.copy(songIds = it.songIds.filter { id -> id !in set }) }.filter { it.songIds.size >= 2 }
         setGroups(cleaned + LinkGroup(UUID.randomUUID().toString(), unique), playlistId)
+        DebugLog.info("library", "Linked ${unique.size} songs" + if (playlistId == null) " (everywhere)" else " in playlist \"${playlist(playlistId)?.name}\"")
         showSnack("Linked ${unique.size} songs" + if (playlistId == null) "" else " in this playlist")
     }
 
     fun unlink(groupId: String, playlistId: String? = null) {
+        DebugLog.info("library", "Unlinked a group" + if (playlistId == null) "" else " (in a playlist)")
         setGroups(groupsFor(playlistId).filter { it.id != groupId }, playlistId)
         showSnack("Songs unlinked")
     }
@@ -463,6 +469,7 @@ object App {
     fun createPlaylist(name: String, songIds: List<String> = emptyList()): String {
         val p = Playlist(UUID.randomUUID().toString(), name.trim().ifBlank { "New Playlist" }, songIds = songIds.distinct())
         change { s -> s.copy(playlists = s.playlists + p) }
+        DebugLog.info("library", "Created playlist \"${p.name}\" with ${p.songIds.size} songs")
         showSnack("Created ${p.name}")
         return p.id
     }
@@ -470,6 +477,7 @@ object App {
     fun deletePlaylist(id: String) {
         val name = playlist(id)?.name ?: "playlist"
         change { s -> s.copy(playlists = s.playlists.filter { it.id != id }) }
+        DebugLog.info("library", "Deleted playlist \"$name\"")
         showSnack("Deleted \"$name\"")
     }
 
@@ -481,7 +489,10 @@ object App {
         showSnack(if (ids.size == 1) "Added to $name" else "Added ${ids.size} songs to $name")
     }
 
-    fun removeFromPlaylist(id: String, ids: Set<String>) = editPlaylistList(id) { p -> p.copy(songIds = p.songIds.filter { it !in ids }) }
+    fun removeFromPlaylist(id: String, ids: Set<String>) {
+        DebugLog.info("library", "Removed ${ids.size} songs from playlist \"${playlist(id)?.name}\"")
+        editPlaylistList(id) { p -> p.copy(songIds = p.songIds.filter { it !in ids }) }
+    }
 
     fun movePlaylistSong(id: String, from: Int, to: Int) = editPlaylistList(id) { p ->
         val shown = songs(p.songIds).map { it.id }.toMutableList()

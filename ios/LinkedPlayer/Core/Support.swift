@@ -17,9 +17,15 @@ final class NetworkState: @unchecked Sendable {
     static let shared = NetworkState()
     private let monitor = NWPathMonitor()
     private(set) var isExpensive = false
+    private var lastKind = ""
 
     private init() {
-        monitor.pathUpdateHandler = { [weak self] path in self?.isExpensive = path.isExpensive }
+        monitor.pathUpdateHandler = { [weak self] path in
+            self?.isExpensive = path.isExpensive
+            let kind = path.status != .satisfied ? "no connection"
+                : path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.cellular) ? "mobile data" : "other"
+            if kind != self?.lastKind { self?.lastKind = kind; DebugLog.info("network", "On \(kind)") }
+        }
         monitor.start(queue: DispatchQueue(label: "network"))
     }
 }

@@ -93,6 +93,14 @@ object Downloads {
             ids = ids - missing
             save(context)
         }
+        for ((song, st) in out) {
+            val was = states[song]
+            if (was != st && st != State.Pending && was != null) {
+                val title = RemoteLibrary.songs(context).firstOrNull { it.id == song }?.title ?: song.toString()
+                if (st == State.Done) com.linkedplayer.shared.DebugLog.info("download", "Downloaded \"$title\"")
+                else com.linkedplayer.shared.DebugLog.warn("download", "Download of \"$title\" failed")
+            }
+        }
         states = out
     }
 
@@ -111,6 +119,7 @@ object Downloads {
         load(context)
         val dm = manager(context)
         var started = 0
+        com.linkedplayer.shared.DebugLog.info("download", "Asked to download ${songs.size} songs at ${quality.name}")
         val newIds = ids.toMutableMap()
         val template = DownloadNames.template(context)
         for (song in songs) {

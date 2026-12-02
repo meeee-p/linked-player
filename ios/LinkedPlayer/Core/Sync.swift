@@ -61,6 +61,7 @@ final class SyncEngine {
             running = false
             model.syncStatusChanged()
         }
+        let t0 = Date()
         do {
             let before = model.state
             let mine = toSync(before, model)
@@ -99,7 +100,7 @@ final class SyncEngine {
             }
             Self.lastSynced = Date()
             Self.lastError = nil
-            DebugLog.info("sync", "Synced with the server")
+            DebugLog.info("sync", "Synced with the server in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
         } catch {
             Self.lastError = error.localizedDescription
             DebugLog.warn("sync", error.localizedDescription)

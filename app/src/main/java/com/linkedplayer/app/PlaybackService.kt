@@ -52,6 +52,8 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var io: ExecutorService
     private val handler = Handler(Looper.getMainLooper())
     private var outputWatch: android.media.AudioDeviceCallback? = null
+    private var startingSong: String? = null
+    private var startingAt = 0L
     private val eq = EqEngine()
     private lateinit var preloader: Preloader
 
@@ -110,6 +112,7 @@ class PlaybackService : MediaLibraryService() {
         // Counts glitches per song for the quality details (see PlaybackHealth).
         player.addAnalyticsListener(object : AnalyticsListener {
             private var lastState = Player.STATE_IDLE
+            private var waitingSince = 0L
 
             override fun onAudioUnderrun(eventTime: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
                 PlaybackHealth.dropout()
@@ -118,7 +121,13 @@ class PlaybackService : MediaLibraryService() {
             override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
                 if (state == Player.STATE_BUFFERING && lastState == Player.STATE_READY && player.playWhenReady) {
                     PlaybackHealth.waited()
-                    com.linkedplayer.shared.DebugLog.warn("player", "Waiting for data at ${player.currentPosition / 1000} s of \"${player.currentMediaItem?.mediaMetadata?.title ?: "?"}\"")
+                    waitingSince = System.currentTimeMillis()
+                }
+                // How long the music stopped to wait for data (in the middle of a song).
+                if (state == Player.STATE_READY && waitingSince > 0) {
+                    val ms = System.currentTimeMillis() - waitingSince
+                    waitingSince = 0
+                    com.linkedplayer.shared.DebugLog.warn("player", "Waited ${"%.1f".format(ms / 1000.0)} s for data at ${player.currentPosition / 1000} s of \"${player.currentMediaItem?.mediaMetadata?.title ?: "?"}\"")
                 }
                 lastState = state
             }
@@ -142,8 +151,10 @@ class PlaybackService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 PlaybackHealth.reset(mediaItem?.mediaId)
                 mediaItem?.let { m ->
-                    val from = when (m.localConfiguration?.uri?.scheme) { "http", "https" -> "streaming"; null -> "?"; else -> "from a file" }
-                    com.linkedplayer.shared.DebugLog.info("player", "Playing \"${m.mediaMetadata.title ?: m.mediaId}\" ($from)")
+                    val from = when (m.localConfiguration?.uri?.scheme) { "http", "https" -> "streaming, ${RemoteLibrary.currentQuality(this@PlaybackService).name}"; null -> "?"; else -> "from a file" }
+                    // Logged once it actually plays, with how long that took.
+                    startingSong = "\"${m.mediaMetadata.title ?: m.mediaId}\" ($from)"
+                    startingAt = System.currentTimeMillis()
                 }
                 startTracking(mediaItem)
                 preloadUpcoming()
@@ -156,6 +167,10 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) startingSong?.let {
+                    com.linkedplayer.shared.DebugLog.info("player", "Playing $it, started in ${System.currentTimeMillis() - startingAt} ms")
+                    startingSong = null
+                }
                 // Paused or stopped: remember exactly where.
                 if (!isPlaying) saveQueue()
             }

@@ -89,10 +89,11 @@ object ServerSync {
         if (RemoteLibrary.config(app) == null || !enabled(app)) return done(null)
         main.post { syncing = true }
         worker.execute {
+            val t0 = System.currentTimeMillis()
             val result = runCatching { runSync(app, local) }
             val error = result.exceptionOrNull()?.let { it.message ?: "Couldn't sync with the server." }
             if (error != null) com.linkedplayer.shared.DebugLog.warn("sync", error, result.exceptionOrNull())
-            else com.linkedplayer.shared.DebugLog.info("sync", "Synced with the server")
+            else com.linkedplayer.shared.DebugLog.info("sync", "Synced with the server in ${System.currentTimeMillis() - t0} ms")
             val now = System.currentTimeMillis()
             prefs(app).edit().apply {
                 if (error == null) putLong("lastSynced", now).remove("lastError") else putString("lastError", error)
