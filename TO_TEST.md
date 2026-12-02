@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.10 · Watch 2.2 · iPhone 2.6 · Windows 1.4**
+Current versions: **Android 2.10 · Watch 2.2 · iPhone 2.7 · Windows 1.4**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
@@ -60,6 +60,9 @@ Current versions: **Android 2.10 · Watch 2.2 · iPhone 2.6 · Windows 1.4**
 - [ ] Installing a newer .msi over the old one keeps settings and data.
 
 ## iPhone app
+
+### 2.7
+- [ ] At 320 kbps (or any MP3 setting), start a song that isn't saved yet: a few seconds in it quietly moves to the saved copy, it doesn't restart, and the progress bar jumps anywhere.
 
 ### 2.6
 - [ ] Start a song that isn't saved yet: if it restarts or the progress bar won't let you jump, copy the debug log right away and paste it to Claude.

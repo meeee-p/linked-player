@@ -304,9 +304,16 @@ final class Player {
         let from = playingFrom ?? song
         let q = streamQuality ?? model.currentQuality
         StreamCache.preload([from], quality: q) { [weak self] saved in
-            guard let self, saved.id == from.id, self.current?.id == song.id, let t = self.seekWhenSaved else { return }
-            self.seekWhenSaved = nil
-            self.seek(to: t)
+            guard let self, saved.id == from.id, self.current?.id == song.id else { return }
+            if let t = self.seekWhenSaved {
+                self.seekWhenSaved = nil
+                self.seek(to: t)
+            } else if self.source == .streaming, q != .original {
+                // Saved: play on from the file (same place) instead of the converted stream, which
+                // can drop and can't jump. seek() moves to the saved file by itself.
+                DebugLog.info("player", "\"\(song.title)\" saved; playing on from the file")
+                self.seek(to: self.playedPosition())
+            }
         }
     }
 
