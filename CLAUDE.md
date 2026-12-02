@@ -109,6 +109,9 @@ APKs and publishes them as Releases; the owner installs from there.
     `LinkedPlayer-Watch.apk`, writes release notes from the commit subjects since the previous
     `build-*` tag ("What's new"), and publishes a GitHub Release tagged `build-<run_number>`
     (marked latest). Commit subjects are what the owner reads there: keep them plain.
+  - Release notes start with a **"Latest versions"** table (each app's version and the build it
+    was made in, read with `git show <tag>:<file>` from the build each file came from), so the owner
+    can check every device's About screen against it.
   - `lint`: Android lint for all modules as a report (`abortOnError = false`); download the
     `lint-reports` artifact from the run page.
   - `smoke`: builds the debug app, starts it on an API 34 emulator
