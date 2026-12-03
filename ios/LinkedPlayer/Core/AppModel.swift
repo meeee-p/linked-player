@@ -333,10 +333,14 @@ final class AppModel {
         f(&s)
         guard s != state else { return }
         let playsChanged = s.plays.count != state.plays.count
+        // Only plays / History changed (every song does that): no hurry to sync.
+        var a = s, b = state
+        a.plays = []; a.history = []; b.plays = []; b.history = []
+        let onlyListening = a == b
         state = s
         if playsChanged { recountPlays() }
         Files.save(state, "library.json")
-        SyncEngine.shared.syncSoon(self)
+        SyncEngine.shared.syncSoon(self, after: onlyListening ? 15 * 60 : 30)
     }
 
     /// Replaces the data with what server sync merged (no new sync for that).

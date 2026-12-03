@@ -8,6 +8,10 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **Same bandwidth savings on Android?** iPhone 2.10 syncs plays every 15 minutes instead of
+      after every song, and saves songs one at a time. Android also syncs after every song.
+      Want the same there (it matters on mobile data and through the Funnel address)?
+
 - [ ] **Try `Upload music.bat`** (WinSCP mirror of the Lossless folder, preview first;
       SERVER_SETUP.md → "Uploading music from Windows").
 - [ ] **Set up the file name check after uploads** on the server (SERVER_SETUP.md → "Checking new

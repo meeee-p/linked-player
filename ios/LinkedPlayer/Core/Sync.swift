@@ -12,6 +12,9 @@ final class SyncEngine {
     private static let prefix = "IPS1:"
 
     private var pending: Task<Void, Never>?
+    private var pendingAt: Date?
+    /// For the debug log: how much went over the connection in the last sync.
+    private var transferred = 0
     private var running = false
 
     var syncing: Bool { running }
@@ -43,12 +46,19 @@ final class SyncEngine {
         UserDefaults.standard.removeObject(forKey: "syncError")
     }
 
-    /// Syncs about half a minute after a change, so several quick edits go in one sync.
-    func syncSoon(_ model: AppModel) {
+    /// Syncs a while after a change, so several quick edits go in one sync: half a minute for
+    /// library changes, 15 minutes when only plays and History changed (a sync after every song
+    /// used the connection the music needs, which on a slow connection made songs wait).
+    /// A sync already due sooner is kept.
+    func syncSoon(_ model: AppModel, after seconds: Double = 30) {
+        let due = Date().addingTimeInterval(seconds)
+        if let at = pendingAt, pending != nil, at <= due { return }
         pending?.cancel()
+        pendingAt = due
         pending = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             if Task.isCancelled { return }
+            self?.pendingAt = nil
             await self?.sync(model)
         }
     }
@@ -62,6 +72,7 @@ final class SyncEngine {
             model.syncStatusChanged()
         }
         let t0 = Date()
+        transferred = 0
         do {
             let before = model.state
             let mine = toSync(before, model)
@@ -69,6 +80,7 @@ final class SyncEngine {
             var merged: SyncData? = nil
             for _ in 0..<3 {
                 let remote = try await Subsonic.readSyncData(c)
+                transferred += remote?.text.utf8.count ?? 0
                 let remoteEnv = try remote.map { try decode($0.text) } ?? Self.emptyEnvelope()
                 // Songs the server now knows by a new id are found again by their file path.
                 let current = Dictionary(model.serverSongs.compactMap { s in s.serverPath.map { (s.id, $0) } }, uniquingKeysWith: { a, _ in a })
@@ -80,6 +92,7 @@ final class SyncEngine {
                 let text = try encode(SyncEnvelope(format: 1, rev: remoteEnv.rev + 1, writer: Self.deviceId, data: result))
                 let id = try await Subsonic.writeSyncData(c, id: remote?.id, text: text)
                 let check = try await Subsonic.readSyncData(c)
+                transferred += text.utf8.count * 2
                 if check?.id == id && check?.text == text {
                     merged = result
                     break
@@ -100,7 +113,7 @@ final class SyncEngine {
             }
             Self.lastSynced = Date()
             Self.lastError = nil
-            DebugLog.info("sync", "Synced with the server in \(Int(Date().timeIntervalSince(t0) * 1000)) ms")
+            DebugLog.info("sync", "Synced with the server in \(Int(Date().timeIntervalSince(t0) * 1000)) ms (\(transferred >> 10) KB)")
         } catch {
             Self.lastError = error.localizedDescription
             DebugLog.warn("sync", error.localizedDescription)

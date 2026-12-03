@@ -79,6 +79,7 @@ both. The watch app has none of these screens and is unchanged.
 | Linking songs | Long-press to select | Songs page / playlist / Favorite Songs → Select → tap songs in order → Link in the bar at the bottom. |
 | Now Playing | Full-screen overlay sliding up, background tinted from the cover | Full screen, zooming out of the mini player (iOS 26 zoom transition), blurred cover behind; pull down to close. Same layout and Up Next. |
 | Song to song (gapless) | ExoPlayer, gapless | AVQueuePlayer with the next song loaded behind; the move to it is left to the player (2.1: nothing is reloaded at the change, which caused a stutter in 2.0). Skipping to an already-loaded song uses `advanceToNextItem`. |
+| Syncing plays | 30 s after each song | 2.10: plays and History sync every 15 minutes (library changes still after 30 s), to leave the connection to the music; background saves one at a time, the playing song first |
 | Stats charts | Drawn with Canvas | Swift Charts (`chartXSelection` for dragging). |
 
 ## Same on both
