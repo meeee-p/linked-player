@@ -115,10 +115,10 @@ final class Player {
                             DebugLog.info("player", "Playing \(s), started in \(Int(Date().timeIntervalSince(self.startingAt) * 1000)) ms")
                             self.startingSong = nil
                         }
-                        if let w = self.waitingSince {
+                        if let w = self.waitingSince, Date().timeIntervalSince(w) >= 0.5 {
                             DebugLog.warn("player", "Waited \(String(format: "%.1f", Date().timeIntervalSince(w))) s for data at \(formatTime(self.position)) of \"\(self.current?.title ?? "?")\"")
-                            self.waitingSince = nil
                         }
+                        self.waitingSince = nil
                     } else if status == .waitingToPlayAtSpecifiedRate, self.startingSong == nil, self.position > 1 {
                         if self.waitingSince == nil { self.waitingSince = Date() }
                     }
@@ -293,6 +293,15 @@ final class Player {
         if source == .streaming, let item = av.currentItem, item.status == .readyToPlay {
             let target = CMTime(seconds: t, preferredTimescale: 600)
             let reachable = item.seekableTimeRanges.contains { $0.timeRangeValue.containsTime(target) }
+            // Back to the start (the restart and previous buttons): a fresh stream starts there.
+            if !reachable && t < 1 {
+                let keep = (startedAt, playedSeconds, counted, inHistory, nowPlayingSent)
+                let wasPlaying = isPlaying
+                load(play: wasPlaying)
+                (startedAt, playedSeconds, counted, inHistory, nowPlayingSent) = keep
+                startingSong = nil
+                return
+            }
             if !reachable {
                 seekWhenSaved = t
                 saveCurrentSong()
@@ -328,7 +337,7 @@ final class Player {
         guard let song = current else { return }
         let from = playingFrom ?? song
         let q = streamQuality ?? model.currentQuality
-        StreamCache.preload([from], quality: q, saved: { [weak self] saved in
+        StreamCache.preload([from], quality: q, first: true, saved: { [weak self] saved in
             guard let self, saved.id == from.id, self.current?.id == song.id else { return }
             if let t = self.seekWhenSaved {
                 self.seekWhenSaved = nil

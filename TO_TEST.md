@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.9 · Windows 1.5**
+Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.10 · Windows 1.5**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
@@ -63,6 +63,10 @@ Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.9 · Windows 1.5**
 - [ ] Installing a newer .msi over the old one keeps settings and data.
 
 ## iPhone app
+
+### 2.10
+- [ ] At 320 kbps, the restart / previous button works on a song that's still streaming (it starts it again).
+- [ ] Songs start faster on mobile data: background saves go one at a time, and syncing after every song now waits up to 15 minutes (log: "Synced … (N KB)").
 
 ### 2.9
 - [ ] At 320 kbps, a long song (like "Big Black Square") gets saved within a minute or two (debug log: "Saved … in N s"), then jumping anywhere works. If saving fails, a message says so and the log says why.
