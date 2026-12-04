@@ -646,7 +646,7 @@ final class AppModel {
     func betterServerCopy(_ song: Song) -> Song? {
         guard preferBetterCopy, song.isDevice, currentQuality == .original,
               let details = deviceAudio[song.id], !details.lossless,
-              let server = serverSong(song), Self.losslessSuffixes.contains(server.suffix.lowercased()) else { return nil }
+              let server = serverSong(song), AudioFormat.shared.isLossless(suffix: server.suffix, bitDepth: Int32(server.bitDepth), bitRate: Int32(server.bitRate)) else { return nil }
         return server
     }
 

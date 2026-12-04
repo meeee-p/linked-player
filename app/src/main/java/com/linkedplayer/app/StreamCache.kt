@@ -34,7 +34,7 @@ object StreamCache {
         synchronized(this) {
             cache?.let { return it }
             val dir = File(context.applicationContext.cacheDir, "stream-cache")
-            val maxBytes = RemoteLibrary.cacheSizeMb(context) * 1024L * 1024L
+            val maxBytes = com.linkedplayer.shared.CacheLimit.bytes(RemoteLibrary.cacheSizeMb(context), dir)
             val c = SimpleCache(dir, LeastRecentlyUsedCacheEvictor(maxBytes), StandaloneDatabaseProvider(context.applicationContext))
             cache = c
             return c

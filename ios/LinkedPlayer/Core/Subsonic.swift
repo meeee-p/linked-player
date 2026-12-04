@@ -104,6 +104,44 @@ enum Subsonic {
         return root
     }
 
+    // MARK: Server status
+
+    struct Status: Sendable {
+        var software: String
+        var version: String
+        var songs: Int
+        var folders: Int
+        var lastScan: Date?
+        var scanning: Bool
+        var pingMs: Int
+    }
+
+    /// What the server says about itself (Server tab → Server Status).
+    static func status(_ c: ServerConfig) async throws -> Status {
+        let t0 = Date()
+        let ping = try await call(c, "ping")
+        let pingMs = Int(Date().timeIntervalSince(t0) * 1000)
+        let scan = (try? await call(c, "getScanStatus"))?["scanStatus"] as? [String: Any]
+        let lastText = scan?["lastScan"] as? String ?? ""
+        let type = (ping["type"] as? String) ?? ""
+        return Status(
+            software: type.isEmpty ? "Subsonic server" : type.capitalized,
+            version: ping["serverVersion"] as? String ?? "",
+            songs: scan?["count"] as? Int ?? 0,
+            folders: scan?["folderCount"] as? Int ?? 0,
+            lastScan: isoFormatter.date(from: lastText) ?? isoPlain.date(from: lastText),
+            scanning: scan?["scanning"] as? Bool ?? false,
+            pingMs: pingMs
+        )
+    }
+
+    /// Asks the server to look for new and changed music (Navidrome: admin users only).
+    static func startScan(_ c: ServerConfig) async throws {
+        do { _ = try await call(c, "startScan") } catch let e as SubsonicError {
+            throw SubsonicError(message: "The server didn't start a scan. On Navidrome only admin users can (\(e.message))")
+        }
+    }
+
     // MARK: Library
 
     /// Every song on the server (an empty search returns everything on Navidrome).

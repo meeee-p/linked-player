@@ -241,6 +241,48 @@ object RemoteLibrary {
         return root
     }
 
+    // ---- Server status (Server tab) ----
+
+    /** What the server says about itself: its software and version, songs and folders, last scan. */
+    data class Status(
+        val software: String,
+        val version: String,
+        val apiVersion: String,
+        val songs: Int,
+        val folders: Int,
+        val lastScan: Long,
+        val scanning: Boolean,
+        val pingMs: Long,
+    )
+
+    fun status(context: Context): Status {
+        val c = config(context) ?: throw IOException("Not connected.")
+        val t0 = System.currentTimeMillis()
+        val ping = call(c, "ping", emptyMap())
+        val pingMs = System.currentTimeMillis() - t0
+        val scan = runCatching { call(c, "getScanStatus", emptyMap()).optJSONObject("scanStatus") }.getOrNull()
+        return Status(
+            software = ping.optString("type").replaceFirstChar { it.uppercase() }.ifBlank { "Subsonic server" },
+            version = ping.optString("serverVersion"),
+            apiVersion = ping.optString("version"),
+            songs = scan?.optInt("count") ?: 0,
+            folders = scan?.optInt("folderCount") ?: 0,
+            lastScan = parseDateSec(scan?.optString("lastScan")?.replace(Regex("\\.\\d+"), "")) * 1000,
+            scanning = scan?.optBoolean("scanning") ?: false,
+            pingMs = pingMs,
+        )
+    }
+
+    /** Asks the server to look for new and changed music (Navidrome: admin users only). */
+    fun startScan(context: Context) {
+        val c = config(context) ?: throw IOException("Not connected.")
+        try {
+            call(c, "startScan", emptyMap())
+        } catch (e: IOException) {
+            throw IOException("The server didn't start a scan. On Navidrome only admin users can (${e.message})")
+        }
+    }
+
     // ---- Sync data (see ServerSync) ----
 
     /** The hidden playlist that holds the sync data. Its description is the data; it has no songs. */

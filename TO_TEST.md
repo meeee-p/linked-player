@@ -4,10 +4,15 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.10 · Windows 1.5**
+Current versions: **Android 2.12 · Watch 2.4 · iPhone 2.11 · Windows 1.6**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
+
+### 1.6
+- [ ] Server page → **Server status**: shows Online and how fast it answers, Navidrome and its version, how many songs, when it last scanned. **Scan for new music** starts a scan (your user must be a Navidrome admin), then Sync now brings new songs in.
+- [ ] An ALAC `.m4a` from the server shows **ALAC** (yellow) on the badge, an AAC one shows **AAC**; the quality details say what each means.
+- [ ] Plays and History sync about 15 minutes after a song instead of half a minute (debug log: "Synced with the server"); a new favorite or playlist change still syncs within half a minute.
 
 ### 1.5
 - [ ] The debug log also has: startup settings, library loads (counts and times), server library and sync times, how long each song took to start, links/unlinks and playlist changes, scrobbles sent, downloads, PC folder scans.
@@ -64,6 +69,11 @@ Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.10 · Windows 1.5**
 
 ## iPhone app
 
+### 2.11
+- [ ] Server tab → **Server status**: shows Online and how fast it answers, Navidrome and its version, how many songs, when it last scanned. **Scan for new music** starts a scan (your user must be a Navidrome admin), then Sync now brings new songs in.
+- [ ] An ALAC `.m4a` from the server shows **ALAC** (yellow) on the badge, an AAC one shows **AAC**; the quality details say what each means.
+- [ ] Server tab → Song Cache → **No limit**: songs stay until the iPhone has less than 2 GB free.
+
 ### 2.10
 - [ ] At 320 kbps, the restart / previous button works on a song that's still streaming (it starts it again).
 - [ ] Songs start faster on mobile data: background saves go one at a time, and syncing after every song now waits up to 15 minutes (log: "Synced … (N KB)").
@@ -119,6 +129,13 @@ Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.10 · Windows 1.5**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.12
+- [ ] Server tab → **Server status**: shows Online and how fast it answers, Navidrome and its version, how many songs, when it last scanned. **Scan for new music** starts a scan (your user must be a Navidrome admin), then Sync now brings new songs in.
+- [ ] An ALAC `.m4a` from the server shows **ALAC** (yellow) on the badge, an AAC one shows **AAC**; the quality details say what each means.
+- [ ] Server tab → Song cache → **No limit** (after reopening the app): Songs in the cache says "(no limit)"; songs stay until the phone has less than 2 GB free.
+- [ ] Settings → Watch → Stream cache on the watch → **No limit** reaches the watch at its next sync.
+- [ ] Plays and History sync about 15 minutes after a song instead of half a minute; a new favorite or playlist change still syncs within half a minute.
 
 ### 2.11
 - [ ] The debug log also has: startup settings, library loads (counts and times), server library and sync times, how long each song took to start, how long music waited for data, links/unlinks and playlist changes, scrobbles sent, downloads, Wi-Fi/mobile data changes, app opened/backgrounded.
@@ -194,6 +211,9 @@ Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.10 · Windows 1.5**
 
 ## Watch app
 
+### 2.4
+- [ ] Stream cache "No limit" (set on the phone) works: the watch keeps streamed songs until it has less than 2 GB free.
+
 ### 2.3
 - [ ] The watch's log (inside the phone's Copy debug log) also says when the app opened and how long each song took to start.
 
@@ -214,7 +234,14 @@ Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.10 · Windows 1.5**
 - [ ] Controlling the phone from the watch, and the phone's "Playing on your watch" bar.
 - [ ] Tile, complication and overnight sync.
 
+## Server tools (on the server)
+- [ ] The name check also lists albums with no cover, small covers and tags that don't match the names (copy the new `music_tags.py` next to `check_music_names.py`).
+- [ ] Nightly Navidrome backup (`backup-navidrome` + its timer): `/var/backups/navidrome` gets one copy a day, 7 kept.
+
 ## Confirmed on a device
+- `Upload music.bat` mirrors the PC's Lossless folder to the server (Dec 2026).
+- The file name check runs on the server; nested album folders being flagged is fine (Dec 2026).
+- Navidrome's Report Real Path is on (Dec 2026).
 
 - **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
   its local address works; gapless playback works.

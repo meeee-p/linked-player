@@ -55,7 +55,7 @@ class WatchSyncer(
         val wanted = WatchLibrary.parse(json)
         WatchLibrary.saveList(context, json)
         // The stream cache size chosen on the phone (used the next time the player starts).
-        runCatching { org.json.JSONObject(json).optInt("cacheMb", 0) }.getOrDefault(0).takeIf { it > 0 }?.let { WatchCache.setSizeMb(context, it) }
+        runCatching { org.json.JSONObject(json).optInt("cacheMb", -1) }.getOrDefault(-1).takeIf { it >= 0 }?.let { WatchCache.setSizeMb(context, it) } // 0 = no limit
 
         // 2. Remove songs and covers that aren't wanted any more. A song already here under another
         // file type (copied before as MP3, now copied as it is) is kept, not copied again.

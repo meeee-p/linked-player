@@ -1,0 +1,10 @@
+# Daily copy of Navidrome's database, 7 days kept (tools/backup-navidrome).
+# Install: see SERVER_SETUP.md -> "Backing up Navidrome".
+[Unit]
+Description=Back up Navidrome's database
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/backup-navidrome
+Nice=10
+IOSchedulingClass=idle

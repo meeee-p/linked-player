@@ -270,9 +270,7 @@ object App {
     /** The server copy of a song (itself, for a server song), for streaming, radio and sync. */
     fun serverSong(s: Song): Song? = if (s.isLocal) serverCopyOfLocal[s.id]?.let { serverById[it] } else s
 
-    private val lossless = setOf("flac", "alac", "wav", "aiff", "aif", "ape", "wv", "dsf", "dff")
-
-    fun isLossless(s: Song): Boolean = s.suffix.lowercase() in lossless || (s.suffix.lowercase() == "m4a" && s.bitDepth > 0)
+    fun isLossless(s: Song): Boolean = com.linkedplayer.shared.AudioFormat.isLossless(s.suffix, s.bitDepth, s.bitRate)
 
     /**
      * Play the better copy: a PC song whose file is compressed while the server has it lossless
@@ -308,7 +306,9 @@ object App {
         if (after.plays.size != before.plays.size) recountPlays()
         val snapshot = after
         appScope.launch(Dispatchers.IO) { Files.save(snapshot, LibraryState.serializer(), "library.json") }
-        Sync.syncSoon()
+        val onlyListening = after.copy(plays = emptyList(), history = emptyList()) ==
+            before.copy(plays = emptyList(), history = emptyList())
+        Sync.syncSoon(if (onlyListening) 15 * 60_000L else 30_000L)
     }
 
     /** What server sync merged (no new sync for that). */

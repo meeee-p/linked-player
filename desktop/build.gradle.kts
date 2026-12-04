@@ -14,7 +14,7 @@ plugins {
 kotlin { jvmToolchain(17) }
 
 // The version shown in About; MSI versions must be numbers (major.minor.build).
-val appVersion = "1.5"
+val appVersion = "1.6"
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER") ?: "0"
 
 // Last.fm keys come from the GitHub secrets (or local.properties), never from the repository.

@@ -18,6 +18,8 @@ import kotlin.concurrent.thread
 class Snack(val message: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
 
 private const val SYNC_DELAY_MS = 30_000L
+/** Plays and History alone wait longer: a sync after every song used the connection the music needs. */
+private const val PLAYS_SYNC_DELAY_MS = 15 * 60_000L
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = LibraryStore(app)
@@ -94,26 +96,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Server sync follows changes: a little later, so several quick edits go in one sync.
         ServerSync.load(app)
         LibraryData.onChanged = { main.post { syncWithServer(SYNC_DELAY_MS) } }
-        PlayStats.onPlayRecorded = { main.post { syncWithServer(SYNC_DELAY_MS) } }
+        PlayStats.onPlayRecorded = { main.post { syncWithServer(PLAYS_SYNC_DELAY_MS) } }
         PlayHistory.onCleared = { syncWithServer(SYNC_DELAY_MS) }
     }
 
     // ---- Server sync (see ServerSync) ----
 
-    private val syncRunnable = Runnable { syncWithServer() }
+    private val syncRunnable = Runnable { syncDueAt = 0L; syncWithServer() }
+    private var syncDueAt = 0L
 
     /**
-     * Syncs favorites, playlists, links, plays and History with the server, now or after [delayMs]
-     * (a later request replaces an earlier waiting one). Main thread.
+     * Syncs favorites, playlists, links, plays and History with the server, now or after [delayMs].
+     * A sync already due sooner is kept (so a play doesn't push back a library change). Main thread.
      */
     fun syncWithServer(delayMs: Long = 0) {
         val ctx = getApplication<Application>()
-        main.removeCallbacks(syncRunnable)
-        if (!songsLoaded || RemoteLibrary.config(ctx) == null || !ServerSync.enabled(ctx)) return
         if (delayMs > 0) {
+            val due = System.currentTimeMillis() + delayMs
+            if (syncDueAt in 1..due) return
+            main.removeCallbacks(syncRunnable)
+            if (!songsLoaded || RemoteLibrary.config(ctx) == null || !ServerSync.enabled(ctx)) return
+            syncDueAt = due
             main.postDelayed(syncRunnable, delayMs)
             return
         }
+        main.removeCallbacks(syncRunnable)
+        syncDueAt = 0L
+        if (!songsLoaded || RemoteLibrary.config(ctx) == null || !ServerSync.enabled(ctx)) return
         if (ServerSync.syncing) {
             main.postDelayed(syncRunnable, 5_000)
             return

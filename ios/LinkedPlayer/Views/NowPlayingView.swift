@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import MediaPlayer
+import LinkedCore
 
 /// Now Playing, laid out like Apple Music: the cover fills the top, then title, progress (with the
 /// quality badge and source pill between the times), controls, a low-key volume bar and AirPlay /
@@ -547,7 +548,6 @@ struct QualityBadge: View {
     }
 }
 
-private let lossless: Set<String> = ["flac", "alac", "wav", "aiff", "aif", "ape", "wv"]
 
 /// "16/44.1" from a bit depth and sample rate.
 private func depthRate(_ bits: Int, _ rate: Int) -> String? {
@@ -566,9 +566,9 @@ func qualityLabel(_ song: Song, _ quality: StreamQuality?, _ details: AudioDetai
         let color: Color = q.kbps >= 256 ? .green : (q.kbps >= 160 ? .orange : .red)
         return ("MP3 · \(q.kbps)", color)
     }
-    let format = song.suffix.isEmpty ? "Audio" : song.suffix.uppercased()
-    if lossless.contains(song.suffix.lowercased()) || (song.suffix.lowercased() == "m4a" && song.bitDepth > 0) {
-        var text = format == "M4A" ? "ALAC" : format
+    let format = AudioFormat.shared.codec(suffix: song.suffix, bitDepth: Int32(song.bitDepth), bitRate: Int32(song.bitRate))
+    if AudioFormat.shared.isLossless(suffix: song.suffix, bitDepth: Int32(song.bitDepth), bitRate: Int32(song.bitRate)) {
+        var text = format
         if song.bitDepth > 0 && song.sampleRate > 0 { text += " · \(song.bitDepth)/\(song.sampleRate % 1000 == 0 ? "\(song.sampleRate / 1000)" : String(format: "%.1f", Double(song.sampleRate) / 1000))" }
         return (text, .yellow)
     }
@@ -580,12 +580,12 @@ func qualityLabel(_ song: Song, _ quality: StreamQuality?, _ details: AudioDetai
 func qualityDetails(_ song: Song, _ quality: StreamQuality?, _ details: AudioDetails? = nil, betterCopy: Bool = false) -> String {
     var lines: [String] = []
     if let d = details {
-        lines.append("Format: \(d.codec)\(d.lossless ? " (lossless)" : "")")
+        lines.append(AudioFormat.shared.describe(codec: d.codec))
         if d.kbps > 0 { lines.append("Bit rate: \(d.kbps) kbps") }
         if d.sampleRate > 0 { lines.append("Sample rate: \(d.sampleRate) Hz") }
         if d.bitDepth > 0 { lines.append("Bit depth: \(d.bitDepth)-bit") }
     } else {
-        lines.append("File: \(song.suffix.isEmpty ? "unknown" : song.suffix.uppercased())")
+        lines.append(AudioFormat.shared.describe(codec: AudioFormat.shared.codec(suffix: song.suffix, bitDepth: Int32(song.bitDepth), bitRate: Int32(song.bitRate))))
         if song.bitRate > 0 { lines.append("Bit rate: \(song.bitRate) kbps") }
         if song.sampleRate > 0 { lines.append("Sample rate: \(song.sampleRate) Hz") }
         if song.bitDepth > 0 { lines.append("Bit depth: \(song.bitDepth)-bit") }

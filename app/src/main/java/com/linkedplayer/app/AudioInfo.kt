@@ -166,13 +166,8 @@ object AudioInfoReader {
     /** A streamed song: the server's file details, or the converted stream if a lower quality is set. */
     private fun remote(context: Context, song: Song): AudioInfo? {
         val t = RemoteLibrary.track(context, song.id) ?: return null
-        val suffix = t.suffix.lowercase()
-        val codec = when (suffix) {
-            "mp3" -> "MP3"; "m4a", "aac", "mp4" -> "AAC"; "opus" -> "Opus"; "ogg", "oga" -> "Vorbis"
-            "flac" -> "FLAC"; "alac" -> "ALAC"; "wav" -> "WAV"; "aif", "aiff" -> "AIFF"; "wv" -> "WavPack"; "ape" -> "APE"
-            else -> suffix.uppercase()
-        }
-        val lossless = suffix in setOf("flac", "alac", "wav", "aif", "aiff", "wv", "ape")
+        val codec = com.linkedplayer.shared.AudioFormat.codec(t.suffix, t.bitDepth, t.bitRate)
+        val lossless = com.linkedplayer.shared.AudioFormat.isLossless(t.suffix, t.bitDepth, t.bitRate)
         val rate = if (t.sampleRate > 0) t.sampleRate else 44_100
         val quality = RemoteLibrary.currentQuality(context)
         if (quality != StreamQuality.Original && (lossless || t.bitRate > quality.kbps)) {

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Backs up Navidrome's database once a day and keeps the last 7 days (one copy per day).
+#
+# navidrome.db holds the hidden "Linked Player …" playlists, so it's the one copy of your
+# playlists, favorites, links, play history and the Last.fm history parts. Losing it loses all of
+# that on every device. Run by navidrome-backup.timer (see SERVER_SETUP.md → "Backing up
+# Navidrome"), as root so it can read /var/lib/navidrome.
+#
+# Settings (optional) in /etc/linked-player/backup.conf:
+#   DB=/var/lib/navidrome/navidrome.db          # Navidrome's database
+#   DEST=/var/backups/navidrome                 # where the copies go (another disk is better)
+#   KEEP=7                                      # how many days to keep
+#   NOTIFY="https://ntfy.sh/your-secret-topic"  # phone notification if it fails or the disk is nearly full
+#   MIN_FREE_PERCENT=10                         # warn when the music or backup disk has less free
+#   MUSIC=/home/you/Music                       # the music disk to watch (optional)
+set -u
+CONF=/etc/linked-player/backup.conf
+[ -f "$CONF" ] && . "$CONF"
+DB="${DB:-/var/lib/navidrome/navidrome.db}"
+DEST="${DEST:-/var/backups/navidrome}"
+KEEP="${KEEP:-7}"
+MIN_FREE_PERCENT="${MIN_FREE_PERCENT:-10}"
+
+notify() {
+  [ -n "${NOTIFY:-}" ] && curl -fsS -m 15 -H "Title: Music server" -H "Tags: warning" -d "$1" "$NOTIFY" >/dev/null || true
+  echo "$1" >&2
+}
+
+mkdir -p "$DEST"
+today="$(date +%F)"
+out="$DEST/navidrome-$today.db"
+if [ ! -f "$DB" ]; then
+  notify "Navidrome backup failed: no database at $DB."
+  exit 1
+fi
+
+# A consistent copy even while Navidrome is running (SQLite's online backup), then compressed.
+tmp="$out.tmp"
+rm -f "$tmp"
+if command -v sqlite3 >/dev/null; then
+  sqlite3 "$DB" ".backup '$tmp'" || { notify "Navidrome backup failed (sqlite3 .backup)."; rm -f "$tmp"; exit 1; }
+  sqlite3 "$tmp" "PRAGMA integrity_check;" | grep -qx ok || { notify "Navidrome backup failed: the copy didn't pass its check."; rm -f "$tmp"; exit 1; }
+else
+  cp "$DB" "$tmp" || { notify "Navidrome backup failed (copy)."; rm -f "$tmp"; exit 1; }
+fi
+mv -f "$tmp" "$out"
+gzip -f "$out"
+echo "Saved $out.gz ($(du -h "$out.gz" | cut -f1))"
+
+# Keep the newest $KEEP days (one file per day; a second run the same day replaces that day's).
+ls -1 "$DEST"/navidrome-*.db.gz 2>/dev/null | sort -r | tail -n +"$((KEEP + 1))" | xargs -r rm -f
+
+# Disk space: warn before the music or backup disk fills up.
+for dir in "$DEST" "${MUSIC:-}" "$(dirname "$DB")"; do
+  [ -n "$dir" ] && [ -d "$dir" ] || continue
+  used="$(df --output=pcent "$dir" | tail -1 | tr -dc 0-9)"
+  if [ -n "$used" ] && [ "$((100 - used))" -lt "$MIN_FREE_PERCENT" ]; then
+    notify "Disk nearly full: $dir has $((100 - used))% free."
+  fi
+done

@@ -67,8 +67,10 @@ internal fun CacheSongsDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     else -> {
                         val total = list.sumOf { it.bytes }
                         Text(
-                            "${songCount(list.size)} · ${sizeText(total)} of ${sizeText(vm.server.cacheSizeMb * 1024L * 1024L)}. " +
-                                "These are temporary copies of streamed songs, not downloads. When the cache is full, " +
+                            "${songCount(list.size)} · ${sizeText(total)}" +
+                                (if (vm.server.cacheSizeMb == 0) " (no limit). " else " of ${sizeText(vm.server.cacheSizeMb * 1024L * 1024L)}. ") +
+                                "These are temporary copies of streamed songs, not downloads. When the cache is full " +
+                                "(with no limit: when the phone has less than 2 GB free), " +
                                 "the songs you played longest ago make room automatically.",
                             color = Secondary, fontSize = 13.sp,
                             modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp).animateContentSize()
