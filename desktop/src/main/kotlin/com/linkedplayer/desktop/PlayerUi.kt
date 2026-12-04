@@ -163,7 +163,7 @@ fun QualityLine(s: Song) {
     var details by remember { mutableStateOf(false) }
     val from = Player.playingFrom ?: s
     val text = buildString {
-        append(com.linkedplayer.shared.AudioFormat.codec(from.suffix, from.bitDepth, from.bitRate))
+        append(from.suffix.uppercase().ifBlank { "Audio" })
         if (Player.streamQuality != null && Player.streamQuality != StreamQuality.Original) { clear(); append("MP3 · ${Player.streamQuality!!.kbps}") }
         else if (from.bitDepth > 0 && from.sampleRate > 0) append(" · ${from.bitDepth}/${from.sampleRate / 1000.0}".replace(".0", ""))
         else if (from.bitRate > 0) append(" · ${from.bitRate}")
@@ -186,7 +186,7 @@ fun QualityLine(s: Song) {
         title = { Text("Audio Quality") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(com.linkedplayer.shared.AudioFormat.describe(com.linkedplayer.shared.AudioFormat.codec(from.suffix, from.bitDepth, from.bitRate)))
+                Text("File: ${from.suffix.uppercase()}" + if (App.isLossless(from)) " (lossless)" else "")
                 if (from.bitRate > 0) Text("Bit rate: ${from.bitRate} kbps")
                 if (from.sampleRate > 0) Text("Sample rate: ${from.sampleRate} Hz")
                 if (from.bitDepth > 0) Text("Bit depth: ${from.bitDepth}-bit")

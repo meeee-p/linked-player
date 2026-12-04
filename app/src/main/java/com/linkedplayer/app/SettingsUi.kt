@@ -378,7 +378,7 @@ private fun WatchPage(vm: AppViewModel) {
     )
     SectionHeader("Stream cache on the watch")
     SettingsCard {
-        listOf(500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB", 0 to "No limit").forEachIndexed { i, (mb, label) ->
+        listOf(500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB").forEachIndexed { i, (mb, label) ->
             CheckRow(label, selected = vm.watch.cacheMb == mb, divider = i > 0) { vm.watch.changeCacheMb(mb) }
         }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
@@ -388,8 +388,7 @@ private fun WatchPage(vm: AppViewModel) {
     }
     Text(
         "Songs the watch streams are kept on it as they play (500 MB is about 120 songs), so playing them " +
-            "again uses no data and works offline. When it's full, the songs played longest ago make room " +
-            "(with No limit: when the watch has less than 2 GB free). " +
+            "again uses no data and works offline. When it's full, the songs played longest ago make room. " +
             "These aren't the copied songs above, which always stay. A new size applies the next time the watch's player starts.",
         fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
@@ -686,8 +685,6 @@ private fun ServerSection(vm: AppViewModel) {
         }
     }
 
-    ServerStatusSection(vm)
-
     val ctx = LocalContext.current
     var syncOn by remember { mutableStateOf(ServerSync.enabled(ctx)) }
     SectionHeader("Sync")
@@ -873,7 +870,7 @@ private fun ServerSection(vm: AppViewModel) {
     SectionHeader("Song cache")
     var showCacheSongs by remember { mutableStateOf(false) }
     SettingsCard {
-        listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB", 0 to "No limit").forEachIndexed { i, (mb, label) ->
+        listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB").forEachIndexed { i, (mb, label) ->
             CheckRow(label, selected = vm.server.cacheSizeMb == mb, divider = i > 0) { vm.server.changeCacheSize(mb) }
         }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
@@ -896,7 +893,6 @@ private fun ServerSection(vm: AppViewModel) {
     Text(
         "Songs you've played or loaded ahead stay in the cache on your phone (these aren't downloads), so replaying them uses no data. " +
             "When the cache is full, the songs you played longest ago are removed to make room, so streaming never gets stuck. " +
-            "No limit keeps everything until the phone has less than 2 GB free. " +
             "A new size applies the next time the app opens.",
         fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
@@ -994,56 +990,4 @@ private fun CheckRow(label: String, selected: Boolean, divider: Boolean, onClick
             }
         }
     }
-}
-
-/** Server tab → Server status: what the server is, how big the library is, when it last scanned. */
-@Composable
-private fun ServerStatusSection(vm: AppViewModel) {
-    LaunchedEffect(vm.server.address) { vm.server.refreshStatus() }
-    val st = vm.server.serverStatus
-    SectionHeader("Server status")
-    SettingsCard {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            val err = vm.server.serverStatusError
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(if (err == null && st != null) Color(0xFF34C759) else if (err != null) Color(0xFFFF3B30) else Secondary))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    when {
-                        err != null -> "Not reachable"
-                        st == null -> "Checking…"
-                        else -> "Online · answers in ${st.pingMs} ms"
-                    },
-                    fontSize = 17.sp, modifier = Modifier.weight(1f)
-                )
-                if (vm.server.checkingStatus) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            }
-            if (err != null) Text(err, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
-            if (st != null) {
-                val lines = listOfNotNull(
-                    "${st.software} ${st.version}".trim(),
-                    if (st.songs > 0) "${songCount(st.songs)} on the server" + (if (st.folders > 0) " in ${st.folders} folders" else "") else null,
-                    when {
-                        st.scanning -> "Scanning for new music now…"
-                        st.lastScan > 0 -> "Last scanned " + playedAgo(st.lastScan)
-                        else -> null
-                    },
-                )
-                lines.forEach { Text(it, fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 2.dp)) }
-            }
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
-        Row(Modifier.fillMaxWidth().clickable { vm.server.refreshStatus() }.padding(horizontal = 16.dp, vertical = 13.dp)) {
-            Text("Check again", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
-        Row(Modifier.fillMaxWidth().clickable { vm.server.startScan() }.padding(horizontal = 16.dp, vertical = 13.dp)) {
-            Text("Scan for new music", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-    Text(
-        "Scan for new music asks the server to look for songs you've uploaded (admin users only). " +
-            "Then use Sync now above to bring them into the app.",
-        fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
-    )
 }

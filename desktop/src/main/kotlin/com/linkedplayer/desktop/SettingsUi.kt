@@ -89,7 +89,6 @@ fun ServerPage() {
             }
             App.libraryStatus?.let { Text(it, fontSize = 13.sp, color = Secondary) }
         }
-        ServerStatusCard(c)
         Card("Sync", footer = "Favorites, playlists, links, play counts and History stay the same as on your phones. They're kept on your server in a hidden playlist called “${Subsonic.SYNC_PLAYLIST}”.") {
             SwitchRow("Keep in sync through the server", checked = Sync.enabled) { Sync.changeEnabled(it) }
             if (Sync.enabled) {
@@ -119,50 +118,6 @@ fun ServerPage() {
             StreamQuality.entries.forEach { q -> RadioRow(if (q == StreamQuality.Original) "Original (as on the server)" else "MP3 ${q.label}", Downloads.quality == q) { Downloads.changeQuality(q) } }
         }
         Spacer(Modifier.height(24.dp))
-    }
-}
-
-/** Server page → Server Status: is it up, what it is, how much music, when it last scanned. */
-@Composable
-private fun ServerStatusCard(c: ServerConfig) {
-    var status by remember { mutableStateOf<Subsonic.Status?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var checking by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    fun check() {
-        if (checking) return
-        checking = true
-        scope.launch {
-            try { status = Subsonic.status(c); error = null } catch (e: Exception) { error = e.message ?: "Couldn't reach the server." }
-            checking = false
-        }
-    }
-    LaunchedEffect(c) { check() }
-    Card("Server Status", footer = "Scan for New Music asks the server to look for songs you've uploaded (admin users only). Then Sync Now brings them in.") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(when { error != null -> Color(0xFFFF3B30); status != null -> Color(0xFF34C759); else -> Secondary }))
-            Spacer(Modifier.width(8.dp))
-            Text(when { error != null -> "Not reachable"; status == null -> "Checking…"; else -> "Online · answers in ${status!!.pingMs} ms" }, modifier = Modifier.weight(1f))
-            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        }
-        error?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
-        status?.let { st ->
-            Text("${st.software} ${st.version}".trim(), fontSize = 13.sp, color = Secondary)
-            if (st.songs > 0) Text("${songCount(st.songs)} on the server" + (if (st.folders > 0) " in ${st.folders} folders" else ""), fontSize = 13.sp, color = Secondary)
-            if (st.scanning) Text("Scanning for new music now…", fontSize = 13.sp, color = Secondary)
-            else if (st.lastScan > 0) Text("Last scanned " + agoText(st.lastScan), fontSize = 13.sp, color = Secondary)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { check() }) { Text("Check Again") }
-            TextButton(onClick = {
-                scope.launch {
-                    note = try { Subsonic.startScan(c); DebugLog.info("server", "Asked the server to scan"); "Scanning the server's music…" } catch (e: Exception) { e.message }
-                    kotlinx.coroutines.delay(3_000); check()
-                }
-            }) { Text("Scan for New Music") }
-        }
-        note?.let { Text(it, fontSize = 13.sp, color = Secondary) }
     }
 }
 

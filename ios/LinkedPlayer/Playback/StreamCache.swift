@@ -136,17 +136,11 @@ enum StreamCache {
     static var usedMB: Int { files().reduce(0) { $0 + $1.size } >> 20 }
     static var count: Int { files().count }
 
-    /// Removes the least recently played files until the cache fits. With no limit (0), until the
-    /// iPhone has at least 2 GB free.
+    /// Removes the least recently played files until the cache fits.
     static func trim() {
         var all = files().sorted { $0.date < $1.date }
         var total = all.reduce(0) { $0 + $1.size }
-        var limit = limitMB << 20
-        if limitMB == 0 {
-            let values = try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            let free = Int(values?.volumeAvailableCapacityForImportantUsage ?? Int64(1) << 40)
-            limit = max(256 << 20, total + free - (2 << 30))
-        }
+        let limit = limitMB << 20
         while total > limit, let oldest = all.first {
             try? FileManager.default.removeItem(at: oldest.url)
             total -= oldest.size

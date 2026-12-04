@@ -33,7 +33,6 @@ struct ServerView: View {
                     if let s = model.libraryStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
                     Button("Disconnect", role: .destructive) { model.disconnect() }
                 }
-                ServerStatusSection(config: c)
                 Section {
                     Toggle("Keep in sync through the server", isOn: $syncOn)
                         .onChange(of: syncOn) { _, on in
@@ -62,7 +61,7 @@ struct ServerView: View {
                 }
                 Section {
                     Picker("Cache size", selection: $cacheMB) {
-                        ForEach([500, 1024, 2048, 5120, 0], id: \.self) { mb in Text(mb == 0 ? "No limit" : mb < 1024 ? "\(mb) MB" : "\(mb / 1024) GB").tag(mb) }
+                        ForEach([500, 1024, 2048, 5120], id: \.self) { mb in Text(mb < 1024 ? "\(mb) MB" : "\(mb / 1024) GB").tag(mb) }
                     }
                     .onChange(of: cacheMB) { _, mb in StreamCache.limitMB = mb; cacheNote = cacheText() }
                     Button("Clear Cache", role: .destructive) { StreamCache.clear(); cacheNote = cacheText() }
@@ -70,7 +69,7 @@ struct ServerView: View {
                 } header: {
                     Text("Song Cache")
                 } footer: {
-                    Text("The next songs in Up Next are saved ahead of time, so they start at once and play again without using data. The oldest go first when it's full (with No limit: when the iPhone has less than 2 GB free).")
+                    Text("The next songs in Up Next are saved ahead of time, so they start at once and play again without using data. The oldest go first when it's full.")
                 }
                 Section {
                     Toggle("Hide server copies of iPhone songs", isOn: $model.hideCopies)
@@ -141,62 +140,6 @@ struct ServerView: View {
 }
 
 // MARK: Last.fm (in Settings)
-
-/// Server tab → Server Status: is it up, what it is, how much music, when it last scanned.
-struct ServerStatusSection: View {
-    let config: ServerConfig
-    @State private var status: Subsonic.Status?
-    @State private var error: String?
-    @State private var checking = false
-    @State private var note: String?
-
-    var body: some View {
-        Section {
-            HStack {
-                Circle().fill(error != nil ? Color.red : (status != nil ? Color.green : Color.secondary)).frame(width: 10, height: 10)
-                Text(error != nil ? "Not reachable" : status.map { "Online · answers in \($0.pingMs) ms" } ?? "Checking…")
-                Spacer()
-                if checking { ProgressView() }
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-            if let st = status {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(st.software) \(st.version)")
-                    if st.songs > 0 { Text("\(songCount(st.songs)) on the server" + (st.folders > 0 ? " in \(st.folders) folders" : "")) }
-                    if st.scanning { Text("Scanning for new music now…") }
-                    else if let d = st.lastScan { Text("Last scanned " + agoText(d)) }
-                }
-                .font(.footnote).foregroundStyle(.secondary)
-            }
-            Button("Check Again") { Task { await check() } }
-            Button("Scan for New Music") {
-                Task {
-                    do {
-                        try await Subsonic.startScan(config)
-                        DebugLog.info("server", "Asked the server to scan")
-                        note = "Scanning the server's music…"
-                    } catch { note = (error as? SubsonicError)?.message ?? error.localizedDescription }
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                    await check()
-                }
-            }
-            if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-        } header: {
-            Text("Server Status")
-        } footer: {
-            Text("Scan for New Music asks the server to look for songs you've uploaded (admin users only). Then Sync Now brings them in.")
-        }
-        .task(id: config.url) { await check() }
-    }
-
-    private func check() async {
-        if checking { return }
-        checking = true
-        do { status = try await Subsonic.status(config); error = nil }
-        catch { self.error = (error as? SubsonicError)?.message ?? error.localizedDescription }
-        checking = false
-    }
-}
 
 struct LastFmView: View {
     @Environment(LastFmClient.self) private var lastfm

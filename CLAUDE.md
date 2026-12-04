@@ -718,26 +718,9 @@ its log (`WearPaths.WATCH_GET_LOG`, answered by `WatchListener`, newest 90 KB). 
 that can fail in a way the owner would report, log it (`DebugLog.warn/error`) with the song title
 and position where it helps.
 
-## Added in Android 2.12 / iPhone 2.11 / Windows 1.6 / watch 2.4 (Dec 2026)
-
-- **Bandwidth:** plays and History alone sync 15 minutes later (`PLAYS_SYNC_DELAY_MS` in
-  `AppViewModel`, `Sync.syncSoon(afterMs)` on Windows, iPhone since 2.10); a sync already due
-  sooner is kept, so library changes still go within 30 s.
-- **Cache "No limit"** (`CacheLimit` in :shared, size 0 = up to the device's free space minus 2 GB,
-  read when the cache opens; phone, watch, iPhone `StreamCache.trim`). Windows has no song cache.
-- **Server status** (Server tab on every app): `ping` (software, version, answer time) +
-  `getScanStatus` (songs, folders, last scan), and **Scan for new music** (`startScan`, admins only).
-  Navidrome doesn't report disk space.
-- **ALAC vs AAC:** `AudioFormat` (:core, tested) names a server file's codec from suffix + bit depth
-  + bit rate (an `.m4a` with a bit depth or > 400 kbps is ALAC) and describes it in plain words for
-  the quality details; used by all three apps.
-- **Server tools:** `tools/music_tags.py` (pure-Python tag/art reader) lets the name check flag
-  missing/small/huge cover art and tags that don't match the names (`--no-art`, `--no-tags`);
-  `tools/backup-navidrome` + `tools/systemd/navidrome-backup.{service,timer}` keep 7 daily copies
-  of `navidrome.db` (sqlite3 `.backup`, integrity check, ntfy warnings, low-disk warning).
-
 ## Ideas the owner has discussed but not asked for yet
 
+- Detecting ALAC vs AAC for server `.m4a` files from the server's content type.
 - Adding the curl/createAdmin method and a "surviving power cuts" section to `SERVER_SETUP.md`.
 - Watch: Last.fm "now playing" from the watch.
 - Feature suggestions from the earlier list the owner skipped (for now): Apple Music-style lyrics,

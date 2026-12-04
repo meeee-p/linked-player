@@ -53,19 +53,10 @@ object Sync {
         lastSynced = 0; lastError = null
     }
 
-    private var pendingAt = 0L
-
-    /**
-     * Syncs a while after a change, so several quick edits go in one sync: half a minute for
-     * library changes, 15 minutes when only plays and History changed (a sync after every song
-     * used the connection the music needs). A sync already due sooner is kept.
-     */
-    fun syncSoon(afterMs: Long = 30_000) {
-        val due = System.currentTimeMillis() + afterMs
-        if (pending?.isActive == true && pendingAt <= due) return
+    /** About half a minute after a change, so several quick edits go in one sync. */
+    fun syncSoon() {
         pending?.cancel()
-        pendingAt = due
-        pending = appScope.launch { delay(afterMs); sync() }
+        pending = appScope.launch { delay(30_000); sync() }
     }
 
     suspend fun sync() {
