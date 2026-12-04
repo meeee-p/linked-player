@@ -233,6 +233,44 @@ folder they'd show up as duplicate songs. The cache is the way it keeps converte
 Opus needs Navidrome's "opus" conversion, which is there by default, and `ffmpeg` with libopus
 (Arch's `ffmpeg` has it).
 
+## The hard drive going to sleep
+
+A sleeping drive takes 5 to 10 seconds to spin up, so the first song after a quiet spell waits.
+`hdparm` sets how long the drive stays idle before it sleeps.
+
+```sh
+sudo pacman -S hdparm smartmontools
+lsblk -o NAME,SIZE,ROTA,MODEL          # ROTA 1 = a spinning drive; note its name (sda, sdb…)
+sudo hdparm -C /dev/sda                # "active/idle" = spinning, "standby" = asleep
+sudo hdparm -B /dev/sda                # power management level (APM), if the drive has one
+```
+
+Try a setting (lasts until the next reboot):
+
+```sh
+sudo hdparm -B 254 -S 242 /dev/sda     # sleep after 1 hour idle
+```
+
+- **`-S`** is the idle time before sleeping: `0` = never; `1`–`240` = that many × 5 seconds
+  (`120` = 10 min, `240` = 20 min); `241`–`251` = (n − 240) × 30 minutes (`242` = 1 hour,
+  `244` = 2 hours).
+- **`-B`** is the drive's own power saving: `1`–`127` let it spin down by itself, `128`–`254`
+  don't (`254` = least saving), `255` turns it off. Some drives don't have it ("not supported" is
+  fine).
+
+To keep it after reboots, a udev rule applies it whenever the drive appears (all spinning drives;
+change the numbers as you like):
+
+```sh
+echo 'ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", RUN+="/usr/bin/hdparm -B 254 -S 242 /dev/%k"' | sudo tee /etc/udev/rules.d/69-hdparm.rules
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
+Drives in a USB enclosure often ignore `hdparm`. Western Digital Green/Blue drives also park their
+heads after 8 seconds on their own (a separate timer, changed with `idle3ctl` from `idle3-tools`).
+Check what happens with `sudo smartctl -A /dev/sda` (`Start_Stop_Count`, `Load_Cycle_Count`) today
+and in a few days: big jumps mean it's still sleeping or parking a lot.
+
 ## Checking file names
 
 Linked Player finds a song again by its file path when Navidrome gives it a new id (after a rescan
