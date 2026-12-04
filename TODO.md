@@ -8,6 +8,11 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **Opus 192 as a streaming quality?** Android, the watch and Windows can play Opus; the iPhone
+      can't (Apple's player doesn't play the Ogg Opus files Navidrome makes), so it stays on MP3.
+      Add "Opus 192 kbps" to the quality choices on Android/Windows (and the watch's copies)?
+- [ ] **Run `tools/prepare_converted.py`** after raising Navidrome's TranscodingCacheSize
+      (SERVER_SETUP.md → "Converting the library ahead of time").
 - [ ] **Set up the file name check after uploads** on the server (SERVER_SETUP.md → "Checking new
       music automatically"): the watcher service and/or the Windows "Check music" shortcut;
       optional phone notifications with ntfy. It now also checks cover art and tags: copy
@@ -20,8 +25,8 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 ## Asked for on Dec 4 (being built)
 Each moves to TO_TEST.md as it's released.
 
-- [ ] **Other one-platform features on the rest**, where they make sense (e.g. the iPhone's
-      one-artist filter, now on the iPhone; Windows next).
+- [ ] **Other one-platform features on the rest**, where they make sense (the one-artist filter
+      is now on the iPhone too; Windows next).
 - [ ] **EQ per headphones on the iPhone:** iOS doesn't let an app apply its own EQ to every output
       the same way; left out for now (the iPhone app has no EQ yet).
 - [ ] **Favorites and playlists on Navidrome itself** (Subsonic stars and real playlists), as a copy

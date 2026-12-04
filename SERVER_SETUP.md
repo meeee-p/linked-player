@@ -204,6 +204,73 @@ song's id when its file is renamed or moved, as long as its tags don't change, s
 links keep it. Older versions give it a new id; the apps then show it under "N songs can't be
 found" in playlists. Check with `navidrome --version` (the owner's server runs 0.64, so renames are safe).
 
+## Converting the library ahead of time
+
+When an app streams a lower quality (320 kbps MP3, say), Navidrome converts the FLAC while you
+listen. It can keep every converted song in its **transcoding cache**, so the next time it's
+sent straight away. `tools/prepare_converted.py` fills that cache for the whole library at once.
+(Navidrome can't use MP3 or Opus files you make yourself as versions of your FLACs: in the music
+folder they'd show up as duplicate songs. The cache is the way it keeps converted copies.)
+
+1. Make the cache big enough. The script tells you the size before it starts (roughly 140 MB per
+   hour of music for MP3 320, 85 MB for Opus 192). In `/etc/navidrome/navidrome.toml`:
+   ```toml
+   TranscodingCacheSize = "80GB"
+   ```
+   then `sudo systemctl restart navidrome`. The cache lives in Navidrome's data folder
+   (`/var/lib/navidrome/cache`); check there's room with `df -h /var/lib/navidrome`.
+2. Run it on the server (it talks to Navidrome directly, not over the internet), inside `tmux`
+   or `screen` so it keeps going if you disconnect:
+   ```sh
+   curl -LO https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/prepare_converted.py
+   python3 prepare_converted.py --user YOUR_NAVIDROME_USER                    # MP3 320 + Opus 192
+   python3 prepare_converted.py --user YOUR_NAVIDROME_USER --formats mp3:320  # MP3 only
+   ```
+   It asks for your password, shows the space needed and asks before starting. Converting takes
+   a while (it uses two CPU cores; `--workers 4` for more); running it again is quick, so run it
+   after adding new music too.
+
+Opus needs Navidrome's "opus" conversion, which is there by default, and `ffmpeg` with libopus
+(Arch's `ffmpeg` has it).
+
+## The hard drive going to sleep
+
+A sleeping drive takes 5 to 10 seconds to spin up, so the first song after a quiet spell waits.
+`hdparm` sets how long the drive stays idle before it sleeps.
+
+```sh
+sudo pacman -S hdparm smartmontools
+lsblk -o NAME,SIZE,ROTA,MODEL          # ROTA 1 = a spinning drive; note its name (sda, sdb…)
+sudo hdparm -C /dev/sda                # "active/idle" = spinning, "standby" = asleep
+sudo hdparm -B /dev/sda                # power management level (APM), if the drive has one
+```
+
+Try a setting (lasts until the next reboot):
+
+```sh
+sudo hdparm -B 254 -S 242 /dev/sda     # sleep after 1 hour idle
+```
+
+- **`-S`** is the idle time before sleeping: `0` = never; `1`–`240` = that many × 5 seconds
+  (`120` = 10 min, `240` = 20 min); `241`–`251` = (n − 240) × 30 minutes (`242` = 1 hour,
+  `244` = 2 hours).
+- **`-B`** is the drive's own power saving: `1`–`127` let it spin down by itself, `128`–`254`
+  don't (`254` = least saving), `255` turns it off. Some drives don't have it ("not supported" is
+  fine).
+
+To keep it after reboots, a udev rule applies it whenever the drive appears (all spinning drives;
+change the numbers as you like):
+
+```sh
+echo 'ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", RUN+="/usr/bin/hdparm -B 254 -S 242 /dev/%k"' | sudo tee /etc/udev/rules.d/69-hdparm.rules
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
+Drives in a USB enclosure often ignore `hdparm`. Western Digital Green/Blue drives also park their
+heads after 8 seconds on their own (a separate timer, changed with `idle3ctl` from `idle3-tools`).
+Check what happens with `sudo smartctl -A /dev/sda` (`Start_Stop_Count`, `Load_Cycle_Count`) today
+and in a few days: big jumps mean it's still sleeping or parking a lot.
+
 ## Checking file names
 
 Linked Player finds a song again by its file path when Navidrome gives it a new id (after a rescan
