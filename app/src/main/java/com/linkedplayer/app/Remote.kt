@@ -404,8 +404,9 @@ object RemoteLibrary {
     fun writeCopiedPlaylist(context: Context, w: com.linkedplayer.shared.NavidromeMirror.Write) {
         val c = config(context) ?: throw IOException("No server set up.")
         val songs = w.songs.map { "songId" to it }
-        if (w.serverId != null) {
-            call(c, "createPlaylist", mapOf("playlistId" to w.serverId), post = true, multi = songs)
+        val serverId = w.serverId
+        if (serverId != null) {
+            call(c, "createPlaylist", mapOf("playlistId" to serverId), post = true, multi = songs)
             return
         }
         val id = call(c, "createPlaylist", mapOf("name" to w.name), post = true, multi = songs)

@@ -286,8 +286,9 @@ object Subsonic {
 
     suspend fun writeCopiedPlaylist(c: ServerConfig, w: com.linkedplayer.shared.NavidromeMirror.Write) {
         val songs = w.songs.map { "songId" to it }
-        if (w.serverId != null) {
-            callWith(c, "createPlaylist", mapOf("playlistId" to w.serverId), true, songs)
+        val serverId = w.serverId
+        if (serverId != null) {
+            callWith(c, "createPlaylist", mapOf("playlistId" to serverId), true, songs)
             return
         }
         val id = callWith(c, "createPlaylist", mapOf("name" to w.name), true, songs)["playlist"].obj().str("id").ifBlank { null }
