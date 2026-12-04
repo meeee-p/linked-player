@@ -34,7 +34,10 @@ Each moves to TO_TEST.md as it's released.
       is now on the iPhone too; Windows next).
 - [ ] **EQ per headphones on the iPhone:** iOS doesn't let an app apply its own EQ to every output
       the same way; left out for now (the iPhone app has no EQ yet).
-- [ ] **Smart playlists with rules**, **playlist folders**, **duplicate finder**.
+- [ ] **Smart playlists with rules** and **playlist folders** (both need new fields in the sync data,
+      so every app must be updated together).
+- [ ] **Duplicates: remove a copy** from the page (now it shows them; removing a server file would
+      need Navidrome to delete files, which the Subsonic API can't do).
 - [ ] **Tidy up `:core`.**
 
 ## Ideas you've mentioned but not asked for yet

@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.14 · Watch 2.5 · iPhone 2.13 · Windows 1.8**
+Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
+
+### 1.9
+- [ ] **Duplicates** (sidebar → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
 
 ### 1.8
 - [ ] Server tab → Sync → **Copy to Navidrome** on: after the next sync, Navidrome's web page shows your favorite songs and albums starred and your playlists as ordinary playlists (same names and songs). Change a playlist or a favorite in the app: Navidrome follows after the next sync. Stars you set in Navidrome yourself stay. Playlists deleted in the app disappear from Navidrome too. Turn it on on one device only (any).
@@ -79,6 +82,9 @@ Current versions: **Android 2.14 · Watch 2.5 · iPhone 2.13 · Windows 1.8**
 
 ## iPhone app
 
+### 2.14
+- [ ] **Duplicates** (Library → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
+
 ### 2.13
 - [ ] Installs and opens (2.12's iPhone build failed, so 2.12 and 2.13 come together): offline mode, link from Up Next, the one-artist filter and Earlier Versions are in this one.
 
@@ -148,6 +154,9 @@ Current versions: **Android 2.14 · Watch 2.5 · iPhone 2.13 · Windows 1.8**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.15
+- [ ] **Duplicates** (Library → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
 
 ### 2.14
 - [ ] Server tab → Sync → **Copy to Navidrome** on: after the next sync, Navidrome's web page shows your favorite songs and albums starred and your playlists as ordinary playlists (same names and songs). Change a playlist or a favorite in the app: Navidrome follows after the next sync. Stars you set in Navidrome yourself stay. Playlists deleted in the app disappear from Navidrome too. Turn it on on one device only (any).

@@ -71,6 +71,7 @@ sealed interface Route {
     data object Albums : Route
     data object Artists : Route
     data object Linked : Route
+    data object Duplicates : Route
     data object Favorites : Route
     data class Smart(val kind: String) : Route
     data class AlbumPage(val id: String) : Route
@@ -181,6 +182,7 @@ private fun Pages() {
                 Route.Albums -> AlbumsPage()
                 Route.Artists -> ArtistsPage()
                 Route.Linked -> LinkedPage()
+                Route.Duplicates -> DuplicatesPage()
                 Route.Favorites -> FavoritesPage()
                 is Route.Smart -> SmartPage(r.kind)
                 is Route.AlbumPage -> AlbumPage(r.id)
@@ -266,6 +268,7 @@ private fun Sidebar() {
             item { SideRow("Albums", Icons.Filled.Album, Route.Albums) }
             item { SideRow("Songs", Icons.Filled.MusicNote, Route.Songs) }
             item { SideRow("Linked", Icons.Filled.Link, Route.Linked) }
+            item { SideRow("Duplicates", Icons.Filled.ContentCopy, Route.Duplicates) }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { SideHeader("Playlists") }

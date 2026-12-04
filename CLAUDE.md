@@ -762,8 +762,9 @@ and position where it helps.
   `playlistId` replaces the songs). Skipped when `dataHash` is unchanged. One way only: nothing is
   read back, and links never become playlists. Repeated parameters (`id`, `songId`) go as form POSTs
   (`multi` in the Subsonic call helpers).
-- **Duplicate finder** logic: `Duplicates.find` (:core, tested; same title without remaster notes,
-  same first artist, lengths within 3 s).
+- **Duplicates** page (Android `DuplicatesPage` route `duplicates`, Windows `Route.Duplicates`,
+  iPhone `DuplicatesView`): `Duplicates.find` (:core, tested; same title without remaster notes,
+  same first artist, lengths within 3 s), over the library after hidden server copies are removed.
 
 ## Ideas the owner has discussed but not asked for yet
 

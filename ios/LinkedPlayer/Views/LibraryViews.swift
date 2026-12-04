@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Library tab's pages.
 enum Route: Hashable {
-    case playlists, artists, albums, songs, favorites, linked
+    case playlists, artists, albums, songs, favorites, linked, duplicates
     case recentlyAdded, mostPlayed, recentlyPlayed, neverPlayed
     case album(String), artist(String), playlist(String)
 }
@@ -22,6 +22,7 @@ struct LibraryRoot: View {
                     case .songs: SongsView()
                     case .favorites: FavoritesDetailView()
                     case .linked: LinkedView()
+                    case .duplicates: DuplicatesView()
                     case .recentlyAdded: SmartListView(kind: .recentlyAdded)
                     case .mostPlayed: SmartListView(kind: .mostPlayed)
                     case .recentlyPlayed: SmartListView(kind: .recentlyPlayed)
@@ -60,6 +61,7 @@ struct LibraryHome: View {
                 row("Albums", "square.stack", .albums)
                 row("Songs", "music.note", .songs)
                 row("Linked", "link", .linked)
+                row("Duplicates", "plus.square.on.square", .duplicates)
             }
             if !model.songs.isEmpty {
                 Section {

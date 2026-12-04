@@ -285,6 +285,38 @@ fun SmartPage(kind: String) {
     }
 }
 
+// ---------------- Duplicates ----------------
+
+/** Songs in the library more than once (same title and artist, within 3 seconds; `Duplicates` in :core). */
+@Composable
+fun DuplicatesPage() {
+    val all = App.songs
+    val groups by produceState<List<List<Song>>?>(null, all) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val byId = all.associateBy { it.id }
+            com.linkedplayer.shared.Duplicates.find(all.map { com.linkedplayer.shared.Duplicates.Item(it.id, it.title, it.artist, it.album, it.duration.toInt()) })
+                .map { g -> g.ids.mapNotNull { byId[it] } }
+        }
+    }
+    val songs = remember(groups) { groups.orEmpty().flatten() }
+    val firsts = remember(groups) { groups.orEmpty().map { it.first().id }.toSet() }
+    val selection = remember { Selection() }
+    Column(Modifier.fillMaxSize()) {
+        PageHeader("Duplicates", groups?.let { "${it.size} sets · " + songCount(songs.size) } ?: "Looking…")
+        Text("Songs that are here more than once: the same title and artist, within 3 seconds. Remasters count; live versions and remixes don't.",
+            color = Secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
+        LazyColumn(Modifier.weight(1f)) {
+            itemsIndexed(songs, key = { _, s -> s.id }) { i, s ->
+                if (s.id in firsts && i > 0) Spacer(Modifier.height(10.dp))
+                SongRow(s, i, songs, selection, onPlay = { Player.play(listOf(s), 0) },
+                    detail = listOf(s.album, formatTime(s.duration), if (s.isLocal) "On this PC" else if (Downloads.isDownloaded(s)) "Downloaded" else "Server").filter { it.isNotBlank() }.joinToString(" · "))
+            }
+            if (groups != null && songs.isEmpty()) item { Text("No duplicates found. Every song is in your library once.", color = Secondary, modifier = Modifier.padding(20.dp)) }
+        }
+        SelectionBar(selection, songs)
+    }
+}
+
 // ---------------- Linked ----------------
 
 @Composable
