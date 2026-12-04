@@ -10,6 +10,7 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 ## Windows app
 
 ### 1.9
+- [ ] Songs → **All Artists** button: type to find an artist, pick one; only their songs show (with Favorites and Where still working). Click the artist chip to go back to all.
 - [ ] **Duplicates** (sidebar → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
 
 ### 1.8

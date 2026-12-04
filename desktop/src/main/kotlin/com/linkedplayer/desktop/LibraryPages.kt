@@ -96,12 +96,14 @@ enum class Where(val label: String) { All("Everything"), Local("On This PC"), Se
 fun SongsPage() {
     var favoritesOnly by remember { mutableStateOf(false) }
     var where by remember { mutableStateOf(Where.All) }
+    var artist by remember { mutableStateOf<String?>(null) }
     val selection = remember { Selection() }
     val base = remember(App.songs, App.songSort, favoritesOnly, App.favoriteIds, Offline.active, Downloads.states.size) {
         App.sortSongs(Offline.playable(if (favoritesOnly) App.favoriteSongs else App.songs), App.songSort)
     }
-    val list = remember(base, where) {
-        when (where) { Where.All -> base; Where.Local -> base.filter { it.isLocal }; Where.Server -> base.filter { !it.isLocal } }
+    val list = remember(base, where, artist) {
+        val placed = when (where) { Where.All -> base; Where.Local -> base.filter { it.isLocal }; Where.Server -> base.filter { !it.isLocal } }
+        artist?.let { a -> placed.filter { nameKey(it.libraryArtist) == nameKey(a) || nameKey(it.artist) == nameKey(a) } } ?: placed
     }
     val sections = remember(list, App.songSort) {
         if (App.songSort == SongSort.Recent) listOf("" to list.withIndex().toList())
@@ -111,6 +113,8 @@ fun SongsPage() {
         PageHeader("Songs", songCount(list.size)) {
             SortMenu(SongSort.entries, App.songSort, { it.label }, App::changeSongSort)
             FilterChip(favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text("Favorites") }, leadingIcon = { Icon(Icons.Filled.Star, null, modifier = Modifier.size(16.dp)) })
+            Spacer(Modifier.width(8.dp))
+            ArtistFilter(artist) { artist = it }
             if (App.localSongs.isNotEmpty() && App.server != null) {
                 Spacer(Modifier.width(8.dp))
                 SortMenu(Where.entries, where, { it.label }, { where = it })
@@ -124,6 +128,23 @@ fun SongsPage() {
             }
         }
         SelectionBar(selection, list)
+    }
+}
+
+/** Songs → one artist: a button showing the artist (or All Artists) and a searchable list. */
+@Composable
+private fun ArtistFilter(current: String?, onPick: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val names = remember(App.songs) { App.songs.map { it.libraryArtist }.filter { it.isNotBlank() }.distinctBy { nameKey(it) }.sortedBy { nameKey(it) } }
+    val shown = remember(names, query) { names.filter { query.isBlank() || it.contains(query.trim(), ignoreCase = true) }.take(300) }
+    Box {
+        if (current == null) TextButton(onClick = { open = true }) { Text("All Artists"); Icon(Icons.Filled.ArrowDropDown, null) }
+        else InputChip(true, onClick = { onPick(null) }, label = { Text(current, maxLines = 1) }, trailingIcon = { Icon(Icons.Filled.Close, "All artists", Modifier.size(16.dp)) })
+        DropdownMenu(open, onDismissRequest = { open = false; query = "" }, modifier = Modifier.heightIn(max = 480.dp).width(280.dp)) {
+            OutlinedTextField(query, { query = it }, placeholder = { Text("Find an artist") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            shown.forEach { a -> DropdownMenuItem(text = { Text(a, maxLines = 1) }, onClick = { open = false; query = ""; onPick(a) }) }
+        }
     }
 }
 

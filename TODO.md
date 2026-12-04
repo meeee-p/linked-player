@@ -31,7 +31,7 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 Each moves to TO_TEST.md as it's released.
 
 - [ ] **Other one-platform features on the rest**, where they make sense (the one-artist filter
-      is now on the iPhone too; Windows next).
+      is now on all three).
 - [ ] **EQ per headphones on the iPhone:** iOS doesn't let an app apply its own EQ to every output
       the same way; left out for now (the iPhone app has no EQ yet).
 - [ ] **Smart playlists with rules** and **playlist folders** (both need new fields in the sync data,
