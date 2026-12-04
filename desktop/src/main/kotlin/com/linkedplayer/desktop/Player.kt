@@ -169,7 +169,12 @@ object Player {
     }
 
     fun changeBitPerfect(on: Boolean) { bitPerfect = on; Prefs.set("bitPerfect", on); applyAudioSettings(reopen = true) }
-    fun changeDevice(name: String) { device = name; Prefs.set("audioDevice", name); applyAudioSettings(reopen = true) }
+    fun changeDevice(name: String) {
+        device = name
+        Prefs.set("audioDevice", name)
+        Equalizer.switchDevice(name) // its own EQ, if "Equalizer per output" is on
+        applyAudioSettings(reopen = true)
+    }
     fun changeLeveling(mode: String) { leveling = mode; Prefs.set("replaygain", mode); applyAudioSettings() }
     fun changeVolume(v: Double) {
         volume = v.coerceIn(0.0, 100.0)
@@ -189,8 +194,12 @@ object Player {
 
     // ---------------- Starting playback ----------------
 
-    fun play(songs: List<Song>, startAt: Int = 0, playlistId: String? = null) {
-        if (songs.isEmpty()) return
+    fun play(all: List<Song>, startAt: Int = 0, playlistId: String? = null) {
+        // Offline: leave out what can't play now, starting from the song that was clicked.
+        val start = all.getOrNull(startAt)
+        val songs = Offline.playable(all)
+        val startAt = start?.let { s -> songs.indexOfFirst { it.id == s.id } }?.takeIf { it >= 0 } ?: 0
+        if (songs.isEmpty()) { if (all.isNotEmpty()) App.showSnack("Offline: none of these songs are on this PC."); return }
         // A linked group always plays from its first song (as on the phones).
         val byId = songs.associateBy { it.id }
         val gid = if (playlistId == FAVORITES) null else playlistId
@@ -204,8 +213,9 @@ object Player {
     }
 
     /** Shuffles keeping linked songs together (smart: artists spread out) and plays. */
-    fun shufflePlay(songs: List<Song>, smart: Boolean = App.smartShuffle, playlistId: String? = null) {
-        if (songs.isEmpty()) return
+    fun shufflePlay(all: List<Song>, smart: Boolean = App.smartShuffle, playlistId: String? = null) {
+        val songs = Offline.playable(all)
+        if (songs.isEmpty()) { if (all.isNotEmpty()) App.showSnack("Offline: none of these songs are on this PC."); return }
         queue = App.linkedShuffle(songs, smart, playlistId)
         index = 0
         unshuffled = songs
@@ -214,7 +224,8 @@ object Player {
         load(true)
     }
 
-    fun playNext(songs: List<Song>) {
+    fun playNext(all: List<Song>) {
+        val songs = Offline.playable(all)
         if (songs.isEmpty()) return
         if (queue.isEmpty()) { play(songs); return }
         queue = queue.toMutableList().apply { addAll(index + 1, songs) }
@@ -223,7 +234,8 @@ object Player {
         App.showSnack(if (songs.size == 1) "Playing next" else "${songs.size} songs playing next")
     }
 
-    fun addToQueue(songs: List<Song>) {
+    fun addToQueue(all: List<Song>) {
+        val songs = Offline.playable(all)
         if (songs.isEmpty()) return
         if (queue.isEmpty()) { play(songs); return }
         queue = queue + songs
@@ -253,6 +265,19 @@ object Player {
         if (from !in rest.indices || to !in rest.indices) return
         rest.add(to, rest.removeAt(from))
         queue = queue.subList(0, index + 1) + rest
+        rebuildNext(); saveSoon()
+    }
+
+    /**
+     * Links the Up Next songs at [offsets] (in the order picked) everywhere, and gathers them in
+     * the queue right after the first one picked, as on the Android phone.
+     */
+    fun linkInUpNext(offsets: List<Int>) {
+        val rest = upNext
+        val picked = offsets.distinct().filter { it in rest.indices }
+        if (picked.size < 2) { App.showSnack("Select at least 2 songs to link"); return }
+        App.link(picked.map { rest[it].id })
+        queue = queue.subList(0, index + 1) + com.linkedplayer.shared.QueueLink.gatherItems(rest, picked)
         rebuildNext(); saveSoon()
     }
 

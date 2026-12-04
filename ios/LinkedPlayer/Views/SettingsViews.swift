@@ -4,6 +4,95 @@ import UIKit
 
 // MARK: Server tab
 
+/// Server tab → Sync → Earlier Versions: the daily copies of the sync data (a week) and putting
+/// songs back from one. Restoring only adds songs back, so nothing current is lost.
+struct SyncHistoryView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var days: [SyncEngine.HistoryDay]? = nil
+    @State private var error: String? = nil
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let error { Text(error).foregroundStyle(.red) }
+                if let days {
+                    if days.isEmpty {
+                        Text("No copies yet. The first sync of each day saves one.").foregroundStyle(.secondary)
+                    } else {
+                        Section {
+                            ForEach(days, id: \.id) { d in
+                                NavigationLink(d.day) { SyncHistoryDayView(id: d.id, day: d.day, close: { dismiss() }) }
+                            }
+                        } footer: {
+                            Text("A copy of your playlists, favorites and links from each day, the last 7 days.")
+                        }
+                    }
+                } else if error == nil {
+                    ProgressView()
+                }
+            }
+            .navigationTitle("Earlier Versions")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task {
+                do { days = try await SyncEngine.shared.historyDays(model) } catch { self.error = error.localizedDescription }
+            }
+        }
+    }
+}
+
+private struct SyncHistoryDayView: View {
+    @Environment(AppModel.self) private var model
+    let id: String
+    let day: String
+    let close: () -> Void
+    @State private var then: SyncData? = nil
+    @State private var error: String? = nil
+
+    var body: some View {
+        List {
+            if let error { Text(error).foregroundStyle(.red) }
+            if let then {
+                let now = SyncEngine.shared.lastSyncedData(model)
+                Section {
+                    let missing = Int(SyncHistory.shared.missingFavorites(now: now, then: then))
+                    row("Favorite Songs", "\(songCount(then.favorites.count)) then · " + (missing > 0 ? "\(missing) not favorites now" : "all still there"), missing > 0) {
+                        SyncEngine.shared.restore(model, then: then, playlistId: nil)
+                    }
+                    ForEach(SyncHistory.shared.compare(now: now, then: then), id: \.id) { p in
+                        let detail = songCount(Int(p.songsThen)) + " then · " + (p.deleted ? "deleted since" : p.missingNow > 0 ? "\(p.missingNow) not in it now" : "all still there")
+                        row(p.name, detail, p.deleted || p.missingNow > 0) {
+                            SyncEngine.shared.restore(model, then: then, playlistId: p.id)
+                        }
+                    }
+                } footer: {
+                    Text("Restoring puts back the songs a playlist had that day; songs added since stay.")
+                }
+            } else if error == nil {
+                ProgressView()
+            }
+        }
+        .navigationTitle(day)
+        .task {
+            do { then = try await SyncEngine.shared.historyDay(model, id: id) } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func row(_ name: String, _ detail: String, _ enabled: Bool, restore: @escaping () -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).lineLimit(1)
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Restore") { restore(); close() }
+                .buttonStyle(.borderless)
+                .disabled(!enabled)
+        }
+    }
+}
+
 struct ServerView: View {
     @Environment(AppModel.self) private var model
     @State private var url = ""
@@ -13,6 +102,7 @@ struct ServerView: View {
     @State private var syncOn = SyncEngine.enabled
     @State private var cacheMB = StreamCache.limitMB
     @State private var cacheNote = ""
+    @State private var showHistory = false
 
     var body: some View {
         @Bindable var model = model
@@ -54,11 +144,20 @@ struct ServerView: View {
                             }
                         }
                         .id(model.syncTick)
+                        Button("Earlier Versions…") { showHistory = true }
                     }
                 } header: {
                     Text("Sync")
                 } footer: {
-                    Text("Favorites, playlists, links, play counts and History stay the same as on your Android phone. They're kept on your server in a hidden playlist called \"\(Subsonic.syncPlaylist)\".")
+                    Text("Favorites, playlists, links, play counts and History stay the same as on your Android phone. They're kept on your server in a hidden playlist called \"\(Subsonic.syncPlaylist)\", with a copy each day for a week (Earlier Versions) to bring back a playlist or favorites that lost songs.")
+                }
+                Section {
+                    Toggle("Offline mode", isOn: $model.offlineManual)
+                    if model.noConnection { Text("On now: there's no connection.").font(.footnote).foregroundStyle(.secondary) }
+                } header: {
+                    Text("Offline Mode")
+                } footer: {
+                    Text("Only shows and plays songs you have without a connection: the iPhone's own songs and songs saved in the song cache. Turns on by itself when there's no connection.")
                 }
                 Section {
                     Picker("Cache size", selection: $cacheMB) {
@@ -125,6 +224,7 @@ struct ServerView: View {
         }
         .navigationTitle("Server")
         .onAppear { cacheNote = cacheText() }
+        .sheet(isPresented: $showHistory) { SyncHistoryView() }
     }
 
     private func cacheText() -> String {

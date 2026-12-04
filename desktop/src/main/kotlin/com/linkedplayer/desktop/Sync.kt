@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.linkedplayer.shared.SyncData
 import com.linkedplayer.shared.SyncEnvelope
 import com.linkedplayer.shared.SyncGroup
+import com.linkedplayer.shared.SyncHistory
 import com.linkedplayer.shared.SyncHistoryEntry
 import com.linkedplayer.shared.SyncJson
 import com.linkedplayer.shared.SyncMerge
@@ -84,7 +85,9 @@ object Sync {
                 val remoteEnv = remote?.let { decode(it.second) } ?: SyncEnvelope()
                 // Songs the server now knows by a new id are found again by their file path.
                 val current = App.serverSongs.mapNotNull { s -> s.serverPath?.let { s.id to it } }.toMap()
-                val result = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
+                val merged0 = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
+                // Restoring from sync history: that day's playlist or favorites go into this sync.
+                val result = pendingRestore?.invoke(merged0) ?: merged0
                 if (remote != null && result == remoteEnv.data) { merged = result; break }
                 val text = encode(SyncEnvelope(1, remoteEnv.rev + 1, deviceId, result))
                 val id = Subsonic.writeSyncData(c, remote?.first, text)
@@ -96,6 +99,8 @@ object Sync {
             }
             val result = merged ?: throw ServerError("Another device kept syncing at the same time. Try again in a moment.")
             writeBase(result, c)
+            if (pendingRestore != null) { pendingRestore = null; DebugLog.info("sync", "Restored from sync history") }
+            runCatching { saveDailyCopy(c, result) }.onFailure { DebugLog.warn("sync", "Couldn't save today's sync history copy", it) }
             // Changed here while syncing? Leave it; the next sync brings both together.
             if (App.state == before) App.replaceFromSync(fromSync(result, before)) else syncSoon()
             lastSynced = System.currentTimeMillis(); Prefs.set("syncLast", lastSynced)
@@ -108,6 +113,45 @@ object Sync {
             syncing = false
             App.syncStatusChanged()
         }
+    }
+
+    // ---------------- Sync history (a copy each day, a week kept; SyncHistory in :core) ----------------
+
+    /** Applied to the merged data in the next sync (set by [restore]). */
+    private var pendingRestore: ((SyncData) -> SyncData)? = null
+
+    private suspend fun saveDailyCopy(c: ServerConfig, data: SyncData) {
+        val day = java.time.LocalDate.now().toString()
+        val key = "syncHistoryDay|" + c.url + "|" + c.user
+        if (Prefs.string(key) == day) return
+        val existing = Subsonic.playlistsNamed(c, SyncHistory.PREFIX)
+        val name = SyncHistory.nameFor(day)
+        if (name !in existing) {
+            Subsonic.writePlaylistComment(c, null, name, encode(SyncEnvelope(1, 0, deviceId, data)))
+            DebugLog.info("sync", "Saved today's copy of the sync data (sync history)")
+        }
+        for (id in SyncHistory.outdated(existing + (name to ""))) if (id.isNotEmpty()) runCatching { Subsonic.deletePlaylist(c, id) }
+        Prefs.set(key, day)
+    }
+
+    /** The days in the sync history, newest first (playlist id, "yyyy-MM-dd"). */
+    suspend fun historyDays(): List<Pair<String, String>> {
+        val c = App.server ?: return emptyList()
+        return SyncHistory.days(Subsonic.playlistsNamed(c, SyncHistory.PREFIX))
+    }
+
+    suspend fun historyDay(playlistId: String): SyncData {
+        val c = App.server ?: throw ServerError("Not connected.")
+        return decode(Subsonic.playlistComment(c, playlistId)).data
+    }
+
+    /** The sync data as of this PC's last sync, to compare a day with. */
+    suspend fun lastSyncedData(): SyncData = App.server?.let { readBase(it) } ?: SyncData()
+
+    /** Puts a playlist (or, with null, the favorite songs) from [then] back, in a sync now. */
+    fun restore(then: SyncData, playlistId: String?) {
+        pendingRestore = { now -> if (playlistId == null) SyncHistory.restoreFavorites(now, then) else SyncHistory.restorePlaylist(now, then, playlistId) }
+        appScope.launch { sync() }
     }
 
     // ---------------- This PC's data ↔ the shared document ----------------

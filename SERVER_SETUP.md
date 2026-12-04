@@ -388,6 +388,9 @@ sudo chown navidrome:navidrome /var/lib/navidrome/navidrome.db
 sudo systemctl start navidrome
 ```
 
+For just one playlist from an earlier day, you don't need this: each app keeps a week of daily
+copies of the sync data on the server too (Server tab → Sync → **Earlier versions**).
+
 ## Troubleshooting
 
 - **App says it can't reach the server:** check that Tailscale is on, on both devices (`tailscale status` on the machine), and that the machine is awake. Open the same address in your phone's browser; you should see the Navidrome login page.

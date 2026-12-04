@@ -363,6 +363,9 @@ struct QueuePanel: View {
     @State private var panelHeight: CGFloat = 600
     /// Where that row sits when the queue is scrolled to its start.
     @State private var restY: CGFloat = 0
+    /// Linking from Up Next: the link button, then tap songs in the order they should play.
+    @State private var picking = false
+    @State private var picked: [Int] = []
 
     var body: some View {
         let history = Array(model.state.history.suffix(100))
@@ -392,9 +395,24 @@ struct QueuePanel: View {
                             shuffleButton
                             repeatButton
                         }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Continue Playing").font(.title3.bold())
-                            if let from = fromText { Text(from).font(.subheadline).foregroundStyle(.secondary) }
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Continue Playing").font(.title3.bold())
+                                if let from = fromText { Text(from).font(.subheadline).foregroundStyle(.secondary) }
+                            }
+                            Spacer()
+                            Button {
+                                picking.toggle(); picked = []
+                                Haptics.tap()
+                            } label: {
+                                Image(systemName: "link").font(.body.weight(.semibold))
+                                    .foregroundStyle(picking ? Color.accentColor : Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(player.upNext.count < 2)
+                        }
+                        if picking {
+                            Text("Tap the songs to link, in the order they should play.").font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                     .padding(.top, 6)
@@ -407,12 +425,43 @@ struct QueuePanel: View {
                     .onDisappear { anchorY = nil }
 
                     ForEach(Array(player.upNext.enumerated()), id: \.offset) { i, s in
-                        QueueRow(song: s, bar: model.group(of: s.id, playlistId: player.playlistId).map { groupColor($0, model) }, handle: true) {
-                            player.jump(toUpNext: i)
+                        QueueRow(song: s, bar: model.group(of: s.id, playlistId: player.playlistId).map { groupColor($0, model) }, handle: !picking) {
+                            if picking {
+                                if let k = picked.firstIndex(of: i) { picked.remove(at: k) } else { picked.append(i) }
+                                Haptics.tap()
+                            } else {
+                                player.jump(toUpNext: i)
+                            }
+                        }
+                        .overlay(alignment: .trailing) {
+                            if let k = picked.firstIndex(of: i) {
+                                Text("\(k + 1)").font(.caption.bold()).foregroundStyle(.white)
+                                    .frame(width: 22, height: 22).background(Circle().fill(Color.accentColor))
+                                    .padding(.trailing, 8)
+                            }
                         }
                     }
                     .onMove { player.moveInUpNext(from: $0, to: $1) }
                     .onDelete { player.removeFromUpNext($0) }
+
+                    if picking {
+                        HStack {
+                            Button("Cancel") { picking = false; picked = [] }
+                            Spacer()
+                            Button {
+                                player.linkInUpNext(picked)
+                                picked = []; picking = false
+                                Haptics.success()
+                            } label: { Label(picked.count >= 2 ? "Link \(picked.count) Songs" : "Link", systemImage: "link") }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(picked.count < 2)
+                        }
+                        .buttonStyle(.borderless)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .moveDisabled(true)
+                        .deleteDisabled(true)
+                    }
 
                     if player.upNext.isEmpty {
                         Text(player.repeatMode == .all ? "The queue starts again after this song." : "Nothing after this song.")
@@ -445,6 +494,7 @@ struct QueuePanel: View {
                     Haptics.tap()
                 }
             }
+            .onChange(of: player.upNext.map(\.id)) { _, _ in picked = [] }
             .task {
                 // Start at the queue; History is above it.
                 try? await Task.sleep(nanoseconds: 30_000_000)

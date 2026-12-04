@@ -363,6 +363,12 @@ object RemoteLibrary {
         return playlistId
     }
 
+    /** Deletes one of this user's playlists. Blocks. */
+    fun deletePlaylist(context: Context, id: String) {
+        val c = config(context) ?: throw IOException("No server set up.")
+        call(c, "deletePlaylist", mapOf("id" to id))
+    }
+
     // ---- Library sync ----
 
     /** Downloads the server's full song list. Blocks. Returns how many songs it has. */

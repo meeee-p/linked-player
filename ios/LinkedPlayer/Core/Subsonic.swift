@@ -271,6 +271,10 @@ enum Subsonic {
         return pid
     }
 
+    static func deletePlaylist(_ c: ServerConfig, id: String) async throws {
+        _ = try await call(c, "deletePlaylist", ["id": id])
+    }
+
     // MARK: Sync data
 
     /// Hidden playlists from before the app was renamed ("Inorder Player …") get the new name once.

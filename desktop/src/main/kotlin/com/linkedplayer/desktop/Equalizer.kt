@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 
 /**
  * The equalizer, done by mpv's audio filters (FFmpeg's): a 10-band graphic EQ with presets, or a
@@ -41,14 +43,60 @@ object Equalizer {
     var profileName by mutableStateOf(Prefs.string("eqProfile") ?: "")
         private set
 
-    fun changeEnabled(on: Boolean) { enabled = on; Prefs.set("eqOn", on); Player.applyAudioSettings() }
-    fun changeMode(m: String) { mode = m; Prefs.set("eqMode", m); Player.applyAudioSettings() }
+    fun changeEnabled(on: Boolean) { enabled = on; Prefs.set("eqOn", on); keepForDevice(); Player.applyAudioSettings() }
+    fun changeMode(m: String) { mode = m; Prefs.set("eqMode", m); keepForDevice(); Player.applyAudioSettings() }
     fun setGain(i: Int, g: Double) {
         gains = gains.toMutableList().also { it[i] = g.coerceIn(-12.0, 12.0) }
         Prefs.set("eqGains", gains.joinToString(","))
+        keepForDevice()
         Player.applyAudioSettings()
     }
-    fun usePreset(p: Preset) { gains = p.gains; Prefs.set("eqGains", gains.joinToString(",")); Player.applyAudioSettings() }
+    fun usePreset(p: Preset) { gains = p.gains; Prefs.set("eqGains", gains.joinToString(",")); keepForDevice(); Player.applyAudioSettings() }
+
+    // ---- One setup per output device (as on the Android phone) ----
+
+    /** Everything the equalizer is set to, kept per output device when [perDevice] is on. */
+    @Serializable
+    data class Setup(
+        val enabled: Boolean, val mode: String, val gains: List<Double>,
+        val preamp: Double, val filters: List<Filter>, val profileName: String,
+    )
+
+    var perDevice by mutableStateOf(Prefs.bool("eqPerDevice", false))
+        private set
+    private val setupsSerializer = MapSerializer(String.serializer(), Setup.serializer())
+    private var setups: Map<String, Setup> = Files.load(setupsSerializer, "eq_devices.json") ?: emptyMap()
+
+    private fun current() = Setup(enabled, mode, gains, preamp, filters, profileName)
+
+    fun changePerDevice(on: Boolean) {
+        perDevice = on
+        Prefs.set("eqPerDevice", on)
+        keepForDevice()
+    }
+
+    /** Keeps the current setup for the current output (each change, while per device is on). */
+    private fun keepForDevice() {
+        if (!perDevice) return
+        setups = setups + (Player.device to current())
+        Files.save(setups, setupsSerializer, "eq_devices.json")
+    }
+
+    /**
+     * The output changed. With [perDevice] on, the setup last used there comes back; a new output
+     * starts with the current setup, which is then remembered for it.
+     */
+    fun switchDevice(device: String) {
+        if (!perDevice) return
+        val s = setups[device]
+        if (s == null) { keepForDevice(); return }
+        enabled = s.enabled; mode = s.mode; gains = s.gains.takeIf { it.size == 10 } ?: gains
+        preamp = s.preamp; filters = s.filters; profileName = s.profileName
+        Prefs.set("eqOn", enabled); Prefs.set("eqMode", mode); Prefs.set("eqGains", gains.joinToString(","))
+        Prefs.set("eqPreamp", preamp); Prefs.set("eqProfile", profileName)
+        Files.save(filters, ListSerializer(Filter.serializer()), "peq.json")
+        DebugLog.info("player", "Equalizer setup for this output loaded")
+    }
 
     /** Reads an AutoEq / Equalizer APO / PEQdB text. Returns how many filters it found. */
     fun importParametric(text: String, name: String): Int {
@@ -81,7 +129,7 @@ object Equalizer {
         Files.save(found, ListSerializer(Filter.serializer()), "peq.json")
         Prefs.set("eqPreamp", pre)
         Prefs.set("eqProfile", name)
-        changeMode("parametric")
+        changeMode("parametric") // also remembers it for this output
         return found.size
     }
 

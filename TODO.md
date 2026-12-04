@@ -20,14 +20,12 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 ## Asked for on Dec 4 (being built)
 Each moves to TO_TEST.md as it's released.
 
-- [ ] **Android 2.8 on the iPhone and Windows:** offline mode, linking from Up Next, and (Windows)
-      equalizer per output device. Watch: a linked group plays from the top.
 - [ ] **Other one-platform features on the rest**, where they make sense (e.g. the iPhone's
-      one-artist filter).
+      one-artist filter, now on the iPhone; Windows next).
+- [ ] **EQ per headphones on the iPhone:** iOS doesn't let an app apply its own EQ to every output
+      the same way; left out for now (the iPhone app has no EQ yet).
 - [ ] **Favorites and playlists on Navidrome itself** (Subsonic stars and real playlists), as a copy
       of what the apps keep; the hidden sync data stays the source, so nothing changes for links.
-- [ ] **Sync history on the server:** a copy of the sync data each day, a week kept, with
-      "restore a playlist from an earlier day".
 - [ ] **Smart playlists with rules**, **playlist folders**, **duplicate finder**.
 - [ ] **Tidy up `:core`.**
 

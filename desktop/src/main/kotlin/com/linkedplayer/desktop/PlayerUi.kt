@@ -279,6 +279,10 @@ fun UpNextPanel(modifier: Modifier, onDark: Boolean = false) {
         if (f >= 0 && t >= 0) { rows = rows.toMutableList().apply { add(t, removeAt(f)) }; Player.moveInUpNext(f, t) }
     }
     var naming by remember { mutableStateOf(false) }
+    // Linking from Up Next: Link button, click songs in order, then Link in the bar below.
+    var picking by remember { mutableStateOf(false) }
+    val picked = remember { mutableStateListOf<String>() }
+    LaunchedEffect(upNext) { picked.retainAll(rows.map { it.first }) }
     // The mouse wheel scrolls in small steps, so wait until it has been still for a moment, then
     // settle on the queue if it stopped between History and the queue. "Came from History" means
     // History was showing the last time the list was at rest.
@@ -341,19 +345,41 @@ fun UpNextPanel(modifier: Modifier, onDark: Boolean = false) {
                             val from = Player.playlistId?.let { id -> if (id == FAVORITES) "Favorite Songs" else App.playlist(id)?.name }
                             if (from != null) Text("From $from", color = dim, fontSize = 13.sp)
                         }
+                        IconButton(onClick = { picking = !picking; picked.clear() }, enabled = rows.size >= 2) {
+                            Icon(Icons.Filled.Link, "Link songs in Up Next", tint = if (picking) MaterialTheme.colorScheme.primary else dim)
+                        }
                         IconButton(onClick = { naming = true }, enabled = Player.current != null) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Save Up Next as a playlist", tint = dim) }
                     }
                     if (rows.isEmpty()) Text(if (Player.repeatMode == RepeatMode.All) "The queue starts again after this song." else "Nothing after this song.", color = dim, fontSize = 13.sp)
+                    if (picking) Text("Click the songs to link, in the order they should play.", color = dim, fontSize = 13.sp)
                 }
             }
             itemsIndexed(rows, key = { _, r -> r.first }) { i, r ->
                 ReorderableItem(reorder, key = r.first) { dragging ->
-                    Box(Modifier.background(if (dragging) fg.copy(alpha = 0.08f) else Color.Transparent)) {
-                        QueueRowView(r.second, r.second.artist, fg, dim, onClick = { Player.jumpToUpNext(i) }, bar = App.group(r.second.id, Player.playlistId)?.let { groupColor(it) }) {
+                    val order = picked.indexOf(r.first)
+                    Box(Modifier.background(if (dragging || order >= 0) fg.copy(alpha = 0.08f) else Color.Transparent)) {
+                        QueueRowView(r.second, r.second.artist, fg, dim, onClick = {
+                            if (!picking) Player.jumpToUpNext(i) else if (order >= 0) picked.remove(r.first) else picked.add(r.first)
+                        }, bar = App.group(r.second.id, Player.playlistId)?.let { groupColor(it) }) {
+                            if (order >= 0) Box(Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                                Text("${order + 1}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
                             IconButton(onClick = { Player.removeFromUpNext(i) }, modifier = Modifier.size(28.dp)) { Icon(Icons.Filled.Close, "Remove", tint = dim, modifier = Modifier.size(16.dp)) }
                             Icon(Icons.Filled.DragHandle, "Drag to reorder", tint = dim, modifier = Modifier.draggableHandle().padding(horizontal = 4.dp))
                         }
                     }
+                }
+            }
+        }
+        if (picking) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { picking = false; picked.clear() }) { Text("Cancel") }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = {
+                    Player.linkInUpNext(picked.mapNotNull { k -> rows.indexOfFirst { it.first == k }.takeIf { it >= 0 } })
+                    picked.clear(); picking = false
+                }, enabled = picked.size >= 2) {
+                    Icon(Icons.Filled.Link, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (picked.size >= 2) "Link ${picked.size} Songs" else "Link")
                 }
             }
         }

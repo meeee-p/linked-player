@@ -88,6 +88,18 @@ final class AppModel {
     var artColors = true { didSet { defaults.set(artColors, forKey: "artColors") } }
     /// Stream the server's lossless copy instead of the iPhone's compressed one (at Original quality).
     var preferBetterCopy = true { didSet { defaults.set(preferBetterCopy, forKey: "preferBetterCopy") } }
+    /// Offline mode (as on Android): only songs that can play without a connection are shown and
+    /// queued: the iPhone's own songs and server songs saved whole in the song cache.
+    var offlineManual = false { didSet { defaults.set(offlineManual, forKey: "offline"); refreshOfflineSaved() } }
+    /// Set by NetworkState: no connection at all.
+    var noConnection = false { didSet { if noConnection != oldValue { refreshOfflineSaved() } } }
+    var offline: Bool { offlineManual || noConnection }
+    /// Server songs saved whole in the song cache at the quality that would play now.
+    private(set) var offlineSaved = Set<String>()
+    func refreshOfflineSaved() { offlineSaved = offline ? StreamCache.savedIds(for: currentQuality) : [] }
+    /// Whether a song can play now (always, unless offline).
+    func canPlay(_ s: Song) -> Bool { !offline || s.isDevice || offlineSaved.contains(s.id) }
+    func playable(_ list: [Song]) -> [Song] { offline ? list.filter { canPlay($0) } : list }
     /// What the iPhone's own files really are (codec, bit rate…), found out as needed.
     private(set) var deviceAudio: [String: AudioDetails] = [:]
     @ObservationIgnored private var probing = Set<String>()
@@ -165,12 +177,14 @@ final class AppModel {
         hideCopies = defaults.object(forKey: "hideCopies") as? Bool ?? true
         artColors = defaults.object(forKey: "artColors") as? Bool ?? true
         preferBetterCopy = defaults.object(forKey: "preferBetterCopy") as? Bool ?? true
+        offlineManual = defaults.bool(forKey: "offline")
         if let data = defaults.data(forKey: "server") { server = try? JSONDecoder().decode(ServerConfig.self, from: data) }
         lastLibrarySync = defaults.object(forKey: "lastLibrarySync") as? Date
         serverSongs = Files.load([Song].self, "server_library.json") ?? []
         state = Files.load(LibraryState.self, "library.json") ?? LibraryState()
         recountPlays()
         rebuildLibrary()
+        refreshOfflineSaved()
     }
 
     private func saveServer() {

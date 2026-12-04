@@ -41,7 +41,19 @@ struct LibraryHome: View {
     @State private var newName = ""
 
     var body: some View {
+        @Bindable var model = model
         List {
+            if model.offline {
+                Section {
+                    HStack {
+                        Image(systemName: "icloud.slash").foregroundStyle(.secondary)
+                        Text(model.noConnection ? "Offline: no connection, showing songs you have" : "Offline mode: showing songs you have")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Spacer()
+                        if model.offlineManual && !model.noConnection { Button("Turn Off") { model.offlineManual = false }.font(.subheadline) }
+                    }
+                }
+            }
             Section {
                 row("Playlists", "music.note.list", .playlists)
                 row("Artists", "music.microphone", .artists)
@@ -88,7 +100,7 @@ struct LibraryHome: View {
         .refreshable { await model.syncLibrary(quiet: true); await SyncEngine.shared.sync(model) }
     }
 
-    private var recentAlbums: [Album] { Array(model.albums.sorted { $0.created > $1.created }.prefix(20)) }
+    private var recentAlbums: [Album] { Array(model.albums.filter { a in !model.offline || a.songs.contains { model.canPlay($0) } }.sorted { $0.created > $1.created }.prefix(20)) }
 
     private func row(_ title: String, _ icon: String, _ route: Route) -> some View {
         NavigationLink(value: route) {
@@ -156,22 +168,38 @@ struct SongsView: View {
     @State private var editing = false
     @State private var favoritesOnly = false
     @State private var place: SongWhere = .everything
+    /// Only this artist's songs (as on Android), or nil for everyone.
+    @State private var artistFilter: String? = nil
+    @State private var pickingArtist = false
 
     var body: some View {
         @Bindable var model = model
-        let base = favoritesOnly ? model.sortSongs(model.favoriteSongs, model.songSort) : model.sortedSongs(model.songSort)
-        let list: [Song] = {
+        let base = model.playable(favoritesOnly ? model.sortSongs(model.favoriteSongs, model.songSort) : model.sortedSongs(model.songSort))
+        let placed: [Song] = {
             switch place {
             case .everything: return base
             case .device: return base.filter(\.isDevice)
             case .streaming: return base.filter { !$0.isDevice }
             }
         }()
+        let list: [Song] = artistFilter.map { name in
+            let key = nameKey(name)
+            return placed.filter { nameKey($0.libraryArtist) == key || nameKey($0.artist) == key }
+        } ?? placed
         let byLetter = model.songSort != .recent
         let sections = letterSections(list) { model.songSort == .title ? indexLetter($0.title) : indexLetter($0.libraryArtist) }
         let showIndex = byLetter && !editing && list.count > 30
         ScrollViewReader { proxy in
             List(selection: $selection) {
+                if let name = artistFilter {
+                    HStack {
+                        Label(name, systemImage: "music.microphone").font(.subheadline)
+                        Spacer()
+                        Button { artistFilter = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                            .buttonStyle(.plain)
+                    }
+                    .listRowSeparator(.hidden).selectionDisabled()
+                }
                 if !editing {
                     PlayShuffleButtons(songs: list).listRowSeparator(.hidden)
                 } else {
@@ -219,6 +247,10 @@ struct SongsView: View {
                         ForEach(SongSort.allCases) { Text($0.rawValue).tag($0) }
                     }
                     Toggle("Favorites Only", isOn: $favoritesOnly)
+                    Button { pickingArtist = true } label: {
+                        Label(artistFilter.map { "Artist: \($0)" } ?? "One Artist…", systemImage: "music.microphone")
+                    }
+                    if artistFilter != nil { Button("All Artists") { artistFilter = nil } }
                     if !model.deviceSongs.isEmpty && model.server != nil {
                         Picker("Where", selection: $place) {
                             ForEach(SongWhere.allCases) { Text($0.rawValue).tag($0) }
@@ -229,6 +261,31 @@ struct SongsView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(editing ? "Done" : "Select") { withAnimation { editing.toggle(); selection = [] } }
             }
+        }
+        .sheet(isPresented: $pickingArtist) {
+            ArtistPickerSheet { name in artistFilter = name; pickingArtist = false }
+        }
+    }
+}
+
+/// Picks one artist (Songs → filter), with a search field.
+struct ArtistPickerSheet: View {
+    var pick: (String) -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        let q = query.lowercased()
+        let names = model.artists.map(\.name).filter { q.isEmpty || $0.lowercased().contains(q) }
+        NavigationStack {
+            List(names, id: \.self) { name in
+                Button(name) { pick(name) }.foregroundStyle(.primary)
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+            .navigationTitle("Artist")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
 }
@@ -314,7 +371,7 @@ struct AlbumsView: View {
 
     var body: some View {
         @Bindable var model = model
-        let list = model.sortAlbums(favoritesOnly ? model.albums.filter { model.isFavorite(album: $0) } : model.albums, model.albumSort)
+        let list = model.sortAlbums((favoritesOnly ? model.albums.filter { model.isFavorite(album: $0) } : model.albums).filter { a in !model.offline || a.songs.contains { model.canPlay($0) } }, model.albumSort)
         // Headers: the artist's letter, or the year.
         let sections: [(letter: String, items: [(offset: Int, element: Album)])] = {
             switch model.albumSort {
@@ -432,7 +489,7 @@ struct ArtistsView: View {
     @State private var favoritesOnly = false
 
     var body: some View {
-        let list = favoritesOnly ? model.artists.filter { model.isFavorite(artist: $0) } : model.artists
+        let list = (favoritesOnly ? model.artists.filter { model.isFavorite(artist: $0) } : model.artists).filter { a in !model.offline || a.songs.contains { model.canPlay($0) } }
         let sections = letterSections(list) { indexLetter($0.name) }
         ScrollViewReader { proxy in
             List {

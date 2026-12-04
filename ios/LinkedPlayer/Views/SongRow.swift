@@ -60,6 +60,7 @@ struct SongRow: View {
             }
             .contentShape(Rectangle())
         }
+        .opacity(model.canPlay(song) ? 1 : 0.4)
         .buttonStyle(.plain)
         .listRowBackground(group.map { LinkBarBackground(color: groupColor($0, model), grouped: grouped) })
         .contextMenu { SongMenu(song: song, playlistId: playlistId, hideAlbumLink: hideAlbumLink) }

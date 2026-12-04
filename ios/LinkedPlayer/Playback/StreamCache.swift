@@ -133,6 +133,18 @@ enum StreamCache {
         }
     }
 
+    /// Songs saved whole that can play at quality [q] (an original serves every quality), for offline mode.
+    static func savedIds(for q: StreamQuality) -> Set<String> {
+        var ids = Set<String>()
+        for f in files() {
+            let name = f.url.deletingPathExtension().lastPathComponent
+            guard let at = name.lastIndex(of: "@") else { continue }
+            let quality = String(name[name.index(after: at)...])
+            if quality == q.rawValue || quality == StreamQuality.original.rawValue { ids.insert(String(name[..<at])) }
+        }
+        return ids
+    }
+
     static var usedMB: Int { files().reduce(0) { $0 + $1.size } >> 20 }
     static var count: Int { files().count }
 

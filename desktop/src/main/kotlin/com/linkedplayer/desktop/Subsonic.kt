@@ -245,6 +245,8 @@ object Subsonic {
         return pid
     }
 
+    suspend fun deletePlaylist(c: ServerConfig, id: String) { call(c, "deletePlaylist", mapOf("id" to id)) }
+
     /** The sync playlist's id and description, or null if there isn't one yet. */
     suspend fun readSyncData(c: ServerConfig): Pair<String, String>? {
         val id = playlistsNamed(c, SYNC_PLAYLIST)[SYNC_PLAYLIST] ?: return null

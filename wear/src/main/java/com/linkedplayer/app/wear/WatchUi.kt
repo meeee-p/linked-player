@@ -395,7 +395,10 @@ fun WatchSongsScreen(kind: String, key: String, player: WatchPlayer, onPlayed: (
                     colors = ChipDefaults.secondaryChipColors(),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        player.play(songs, i)
+                        // A linked group plays from its first song, as on the phones.
+                        val (ids, from) = com.linkedplayer.shared.LinkedStart.arrange(songs.map { it.id }, i, groups)
+                        val byId = songs.associateBy { it.id }
+                        player.play(ids.mapNotNull { byId[it] }, from)
                         onPlayed()
                     },
                 )

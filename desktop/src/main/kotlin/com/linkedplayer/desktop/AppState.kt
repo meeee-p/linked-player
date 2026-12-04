@@ -142,6 +142,7 @@ object App {
         appScope.launch {
             if (server != null) syncLibrary(quiet = true)
         }
+        Offline.start()
         // A PC stays on for days: look for new Last.fm scrobbles every hour (fetched once a day).
         appScope.launch {
             while (true) {

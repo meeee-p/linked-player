@@ -736,6 +736,24 @@ and position where it helps.
   `tools/backup-navidrome` + `tools/systemd/navidrome-backup.{service,timer}` keep 7 daily copies
   of `navidrome.db` (sqlite3 `.backup`, integrity check, ntfy warnings, low-disk warning).
 
+## Added in Android 2.13 / iPhone 2.12 / Windows 1.7 / watch 2.5 (Dec 2026)
+
+- **Sync history:** `SyncHistory` (:core, tested): the first sync of each day saves the merged sync
+  data as a hidden playlist "Linked Player sync history (yyyy-MM-dd)" (same `IPS1:` packing), and
+  deletes copies beyond 7 days (pref `historyDay|server` / `syncHistoryDay|url|user` so it's once a
+  day per server). Server tab → Sync → Earlier versions lists the days and compares each playlist /
+  Favorite Songs with the last synced state; Restore sets `pendingRestore`, applied to the merged
+  data in the next sync (`restorePlaylist` / `restoreFavorites`: a union, so `guardRemovals` on
+  other devices can't undo it). Android `ServerSync`, Windows `Sync.kt`, iPhone `SyncEngine`.
+- **Shared in :core:** `LinkedStart.arrange` (a linked group plays from its top; Android, Windows
+  and the watch call it; the iPhone keeps its Swift copy) and `QueueLink.gather` (linking from Up
+  Next gathers the picked songs after the first; Windows and the iPhone use it).
+- **Offline mode** on Windows (`Offline.kt`: server ping every 60 s, offline after two misses, or by
+  hand) and the iPhone (`AppModel.offline`: no connection or by hand; songs saved in the song cache
+  count, `StreamCache.savedIds`). **Link from Up Next** on both; **EQ per output** on Windows
+  (`Equalizer.perDevice`, `switchDevice` from `Player.changeDevice`). iPhone Songs got the
+  one-artist filter.
+
 ## Ideas the owner has discussed but not asked for yet
 
 - Adding the curl/createAdmin method and a "surviving power cuts" section to `SERVER_SETUP.md`.

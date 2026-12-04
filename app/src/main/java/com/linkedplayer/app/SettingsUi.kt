@@ -690,6 +690,7 @@ private fun ServerSection(vm: AppViewModel) {
 
     val ctx = LocalContext.current
     var syncOn by remember { mutableStateOf(ServerSync.enabled(ctx)) }
+    var showHistory by remember { mutableStateOf(false) }
     SectionHeader("Sync")
     SettingsCard {
         SwitchRow(
@@ -719,11 +720,21 @@ private fun ServerSection(vm: AppViewModel) {
                 }
                 if (ServerSync.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             }
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
+            Row(
+                Modifier.fillMaxWidth().clickable { showHistory = true }.padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Earlier versions", fontSize = 17.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Secondary)
+            }
         }
     }
+    if (showHistory) SyncHistoryDialog(vm) { showHistory = false }
     Text(
         "Saved on your server in a hidden playlist called \"${RemoteLibrary.SYNC_PLAYLIST}\". " +
-            "It syncs when the app opens, shortly after a change, and when you leave the app.",
+            "It syncs when the app opens, shortly after a change, and when you leave the app. " +
+            "A copy is kept each day for a week (Earlier versions), to bring back a playlist or favorites that lost songs.",
         fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
 
@@ -1046,4 +1057,90 @@ private fun ServerStatusSection(vm: AppViewModel) {
             "Then use Sync now above to bring them into the app.",
         fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
+}
+
+/**
+ * Server tab → Sync → Earlier versions: the daily copies of the sync data (a week), and putting a
+ * playlist's or the favorites' songs from one of those days back.
+ */
+@Composable
+private fun SyncHistoryDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var days by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var day by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var then by remember { mutableStateOf<com.linkedplayer.shared.SyncData?>(null) }
+    val now = remember { ServerSync.lastSynced(ctx) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { runCatching { ServerSync.historyDays(ctx) } }
+            .onSuccess { days = it }.onFailure { error = it.message ?: "Couldn't reach the server." }
+    }
+    LaunchedEffect(day) {
+        val d = day ?: return@LaunchedEffect
+        then = null
+        withContext(Dispatchers.IO) { runCatching { ServerSync.historyDay(ctx, d.first) } }
+            .onSuccess { then = it }.onFailure { error = it.message ?: "Couldn't read that day." }
+    }
+    fun restore(id: String?, what: String) {
+        val t = then ?: return
+        ServerSync.restore(t, id)
+        vm.syncWithServer()
+        vm.showSnack("Putting back $what from ${day?.second.orEmpty()}…")
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(day?.let { "Sync data on ${it.second}" } ?: "Earlier versions") },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
+                val d = day
+                if (d == null) {
+                    val list = days
+                    when {
+                        list == null && error == null -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                        list != null && list.isEmpty() -> Text("No copies yet. The first sync of each day saves one.", color = Secondary, fontSize = 14.sp)
+                        list != null -> {
+                            Text("A copy of your playlists, favorites and links from each day, the last 7 days.", color = Secondary, fontSize = 13.sp)
+                            list.forEach { item ->
+                                Text(item.second, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.fillMaxWidth().clickable { day = item }.padding(vertical = 10.dp))
+                            }
+                        }
+                    }
+                } else {
+                    val t = then
+                    if (t == null && error == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    if (t != null) {
+                        Text("Restoring puts back the songs a playlist had that day; songs added since stay.", color = Secondary, fontSize = 13.sp)
+                        Spacer(Modifier.height(8.dp))
+                        val favMissing = com.linkedplayer.shared.SyncHistory.missingFavorites(now, t)
+                        SyncHistoryRow("Favorite Songs", "${songCount(t.favorites.size)} then" + if (favMissing > 0) " · $favMissing not favorites now" else " · all still there",
+                            enabled = favMissing > 0) { restore(null, "favorite songs") }
+                        com.linkedplayer.shared.SyncHistory.compare(now, t).forEach { p ->
+                            val detail = songCount(p.songsThen) + " then · " + when {
+                                p.deleted -> "deleted since"
+                                p.missingNow > 0 -> "${p.missingNow} not in it now"
+                                else -> "all still there"
+                            }
+                            SyncHistoryRow(p.name, detail, enabled = p.deleted || p.missingNow > 0) { restore(p.id, "\"${p.name}\"") }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        dismissButton = { if (day != null) TextButton(onClick = { day = null; then = null; error = null }) { Text("Other days") } },
+    )
+}
+
+@Composable
+private fun SyncHistoryRow(name: String, detail: String, enabled: Boolean, onRestore: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(detail, fontSize = 13.sp, color = Secondary)
+        }
+        TextButton(onClick = onRestore, enabled = enabled) { Text("Restore") }
+    }
 }
