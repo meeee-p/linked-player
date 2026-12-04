@@ -118,9 +118,7 @@ object ServerSync {
             val current = RemoteLibrary.currentPaths(app)
             val moved = com.linkedplayer.shared.PathMatch.renames(base.paths + remoteEnv.data.paths + mine.paths, current)
             if (moved.isNotEmpty()) com.linkedplayer.shared.DebugLog.info("sync", "${moved.size} songs have new server ids; found again by their file path")
-            val merged0 = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
-            // Restoring from sync history: that day's playlist or favorites go into this sync.
-            val result = pendingRestore?.invoke(merged0) ?: merged0
+            val result = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
             if (remote != null && result == remoteEnv.data) {
                 merged = result
                 break
@@ -140,55 +138,7 @@ object ServerSync {
         }
         val result = merged ?: throw IOException("Another device kept syncing at the same time. Try again in a moment.")
         writeBase(app, result)
-        if (pendingRestore != null) {
-            pendingRestore = null
-            com.linkedplayer.shared.DebugLog.info("sync", "Restored from sync history")
-        }
-        runCatching { saveDailyCopy(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't save today's sync history copy", it) }
         return apply(app, before, mine, result, ids, local)
-    }
-
-    // ---- Sync history (a copy each day on the server, a week kept; see SyncHistory in :core) ----
-
-    /** Applied to the merged data in the next sync (set by [restore]). */
-    @Volatile private var pendingRestore: ((SyncData) -> SyncData)? = null
-
-    private fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-
-    /** The first sync of the day (on any device) saves a copy of the sync data and drops the oldest. */
-    private fun saveDailyCopy(app: Context, data: SyncData) {
-        val day = today()
-        val key = "historyDay|" + serverKey(app)
-        if (prefs(app).getString(key, null) == day) return
-        val existing = RemoteLibrary.playlistsNamed(app, com.linkedplayer.shared.SyncHistory.PREFIX)
-        val name = com.linkedplayer.shared.SyncHistory.nameFor(day)
-        if (name !in existing) {
-            RemoteLibrary.writePlaylistComment(app, null, name, encode(SyncEnvelope(rev = 0, writer = deviceId(app), data = data)))
-            com.linkedplayer.shared.DebugLog.info("sync", "Saved today's copy of the sync data (sync history)")
-        }
-        for (id in com.linkedplayer.shared.SyncHistory.outdated(existing + (name to ""))) {
-            if (id.isNotEmpty()) runCatching { RemoteLibrary.deletePlaylist(app, id) }
-        }
-        prefs(app).edit().putString(key, day).apply()
-    }
-
-    /** The days in the sync history, newest first (playlist id, "yyyy-MM-dd"). Blocks. */
-    fun historyDays(context: Context): List<Pair<String, String>> =
-        com.linkedplayer.shared.SyncHistory.days(RemoteLibrary.playlistsNamed(context.applicationContext, com.linkedplayer.shared.SyncHistory.PREFIX))
-
-    /** One day's sync data. Blocks. */
-    fun historyDay(context: Context, playlistId: String): SyncData =
-        decode(RemoteLibrary.playlistComment(context.applicationContext, playlistId)).data
-
-    /** The sync data as of this phone's last sync, to compare a day with. */
-    fun lastSynced(context: Context): SyncData = readBase(context.applicationContext)
-
-    /** Puts a playlist (or, with null, the favorite songs) from [then] back in the next sync. */
-    fun restore(then: SyncData, playlistId: String?) {
-        pendingRestore = { now ->
-            if (playlistId == null) com.linkedplayer.shared.SyncHistory.restoreFavorites(now, then)
-            else com.linkedplayer.shared.SyncHistory.restorePlaylist(now, then, playlistId)
-        }
     }
 
     // ---- This phone's library as sync data, and back ----

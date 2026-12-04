@@ -72,16 +72,14 @@ both. The watch app has none of these screens and is unchanged.
 | Streaming an original file the phone can't play | ExoPlayer plays nearly everything | AVPlayer can't play some formats (e.g. some FLAC/Opus/WMA): the song is retried as MP3 320 automatically. |
 | Volume | Smooth in-app slider + phone volume | The system volume slider (`MPVolumeView`). |
 | Mini player | Above the bottom tabs | iOS 26 tab bar accessory (the bar above the tabs, as in Apple Music). |
-| Song filters | Favorites, one artist, Where (everything / on this phone / streaming only) | Same (one artist since 2.12). |
+| Song filters | Favorites, one artist, Where (everything / on this phone / streaming only) | Favorites and Where; no one-artist filter yet. |
 | Song cache | Every streamed song is saved as it plays (ExoPlayer cache) | The next 2 songs in Up Next are downloaded ahead and then play from the file (pill "Saved"); a song started cold streams without being saved. When a song loaded behind the playing one as a stream finishes saving, the stream is swapped for the file (2.2), so it isn't downloaded twice. Seeking in a stream whose saved copy exists switches to the file. Size 500 MB–5 GB, Clear, in the Server tab (`StreamCache.swift`). |
-| Offline mode | Android 2.8: phone songs + downloads; automatic with no network | iPhone 2.12: the iPhone's songs + songs saved in the song cache (the iPhone has no downloads); automatic with no connection (`AppModel.offline`, `canPlay`) |
-| Linking from Up Next | Long-press songs in Up Next (2.8) | Link button in Up Next, tap songs in order (2.12; `Player.linkInUpNext`, gathering by :core `QueueLink`) |
-| EQ per headphones | Android 2.8 | Not on the iPhone: it has no equalizer. |
+| Offline mode, EQ per headphones, linking from Up Next | Android 2.8 | Not on the iPhone (or Windows) yet: asked in TODO.md |
 | Queue by swiping | Swipe a song right: short = Play Next, long = Add to Queue (2.4) | Swipe right shows Play Next and Add to Queue buttons; a full swipe is Play Next |
 | Linking songs | Long-press to select | Songs page / playlist / Favorite Songs → Select → tap songs in order → Link in the bar at the bottom. |
 | Now Playing | Full-screen overlay sliding up, background tinted from the cover | Full screen, zooming out of the mini player (iOS 26 zoom transition), blurred cover behind; pull down to close. Same layout and Up Next. |
 | Song to song (gapless) | ExoPlayer, gapless | AVQueuePlayer with the next song loaded behind; the move to it is left to the player (2.1: nothing is reloaded at the change, which caused a stutter in 2.0). Skipping to an already-loaded song uses `advanceToNextItem`. |
-| Syncing plays | Android 2.12 / Windows 1.6 / iPhone 2.10: plays and History sync 15 minutes after a song (library changes still after 30 s), to leave the connection to the music | Same; also background saves one at a time, the playing song first |
+| Syncing plays | 30 s after each song | 2.10: plays and History sync every 15 minutes (library changes still after 30 s), to leave the connection to the music; background saves one at a time, the playing song first |
 | Stats charts | Drawn with Canvas | Swift Charts (`chartXSelection` for dragging). |
 
 ## Same on both
@@ -128,8 +126,6 @@ AutoEq/APO import, volume leveling, sleep timer and A–B loop (right-click the 
 | Selecting songs | Click a song to start selecting, then click more (in play order); Shift+click for a range; double-click plays; right-click for the menu. The Link bar is at the bottom of the page. |
 | Media controls | The keyboard's media keys (Windows hotkeys). Not yet: the Windows media overlay (SMTC) and taskbar buttons. |
 | Menus | Right-click menus, drawn by the app with an icon per item (`IconContextMenu`). |
-| Offline mode | 1.7: when the server can't be reached (pinged every minute, two misses) or turned on by hand; PC songs + downloads (`Offline.kt`). |
-| Link from Up Next / EQ per output | 1.7: link button in the Up Next panel; Settings → Sound → Separate equalizer per output (`eq_devices.json`). |
 | Link colors | From the album cover (gray for black-and-white covers), or a custom color; switch in Settings → Linked Songs. |
 | Left out (for now) | Tag editor, Missing Info, artwork changes, backups to a file, the watch, DLNA casting, home-screen widget, import play counts from Last.fm. |
 

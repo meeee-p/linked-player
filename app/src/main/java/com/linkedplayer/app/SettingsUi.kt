@@ -378,7 +378,7 @@ private fun WatchPage(vm: AppViewModel) {
     )
     SectionHeader("Stream cache on the watch")
     SettingsCard {
-        listOf(500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB", 0 to "No limit").forEachIndexed { i, (mb, label) ->
+        listOf(500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB").forEachIndexed { i, (mb, label) ->
             CheckRow(label, selected = vm.watch.cacheMb == mb, divider = i > 0) { vm.watch.changeCacheMb(mb) }
         }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
@@ -388,8 +388,7 @@ private fun WatchPage(vm: AppViewModel) {
     }
     Text(
         "Songs the watch streams are kept on it as they play (500 MB is about 120 songs), so playing them " +
-            "again uses no data and works offline. When it's full, the songs played longest ago make room " +
-            "(with No limit: when the watch has less than 2 GB free). " +
+            "again uses no data and works offline. When it's full, the songs played longest ago make room. " +
             "These aren't the copied songs above, which always stay. A new size applies the next time the watch's player starts.",
         fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
@@ -686,11 +685,8 @@ private fun ServerSection(vm: AppViewModel) {
         }
     }
 
-    ServerStatusSection(vm)
-
     val ctx = LocalContext.current
     var syncOn by remember { mutableStateOf(ServerSync.enabled(ctx)) }
-    var showHistory by remember { mutableStateOf(false) }
     SectionHeader("Sync")
     SettingsCard {
         SwitchRow(
@@ -720,21 +716,11 @@ private fun ServerSection(vm: AppViewModel) {
                 }
                 if (ServerSync.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             }
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
-            Row(
-                Modifier.fillMaxWidth().clickable { showHistory = true }.padding(horizontal = 16.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Earlier versions", fontSize = 17.sp, modifier = Modifier.weight(1f))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Secondary)
-            }
         }
     }
-    if (showHistory) SyncHistoryDialog(vm) { showHistory = false }
     Text(
         "Saved on your server in a hidden playlist called \"${RemoteLibrary.SYNC_PLAYLIST}\". " +
-            "It syncs when the app opens, shortly after a change, and when you leave the app. " +
-            "A copy is kept each day for a week (Earlier versions), to bring back a playlist or favorites that lost songs.",
+            "It syncs when the app opens, shortly after a change, and when you leave the app.",
         fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
 
@@ -884,7 +870,7 @@ private fun ServerSection(vm: AppViewModel) {
     SectionHeader("Song cache")
     var showCacheSongs by remember { mutableStateOf(false) }
     SettingsCard {
-        listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB", 0 to "No limit").forEachIndexed { i, (mb, label) ->
+        listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB").forEachIndexed { i, (mb, label) ->
             CheckRow(label, selected = vm.server.cacheSizeMb == mb, divider = i > 0) { vm.server.changeCacheSize(mb) }
         }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
@@ -907,7 +893,6 @@ private fun ServerSection(vm: AppViewModel) {
     Text(
         "Songs you've played or loaded ahead stay in the cache on your phone (these aren't downloads), so replaying them uses no data. " +
             "When the cache is full, the songs you played longest ago are removed to make room, so streaming never gets stuck. " +
-            "No limit keeps everything until the phone has less than 2 GB free. " +
             "A new size applies the next time the app opens.",
         fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )
@@ -1004,143 +989,5 @@ private fun CheckRow(label: String, selected: Boolean, divider: Boolean, onClick
                 Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
             }
         }
-    }
-}
-
-/** Server tab → Server status: what the server is, how big the library is, when it last scanned. */
-@Composable
-private fun ServerStatusSection(vm: AppViewModel) {
-    LaunchedEffect(vm.server.address) { vm.server.refreshStatus() }
-    val st = vm.server.serverStatus
-    SectionHeader("Server status")
-    SettingsCard {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            val err = vm.server.serverStatusError
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(if (err == null && st != null) Color(0xFF34C759) else if (err != null) Color(0xFFFF3B30) else Secondary))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    when {
-                        err != null -> "Not reachable"
-                        st == null -> "Checking…"
-                        else -> "Online · answers in ${st.pingMs} ms"
-                    },
-                    fontSize = 17.sp, modifier = Modifier.weight(1f)
-                )
-                if (vm.server.checkingStatus) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            }
-            if (err != null) Text(err, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
-            if (st != null) {
-                val lines = listOfNotNull(
-                    "${st.software} ${st.version}".trim(),
-                    if (st.songs > 0) "${songCount(st.songs)} on the server" + (if (st.folders > 0) " in ${st.folders} folders" else "") else null,
-                    when {
-                        st.scanning -> "Scanning for new music now…"
-                        st.lastScan > 0 -> "Last scanned " + playedAgo(st.lastScan)
-                        else -> null
-                    },
-                )
-                lines.forEach { Text(it, fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 2.dp)) }
-            }
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
-        Row(Modifier.fillMaxWidth().clickable { vm.server.refreshStatus() }.padding(horizontal = 16.dp, vertical = 13.dp)) {
-            Text("Check again", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
-        Row(Modifier.fillMaxWidth().clickable { vm.server.startScan() }.padding(horizontal = 16.dp, vertical = 13.dp)) {
-            Text("Scan for new music", fontSize = 17.sp, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-    Text(
-        "Scan for new music asks the server to look for songs you've uploaded (admin users only). " +
-            "Then use Sync now above to bring them into the app.",
-        fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
-    )
-}
-
-/**
- * Server tab → Sync → Earlier versions: the daily copies of the sync data (a week), and putting a
- * playlist's or the favorites' songs from one of those days back.
- */
-@Composable
-private fun SyncHistoryDialog(vm: AppViewModel, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
-    var days by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var day by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var then by remember { mutableStateOf<com.linkedplayer.shared.SyncData?>(null) }
-    val now = remember { ServerSync.lastSynced(ctx) }
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { runCatching { ServerSync.historyDays(ctx) } }
-            .onSuccess { days = it }.onFailure { error = it.message ?: "Couldn't reach the server." }
-    }
-    LaunchedEffect(day) {
-        val d = day ?: return@LaunchedEffect
-        then = null
-        withContext(Dispatchers.IO) { runCatching { ServerSync.historyDay(ctx, d.first) } }
-            .onSuccess { then = it }.onFailure { error = it.message ?: "Couldn't read that day." }
-    }
-    fun restore(id: String?, what: String) {
-        val t = then ?: return
-        ServerSync.restore(t, id)
-        vm.syncWithServer()
-        vm.showSnack("Putting back $what from ${day?.second.orEmpty()}…")
-        onDismiss()
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(day?.let { "Sync data on ${it.second}" } ?: "Earlier versions") },
-        text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 14.sp) }
-                val d = day
-                if (d == null) {
-                    val list = days
-                    when {
-                        list == null && error == null -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                        list != null && list.isEmpty() -> Text("No copies yet. The first sync of each day saves one.", color = Secondary, fontSize = 14.sp)
-                        list != null -> {
-                            Text("A copy of your playlists, favorites and links from each day, the last 7 days.", color = Secondary, fontSize = 13.sp)
-                            list.forEach { item ->
-                                Text(item.second, fontSize = 17.sp, color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.fillMaxWidth().clickable { day = item }.padding(vertical = 10.dp))
-                            }
-                        }
-                    }
-                } else {
-                    val t = then
-                    if (t == null && error == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    if (t != null) {
-                        Text("Restoring puts back the songs a playlist had that day; songs added since stay.", color = Secondary, fontSize = 13.sp)
-                        Spacer(Modifier.height(8.dp))
-                        val favMissing = com.linkedplayer.shared.SyncHistory.missingFavorites(now, t)
-                        SyncHistoryRow("Favorite Songs", "${songCount(t.favorites.size)} then" + if (favMissing > 0) " · $favMissing not favorites now" else " · all still there",
-                            enabled = favMissing > 0) { restore(null, "favorite songs") }
-                        com.linkedplayer.shared.SyncHistory.compare(now, t).forEach { p ->
-                            val detail = songCount(p.songsThen) + " then · " + when {
-                                p.deleted -> "deleted since"
-                                p.missingNow > 0 -> "${p.missingNow} not in it now"
-                                else -> "all still there"
-                            }
-                            SyncHistoryRow(p.name, detail, enabled = p.deleted || p.missingNow > 0) { restore(p.id, "\"${p.name}\"") }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-        dismissButton = { if (day != null) TextButton(onClick = { day = null; then = null; error = null }) { Text("Other days") } },
-    )
-}
-
-@Composable
-private fun SyncHistoryRow(name: String, detail: String, enabled: Boolean, onRestore: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 16.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(detail, fontSize = 13.sp, color = Secondary)
-        }
-        TextButton(onClick = onRestore, enabled = enabled) { Text("Restore") }
     }
 }

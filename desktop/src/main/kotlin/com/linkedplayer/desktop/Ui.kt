@@ -37,9 +37,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -289,15 +287,6 @@ private fun Sidebar() {
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
-        if (Offline.active) {
-            // Offline: only songs on this PC are shown (as on the Android phone).
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.CloudOff, null, tint = Secondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (Offline.unreachable) "Offline: server not reachable" else "Offline mode", fontSize = 12.sp, color = Secondary, modifier = Modifier.weight(1f))
-                if (Offline.manual && !Offline.unreachable) Text("Turn off", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { Offline.changeManual(false) })
-            }
-        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         SideRow("Stats", Icons.Filled.BarChart, Route.Stats)
         SideRow("Server", Icons.Filled.Dns, Route.Server)
@@ -515,7 +504,6 @@ fun SongRow(
     ContextMenuArea(items = { songMenu(s, playlistId, onAlbumPage = trackNumber != null) }) {
         Row(
             Modifier.fillMaxWidth().height(if (trackNumber != null && hideArtist) 44.dp else 54.dp)
-                .alpha(if (Offline.canPlay(s)) 1f else 0.38f)
                 .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                 .onPointerEvent(PointerEventType.Press) { mods = it.keyboardModifiers }
                 .combinedClickable(

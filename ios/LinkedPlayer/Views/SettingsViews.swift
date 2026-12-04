@@ -4,95 +4,6 @@ import UIKit
 
 // MARK: Server tab
 
-/// Server tab → Sync → Earlier Versions: the daily copies of the sync data (a week) and putting
-/// songs back from one. Restoring only adds songs back, so nothing current is lost.
-struct SyncHistoryView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var days: [SyncEngine.HistoryDay]? = nil
-    @State private var error: String? = nil
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if let error { Text(error).foregroundStyle(.red) }
-                if let days {
-                    if days.isEmpty {
-                        Text("No copies yet. The first sync of each day saves one.").foregroundStyle(.secondary)
-                    } else {
-                        Section {
-                            ForEach(days, id: \.id) { d in
-                                NavigationLink(d.day) { SyncHistoryDayView(id: d.id, day: d.day, close: { dismiss() }) }
-                            }
-                        } footer: {
-                            Text("A copy of your playlists, favorites and links from each day, the last 7 days.")
-                        }
-                    }
-                } else if error == nil {
-                    ProgressView()
-                }
-            }
-            .navigationTitle("Earlier Versions")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task {
-                do { days = try await SyncEngine.shared.historyDays(model) } catch { self.error = error.localizedDescription }
-            }
-        }
-    }
-}
-
-private struct SyncHistoryDayView: View {
-    @Environment(AppModel.self) private var model
-    let id: String
-    let day: String
-    let close: () -> Void
-    @State private var then: SyncData? = nil
-    @State private var error: String? = nil
-
-    var body: some View {
-        List {
-            if let error { Text(error).foregroundStyle(.red) }
-            if let then {
-                let now = SyncEngine.shared.lastSyncedData(model)
-                Section {
-                    let missing = Int(SyncHistory.shared.missingFavorites(now: now, then: then))
-                    row("Favorite Songs", "\(songCount(then.favorites.count)) then · " + (missing > 0 ? "\(missing) not favorites now" : "all still there"), missing > 0) {
-                        SyncEngine.shared.restore(model, then: then, playlistId: nil)
-                    }
-                    ForEach(SyncHistory.shared.compare(now: now, then: then), id: \.id) { p in
-                        let detail = songCount(Int(p.songsThen)) + " then · " + (p.deleted ? "deleted since" : p.missingNow > 0 ? "\(p.missingNow) not in it now" : "all still there")
-                        row(p.name, detail, p.deleted || p.missingNow > 0) {
-                            SyncEngine.shared.restore(model, then: then, playlistId: p.id)
-                        }
-                    }
-                } footer: {
-                    Text("Restoring puts back the songs a playlist had that day; songs added since stay.")
-                }
-            } else if error == nil {
-                ProgressView()
-            }
-        }
-        .navigationTitle(day)
-        .task {
-            do { then = try await SyncEngine.shared.historyDay(model, id: id) } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    private func row(_ name: String, _ detail: String, _ enabled: Bool, restore: @escaping () -> Void) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).lineLimit(1)
-                Text(detail).font(.footnote).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button("Restore") { restore(); close() }
-                .buttonStyle(.borderless)
-                .disabled(!enabled)
-        }
-    }
-}
-
 struct ServerView: View {
     @Environment(AppModel.self) private var model
     @State private var url = ""
@@ -102,7 +13,6 @@ struct ServerView: View {
     @State private var syncOn = SyncEngine.enabled
     @State private var cacheMB = StreamCache.limitMB
     @State private var cacheNote = ""
-    @State private var showHistory = false
 
     var body: some View {
         @Bindable var model = model
@@ -123,7 +33,6 @@ struct ServerView: View {
                     if let s = model.libraryStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
                     Button("Disconnect", role: .destructive) { model.disconnect() }
                 }
-                ServerStatusSection(config: c)
                 Section {
                     Toggle("Keep in sync through the server", isOn: $syncOn)
                         .onChange(of: syncOn) { _, on in
@@ -144,24 +53,15 @@ struct ServerView: View {
                             }
                         }
                         .id(model.syncTick)
-                        Button("Earlier Versions…") { showHistory = true }
                     }
                 } header: {
                     Text("Sync")
                 } footer: {
-                    Text("Favorites, playlists, links, play counts and History stay the same as on your Android phone. They're kept on your server in a hidden playlist called \"\(Subsonic.syncPlaylist)\", with a copy each day for a week (Earlier Versions) to bring back a playlist or favorites that lost songs.")
-                }
-                Section {
-                    Toggle("Offline mode", isOn: $model.offlineManual)
-                    if model.noConnection { Text("On now: there's no connection.").font(.footnote).foregroundStyle(.secondary) }
-                } header: {
-                    Text("Offline Mode")
-                } footer: {
-                    Text("Only shows and plays songs you have without a connection: the iPhone's own songs and songs saved in the song cache. Turns on by itself when there's no connection.")
+                    Text("Favorites, playlists, links, play counts and History stay the same as on your Android phone. They're kept on your server in a hidden playlist called \"\(Subsonic.syncPlaylist)\".")
                 }
                 Section {
                     Picker("Cache size", selection: $cacheMB) {
-                        ForEach([500, 1024, 2048, 5120, 0], id: \.self) { mb in Text(mb == 0 ? "No limit" : mb < 1024 ? "\(mb) MB" : "\(mb / 1024) GB").tag(mb) }
+                        ForEach([500, 1024, 2048, 5120], id: \.self) { mb in Text(mb < 1024 ? "\(mb) MB" : "\(mb / 1024) GB").tag(mb) }
                     }
                     .onChange(of: cacheMB) { _, mb in StreamCache.limitMB = mb; cacheNote = cacheText() }
                     Button("Clear Cache", role: .destructive) { StreamCache.clear(); cacheNote = cacheText() }
@@ -169,7 +69,7 @@ struct ServerView: View {
                 } header: {
                     Text("Song Cache")
                 } footer: {
-                    Text("The next songs in Up Next are saved ahead of time, so they start at once and play again without using data. The oldest go first when it's full (with No limit: when the iPhone has less than 2 GB free).")
+                    Text("The next songs in Up Next are saved ahead of time, so they start at once and play again without using data. The oldest go first when it's full.")
                 }
                 Section {
                     Toggle("Hide server copies of iPhone songs", isOn: $model.hideCopies)
@@ -224,7 +124,6 @@ struct ServerView: View {
         }
         .navigationTitle("Server")
         .onAppear { cacheNote = cacheText() }
-        .sheet(isPresented: $showHistory) { SyncHistoryView() }
     }
 
     private func cacheText() -> String {
@@ -241,62 +140,6 @@ struct ServerView: View {
 }
 
 // MARK: Last.fm (in Settings)
-
-/// Server tab → Server Status: is it up, what it is, how much music, when it last scanned.
-struct ServerStatusSection: View {
-    let config: ServerConfig
-    @State private var status: Subsonic.Status?
-    @State private var error: String?
-    @State private var checking = false
-    @State private var note: String?
-
-    var body: some View {
-        Section {
-            HStack {
-                Circle().fill(error != nil ? Color.red : (status != nil ? Color.green : Color.secondary)).frame(width: 10, height: 10)
-                Text(error != nil ? "Not reachable" : status.map { "Online · answers in \($0.pingMs) ms" } ?? "Checking…")
-                Spacer()
-                if checking { ProgressView() }
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
-            if let st = status {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(st.software) \(st.version)")
-                    if st.songs > 0 { Text("\(songCount(st.songs)) on the server" + (st.folders > 0 ? " in \(st.folders) folders" : "")) }
-                    if st.scanning { Text("Scanning for new music now…") }
-                    else if let d = st.lastScan { Text("Last scanned " + agoText(d)) }
-                }
-                .font(.footnote).foregroundStyle(.secondary)
-            }
-            Button("Check Again") { Task { await check() } }
-            Button("Scan for New Music") {
-                Task {
-                    do {
-                        try await Subsonic.startScan(config)
-                        DebugLog.info("server", "Asked the server to scan")
-                        note = "Scanning the server's music…"
-                    } catch { note = (error as? SubsonicError)?.message ?? error.localizedDescription }
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                    await check()
-                }
-            }
-            if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-        } header: {
-            Text("Server Status")
-        } footer: {
-            Text("Scan for New Music asks the server to look for songs you've uploaded (admin users only). Then Sync Now brings them in.")
-        }
-        .task(id: config.url) { await check() }
-    }
-
-    private func check() async {
-        if checking { return }
-        checking = true
-        do { status = try await Subsonic.status(config); error = nil }
-        catch { self.error = (error as? SubsonicError)?.message ?? error.localizedDescription }
-        checking = false
-    }
-}
 
 struct LastFmView: View {
     @Environment(LastFmClient.self) private var lastfm

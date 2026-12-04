@@ -20,11 +20,6 @@ Two ways to run it, from the folder that holds "Lossless" (Navidrome's music fol
     # the problems, writes the spreadsheet only when there are some, and exits with 1 when there are.
     python3 check_music_names.py /path/to/music --changed -o ~/music-name-problems.csv
 
-It also checks each album's cover art (a cover.jpg / folder.jpg in the folder or art inside the
-files, at least 500 × 500) and that the tags match the names: artist, album, year, disc, track
-number and title (music_tags.py reads them; keep it next to this script). Turn these off with
---no-art / --no-tags.
-
 Only reads; nothing is renamed. Needs Python 3.8+ and nothing else.
 """
 import argparse
@@ -34,11 +29,7 @@ import re
 import sys
 import time
 import urllib.request
-import unicodedata
-from collections import Counter, defaultdict
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import music_tags  # noqa: E402  (next to this script)
+from collections import defaultdict
 
 AUDIO = {".flac", ".mp3", ".m4a", ".alac", ".aac", ".wav", ".aif", ".aiff", ".ogg", ".opus",
          ".wma", ".ape", ".wv", ".dsf", ".dff", ".mka"}
@@ -55,101 +46,6 @@ P_DIGITS = "Track number isn't two digits (01, 02…), so songs sort wrong"
 P_DISC_ON_SINGLE = "Disc number on a one-disc album (use “01 - Track Name”)"
 P_DISC_MISSING = "Album has more than one disc but some tracks have no disc number (use “1-01 - Track Name”)"
 P_DUPLICATE = "Two files with the same disc and track number"
-
-COVER_NAMES = ("cover", "folder", "front", "album", "albumart", "albumartsmall")
-COVER_TYPES = (".jpg", ".jpeg", ".png")
-MIN_ART = 500        # px; smaller looks blurry on a phone's Now Playing
-MAX_ART_BYTES = 8 << 20  # a picture this big inside every file wastes space and slows loading
-P_NO_ART = "No cover art (no cover.jpg in the folder and none inside the files)"
-P_SMALL_ART = f"Cover art is smaller than {MIN_ART} × {MIN_ART}, so it looks blurry"
-P_BIG_ART = "Cover art inside the files is over 8 MB (each file carries a copy)"
-P_TAG_ARTIST = "Album artist tag doesn't match the Artist folder"
-P_TAG_ALBUM = "Album tag doesn't match the album folder"
-P_TAG_YEAR = "Year tag doesn't match the album folder"
-P_TAG_TRACK = "Track number tag doesn't match the file name"
-P_TAG_DISC = "Disc number tag doesn't match the file name"
-P_TAG_TITLE = "Title tag doesn't match the file name"
-P_TAG_MISSING = "Missing tags (artist, album or title)"
-
-
-def norm(text):
-    """For comparing a tag with a name: case, accents, spaces and punctuation ignored (file names
-    can't hold / : ? * and the like, so those differ on purpose)."""
-    t = unicodedata.normalize("NFKD", text or "").casefold().replace("&", "and")
-    return "".join(c for c in t if c.isalnum())
-
-
-def first_number(text):
-    m = re.match(r"\s*(\d+)", text or "")
-    return int(m.group(1)) if m else None
-
-
-def check_art(root, folder, files, tags):
-    """Problems with the album's cover: none, too small, or huge pictures inside every file."""
-    out = defaultdict(list)
-    path = os.path.join(root, folder)
-    try:
-        names = os.listdir(path)
-    except OSError:
-        names = []
-    covers = [n for n in names if os.path.splitext(n)[0].lower() in COVER_NAMES and os.path.splitext(n)[1].lower() in COVER_TYPES]
-    sizes = [music_tags.image_file_size(os.path.join(path, n)) for n in covers]
-    sizes = [s for s in sizes if s]
-    embedded = [t.get("_art") for t in tags.values() if t.get("_art")]
-    if not covers and not embedded:
-        out[P_NO_ART].append((files[0], ""))
-        return out
-    best = max([w * h for w, h in sizes] + [w * h for w, h, _ in embedded] + [0])
-    known = sizes + [(w, h) for w, h, _ in embedded if w]
-    if known and best < MIN_ART * MIN_ART:
-        w, h = max(known, key=lambda x: x[0] * x[1])
-        out[P_SMALL_ART].append((covers[0] if covers else files[0], f"art: {w} × {h}"))
-    big = [f for f, t in tags.items() if t.get("_art") and t["_art"][2] > MAX_ART_BYTES]
-    if big:
-        mb = max(tags[f]["_art"][2] for f in big) >> 20
-        out[P_BIG_ART].extend((f, f"art: {mb} MB") for f in big)
-    return out
-
-
-def check_tags(folder, files, tags):
-    """Tags that don't match the Artist/Year - Album/NN - Title names."""
-    out = defaultdict(list)
-    parts = folder.split(os.sep)
-    artist_folder = parts[1]
-    m = ALBUM.match(parts[2])
-    year, album = (m.group(1), m.group(2)) if m else (None, parts[2])
-    readable = {f: t for f, t in tags.items() if any(k in t for k in ("title", "album", "artist"))}
-    if not readable:
-        return out
-    # Album-wide tags: report once per album, with the value most files have.
-    def common(key):
-        values = [t.get(key, "") for t in readable.values() if t.get(key)]
-        return Counter(values).most_common(1)[0][0] if values else ""
-    album_artist = common("albumartist") or common("artist")
-    if album_artist and norm(album_artist) != norm(artist_folder):
-        out[P_TAG_ARTIST].append((files[0], f"tag: {album_artist}"))
-    tag_album = common("album")
-    if tag_album and norm(tag_album) != norm(album):
-        out[P_TAG_ALBUM].append((files[0], f"tag: {tag_album}"))
-    tag_year = common("date")[:4]
-    if year and tag_year and tag_year != year:
-        out[P_TAG_YEAR].append((files[0], f"tag: {tag_year}"))
-    for f, t in readable.items():
-        if not (t.get("title") and t.get("album") and (t.get("artist") or t.get("albumartist"))):
-            out[P_TAG_MISSING].append((f, ""))
-            continue
-        name = TRACK.match(os.path.splitext(f)[0])
-        if not name:
-            continue  # the file name itself is already flagged
-        track = first_number(t.get("track"))
-        if track is not None and track != int(name.group(2)):
-            out[P_TAG_TRACK].append((f, f"tag: {track}"))
-        disc = first_number(t.get("disc"))
-        if name.group(1) and disc is not None and disc != int(name.group(1)):
-            out[P_TAG_DISC].append((f, f"tag: {disc}"))
-        if norm(t["title"]) != norm(name.group(3)):
-            out[P_TAG_TITLE].append((f, f"tag: {t['title']}"))
-    return out
 
 
 def album_suggestion(name):
@@ -232,7 +128,7 @@ def changed_since(root, folders, since):
     return out
 
 
-def check(root, only=None, art=True, tags=True):
+def check(root, only=None):
     """{folder: {problem: [(file, suggestion)]}}, album folder suggestions, and how many files were checked."""
     problems = defaultdict(lambda: defaultdict(list))
     suggestions = {}
@@ -260,12 +156,6 @@ def check(root, only=None, art=True, tags=True):
                 suggestions[folder] = s
         for problem, items in check_album(folder, files).items():
             problems[folder][problem].extend(items)
-        if art or tags:
-            read = {f: music_tags.read_tags(os.path.join(root, folder, f)) for f in files}
-            for problem, items in (check_art(root, folder, files, read) if art else {}).items():
-                problems[folder][problem].extend(items)
-            for problem, items in (check_tags(folder, files, read) if tags else {}).items():
-                problems[folder][problem].extend(items)
     return problems, suggestions, total
 
 
@@ -276,10 +166,7 @@ def write_spreadsheet(path, problems, suggestions):
             examples = []
             for f, s in items[:3]:
                 ext = os.path.splitext(f)[1]
-                if s.startswith(("same number", "tag: ", "art: ")):
-                    hint = s
-                else:
-                    hint = f"{s}{ext}" if s and s != os.path.splitext(f)[0] else ""
+                hint = s if s.startswith("same number") else (f"{s}{ext}" if s and s != os.path.splitext(f)[0] else "")
                 examples.append(f + (f"  →  {hint}" if hint else ""))
             parts = folder.split(os.sep)
             rows.append({
@@ -287,13 +174,13 @@ def write_spreadsheet(path, problems, suggestions):
                 "Artist": parts[1] if len(parts) > 1 and parts[0] == ROOT else "",
                 "Problem": problem,
                 "Files": len(items),
-                "Examples (→ suggested name or what the tag says)": "\n".join(examples) + ("\n…" if len(items) > 3 else ""),
+                "Examples (→ suggested name)": "\n".join(examples) + ("\n…" if len(items) > 3 else ""),
                 "Suggested album folder": suggestions.get(folder, ""),
             })
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8-sig") as out:  # utf-8-sig so Excel reads accents
-        w = csv.DictWriter(out, fieldnames=["Folder", "Artist", "Problem", "Files", "Examples (→ suggested name or what the tag says)", "Suggested album folder"])
+        w = csv.DictWriter(out, fieldnames=["Folder", "Artist", "Problem", "Files", "Examples (→ suggested name)", "Suggested album folder"])
         w.writeheader()
         w.writerows(rows)
     return sum(r["Files"] for r in rows)
@@ -308,8 +195,6 @@ def main():
     ap.add_argument("--notify", metavar="URL",
                     help="also send a short message there when problems are found, e.g. an ntfy topic "
                          "(https://ntfy.sh/your-secret-topic) to get it on your phone")
-    ap.add_argument("--no-art", action="store_true", help="don't check cover art")
-    ap.add_argument("--no-tags", action="store_true", help="don't check that the tags match the names")
     ap.add_argument("--state", default=os.path.expanduser("~/.cache/linked-player/music-name-check.last"),
                     help="where --changed remembers its last run (default: %(default)s)")
     args = ap.parse_args()
@@ -328,7 +213,7 @@ def main():
             save_state(args.state, started, set())
             return 0
 
-    problems, suggestions, total = check(args.music, only, art=not args.no_art, tags=not args.no_tags)
+    problems, suggestions, total = check(args.music, only)
     if args.changed:
         save_state(args.state, started, set(problems))
         if not problems:
@@ -344,7 +229,7 @@ def main():
     scope = "new, changed or still-flagged music files" if args.changed else "music files"
     n = len(problems)
     summary = (f"{n} folder{'s' if n != 1 else ''} {'have' if n != 1 else 'has'} "
-               f"{bad} problem{'s' if bad != 1 else ''} (names, cover art or tags).")
+               f"{bad} file{'s' if bad != 1 else ''} that {'don’t' if bad != 1 else 'doesn’t'} follow the format.")
     print(f"Checked {total} {scope}: {summary}")
     print(f"Spreadsheet: {os.path.abspath(args.output)}")
     if args.notify and problems:

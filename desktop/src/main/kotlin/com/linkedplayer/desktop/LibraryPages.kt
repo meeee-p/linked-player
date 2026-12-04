@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun RecentPage() {
-    val albums = remember(App.albums, Offline.active) { App.albums.filter { a -> a.songs.any(Offline::canPlay) }.sortedByDescending { it.created }.take(60) }
+    val albums = remember(App.albums) { App.albums.sortedByDescending { it.created }.take(60) }
     Column(Modifier.fillMaxSize()) {
         PageHeader("Recently Added")
         if (App.songs.isEmpty()) {
@@ -97,8 +97,8 @@ fun SongsPage() {
     var favoritesOnly by remember { mutableStateOf(false) }
     var where by remember { mutableStateOf(Where.All) }
     val selection = remember { Selection() }
-    val base = remember(App.songs, App.songSort, favoritesOnly, App.favoriteIds, Offline.active, Downloads.states.size) {
-        App.sortSongs(Offline.playable(if (favoritesOnly) App.favoriteSongs else App.songs), App.songSort)
+    val base = remember(App.songs, App.songSort, favoritesOnly, App.favoriteIds) {
+        App.sortSongs(if (favoritesOnly) App.favoriteSongs else App.songs, App.songSort)
     }
     val list = remember(base, where) {
         when (where) { Where.All -> base; Where.Local -> base.filter { it.isLocal }; Where.Server -> base.filter { !it.isLocal } }
@@ -145,8 +145,8 @@ fun <T> SortMenu(options: List<T>, current: T, label: (T) -> String, onPick: (T)
 @Composable
 fun AlbumsPage() {
     var favoritesOnly by remember { mutableStateOf(false) }
-    val list = remember(App.albums, App.albumSort, favoritesOnly, App.state.favoriteAlbums, Offline.active, Downloads.states.size) {
-        App.sortAlbums((if (favoritesOnly) App.albums.filter { App.isFavorite(it) } else App.albums).filter { a -> a.songs.any(Offline::canPlay) }, App.albumSort)
+    val list = remember(App.albums, App.albumSort, favoritesOnly, App.state.favoriteAlbums) {
+        App.sortAlbums(if (favoritesOnly) App.albums.filter { App.isFavorite(it) } else App.albums, App.albumSort)
     }
     val sections = remember(list, App.albumSort) {
         when (App.albumSort) {
@@ -170,9 +170,7 @@ fun AlbumsPage() {
 @Composable
 fun ArtistsPage() {
     var favoritesOnly by remember { mutableStateOf(false) }
-    val list = remember(App.artists, favoritesOnly, App.state.favoriteArtists, Offline.active, Downloads.states.size) {
-        (if (favoritesOnly) App.artists.filter { App.isFavorite(it) } else App.artists).filter { a -> a.songs.any(Offline::canPlay) }
-    }
+    val list = remember(App.artists, favoritesOnly, App.state.favoriteArtists) { if (favoritesOnly) App.artists.filter { App.isFavorite(it) } else App.artists }
     val sections = remember(list) { letterSections(list) { indexLetter(it.name) } }
     Column(Modifier.fillMaxSize()) {
         PageHeader("Artists", "${list.size} artists") {

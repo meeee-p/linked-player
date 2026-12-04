@@ -99,32 +99,6 @@ object Subsonic {
         return root
     }
 
-    // ---------------- Server status ----------------
-
-    data class Status(val software: String, val version: String, val songs: Int, val folders: Int, val lastScan: Long, val scanning: Boolean, val pingMs: Long)
-
-    /** What the server says about itself (Server page → Server Status). */
-    suspend fun status(c: ServerConfig): Status {
-        val t0 = System.currentTimeMillis()
-        val ping = call(c, "ping")
-        val pingMs = System.currentTimeMillis() - t0
-        val scan = runCatching { call(c, "getScanStatus")["scanStatus"].obj() }.getOrNull()
-        val last = scan.str("lastScan").takeIf { it.isNotBlank() }?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
-        return Status(
-            software = ping.str("type").replaceFirstChar { it.uppercase() }.ifBlank { "Subsonic server" },
-            version = ping.str("serverVersion"),
-            songs = scan.int("count"), folders = scan.int("folderCount"),
-            lastScan = last, scanning = scan.bool("scanning"), pingMs = pingMs,
-        )
-    }
-
-    /** Asks the server to look for new and changed music (Navidrome: admin users only). */
-    suspend fun startScan(c: ServerConfig) {
-        try { call(c, "startScan") } catch (e: ServerError) {
-            throw ServerError("The server didn't start a scan. On Navidrome only admin users can (${e.message})")
-        }
-    }
-
     // ---------------- Library ----------------
 
     /** Every song on the server (an empty search returns everything on Navidrome). */
@@ -244,8 +218,6 @@ object Subsonic {
         call(c, "updatePlaylist", mapOf("playlistId" to pid, "comment" to text, "public" to "false"), post = true)
         return pid
     }
-
-    suspend fun deletePlaylist(c: ServerConfig, id: String) { call(c, "deletePlaylist", mapOf("id" to id)) }
 
     /** The sync playlist's id and description, or null if there isn't one yet. */
     suspend fun readSyncData(c: ServerConfig): Pair<String, String>? {
