@@ -204,6 +204,35 @@ song's id when its file is renamed or moved, as long as its tags don't change, s
 links keep it. Older versions give it a new id; the apps then show it under "N songs can't be
 found" in playlists. Check with `navidrome --version` (the owner's server runs 0.64, so renames are safe).
 
+## Converting the library ahead of time
+
+When an app streams a lower quality (320 kbps MP3, say), Navidrome converts the FLAC while you
+listen. It can keep every converted song in its **transcoding cache**, so the next time it's
+sent straight away. `tools/prepare_converted.py` fills that cache for the whole library at once.
+(Navidrome can't use MP3 or Opus files you make yourself as versions of your FLACs: in the music
+folder they'd show up as duplicate songs. The cache is the way it keeps converted copies.)
+
+1. Make the cache big enough. The script tells you the size before it starts (roughly 140 MB per
+   hour of music for MP3 320, 85 MB for Opus 192). In `/etc/navidrome/navidrome.toml`:
+   ```toml
+   TranscodingCacheSize = "80GB"
+   ```
+   then `sudo systemctl restart navidrome`. The cache lives in Navidrome's data folder
+   (`/var/lib/navidrome/cache`); check there's room with `df -h /var/lib/navidrome`.
+2. Run it on the server (it talks to Navidrome directly, not over the internet), inside `tmux`
+   or `screen` so it keeps going if you disconnect:
+   ```sh
+   curl -LO https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/prepare_converted.py
+   python3 prepare_converted.py --user YOUR_NAVIDROME_USER                    # MP3 320 + Opus 192
+   python3 prepare_converted.py --user YOUR_NAVIDROME_USER --formats mp3:320  # MP3 only
+   ```
+   It asks for your password, shows the space needed and asks before starting. Converting takes
+   a while (it uses two CPU cores; `--workers 4` for more); running it again is quick, so run it
+   after adding new music too.
+
+Opus needs Navidrome's "opus" conversion, which is there by default, and `ffmpeg` with libopus
+(Arch's `ffmpeg` has it).
+
 ## Checking file names
 
 Linked Player finds a song again by its file path when Navidrome gives it a new id (after a rescan

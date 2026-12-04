@@ -8,6 +8,12 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **Opus 192 as a streaming quality?** Android, the watch and Windows can play Opus; the iPhone
+      can't (Apple's player doesn't play the Ogg Opus files Navidrome makes), so it stays on MP3.
+      Add "Opus 192 kbps" to the quality choices on Android/Windows (and the watch's copies)?
+- [ ] **Run `tools/prepare_converted.py`** after raising Navidrome's TranscodingCacheSize
+      (SERVER_SETUP.md → "Converting the library ahead of time").
+
 - [ ] **Same bandwidth savings on Android?** iPhone 2.10 syncs plays every 15 minutes instead of
       after every song, and saves songs one at a time. Android also syncs after every song.
       Want the same there (it matters on mobile data and through the Funnel address)?
