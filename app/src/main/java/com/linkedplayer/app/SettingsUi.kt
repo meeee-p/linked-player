@@ -728,6 +728,13 @@ private fun ServerSection(vm: AppViewModel) {
                 Text("Earlier versions", fontSize = 17.sp, modifier = Modifier.weight(1f))
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Secondary)
             }
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 16.dp))
+            var copyOn by remember { mutableStateOf(ServerSync.copyToNavidrome(ctx)) }
+            SwitchRow(
+                "Copy to Navidrome",
+                "Favorites become stars and playlists ordinary playlists in Navidrome and other Subsonic apps. A one-way copy: changes made there don't come back, and links stay in Linked Player.",
+                copyOn
+            ) { copyOn = it; ServerSync.setCopyToNavidrome(ctx, it); if (it) vm.syncWithServer() }
         }
     }
     if (showHistory) SyncHistoryDialog(vm) { showHistory = false }

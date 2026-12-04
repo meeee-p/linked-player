@@ -105,6 +105,11 @@ fun ServerPage() {
                     fontSize = 13.sp, color = if (Sync.lastError != null && !Sync.syncing) MaterialTheme.colorScheme.error else Secondary
                 )
                 TextButton(onClick = { showHistory = true }) { Text("Earlier Versions…") }
+                SwitchRow(
+                    "Copy to Navidrome",
+                    "Favorites become stars and playlists ordinary playlists in Navidrome and other Subsonic apps. A one-way copy: changes made there don't come back, and links stay in Linked Player.",
+                    Sync.copyToNavidrome
+                ) { Sync.changeCopyToNavidrome(it) }
             }
         }
         if (showHistory) SyncHistoryDialog { showHistory = false }

@@ -1,6 +1,7 @@
 import SwiftUI
 import SafariServices
 import UIKit
+import LinkedCore
 
 // MARK: Server tab
 

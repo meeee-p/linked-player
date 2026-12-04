@@ -101,6 +101,7 @@ object Sync {
             writeBase(result, c)
             if (pendingRestore != null) { pendingRestore = null; DebugLog.info("sync", "Restored from sync history") }
             runCatching { saveDailyCopy(c, result) }.onFailure { DebugLog.warn("sync", "Couldn't save today's sync history copy", it) }
+            if (copyToNavidrome) runCatching { copyToServer(c, result) }.onFailure { DebugLog.warn("sync", "Couldn't copy favorites and playlists to Navidrome", it) }
             // Changed here while syncing? Leave it; the next sync brings both together.
             if (App.state == before) App.replaceFromSync(fromSync(result, before)) else syncSoon()
             lastSynced = System.currentTimeMillis(); Prefs.set("syncLast", lastSynced)
@@ -119,6 +120,43 @@ object Sync {
 
     /** Applied to the merged data in the next sync (set by [restore]). */
     private var pendingRestore: ((SyncData) -> SyncData)? = null
+
+    // ---------------- Copy to Navidrome: favorites as stars, playlists as real playlists ----------------
+
+    var copyToNavidrome by mutableStateOf(Prefs.bool("copyToNavidrome", false))
+        private set
+
+    fun changeCopyToNavidrome(on: Boolean) {
+        copyToNavidrome = on; Prefs.set("copyToNavidrome", on)
+        Files.load(CopyState.serializer(), "navidrome_copy.json")?.let { Files.save(it.copy(hash = ""), CopyState.serializer(), "navidrome_copy.json") }
+        if (on) appScope.launch { sync() }
+    }
+
+    /** What this PC last copied (per server and user), so it only unstars its own stars. */
+    @kotlinx.serialization.Serializable
+    data class CopyState(val owner: String = "", val hash: String = "", val songs: Set<String> = emptySet(), val albums: Set<String> = emptySet(), val written: Map<String, String> = emptyMap())
+
+    private suspend fun copyToServer(c: ServerConfig, data: SyncData) {
+        val M = com.linkedplayer.shared.NavidromeMirror
+        val owner = c.url + "|" + c.user
+        val state = Files.load(CopyState.serializer(), "navidrome_copy.json")?.takeIf { it.owner == owner } ?: CopyState(owner)
+        val hash = M.dataHash(data)
+        if (state.hash == hash) return
+        val t0 = System.currentTimeMillis()
+        val (starred, starredAlbums) = Subsonic.starred(c)
+        val plan = M.plan(data, starred, starredAlbums, state.songs, state.albums, Subsonic.ownPlaylists(c), state.written)
+        if (plan.star.isNotEmpty() || plan.starAlbums.isNotEmpty()) Subsonic.setStars(c, plan.star, plan.starAlbums, true)
+        if (plan.unstar.isNotEmpty() || plan.unstarAlbums.isNotEmpty()) Subsonic.setStars(c, plan.unstar, plan.unstarAlbums, false)
+        val written = state.written.toMutableMap()
+        for (w in plan.writes) { Subsonic.writeCopiedPlaylist(c, w); written[w.appId] = M.songsHash(w.songs) }
+        for ((id, name) in plan.renames) Subsonic.renamePlaylist(c, id, name)
+        for (id in plan.deletes) runCatching { Subsonic.deletePlaylist(c, id) }
+        val ids = data.playlists.map { it.id }.toSet()
+        Files.save(CopyState(owner, hash, data.favorites.toSet(), data.favoriteAlbums.toSet(), written.filterKeys { it in ids }), CopyState.serializer(), "navidrome_copy.json")
+        if (!plan.isEmpty) DebugLog.info("sync", "Copied to Navidrome in ${System.currentTimeMillis() - t0} ms: " +
+            "${plan.star.size + plan.starAlbums.size} starred, ${plan.unstar.size + plan.unstarAlbums.size} unstarred, " +
+            "${plan.writes.size} playlists written, ${plan.deletes.size} removed")
+    }
 
     private suspend fun saveDailyCopy(c: ServerConfig, data: SyncData) {
         val day = java.time.LocalDate.now().toString()

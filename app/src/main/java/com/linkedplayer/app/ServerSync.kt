@@ -3,6 +3,7 @@ package com.linkedplayer.app
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Base64
+import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -145,7 +146,46 @@ object ServerSync {
             com.linkedplayer.shared.DebugLog.info("sync", "Restored from sync history")
         }
         runCatching { saveDailyCopy(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't save today's sync history copy", it) }
+        if (copyToNavidrome(app)) runCatching { copyToServer(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't copy favorites and playlists to Navidrome", it) }
         return apply(app, before, mine, result, ids, local)
+    }
+
+    // ---- Copy to Navidrome: favorites as stars, playlists as real playlists (NavidromeMirror in :core) ----
+
+    fun copyToNavidrome(context: Context): Boolean = prefs(context).getBoolean("copyToNavidrome", false)
+
+    fun setCopyToNavidrome(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("copyToNavidrome", on).remove("copyHash|" + serverKey(context)).apply()
+    }
+
+    /** After a sync: brings Navidrome's stars and copied playlists in line with [data], if anything changed. */
+    private fun copyToServer(app: Context, data: SyncData) {
+        val M = com.linkedplayer.shared.NavidromeMirror
+        val key = serverKey(app)
+        val p = prefs(app)
+        val hash = M.dataHash(data)
+        if (p.getString("copyHash|$key", null) == hash) return
+        val t0 = System.currentTimeMillis()
+        val (starred, starredAlbums) = RemoteLibrary.starred(app)
+        val lastSongs = p.getStringSet("copySongs|$key", emptySet()).orEmpty()
+        val lastAlbums = p.getStringSet("copyAlbums|$key", emptySet()).orEmpty()
+        val written = JSONObject(p.getString("copyWritten|$key", null) ?: "{}").let { o -> o.keys().asSequence().associateWith { o.optString(it) } }.toMutableMap()
+        val plan = M.plan(data, starred, starredAlbums, lastSongs, lastAlbums, RemoteLibrary.ownPlaylists(app), written)
+        if (plan.star.isNotEmpty() || plan.starAlbums.isNotEmpty()) RemoteLibrary.setStars(app, plan.star, plan.starAlbums, true)
+        if (plan.unstar.isNotEmpty() || plan.unstarAlbums.isNotEmpty()) RemoteLibrary.setStars(app, plan.unstar, plan.unstarAlbums, false)
+        for (w in plan.writes) { RemoteLibrary.writeCopiedPlaylist(app, w); written[w.appId] = M.songsHash(w.songs) }
+        for ((id, name) in plan.renames) RemoteLibrary.renamePlaylist(app, id, name)
+        for (id in plan.deletes) runCatching { RemoteLibrary.deletePlaylist(app, id) }
+        val ids = data.playlists.map { it.id }.toSet()
+        p.edit()
+            .putString("copyHash|$key", hash)
+            .putStringSet("copySongs|$key", data.favorites.toSet())
+            .putStringSet("copyAlbums|$key", data.favoriteAlbums.toSet())
+            .putString("copyWritten|$key", JSONObject(written.filterKeys { it in ids }).toString())
+            .apply()
+        if (!plan.isEmpty) com.linkedplayer.shared.DebugLog.info("sync",
+            "Copied to Navidrome in ${System.currentTimeMillis() - t0} ms: ${plan.star.size + plan.starAlbums.size} starred, " +
+                "${plan.unstar.size + plan.unstarAlbums.size} unstarred, ${plan.writes.size} playlists written, ${plan.deletes.size} removed")
     }
 
     // ---- Sync history (a copy each day on the server, a week kept; see SyncHistory in :core) ----

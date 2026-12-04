@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.13 · Watch 2.5 · iPhone 2.12 · Windows 1.7**
+Current versions: **Android 2.14 · Watch 2.5 · iPhone 2.13 · Windows 1.8**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
+
+### 1.8
+- [ ] Server tab → Sync → **Copy to Navidrome** on: after the next sync, Navidrome's web page shows your favorite songs and albums starred and your playlists as ordinary playlists (same names and songs). Change a playlist or a favorite in the app: Navidrome follows after the next sync. Stars you set in Navidrome yourself stay. Playlists deleted in the app disappear from Navidrome too. Turn it on on one device only (any).
 
 ### 1.7
 - [ ] **Offline mode** (Server page → Offline Mode, or by itself when the server can't be reached for about two minutes): only PC songs and downloads show and play; the sidebar says Offline with **Turn off**. Comes back by itself when the server answers again.
@@ -76,6 +79,9 @@ Current versions: **Android 2.13 · Watch 2.5 · iPhone 2.12 · Windows 1.7**
 
 ## iPhone app
 
+### 2.13
+- [ ] Installs and opens (2.12's iPhone build failed, so 2.12 and 2.13 come together): offline mode, link from Up Next, the one-artist filter and Earlier Versions are in this one.
+
 ### 2.12
 - [ ] **Offline mode** (Server tab → Offline Mode, or by itself with no connection): only the iPhone's songs and songs saved in the song cache show and play; Library shows an Offline banner; other rows are hidden or dimmed.
 - [ ] **Link from Up Next:** the link button in Up Next, tap songs in order (numbers appear), **Link**: they're linked and moved together in the queue.
@@ -142,6 +148,9 @@ Current versions: **Android 2.13 · Watch 2.5 · iPhone 2.12 · Windows 1.7**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.14
+- [ ] Server tab → Sync → **Copy to Navidrome** on: after the next sync, Navidrome's web page shows your favorite songs and albums starred and your playlists as ordinary playlists (same names and songs). Change a playlist or a favorite in the app: Navidrome follows after the next sync. Stars you set in Navidrome yourself stay. Playlists deleted in the app disappear from Navidrome too. Turn it on on one device only (any).
 
 ### 2.13
 - [ ] Server tab → Sync → **Earlier versions**: lists the last days (one copy a day, from the first sync of each day; at most 7). Pick a day: each playlist and Favorite Songs says how many songs it had then and how many are missing now; **Restore** puts the missing songs back (in that day's order; songs added since stay), and a deleted playlist comes back. The other devices get it at their next sync. (On the server, the copies are hidden playlists "Linked Player sync history (date)".)

@@ -29,8 +29,6 @@ Each moves to TO_TEST.md as it's released.
       is now on the iPhone too; Windows next).
 - [ ] **EQ per headphones on the iPhone:** iOS doesn't let an app apply its own EQ to every output
       the same way; left out for now (the iPhone app has no EQ yet).
-- [ ] **Favorites and playlists on Navidrome itself** (Subsonic stars and real playlists), as a copy
-      of what the apps keep; the hidden sync data stays the source, so nothing changes for links.
 - [ ] **Smart playlists with rules**, **playlist folders**, **duplicate finder**.
 - [ ] **Tidy up `:core`.**
 

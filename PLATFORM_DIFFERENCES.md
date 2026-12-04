@@ -77,6 +77,7 @@ both. The watch app has none of these screens and is unchanged.
 | Offline mode | Android 2.8: phone songs + downloads; automatic with no network | iPhone 2.12: the iPhone's songs + songs saved in the song cache (the iPhone has no downloads); automatic with no connection (`AppModel.offline`, `canPlay`) |
 | Linking from Up Next | Long-press songs in Up Next (2.8) | Link button in Up Next, tap songs in order (2.12; `Player.linkInUpNext`, gathering by :core `QueueLink`) |
 | EQ per headphones | Android 2.8 | Not on the iPhone: it has no equalizer. |
+| Copy to Navidrome (stars + ordinary playlists) | Android 2.14 / Windows 1.8 | Not on the iPhone: one device keeping the copy current is enough. |
 | Queue by swiping | Swipe a song right: short = Play Next, long = Add to Queue (2.4) | Swipe right shows Play Next and Add to Queue buttons; a full swipe is Play Next |
 | Linking songs | Long-press to select | Songs page / playlist / Favorite Songs → Select → tap songs in order → Link in the bar at the bottom. |
 | Now Playing | Full-screen overlay sliding up, background tinted from the cover | Full screen, zooming out of the mini player (iOS 26 zoom transition), blurred cover behind; pull down to close. Same layout and Up Next. |

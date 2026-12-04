@@ -754,6 +754,17 @@ and position where it helps.
   (`Equalizer.perDevice`, `switchDevice` from `Player.changeDevice`). iPhone Songs got the
   one-artist filter.
 
+- **Copy to Navidrome** (Android 2.14 / Windows 1.8, Sync card switch, off by default): after a sync,
+  `NavidromeMirror.plan` (:core, tested) works out stars to set/remove (only ones this device set
+  itself: `copySongs`/`copyAlbums` prefs on Android, `navidrome_copy.json` on Windows) and ordinary
+  playlists to make/rewrite/rename/delete, found by their description `Linked Player playlist <id>`;
+  rewritten when the song count or this device's last-written hash differs (`createPlaylist` with
+  `playlistId` replaces the songs). Skipped when `dataHash` is unchanged. One way only: nothing is
+  read back, and links never become playlists. Repeated parameters (`id`, `songId`) go as form POSTs
+  (`multi` in the Subsonic call helpers).
+- **Duplicate finder** logic: `Duplicates.find` (:core, tested; same title without remaster notes,
+  same first artist, lengths within 3 s).
+
 ## Ideas the owner has discussed but not asked for yet
 
 - Adding the curl/createAdmin method and a "surviving power cuts" section to `SERVER_SETUP.md`.
