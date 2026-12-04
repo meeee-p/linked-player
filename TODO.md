@@ -11,6 +11,11 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Opus 192 as a streaming quality?** Android, the watch and Windows can play Opus; the iPhone
       can't (Apple's player doesn't play the Ogg Opus files Navidrome makes), so it stays on MP3.
       Add "Opus 192 kbps" to the quality choices on Android/Windows (and the watch's copies)?
+- [ ] **Server drive (Dec 2026 check):** the music drive (Seagate 2.5" laptop drive) has parked its
+      heads 703,805 times, past its ~600,000 rating (about once a minute), but has no bad sectors.
+      Run `sudo hdparm -B 254 -S 242 /dev/sda` and add the udev rule (SERVER_SETUP.md → "The hard
+      drive going to sleep"), check that `Load_Cycle_Count` stops climbing, back up the music, and plan
+      to replace the drive (an SSD or a NAS drive).
 - [ ] **Run `tools/prepare_converted.py`** after raising Navidrome's TranscodingCacheSize
       (SERVER_SETUP.md → "Converting the library ahead of time").
 
