@@ -1,7 +1,6 @@
 import SwiftUI
 import AVKit
 import MediaPlayer
-import LinkedCore
 
 /// Now Playing, laid out like Apple Music: the cover fills the top, then title, progress (with the
 /// quality badge and source pill between the times), controls, a low-key volume bar and AirPlay /
@@ -363,9 +362,6 @@ struct QueuePanel: View {
     @State private var panelHeight: CGFloat = 600
     /// Where that row sits when the queue is scrolled to its start.
     @State private var restY: CGFloat = 0
-    /// Linking from Up Next: the link button, then tap songs in the order they should play.
-    @State private var picking = false
-    @State private var picked: [Int] = []
 
     var body: some View {
         let history = Array(model.state.history.suffix(100))
@@ -395,24 +391,9 @@ struct QueuePanel: View {
                             shuffleButton
                             repeatButton
                         }
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Continue Playing").font(.title3.bold())
-                                if let from = fromText { Text(from).font(.subheadline).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            Button {
-                                picking.toggle(); picked = []
-                                Haptics.tap()
-                            } label: {
-                                Image(systemName: "link").font(.body.weight(.semibold))
-                                    .foregroundStyle(picking ? Color.accentColor : Color.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(player.upNext.count < 2)
-                        }
-                        if picking {
-                            Text("Tap the songs to link, in the order they should play.").font(.footnote).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Continue Playing").font(.title3.bold())
+                            if let from = fromText { Text(from).font(.subheadline).foregroundStyle(.secondary) }
                         }
                     }
                     .padding(.top, 6)
@@ -425,43 +406,12 @@ struct QueuePanel: View {
                     .onDisappear { anchorY = nil }
 
                     ForEach(Array(player.upNext.enumerated()), id: \.offset) { i, s in
-                        QueueRow(song: s, bar: model.group(of: s.id, playlistId: player.playlistId).map { groupColor($0, model) }, handle: !picking) {
-                            if picking {
-                                if let k = picked.firstIndex(of: i) { picked.remove(at: k) } else { picked.append(i) }
-                                Haptics.tap()
-                            } else {
-                                player.jump(toUpNext: i)
-                            }
-                        }
-                        .overlay(alignment: .trailing) {
-                            if let k = picked.firstIndex(of: i) {
-                                Text("\(k + 1)").font(.caption.bold()).foregroundStyle(.white)
-                                    .frame(width: 22, height: 22).background(Circle().fill(Color.accentColor))
-                                    .padding(.trailing, 8)
-                            }
+                        QueueRow(song: s, bar: model.group(of: s.id, playlistId: player.playlistId).map { groupColor($0, model) }, handle: true) {
+                            player.jump(toUpNext: i)
                         }
                     }
                     .onMove { player.moveInUpNext(from: $0, to: $1) }
                     .onDelete { player.removeFromUpNext($0) }
-
-                    if picking {
-                        HStack {
-                            Button("Cancel") { picking = false; picked = [] }
-                            Spacer()
-                            Button {
-                                player.linkInUpNext(picked)
-                                picked = []; picking = false
-                                Haptics.success()
-                            } label: { Label(picked.count >= 2 ? "Link \(picked.count) Songs" : "Link", systemImage: "link") }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(picked.count < 2)
-                        }
-                        .buttonStyle(.borderless)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .moveDisabled(true)
-                        .deleteDisabled(true)
-                    }
 
                     if player.upNext.isEmpty {
                         Text(player.repeatMode == .all ? "The queue starts again after this song." : "Nothing after this song.")
@@ -494,7 +444,6 @@ struct QueuePanel: View {
                     Haptics.tap()
                 }
             }
-            .onChange(of: player.upNext.map(\.id)) { _, _ in picked = [] }
             .task {
                 // Start at the queue; History is above it.
                 try? await Task.sleep(nanoseconds: 30_000_000)
@@ -598,6 +547,7 @@ struct QualityBadge: View {
     }
 }
 
+private let lossless: Set<String> = ["flac", "alac", "wav", "aiff", "aif", "ape", "wv"]
 
 /// "16/44.1" from a bit depth and sample rate.
 private func depthRate(_ bits: Int, _ rate: Int) -> String? {
@@ -616,9 +566,9 @@ func qualityLabel(_ song: Song, _ quality: StreamQuality?, _ details: AudioDetai
         let color: Color = q.kbps >= 256 ? .green : (q.kbps >= 160 ? .orange : .red)
         return ("MP3 · \(q.kbps)", color)
     }
-    let format = AudioFormat.shared.codec(suffix: song.suffix, bitDepth: Int32(song.bitDepth), bitRate: Int32(song.bitRate))
-    if AudioFormat.shared.isLossless(suffix: song.suffix, bitDepth: Int32(song.bitDepth), bitRate: Int32(song.bitRate)) {
-        var text = format
+    let format = song.suffix.isEmpty ? "Audio" : song.suffix.uppercased()
+    if lossless.contains(song.suffix.lowercased()) || (song.suffix.lowercased() == "m4a" && song.bitDepth > 0) {
+        var text = format == "M4A" ? "ALAC" : format
         if song.bitDepth > 0 && song.sampleRate > 0 { text += " · \(song.bitDepth)/\(song.sampleRate % 1000 == 0 ? "\(song.sampleRate / 1000)" : String(format: "%.1f", Double(song.sampleRate) / 1000))" }
         return (text, .yellow)
     }
@@ -630,12 +580,12 @@ func qualityLabel(_ song: Song, _ quality: StreamQuality?, _ details: AudioDetai
 func qualityDetails(_ song: Song, _ quality: StreamQuality?, _ details: AudioDetails? = nil, betterCopy: Bool = false) -> String {
     var lines: [String] = []
     if let d = details {
-        lines.append(AudioFormat.shared.describe(codec: d.codec))
+        lines.append("Format: \(d.codec)\(d.lossless ? " (lossless)" : "")")
         if d.kbps > 0 { lines.append("Bit rate: \(d.kbps) kbps") }
         if d.sampleRate > 0 { lines.append("Sample rate: \(d.sampleRate) Hz") }
         if d.bitDepth > 0 { lines.append("Bit depth: \(d.bitDepth)-bit") }
     } else {
-        lines.append(AudioFormat.shared.describe(codec: AudioFormat.shared.codec(suffix: song.suffix, bitDepth: Int32(song.bitDepth), bitRate: Int32(song.bitRate))))
+        lines.append("File: \(song.suffix.isEmpty ? "unknown" : song.suffix.uppercased())")
         if song.bitRate > 0 { lines.append("Bit rate: \(song.bitRate) kbps") }
         if song.sampleRate > 0 { lines.append("Sample rate: \(song.sampleRate) Hz") }
         if song.bitDepth > 0 { lines.append("Bit depth: \(song.bitDepth)-bit") }

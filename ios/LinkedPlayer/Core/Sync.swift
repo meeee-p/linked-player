@@ -84,8 +84,7 @@ final class SyncEngine {
                 let remoteEnv = try remote.map { try decode($0.text) } ?? Self.emptyEnvelope()
                 // Songs the server now knows by a new id are found again by their file path.
                 let current = Dictionary(model.serverSongs.compactMap { s in s.serverPath.map { (s.id, $0) } }, uniquingKeysWith: { a, _ in a })
-                let merged0 = SyncMerge.shared.mergeKeepingPaths(base: base, local: mine, remote: remoteEnv.data, current: current)
-                let result = pendingRestore?(merged0) ?? merged0
+                let result = SyncMerge.shared.mergeKeepingPaths(base: base, local: mine, remote: remoteEnv.data, current: current)
                 if remote != nil && result.isEqual(remoteEnv.data) {
                     merged = result
                     break
@@ -106,8 +105,6 @@ final class SyncEngine {
             }
             guard let result = merged else { throw SubsonicError(message: "Another device kept syncing at the same time. Try again in a moment.") }
             writeBase(result, c)
-            if pendingRestore != nil { pendingRestore = nil; DebugLog.info("sync", "Restored from sync history") }
-            do { try await saveDailyCopy(c, result) } catch { DebugLog.warn("sync", "Couldn't save today's sync history copy: \(error.localizedDescription)") }
             // Changed here while syncing? Leave it; the next sync brings both together.
             if model.state == before {
                 model.replaceFromSync(fromSync(result, before, model))
@@ -121,67 +118,6 @@ final class SyncEngine {
             Self.lastError = error.localizedDescription
             DebugLog.warn("sync", error.localizedDescription)
         }
-    }
-
-    // MARK: Sync history (a copy each day, a week kept; LinkedCore SyncHistory)
-
-    private var pendingRestore: ((SyncData) -> SyncData)?
-
-    private static var today: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
-    }
-
-    /// The first sync of the day saves a copy of the sync data and deletes copies older than a week.
-    private func saveDailyCopy(_ c: ServerConfig, _ data: SyncData) async throws {
-        let day = Self.today
-        let key = "syncHistoryDay|" + c.url + "|" + c.user
-        if UserDefaults.standard.string(forKey: key) == day { return }
-        var existing = try await Subsonic.playlistsNamed(c, prefix: SyncHistory.shared.PREFIX)
-        let name = SyncHistory.shared.nameFor(day: day)
-        if existing[name] == nil {
-            try await Subsonic.writePlaylistComment(c, id: nil, name: name, text: encode(SyncEnvelope(format: 1, rev: 0, writer: Self.deviceId, data: data)))
-            DebugLog.info("sync", "Saved today's copy of the sync data (sync history)")
-            existing[name] = ""
-        }
-        for id in SyncHistory.shared.outdated(byName: existing, keep: SyncHistory.shared.KEEP) where !id.isEmpty {
-            try? await Subsonic.deletePlaylist(c, id: id)
-        }
-        UserDefaults.standard.set(day, forKey: key)
-    }
-
-    /// The days in the sync history, newest first (playlist id, "yyyy-MM-dd").
-    struct HistoryDay: Identifiable { let id: String; let day: String }
-
-    func historyDays(_ model: AppModel) async throws -> [HistoryDay] {
-        guard let c = model.server else { return [] }
-        let byName = try await Subsonic.playlistsNamed(c, prefix: SyncHistory.shared.PREFIX)
-        return SyncHistory.shared.days(byName: byName).compactMap { p in
-            guard let id = p.first as? String, let day = p.second as? String else { return nil }
-            return HistoryDay(id: id, day: day)
-        }
-    }
-
-    func historyDay(_ model: AppModel, id: String) async throws -> SyncData {
-        guard let c = model.server else { throw SubsonicError(message: "Not connected.") }
-        return try decode(try await Subsonic.playlistComment(c, id: id)).data
-    }
-
-    /// The sync data as of this iPhone's last sync, to compare a day with.
-    func lastSyncedData(_ model: AppModel) -> SyncData {
-        guard let c = model.server else { return Self.emptyData() }
-        return readBase(c)
-    }
-
-    /// Puts a playlist (or, with nil, the favorite songs) from [then] back, in a sync now.
-    func restore(_ model: AppModel, then: SyncData, playlistId: String?) {
-        pendingRestore = { now in
-            if let id = playlistId { return SyncHistory.shared.restorePlaylist(now: now, then: then, id: id) }
-            return SyncHistory.shared.restoreFavorites(now: now, then: then)
-        }
-        Task { await sync(model) }
     }
 
     // MARK: This iPhone's data ↔ the shared document

@@ -37,9 +37,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -71,7 +69,6 @@ sealed interface Route {
     data object Albums : Route
     data object Artists : Route
     data object Linked : Route
-    data object Duplicates : Route
     data object Favorites : Route
     data class Smart(val kind: String) : Route
     data class AlbumPage(val id: String) : Route
@@ -182,7 +179,6 @@ private fun Pages() {
                 Route.Albums -> AlbumsPage()
                 Route.Artists -> ArtistsPage()
                 Route.Linked -> LinkedPage()
-                Route.Duplicates -> DuplicatesPage()
                 Route.Favorites -> FavoritesPage()
                 is Route.Smart -> SmartPage(r.kind)
                 is Route.AlbumPage -> AlbumPage(r.id)
@@ -268,7 +264,6 @@ private fun Sidebar() {
             item { SideRow("Albums", Icons.Filled.Album, Route.Albums) }
             item { SideRow("Songs", Icons.Filled.MusicNote, Route.Songs) }
             item { SideRow("Linked", Icons.Filled.Link, Route.Linked) }
-            item { SideRow("Duplicates", Icons.Filled.ContentCopy, Route.Duplicates) }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { SideHeader("Playlists") }
@@ -290,15 +285,6 @@ private fun Sidebar() {
                 Spacer(Modifier.height(4.dp))
                 if (App.scanDone > 0) LinearProgressIndicator(progress = { App.scanDone.toFloat() / maxOf(1, App.scanTotal) }, modifier = Modifier.fillMaxWidth())
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        }
-        if (Offline.active) {
-            // Offline: only songs on this PC are shown (as on the Android phone).
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.CloudOff, null, tint = Secondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (Offline.unreachable) "Offline: server not reachable" else "Offline mode", fontSize = 12.sp, color = Secondary, modifier = Modifier.weight(1f))
-                if (Offline.manual && !Offline.unreachable) Text("Turn off", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { Offline.changeManual(false) })
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -518,7 +504,6 @@ fun SongRow(
     ContextMenuArea(items = { songMenu(s, playlistId, onAlbumPage = trackNumber != null) }) {
         Row(
             Modifier.fillMaxWidth().height(if (trackNumber != null && hideArtist) 44.dp else 54.dp)
-                .alpha(if (Offline.canPlay(s)) 1f else 0.38f)
                 .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                 .onPointerEvent(PointerEventType.Press) { mods = it.keyboardModifiers }
                 .combinedClickable(

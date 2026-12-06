@@ -159,15 +159,8 @@ final class Player {
     // MARK: Starting playback
 
     /// Plays [songs] from [startAt]. [playlistId]: the playlist they came from (its links count when shuffling).
-    func play(_ all: [Song], startAt: Int = 0, playlistId: String? = nil) {
-        // Offline: leave out what can't play now, starting from the song that was tapped.
-        let songs = model.playable(all)
-        let startId = all.indices.contains(startAt) ? all[startAt].id : nil
-        let startAt = startId.flatMap { id in songs.firstIndex { $0.id == id } } ?? 0
-        guard !songs.isEmpty else {
-            if !all.isEmpty { model.showSnack("Offline: none of these songs are on this iPhone.") }
-            return
-        }
+    func play(_ songs: [Song], startAt: Int = 0, playlistId: String? = nil) {
+        guard !songs.isEmpty else { return }
         // A linked group always plays from its first song (as on Android).
         let (ordered, from) = LinkedStart.arrange(songs, start: max(0, min(startAt, songs.count - 1))) { model.group(of: $0, playlistId: playlistId)?.songIds }
         queue = ordered
@@ -179,12 +172,8 @@ final class Player {
     }
 
     /// Shuffles [songs] keeping linked songs together (smart: artists spread out) and plays them.
-    func shufflePlay(_ all: [Song], smart: Bool? = nil, playlistId: String? = nil) {
-        let songs = model.playable(all)
-        guard !songs.isEmpty else {
-            if !all.isEmpty { model.showSnack("Offline: none of these songs are on this iPhone.") }
-            return
-        }
+    func shufflePlay(_ songs: [Song], smart: Bool? = nil, playlistId: String? = nil) {
+        guard !songs.isEmpty else { return }
         let useSmart = smart ?? model.smartShuffle
         let order = model.linkedShuffle(songs, smart: useSmart, playlistId: playlistId)
         queue = order
@@ -195,8 +184,7 @@ final class Player {
         load(play: true)
     }
 
-    func playNext(_ all: [Song]) {
-        let songs = model.playable(all)
+    func playNext(_ songs: [Song]) {
         guard !songs.isEmpty else { return }
         if queue.isEmpty { play(songs); return }
         queue.insert(contentsOf: songs, at: index + 1)
@@ -206,8 +194,7 @@ final class Player {
         model.showSnack(songs.count == 1 ? "Playing next" : "\(songs.count) songs playing next")
     }
 
-    func addToQueue(_ all: [Song]) {
-        let songs = model.playable(all)
+    func addToQueue(_ songs: [Song]) {
         guard !songs.isEmpty else { return }
         if queue.isEmpty { play(songs); return }
         queue.append(contentsOf: songs)
@@ -237,26 +224,6 @@ final class Player {
     func moveInUpNext(from: IndexSet, to: Int) {
         var rest = upNext
         rest.move(fromOffsets: from, toOffset: to)
-        queue = Array(queue[...index]) + rest
-        rebuildNext()
-        saveSoon()
-    }
-
-    /// Links the Up Next songs at [offsets] (in the order picked) everywhere and gathers them in
-    /// the queue right after the first one picked (as on Android; same as `QueueLink` in :core).
-    func linkInUpNext(_ offsets: [Int]) {
-        var rest = upNext
-        var picked: [Int] = []
-        for o in offsets where rest.indices.contains(o) && !picked.contains(o) { picked.append(o) }
-        guard picked.count >= 2 else { model.showSnack("Select at least 2 songs to link"); return }
-        model.link(picked.map { rest[$0].id })
-        var order = Array(rest.indices)
-        for k in 1..<picked.count {
-            guard let prev = order.firstIndex(of: picked[k - 1]), let from = order.firstIndex(of: picked[k]) else { continue }
-            let to = from > prev ? prev + 1 : prev
-            if from != to { order.insert(order.remove(at: from), at: to) }
-        }
-        rest = order.map { rest[$0] }
         queue = Array(queue[...index]) + rest
         rebuildNext()
         saveSoon()

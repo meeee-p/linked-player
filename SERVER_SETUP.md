@@ -303,22 +303,6 @@ guess one ("2. Paranoid Android" → "02 - Paranoid Android", "Homogenic (1997)"
 It also catches a disc number on a one-disc album, tracks missing their disc number on a
 multi-disc album, and two files with the same number.
 
-**Cover art and tags** are checked too (keep `music_tags.py` next to the script; it reads FLAC,
-MP3, M4A/ALAC, Ogg and Opus tags without anything to install):
-
-- an album with no cover (no `cover.jpg` / `folder.jpg` / `front.jpg` in the folder and no picture
-  inside the files), a cover smaller than 500 × 500 (blurry on the phone), and pictures over 8 MB
-  inside every file;
-- tags that don't match the names: album artist vs the Artist folder, album and year vs the album
-  folder, track and disc numbers and the title vs the file name. Case, accents and punctuation are
-  ignored (file names can't hold `?` or `:`), so "Björk" matches a `Bjork` folder and
-  "In the Flesh?" matches `01 - In the Flesh`. The spreadsheet shows what the tag says.
-
-Since the apps show what the tags say, a tag that doesn't match is usually the one to fix (with a
-tag editor such as Mp3tag on the PC, then upload again). Skip either check with `--no-art` or
-`--no-tags`. Albums in an extra folder inside the album folder (like `CD1/`) are flagged as well;
-that's only a note, they still play fine.
-
 ### Checking new music automatically
 
 Two ways, use either or both. Both check only the albums added, moved or changed since the last
@@ -328,7 +312,7 @@ on the server:
 ```sh
 sudo pacman -S inotify-tools          # for the automatic watcher
 mkdir -p ~/linked-player-tools && cd ~/linked-player-tools
-for f in check_music_names.py music_tags.py check-music watch-music; do
+for f in check_music_names.py check-music watch-music; do
   curl -LO "https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/$f"
 done
 chmod +x check-music watch-music
@@ -408,55 +392,6 @@ switch them on in the web page as above (or delete them there, and each comes ba
 default the next time that app connects).
 
 Then run **Sync now** in each app (Server tab) so it picks up the real paths.
-
-## Backing up Navidrome
-
-Navidrome's database (`/var/lib/navidrome/navidrome.db`) holds the hidden "Linked Player …"
-playlists: your playlists, favorites, links, play counts, History and the Last.fm history parts,
-for every device. `tools/backup-navidrome` copies it every night and keeps the last 7 days, one
-copy per day (`/var/backups/navidrome/navidrome-2026-12-04.db.gz`, …). It also warns on your
-phone (with ntfy, optional) when the copy fails or a disk has less than 10% free.
-
-```sh
-sudo pacman -S sqlite        # for a clean copy while Navidrome runs
-sudo curl -L -o /usr/local/bin/backup-navidrome \
-  https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/backup-navidrome
-sudo chmod +x /usr/local/bin/backup-navidrome
-for f in navidrome-backup.service navidrome-backup.timer; do
-  sudo curl -L -o /etc/systemd/system/$f \
-    https://raw.githubusercontent.com/meeee-p/linked-player/main/tools/systemd/$f
-done
-sudo systemctl daemon-reload
-sudo systemctl enable --now navidrome-backup.timer
-sudo systemctl start navidrome-backup   # one copy now, to check it works
-ls -lh /var/backups/navidrome
-```
-
-Optional settings (another disk for the copies is safer, and phone notifications):
-
-```sh
-sudo mkdir -p /etc/linked-player
-sudo tee /etc/linked-player/backup.conf <<'CONF'
-DEST=/var/backups/navidrome
-KEEP=7
-# NOTIFY="https://ntfy.sh/music-check-7fq2k"
-# MUSIC=/home/you/Music
-CONF
-```
-
-**Restoring a day:**
-
-```sh
-sudo systemctl stop navidrome
-sudo cp /var/lib/navidrome/navidrome.db /var/lib/navidrome/navidrome.db.before-restore
-gunzip -c /var/backups/navidrome/navidrome-2026-12-03.db.gz | sudo tee /var/lib/navidrome/navidrome.db >/dev/null
-sudo rm -f /var/lib/navidrome/navidrome.db-wal /var/lib/navidrome/navidrome.db-shm
-sudo chown navidrome:navidrome /var/lib/navidrome/navidrome.db
-sudo systemctl start navidrome
-```
-
-For just one playlist from an earlier day, you don't need this: each app keeps a week of daily
-copies of the sync data on the server too (Server tab → Sync → **Earlier versions**).
 
 ## Troubleshooting
 

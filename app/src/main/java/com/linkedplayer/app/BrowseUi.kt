@@ -176,33 +176,6 @@ internal fun SmartPage(vm: AppViewModel, controller: MediaController?, groupColo
     }
 }
 
-/**
- * Library → Duplicates: songs that are in the library more than once (same title and artist,
- * within 3 seconds; remaster notes don't count). Each set is together, with its album, length and
- * where it is, so the extra copy can be found and removed (on the phone or the server).
- */
-@Composable
-internal fun DuplicatesPage(vm: AppViewModel, controller: MediaController?, groupColors: Map<Long, GroupTag>, nav: LibraryNav) {
-    val groups by produceState<List<Pair<com.linkedplayer.shared.Duplicates.Group, List<Song>>>?>(null, vm.songs) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val byId = vm.songs.associateBy { it.id.toString() }
-            com.linkedplayer.shared.Duplicates.find(vm.songs.map {
-                com.linkedplayer.shared.Duplicates.Item(it.id.toString(), it.title, it.artist, it.album, (it.durationMs / 1000).toInt())
-            }).map { g -> g to g.ids.mapNotNull { byId[it] } }
-        }
-    }
-    val list = groups
-    val songs = remember(list) { list.orEmpty().flatMap { it.second } }
-    val firstOf = remember(list) { list.orEmpty().map { it.second.first().id }.toSet() }
-    SongListPage(
-        vm, controller, groupColors, nav, "Duplicates", Icons.Filled.ContentCopy, songs,
-        if (list == null) "Looking for songs that are here twice…" else "No duplicates found. Every song is in your library once.",
-        rowSubtitle = { s ->
-            (if (s.id in firstOf) "▸ " else "") + listOf(s.album, formatTime(s.durationMs), s.source().label).filter { it.isNotBlank() }.joinToString(" · ")
-        }
-    )
-}
-
 // ---------------- Search ----------------
 
 @Composable

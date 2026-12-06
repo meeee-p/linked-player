@@ -109,7 +109,6 @@ private fun routeTitle(vm: AppViewModel, route: String?): String = when {
     route == "search" -> "Search"
     route == "linked" -> "Linked"
     route == "missing" -> "Missing Info"
-    route == "duplicates" -> "Duplicates"
     route == "downloaded" -> "Downloaded"
     route == "downloaded/artists" -> "Downloaded Artists"
     route == "downloaded/albums" -> "Downloaded Albums"
@@ -193,7 +192,6 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
                     )
                     route == "search" -> SearchPage(vm, controller, groupColors, nav)
                     route == "missing" -> MissingInfoPage(vm, controller, groupColors, nav)
-                    route == "duplicates" -> DuplicatesPage(vm, controller, groupColors, nav)
                     route.startsWith("suggest/") -> SuggestPage(vm, nav, route.removePrefix("suggest/"))
                     route == "linked" -> Column(Modifier.fillMaxSize()) {
                         BackBar(nav)
@@ -333,7 +331,6 @@ private fun LibraryHome(vm: AppViewModel, nav: LibraryNav) {
     ) + (if (vm.hasStreaming) listOf(Triple("downloaded", "Downloaded", Icons.Outlined.ArrowCircleDown)) else emptyList()) + listOf(
         Triple("linked", "Linked", Icons.Filled.Link),
         Triple("missing", "Missing Info", Icons.Filled.ErrorOutline),
-        Triple("duplicates", "Duplicates", Icons.Filled.ContentCopy),
     )
     LazyColumn(Modifier.fillMaxSize()) {
         item {

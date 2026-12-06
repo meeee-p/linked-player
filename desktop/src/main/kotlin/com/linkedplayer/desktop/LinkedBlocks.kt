@@ -38,9 +38,22 @@ object LinkedBlocks {
         return rest.toMutableList().apply { addAll(insertAt, moving) }
     }
 
-    /** Where to start playing [ids] from [start] so a linked group plays from its first song (:core). */
-    fun arrange(ids: List<String>, start: Int, group: (String) -> List<String>?): Pair<List<String>, Int> =
-        com.linkedplayer.shared.LinkedStart.arrange(ids, start, group)
+    /** Where to start playing [ids] from [start] so a linked group plays from its first song. */
+    fun arrange(ids: List<String>, start: Int, group: (String) -> List<String>?): Pair<List<String>, Int> {
+        val id = ids.getOrNull(start) ?: return ids to start
+        val g = group(id) ?: return ids to start
+        val before = g.subList(0, g.indexOf(id).coerceAtLeast(0)).filter { it in ids }
+        if (before.isEmpty()) return ids to start
+        if (start >= before.size && ids.subList(start - before.size, start) == before) return ids to start - before.size
+        val out = ids.toMutableList()
+        var at = start
+        for (b in before) {
+            val i = out.indexOf(b)
+            if (i >= 0) { out.removeAt(i); if (i < at) at-- }
+        }
+        out.addAll(at, before)
+        return out to at
+    }
 }
 
 /** "#RRGGBB" text to and from colors. */

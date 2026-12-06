@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun RecentPage() {
-    val albums = remember(App.albums, Offline.active) { App.albums.filter { a -> a.songs.any(Offline::canPlay) }.sortedByDescending { it.created }.take(60) }
+    val albums = remember(App.albums) { App.albums.sortedByDescending { it.created }.take(60) }
     Column(Modifier.fillMaxSize()) {
         PageHeader("Recently Added")
         if (App.songs.isEmpty()) {
@@ -96,14 +96,12 @@ enum class Where(val label: String) { All("Everything"), Local("On This PC"), Se
 fun SongsPage() {
     var favoritesOnly by remember { mutableStateOf(false) }
     var where by remember { mutableStateOf(Where.All) }
-    var artist by remember { mutableStateOf<String?>(null) }
     val selection = remember { Selection() }
-    val base = remember(App.songs, App.songSort, favoritesOnly, App.favoriteIds, Offline.active, Downloads.states.size) {
-        App.sortSongs(Offline.playable(if (favoritesOnly) App.favoriteSongs else App.songs), App.songSort)
+    val base = remember(App.songs, App.songSort, favoritesOnly, App.favoriteIds) {
+        App.sortSongs(if (favoritesOnly) App.favoriteSongs else App.songs, App.songSort)
     }
-    val list = remember(base, where, artist) {
-        val placed = when (where) { Where.All -> base; Where.Local -> base.filter { it.isLocal }; Where.Server -> base.filter { !it.isLocal } }
-        artist?.let { a -> placed.filter { nameKey(it.libraryArtist) == nameKey(a) || nameKey(it.artist) == nameKey(a) } } ?: placed
+    val list = remember(base, where) {
+        when (where) { Where.All -> base; Where.Local -> base.filter { it.isLocal }; Where.Server -> base.filter { !it.isLocal } }
     }
     val sections = remember(list, App.songSort) {
         if (App.songSort == SongSort.Recent) listOf("" to list.withIndex().toList())
@@ -113,8 +111,6 @@ fun SongsPage() {
         PageHeader("Songs", songCount(list.size)) {
             SortMenu(SongSort.entries, App.songSort, { it.label }, App::changeSongSort)
             FilterChip(favoritesOnly, onClick = { favoritesOnly = !favoritesOnly }, label = { Text("Favorites") }, leadingIcon = { Icon(Icons.Filled.Star, null, modifier = Modifier.size(16.dp)) })
-            Spacer(Modifier.width(8.dp))
-            ArtistFilter(artist) { artist = it }
             if (App.localSongs.isNotEmpty() && App.server != null) {
                 Spacer(Modifier.width(8.dp))
                 SortMenu(Where.entries, where, { it.label }, { where = it })
@@ -128,23 +124,6 @@ fun SongsPage() {
             }
         }
         SelectionBar(selection, list)
-    }
-}
-
-/** Songs → one artist: a button showing the artist (or All Artists) and a searchable list. */
-@Composable
-private fun ArtistFilter(current: String?, onPick: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    val names = remember(App.songs) { App.songs.map { it.libraryArtist }.filter { it.isNotBlank() }.distinctBy { nameKey(it) }.sortedBy { nameKey(it) } }
-    val shown = remember(names, query) { names.filter { query.isBlank() || it.contains(query.trim(), ignoreCase = true) }.take(300) }
-    Box {
-        if (current == null) TextButton(onClick = { open = true }) { Text("All Artists"); Icon(Icons.Filled.ArrowDropDown, null) }
-        else InputChip(true, onClick = { onPick(null) }, label = { Text(current, maxLines = 1) }, trailingIcon = { Icon(Icons.Filled.Close, "All artists", Modifier.size(16.dp)) })
-        DropdownMenu(open, onDismissRequest = { open = false; query = "" }, modifier = Modifier.heightIn(max = 480.dp).width(280.dp)) {
-            OutlinedTextField(query, { query = it }, placeholder = { Text("Find an artist") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
-            shown.forEach { a -> DropdownMenuItem(text = { Text(a, maxLines = 1) }, onClick = { open = false; query = ""; onPick(a) }) }
-        }
     }
 }
 
@@ -166,8 +145,8 @@ fun <T> SortMenu(options: List<T>, current: T, label: (T) -> String, onPick: (T)
 @Composable
 fun AlbumsPage() {
     var favoritesOnly by remember { mutableStateOf(false) }
-    val list = remember(App.albums, App.albumSort, favoritesOnly, App.state.favoriteAlbums, Offline.active, Downloads.states.size) {
-        App.sortAlbums((if (favoritesOnly) App.albums.filter { App.isFavorite(it) } else App.albums).filter { a -> a.songs.any(Offline::canPlay) }, App.albumSort)
+    val list = remember(App.albums, App.albumSort, favoritesOnly, App.state.favoriteAlbums) {
+        App.sortAlbums(if (favoritesOnly) App.albums.filter { App.isFavorite(it) } else App.albums, App.albumSort)
     }
     val sections = remember(list, App.albumSort) {
         when (App.albumSort) {
@@ -191,9 +170,7 @@ fun AlbumsPage() {
 @Composable
 fun ArtistsPage() {
     var favoritesOnly by remember { mutableStateOf(false) }
-    val list = remember(App.artists, favoritesOnly, App.state.favoriteArtists, Offline.active, Downloads.states.size) {
-        (if (favoritesOnly) App.artists.filter { App.isFavorite(it) } else App.artists).filter { a -> a.songs.any(Offline::canPlay) }
-    }
+    val list = remember(App.artists, favoritesOnly, App.state.favoriteArtists) { if (favoritesOnly) App.artists.filter { App.isFavorite(it) } else App.artists }
     val sections = remember(list) { letterSections(list) { indexLetter(it.name) } }
     Column(Modifier.fillMaxSize()) {
         PageHeader("Artists", "${list.size} artists") {
@@ -301,38 +278,6 @@ fun SmartPage(kind: String) {
                 SongRow(s, i, songs, selection, onPlay = { Player.play(songs, i) }, detail = if (kind == "most") "${s.artist} · ${playCount(App.playCount(s))}" else null)
             }
             if (songs.isEmpty()) item { Text("Nothing here yet.", color = Secondary, modifier = Modifier.padding(20.dp)) }
-        }
-        SelectionBar(selection, songs)
-    }
-}
-
-// ---------------- Duplicates ----------------
-
-/** Songs in the library more than once (same title and artist, within 3 seconds; `Duplicates` in :core). */
-@Composable
-fun DuplicatesPage() {
-    val all = App.songs
-    val groups by produceState<List<List<Song>>?>(null, all) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val byId = all.associateBy { it.id }
-            com.linkedplayer.shared.Duplicates.find(all.map { com.linkedplayer.shared.Duplicates.Item(it.id, it.title, it.artist, it.album, it.duration.toInt()) })
-                .map { g -> g.ids.mapNotNull { byId[it] } }
-        }
-    }
-    val songs = remember(groups) { groups.orEmpty().flatten() }
-    val firsts = remember(groups) { groups.orEmpty().map { it.first().id }.toSet() }
-    val selection = remember { Selection() }
-    Column(Modifier.fillMaxSize()) {
-        PageHeader("Duplicates", groups?.let { "${it.size} sets · " + songCount(songs.size) } ?: "Looking…")
-        Text("Songs that are here more than once: the same title and artist, within 3 seconds. Remasters count; live versions and remixes don't.",
-            color = Secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
-        LazyColumn(Modifier.weight(1f)) {
-            itemsIndexed(songs, key = { _, s -> s.id }) { i, s ->
-                if (s.id in firsts && i > 0) Spacer(Modifier.height(10.dp))
-                SongRow(s, i, songs, selection, onPlay = { Player.play(listOf(s), 0) },
-                    detail = listOf(s.album, formatTime(s.duration), if (s.isLocal) "On this PC" else if (Downloads.isDownloaded(s)) "Downloaded" else "Server").filter { it.isNotBlank() }.joinToString(" · "))
-            }
-            if (groups != null && songs.isEmpty()) item { Text("No duplicates found. Every song is in your library once.", color = Secondary, modifier = Modifier.padding(20.dp)) }
         }
         SelectionBar(selection, songs)
     }

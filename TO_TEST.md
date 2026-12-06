@@ -4,29 +4,10 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
+Current versions: **Android 2.11 · Watch 2.3 · iPhone 2.10 · Windows 1.5**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app
-
-### 1.9
-- [ ] Songs → **All Artists** button: type to find an artist, pick one; only their songs show (with Favorites and Where still working). Click the artist chip to go back to all.
-- [ ] **Duplicates** (sidebar → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
-
-### 1.8
-- [ ] Server tab → Sync → **Copy to Navidrome** on: after the next sync, Navidrome's web page shows your favorite songs and albums starred and your playlists as ordinary playlists (same names and songs). Change a playlist or a favorite in the app: Navidrome follows after the next sync. Stars you set in Navidrome yourself stay. Playlists deleted in the app disappear from Navidrome too. Turn it on on one device only (any).
-
-### 1.7
-- [ ] **Offline mode** (Server page → Offline Mode, or by itself when the server can't be reached for about two minutes): only PC songs and downloads show and play; the sidebar says Offline with **Turn off**. Comes back by itself when the server answers again.
-- [ ] **Link from Up Next:** the link button in the Up Next panel, click songs in order (numbers appear), **Link N Songs**: they're linked and moved together in the queue.
-- [ ] **Equalizer per output:** Settings → Sound → "Separate equalizer per output" on; change the EQ, switch output device, change it again; switching back brings each device's own EQ.
-- [ ] Server tab → Sync → **Earlier Versions**: lists the last days (one copy a day, from the first sync of each day; at most 7). Pick a day: each playlist and Favorite Songs says how many songs it had then and how many are missing now; **Restore** puts the missing songs back (in that day's order; songs added since stay), and a deleted playlist comes back. The other devices get it at their next sync. (On the server, the copies are hidden playlists "Linked Player sync history (date)".)
-- [ ] Tap the 2nd song of a linked group still plays the group from its first song (now shared code).
-
-### 1.6
-- [ ] Server page → **Server status**: shows Online and how fast it answers, Navidrome and its version, how many songs, when it last scanned. **Scan for new music** starts a scan (your user must be a Navidrome admin), then Sync now brings new songs in.
-- [ ] An ALAC `.m4a` from the server shows **ALAC** (yellow) on the badge, an AAC one shows **AAC**; the quality details say what each means.
-- [ ] Plays and History sync about 15 minutes after a song instead of half a minute (debug log: "Synced with the server"); a new favorite or playlist change still syncs within half a minute.
 
 ### 1.5
 - [ ] The debug log also has: startup settings, library loads (counts and times), server library and sync times, how long each song took to start, links/unlinks and playlist changes, scrobbles sent, downloads, PC folder scans.
@@ -83,23 +64,6 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 
 ## iPhone app
 
-### 2.14
-- [ ] **Duplicates** (Library → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
-
-### 2.13
-- [ ] Installs and opens (2.12's iPhone build failed, so 2.12 and 2.13 come together): offline mode, link from Up Next, the one-artist filter and Earlier Versions are in this one.
-
-### 2.12
-- [ ] **Offline mode** (Server tab → Offline Mode, or by itself with no connection): only the iPhone's songs and songs saved in the song cache show and play; Library shows an Offline banner; other rows are hidden or dimmed.
-- [ ] **Link from Up Next:** the link button in Up Next, tap songs in order (numbers appear), **Link**: they're linked and moved together in the queue.
-- [ ] **One-artist filter** on Songs: sort & filter menu → One Artist…, pick an artist; a chip shows it, tap ✕ or All Artists to go back.
-- [ ] Server tab → Sync → **Earlier Versions**: lists the last days (one copy a day, from the first sync of each day; at most 7). Pick a day: each playlist and Favorite Songs says how many songs it had then and how many are missing now; **Restore** puts the missing songs back (in that day's order; songs added since stay), and a deleted playlist comes back. The other devices get it at their next sync. (On the server, the copies are hidden playlists "Linked Player sync history (date)".)
-
-### 2.11
-- [ ] Server tab → **Server status**: shows Online and how fast it answers, Navidrome and its version, how many songs, when it last scanned. **Scan for new music** starts a scan (your user must be a Navidrome admin), then Sync now brings new songs in.
-- [ ] An ALAC `.m4a` from the server shows **ALAC** (yellow) on the badge, an AAC one shows **AAC**; the quality details say what each means.
-- [ ] Server tab → Song Cache → **No limit**: songs stay until the iPhone has less than 2 GB free.
-
 ### 2.10
 - [ ] At 320 kbps, the restart / previous button works on a song that's still streaming (it starts it again).
 - [ ] Songs start faster on mobile data: background saves go one at a time, and syncing after every song now waits up to 15 minutes (log: "Synced … (N KB)").
@@ -155,22 +119,6 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
-
-### 2.15
-- [ ] **Duplicates** (Library → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
-
-### 2.14
-- [ ] Server tab → Sync → **Copy to Navidrome** on: after the next sync, Navidrome's web page shows your favorite songs and albums starred and your playlists as ordinary playlists (same names and songs). Change a playlist or a favorite in the app: Navidrome follows after the next sync. Stars you set in Navidrome yourself stay. Playlists deleted in the app disappear from Navidrome too. Turn it on on one device only (any).
-
-### 2.13
-- [ ] Server tab → Sync → **Earlier versions**: lists the last days (one copy a day, from the first sync of each day; at most 7). Pick a day: each playlist and Favorite Songs says how many songs it had then and how many are missing now; **Restore** puts the missing songs back (in that day's order; songs added since stay), and a deleted playlist comes back. The other devices get it at their next sync. (On the server, the copies are hidden playlists "Linked Player sync history (date)".)
-
-### 2.12
-- [ ] Server tab → **Server status**: shows Online and how fast it answers, Navidrome and its version, how many songs, when it last scanned. **Scan for new music** starts a scan (your user must be a Navidrome admin), then Sync now brings new songs in.
-- [ ] An ALAC `.m4a` from the server shows **ALAC** (yellow) on the badge, an AAC one shows **AAC**; the quality details say what each means.
-- [ ] Server tab → Song cache → **No limit** (after reopening the app): Songs in the cache says "(no limit)"; songs stay until the phone has less than 2 GB free.
-- [ ] Settings → Watch → Stream cache on the watch → **No limit** reaches the watch at its next sync.
-- [ ] Plays and History sync about 15 minutes after a song instead of half a minute; a new favorite or playlist change still syncs within half a minute.
 
 ### 2.11
 - [ ] The debug log also has: startup settings, library loads (counts and times), server library and sync times, how long each song took to start, how long music waited for data, links/unlinks and playlist changes, scrobbles sent, downloads, Wi-Fi/mobile data changes, app opened/backgrounded.
@@ -246,12 +194,6 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 
 ## Watch app
 
-### 2.5
-- [ ] Tap the 2nd song of a linked group in a list: the group plays from its first song.
-
-### 2.4
-- [ ] Stream cache "No limit" (set on the phone) works: the watch keeps streamed songs until it has less than 2 GB free.
-
 ### 2.3
 - [ ] The watch's log (inside the phone's Copy debug log) also says when the app opened and how long each song took to start.
 
@@ -272,14 +214,7 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 - [ ] Controlling the phone from the watch, and the phone's "Playing on your watch" bar.
 - [ ] Tile, complication and overnight sync.
 
-## Server tools (on the server)
-- [ ] The name check also lists albums with no cover, small covers and tags that don't match the names (copy the new `music_tags.py` next to `check_music_names.py`).
-- [ ] Nightly Navidrome backup (`backup-navidrome` + its timer): `/var/backups/navidrome` gets one copy a day, 7 kept.
-
 ## Confirmed on a device
-- `Upload music.bat` mirrors the PC's Lossless folder to the server (Dec 2026).
-- The file name check runs on the server; nested album folders being flagged is fine (Dec 2026).
-- Navidrome's Report Real Path is on (Dec 2026).
 
 - **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
   its local address works; gapless playback works.

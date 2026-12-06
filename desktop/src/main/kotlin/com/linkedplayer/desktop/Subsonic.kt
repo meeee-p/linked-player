@@ -60,16 +60,15 @@ object Subsonic {
 
     private fun enc(s: String) = URLEncoder.encode(s, Charsets.UTF_8)
 
-    private fun query(c: ServerConfig, params: Map<String, String>, multi: List<Pair<String, String>> = emptyList()): String =
-        ((mapOf("u" to c.user, "t" to c.token, "s" to c.salt, "v" to API, "c" to CLIENT, "f" to "json") + params).entries.map { it.key to it.value } + multi)
-            .joinToString("&") { enc(it.first) + "=" + enc(it.second) }
+    private fun query(c: ServerConfig, params: Map<String, String>): String =
+        (mapOf("u" to c.user, "t" to c.token, "s" to c.salt, "v" to API, "c" to CLIENT, "f" to "json") + params)
+            .entries.joinToString("&") { enc(it.key) + "=" + enc(it.value) }
 
     fun url(c: ServerConfig, method: String, params: Map<String, String> = emptyMap()): String =
         c.url + "/rest/" + method + "?" + query(c, params)
 
     /** One API call. With [post], the parameters go in a form body (for long values, like the sync data). */
-    suspend fun call(c: ServerConfig, method: String, params: Map<String, String> = emptyMap(), post: Boolean = false, multi: List<Pair<String, String>> = emptyList()): JsonObject {
-        if (multi.isNotEmpty()) return callWith(c, method, params, post, multi)
+    suspend fun call(c: ServerConfig, method: String, params: Map<String, String> = emptyMap(), post: Boolean = false): JsonObject {
         val req = if (post) {
             HttpRequest.newBuilder(URI(c.url + "/rest/" + method))
                 .timeout(Duration.ofSeconds(60))
@@ -98,32 +97,6 @@ object Subsonic {
             throw ServerError(err.str("message").ifBlank { "The server returned an error." })
         }
         return root
-    }
-
-    // ---------------- Server status ----------------
-
-    data class Status(val software: String, val version: String, val songs: Int, val folders: Int, val lastScan: Long, val scanning: Boolean, val pingMs: Long)
-
-    /** What the server says about itself (Server page → Server Status). */
-    suspend fun status(c: ServerConfig): Status {
-        val t0 = System.currentTimeMillis()
-        val ping = call(c, "ping")
-        val pingMs = System.currentTimeMillis() - t0
-        val scan = runCatching { call(c, "getScanStatus")["scanStatus"].obj() }.getOrNull()
-        val last = scan.str("lastScan").takeIf { it.isNotBlank() }?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
-        return Status(
-            software = ping.str("type").replaceFirstChar { it.uppercase() }.ifBlank { "Subsonic server" },
-            version = ping.str("serverVersion"),
-            songs = scan.int("count"), folders = scan.int("folderCount"),
-            lastScan = last, scanning = scan.bool("scanning"), pingMs = pingMs,
-        )
-    }
-
-    /** Asks the server to look for new and changed music (Navidrome: admin users only). */
-    suspend fun startScan(c: ServerConfig) {
-        try { call(c, "startScan") } catch (e: ServerError) {
-            throw ServerError("The server didn't start a scan. On Navidrome only admin users can (${e.message})")
-        }
     }
 
     // ---------------- Library ----------------
@@ -244,60 +217,6 @@ object Subsonic {
         pid ?: throw ServerError("The server didn't make the playlist.")
         call(c, "updatePlaylist", mapOf("playlistId" to pid, "comment" to text, "public" to "false"), post = true)
         return pid
-    }
-
-    suspend fun deletePlaylist(c: ServerConfig, id: String) { call(c, "deletePlaylist", mapOf("id" to id)) }
-
-    /** A call with repeated parameters (several ids at once), always as a form POST. */
-    private suspend fun callWith(c: ServerConfig, method: String, params: Map<String, String>, post: Boolean, multi: List<Pair<String, String>>): JsonObject {
-        val req = HttpRequest.newBuilder(URI(c.url + "/rest/" + method))
-            .timeout(Duration.ofSeconds(60))
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .header("User-Agent", "LinkedPlayer/1.0 (Windows)")
-            .POST(HttpRequest.BodyPublishers.ofString(query(c, params, multi)))
-            .build()
-        val res = try { http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).await() } catch (e: Exception) {
-            throw ServerError("Couldn't reach the server. Check the address and that it's running.")
-        }
-        if (res.statusCode() !in 200..299) throw ServerError("The server answered with error ${res.statusCode()}.")
-        val root = runCatching { Files.json.parseToJsonElement(res.body()).jsonObject["subsonic-response"].obj() }.getOrNull()
-            ?: throw ServerError("That address isn't a Subsonic music server.")
-        if (root.str("status") != "ok") throw ServerError(root["error"].obj().str("message").ifBlank { "The server returned an error." })
-        return root
-    }
-
-    // ---------------- Copy to Navidrome (NavidromeMirror in :core) ----------------
-
-    /** What's starred on the server now: song ids, album ids. */
-    suspend fun starred(c: ServerConfig): Pair<Set<String>, Set<String>> {
-        val s = call(c, "getStarred2")["starred2"].obj()
-        return s?.get("song").arr().map { it.obj().str("id") }.filter { it.isNotEmpty() }.toSet() to
-            s?.get("album").arr().map { it.obj().str("id") }.filter { it.isNotEmpty() }.toSet()
-    }
-
-    suspend fun ownPlaylists(c: ServerConfig): List<com.linkedplayer.shared.NavidromeMirror.ServerPlaylist> =
-        call(c, "getPlaylists")["playlists"].obj()?.get("playlist").arr().map { it.obj() }
-            .filter { it.str("owner").ifBlank { c.user } == c.user }
-            .map { com.linkedplayer.shared.NavidromeMirror.ServerPlaylist(it.str("id"), it.str("name"), it.str("comment"), it.int("songCount")) }
-
-    suspend fun setStars(c: ServerConfig, songs: List<String>, albums: List<String>, on: Boolean) {
-        (songs.map { "id" to it } + albums.map { "albumId" to it }).chunked(100).forEach { call(c, if (on) "star" else "unstar", multi = it) }
-    }
-
-    suspend fun writeCopiedPlaylist(c: ServerConfig, w: com.linkedplayer.shared.NavidromeMirror.Write) {
-        val songs = w.songs.map { "songId" to it }
-        val serverId = w.serverId
-        if (serverId != null) {
-            callWith(c, "createPlaylist", mapOf("playlistId" to serverId), true, songs)
-            return
-        }
-        val id = callWith(c, "createPlaylist", mapOf("name" to w.name), true, songs)["playlist"].obj().str("id").ifBlank { null }
-            ?: throw ServerError("The server didn't make the playlist “${w.name}”.")
-        call(c, "updatePlaylist", mapOf("playlistId" to id, "comment" to com.linkedplayer.shared.NavidromeMirror.MARK + w.appId, "public" to "false"), post = true)
-    }
-
-    suspend fun renamePlaylist(c: ServerConfig, id: String, name: String) {
-        call(c, "updatePlaylist", mapOf("playlistId" to id, "name" to name), post = true)
     }
 
     /** The sync playlist's id and description, or null if there isn't one yet. */

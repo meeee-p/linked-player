@@ -89,9 +89,7 @@ fun ServerPage() {
             }
             App.libraryStatus?.let { Text(it, fontSize = 13.sp, color = Secondary) }
         }
-        ServerStatusCard(c)
-        var showHistory by remember { mutableStateOf(false) }
-        Card("Sync", footer = "Favorites, playlists, links, play counts and History stay the same as on your phones. They're kept on your server in a hidden playlist called “${Subsonic.SYNC_PLAYLIST}”, with a copy each day for a week (Earlier Versions) to bring back a playlist or favorites that lost songs.") {
+        Card("Sync", footer = "Favorites, playlists, links, play counts and History stay the same as on your phones. They're kept on your server in a hidden playlist called “${Subsonic.SYNC_PLAYLIST}”.") {
             SwitchRow("Keep in sync through the server", checked = Sync.enabled) { Sync.changeEnabled(it) }
             if (Sync.enabled) {
                 val _tick = App.syncTick
@@ -104,17 +102,7 @@ fun ServerPage() {
                     },
                     fontSize = 13.sp, color = if (Sync.lastError != null && !Sync.syncing) MaterialTheme.colorScheme.error else Secondary
                 )
-                TextButton(onClick = { showHistory = true }) { Text("Earlier Versions…") }
-                SwitchRow(
-                    "Copy to Navidrome",
-                    "Favorites become stars and playlists ordinary playlists in Navidrome and other Subsonic apps. A one-way copy: changes made there don't come back, and links stay in Linked Player.",
-                    Sync.copyToNavidrome
-                ) { Sync.changeCopyToNavidrome(it) }
             }
-        }
-        if (showHistory) SyncHistoryDialog { showHistory = false }
-        Card("Offline Mode", footer = "Only shows and plays songs on this PC (your folders and downloads). Turns on by itself while the server can't be reached.") {
-            SwitchRow("Offline mode", if (Offline.unreachable) "On now: the server can't be reached." else null, Offline.manual || Offline.unreachable) { Offline.changeManual(it) }
         }
         Card("Streaming Quality", footer = "Original sends each file as it is (FLAC stays FLAC). The others ask the server to convert to MP3, which uses less data.") {
             StreamQuality.entries.forEach { q -> RadioRow(q.label, App.quality == q) { App.changeQuality(q) } }
@@ -130,125 +118,6 @@ fun ServerPage() {
             StreamQuality.entries.forEach { q -> RadioRow(if (q == StreamQuality.Original) "Original (as on the server)" else "MP3 ${q.label}", Downloads.quality == q) { Downloads.changeQuality(q) } }
         }
         Spacer(Modifier.height(24.dp))
-    }
-}
-
-/** Server page → Sync → Earlier Versions: the daily copies (a week) and putting songs back from one. */
-@Composable
-private fun SyncHistoryDialog(onDismiss: () -> Unit) {
-    var days by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var day by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var then by remember { mutableStateOf<com.linkedplayer.shared.SyncData?>(null) }
-    var now by remember { mutableStateOf(com.linkedplayer.shared.SyncData()) }
-    LaunchedEffect(Unit) {
-        now = Sync.lastSyncedData()
-        try { days = Sync.historyDays() } catch (e: Exception) { error = e.message ?: "Couldn't reach the server." }
-    }
-    LaunchedEffect(day) {
-        val d = day ?: return@LaunchedEffect
-        then = null
-        try { then = Sync.historyDay(d.first) } catch (e: Exception) { error = e.message ?: "Couldn't read that day." }
-    }
-    fun restore(id: String?, what: String) {
-        val t = then ?: return
-        Sync.restore(t, id)
-        App.showSnack("Putting back $what from ${day?.second.orEmpty()}…")
-        onDismiss()
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(day?.let { "Sync Data on ${it.second}" } ?: "Earlier Versions") },
-        text = {
-            Column(Modifier.heightIn(max = 460.dp).widthIn(min = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                val d = day
-                if (d == null) {
-                    val list = days
-                    when {
-                        list == null && error == null -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                        list != null && list.isEmpty() -> Text("No copies yet. The first sync of each day saves one.", color = Secondary)
-                        list != null -> {
-                            Text("A copy of your playlists, favorites and links from each day, the last 7 days.", color = Secondary, fontSize = 13.sp)
-                            list.forEach { item -> TextButton(onClick = { day = item }) { Text(item.second) } }
-                        }
-                    }
-                } else {
-                    val t = then
-                    if (t == null && error == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    if (t != null) {
-                        Text("Restoring puts back the songs a playlist had that day; songs added since stay.", color = Secondary, fontSize = 13.sp)
-                        val favMissing = com.linkedplayer.shared.SyncHistory.missingFavorites(now, t)
-                        HistoryRow("Favorite Songs", "${songCount(t.favorites.size)} then" + if (favMissing > 0) " · $favMissing not favorites now" else " · all still there", favMissing > 0) { restore(null, "favorite songs") }
-                        com.linkedplayer.shared.SyncHistory.compare(now, t).forEach { p ->
-                            val detail = songCount(p.songsThen) + " then · " + when {
-                                p.deleted -> "deleted since"
-                                p.missingNow > 0 -> "${p.missingNow} not in it now"
-                                else -> "all still there"
-                            }
-                            HistoryRow(p.name, detail, p.deleted || p.missingNow > 0) { restore(p.id, "“${p.name}”") }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-        dismissButton = { if (day != null) TextButton(onClick = { day = null; then = null; error = null }) { Text("Other Days") } },
-    )
-}
-
-@Composable
-private fun HistoryRow(name: String, detail: String, enabled: Boolean, onRestore: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(name, maxLines = 1)
-            Text(detail, fontSize = 12.sp, color = Secondary)
-        }
-        TextButton(onClick = onRestore, enabled = enabled) { Text("Restore") }
-    }
-}
-
-/** Server page → Server Status: is it up, what it is, how much music, when it last scanned. */
-@Composable
-private fun ServerStatusCard(c: ServerConfig) {
-    var status by remember { mutableStateOf<Subsonic.Status?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var checking by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    fun check() {
-        if (checking) return
-        checking = true
-        scope.launch {
-            try { status = Subsonic.status(c); error = null } catch (e: Exception) { error = e.message ?: "Couldn't reach the server." }
-            checking = false
-        }
-    }
-    LaunchedEffect(c) { check() }
-    Card("Server Status", footer = "Scan for New Music asks the server to look for songs you've uploaded (admin users only). Then Sync Now brings them in.") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(when { error != null -> Color(0xFFFF3B30); status != null -> Color(0xFF34C759); else -> Secondary }))
-            Spacer(Modifier.width(8.dp))
-            Text(when { error != null -> "Not reachable"; status == null -> "Checking…"; else -> "Online · answers in ${status!!.pingMs} ms" }, modifier = Modifier.weight(1f))
-            if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        }
-        error?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
-        status?.let { st ->
-            Text("${st.software} ${st.version}".trim(), fontSize = 13.sp, color = Secondary)
-            if (st.songs > 0) Text("${songCount(st.songs)} on the server" + (if (st.folders > 0) " in ${st.folders} folders" else ""), fontSize = 13.sp, color = Secondary)
-            if (st.scanning) Text("Scanning for new music now…", fontSize = 13.sp, color = Secondary)
-            else if (st.lastScan > 0) Text("Last scanned " + agoText(st.lastScan), fontSize = 13.sp, color = Secondary)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { check() }) { Text("Check Again") }
-            TextButton(onClick = {
-                scope.launch {
-                    note = try { Subsonic.startScan(c); DebugLog.info("server", "Asked the server to scan"); "Scanning the server's music…" } catch (e: Exception) { e.message }
-                    kotlinx.coroutines.delay(3_000); check()
-                }
-            }) { Text("Scan for New Music") }
-        }
-        note?.let { Text(it, fontSize = 13.sp, color = Secondary) }
     }
 }
 
@@ -352,7 +221,6 @@ private fun EqualizerSettings() {
     var importing by remember { mutableStateOf(false) }
     Card("Equalizer", footer = "Graphic: 10 bands. Headphone EQ: paste or open an AutoEq, Equalizer APO or PEQdB profile (Preamp and Filter lines).") {
         SwitchRow("Equalizer", if (Player.bitPerfect) "Off in bit-perfect mode." else null, Equalizer.enabled, enabled = !Player.bitPerfect) { Equalizer.changeEnabled(it) }
-        SwitchRow("Separate equalizer per output", "Each output device (your DAC, the speakers…) keeps its own equalizer; switching the output brings its setup back.", Equalizer.perDevice) { Equalizer.changePerDevice(it) }
         if (Equalizer.enabled && !Player.bitPerfect) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(Equalizer.mode == "graphic", onClick = { Equalizer.changeMode("graphic") }, label = { Text("Graphic") })

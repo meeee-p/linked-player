@@ -3,7 +3,6 @@ package com.linkedplayer.app
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Base64
-import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -119,9 +118,7 @@ object ServerSync {
             val current = RemoteLibrary.currentPaths(app)
             val moved = com.linkedplayer.shared.PathMatch.renames(base.paths + remoteEnv.data.paths + mine.paths, current)
             if (moved.isNotEmpty()) com.linkedplayer.shared.DebugLog.info("sync", "${moved.size} songs have new server ids; found again by their file path")
-            val merged0 = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
-            // Restoring from sync history: that day's playlist or favorites go into this sync.
-            val result = pendingRestore?.invoke(merged0) ?: merged0
+            val result = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
             if (remote != null && result == remoteEnv.data) {
                 merged = result
                 break
@@ -141,94 +138,7 @@ object ServerSync {
         }
         val result = merged ?: throw IOException("Another device kept syncing at the same time. Try again in a moment.")
         writeBase(app, result)
-        if (pendingRestore != null) {
-            pendingRestore = null
-            com.linkedplayer.shared.DebugLog.info("sync", "Restored from sync history")
-        }
-        runCatching { saveDailyCopy(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't save today's sync history copy", it) }
-        if (copyToNavidrome(app)) runCatching { copyToServer(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't copy favorites and playlists to Navidrome", it) }
         return apply(app, before, mine, result, ids, local)
-    }
-
-    // ---- Copy to Navidrome: favorites as stars, playlists as real playlists (NavidromeMirror in :core) ----
-
-    fun copyToNavidrome(context: Context): Boolean = prefs(context).getBoolean("copyToNavidrome", false)
-
-    fun setCopyToNavidrome(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean("copyToNavidrome", on).remove("copyHash|" + serverKey(context)).apply()
-    }
-
-    /** After a sync: brings Navidrome's stars and copied playlists in line with [data], if anything changed. */
-    private fun copyToServer(app: Context, data: SyncData) {
-        val M = com.linkedplayer.shared.NavidromeMirror
-        val key = serverKey(app)
-        val p = prefs(app)
-        val hash = M.dataHash(data)
-        if (p.getString("copyHash|$key", null) == hash) return
-        val t0 = System.currentTimeMillis()
-        val (starred, starredAlbums) = RemoteLibrary.starred(app)
-        val lastSongs = p.getStringSet("copySongs|$key", emptySet()).orEmpty()
-        val lastAlbums = p.getStringSet("copyAlbums|$key", emptySet()).orEmpty()
-        val written = JSONObject(p.getString("copyWritten|$key", null) ?: "{}").let { o -> o.keys().asSequence().associateWith { o.optString(it) } }.toMutableMap()
-        val plan = M.plan(data, starred, starredAlbums, lastSongs, lastAlbums, RemoteLibrary.ownPlaylists(app), written)
-        if (plan.star.isNotEmpty() || plan.starAlbums.isNotEmpty()) RemoteLibrary.setStars(app, plan.star, plan.starAlbums, true)
-        if (plan.unstar.isNotEmpty() || plan.unstarAlbums.isNotEmpty()) RemoteLibrary.setStars(app, plan.unstar, plan.unstarAlbums, false)
-        for (w in plan.writes) { RemoteLibrary.writeCopiedPlaylist(app, w); written[w.appId] = M.songsHash(w.songs) }
-        for ((id, name) in plan.renames) RemoteLibrary.renamePlaylist(app, id, name)
-        for (id in plan.deletes) runCatching { RemoteLibrary.deletePlaylist(app, id) }
-        val ids = data.playlists.map { it.id }.toSet()
-        p.edit()
-            .putString("copyHash|$key", hash)
-            .putStringSet("copySongs|$key", data.favorites.toSet())
-            .putStringSet("copyAlbums|$key", data.favoriteAlbums.toSet())
-            .putString("copyWritten|$key", JSONObject(written.filterKeys { it in ids }).toString())
-            .apply()
-        if (!plan.isEmpty) com.linkedplayer.shared.DebugLog.info("sync",
-            "Copied to Navidrome in ${System.currentTimeMillis() - t0} ms: ${plan.star.size + plan.starAlbums.size} starred, " +
-                "${plan.unstar.size + plan.unstarAlbums.size} unstarred, ${plan.writes.size} playlists written, ${plan.deletes.size} removed")
-    }
-
-    // ---- Sync history (a copy each day on the server, a week kept; see SyncHistory in :core) ----
-
-    /** Applied to the merged data in the next sync (set by [restore]). */
-    @Volatile private var pendingRestore: ((SyncData) -> SyncData)? = null
-
-    private fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-
-    /** The first sync of the day (on any device) saves a copy of the sync data and drops the oldest. */
-    private fun saveDailyCopy(app: Context, data: SyncData) {
-        val day = today()
-        val key = "historyDay|" + serverKey(app)
-        if (prefs(app).getString(key, null) == day) return
-        val existing = RemoteLibrary.playlistsNamed(app, com.linkedplayer.shared.SyncHistory.PREFIX)
-        val name = com.linkedplayer.shared.SyncHistory.nameFor(day)
-        if (name !in existing) {
-            RemoteLibrary.writePlaylistComment(app, null, name, encode(SyncEnvelope(rev = 0, writer = deviceId(app), data = data)))
-            com.linkedplayer.shared.DebugLog.info("sync", "Saved today's copy of the sync data (sync history)")
-        }
-        for (id in com.linkedplayer.shared.SyncHistory.outdated(existing + (name to ""))) {
-            if (id.isNotEmpty()) runCatching { RemoteLibrary.deletePlaylist(app, id) }
-        }
-        prefs(app).edit().putString(key, day).apply()
-    }
-
-    /** The days in the sync history, newest first (playlist id, "yyyy-MM-dd"). Blocks. */
-    fun historyDays(context: Context): List<Pair<String, String>> =
-        com.linkedplayer.shared.SyncHistory.days(RemoteLibrary.playlistsNamed(context.applicationContext, com.linkedplayer.shared.SyncHistory.PREFIX))
-
-    /** One day's sync data. Blocks. */
-    fun historyDay(context: Context, playlistId: String): SyncData =
-        decode(RemoteLibrary.playlistComment(context.applicationContext, playlistId)).data
-
-    /** The sync data as of this phone's last sync, to compare a day with. */
-    fun lastSynced(context: Context): SyncData = readBase(context.applicationContext)
-
-    /** Puts a playlist (or, with null, the favorite songs) from [then] back in the next sync. */
-    fun restore(then: SyncData, playlistId: String?) {
-        pendingRestore = { now ->
-            if (playlistId == null) com.linkedplayer.shared.SyncHistory.restoreFavorites(now, then)
-            else com.linkedplayer.shared.SyncHistory.restorePlaylist(now, then, playlistId)
-        }
     }
 
     // ---- This phone's library as sync data, and back ----

@@ -882,8 +882,7 @@ private fun QualityDialog(info: AudioInfo, onDismiss: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text(info.tier.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Text(info.tier.explanation, fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
-                Text(com.linkedplayer.shared.AudioFormat.describe(info.codec), fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(bottom = 12.dp))
+                Text(info.tier.explanation, fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
                 info.details.forEach { (label, value) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                         Text(label, fontSize = 15.sp, color = Secondary, modifier = Modifier.weight(1f))

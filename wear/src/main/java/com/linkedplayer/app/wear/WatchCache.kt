@@ -35,7 +35,7 @@ object WatchCache {
             // In files, not the cache folder, so Wear OS doesn't empty it behind our back.
             val dir = File(context.applicationContext.filesDir, "stream-cache")
             val c = SimpleCache(
-                dir, LeastRecentlyUsedCacheEvictor(com.linkedplayer.shared.CacheLimit.bytes(sizeMb(context), dir)),
+                dir, LeastRecentlyUsedCacheEvictor(sizeMb(context) * 1024L * 1024L),
                 StandaloneDatabaseProvider(context.applicationContext)
             )
             cache = c

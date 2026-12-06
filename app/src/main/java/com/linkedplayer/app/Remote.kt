@@ -203,8 +203,8 @@ object RemoteLibrary {
      * One Subsonic API call. With [post], [params] go in a form body instead of the address
      * (OpenSubsonic "formPost"; for values too long for an address, like the sync data).
      */
-    private fun call(c: Config, method: String, params: Map<String, String>, post: Boolean = false, multi: List<Pair<String, String>> = emptyList()): JSONObject {
-        val query = (params.entries.map { it.key to it.value } + multi).joinToString("") { "&" + enc(it.first) + "=" + enc(it.second) }
+    private fun call(c: Config, method: String, params: Map<String, String>, post: Boolean = false): JSONObject {
+        val query = params.entries.joinToString("") { "&" + enc(it.key) + "=" + enc(it.value) }
         val url = c.baseUrl + "/rest/" + method + "?f=json&" + authQuery(c) + (if (post) "" else query)
         val conn = URL(url).openConnection() as HttpURLConnection
         val text = try {
@@ -239,48 +239,6 @@ object RemoteLibrary {
             throw IOException(msg)
         }
         return root
-    }
-
-    // ---- Server status (Server tab) ----
-
-    /** What the server says about itself: its software and version, songs and folders, last scan. */
-    data class Status(
-        val software: String,
-        val version: String,
-        val apiVersion: String,
-        val songs: Int,
-        val folders: Int,
-        val lastScan: Long,
-        val scanning: Boolean,
-        val pingMs: Long,
-    )
-
-    fun status(context: Context): Status {
-        val c = config(context) ?: throw IOException("Not connected.")
-        val t0 = System.currentTimeMillis()
-        val ping = call(c, "ping", emptyMap())
-        val pingMs = System.currentTimeMillis() - t0
-        val scan = runCatching { call(c, "getScanStatus", emptyMap()).optJSONObject("scanStatus") }.getOrNull()
-        return Status(
-            software = ping.optString("type").replaceFirstChar { it.uppercase() }.ifBlank { "Subsonic server" },
-            version = ping.optString("serverVersion"),
-            apiVersion = ping.optString("version"),
-            songs = scan?.optInt("count") ?: 0,
-            folders = scan?.optInt("folderCount") ?: 0,
-            lastScan = parseDateSec(scan?.optString("lastScan")?.replace(Regex("\\.\\d+"), "")) * 1000,
-            scanning = scan?.optBoolean("scanning") ?: false,
-            pingMs = pingMs,
-        )
-    }
-
-    /** Asks the server to look for new and changed music (Navidrome: admin users only). */
-    fun startScan(context: Context) {
-        val c = config(context) ?: throw IOException("Not connected.")
-        try {
-            call(c, "startScan", emptyMap())
-        } catch (e: IOException) {
-            throw IOException("The server didn't start a scan. On Navidrome only admin users can (${e.message})")
-        }
     }
 
     // ---- Sync data (see ServerSync) ----
@@ -361,63 +319,6 @@ object RemoteLibrary {
             ?: throw IOException("The server didn't make the playlist.")
         call(c, "updatePlaylist", mapOf("playlistId" to playlistId, "comment" to text, "public" to "false"), post = true)
         return playlistId
-    }
-
-    /** Deletes one of this user's playlists. Blocks. */
-    fun deletePlaylist(context: Context, id: String) {
-        val c = config(context) ?: throw IOException("No server set up.")
-        call(c, "deletePlaylist", mapOf("id" to id))
-    }
-
-    // ---- Copy to Navidrome (see NavidromeMirror in :core) ----
-
-    /** What's starred on the server now: song ids, album ids. Blocks. */
-    fun starred(context: Context): Pair<Set<String>, Set<String>> {
-        val c = config(context) ?: throw IOException("No server set up.")
-        val s = call(c, "getStarred2", emptyMap()).optJSONObject("starred2") ?: JSONObject()
-        fun ids(key: String): Set<String> {
-            val a = s.optJSONArray(key) ?: return emptySet()
-            return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("id")?.takeIf { id -> id.isNotEmpty() } }.toSet()
-        }
-        return ids("song") to ids("album")
-    }
-
-    /** This user's playlists, with descriptions (copies are found by theirs). Blocks. */
-    fun ownPlaylists(context: Context): List<com.linkedplayer.shared.NavidromeMirror.ServerPlaylist> {
-        val c = config(context) ?: throw IOException("No server set up.")
-        val list = call(c, "getPlaylists", emptyMap()).optJSONObject("playlists")?.optJSONArray("playlist") ?: JSONArray()
-        return (0 until list.length()).mapNotNull { i ->
-            val o = list.optJSONObject(i) ?: return@mapNotNull null
-            if (o.optString("owner", c.user) != c.user) return@mapNotNull null
-            com.linkedplayer.shared.NavidromeMirror.ServerPlaylist(o.optString("id"), o.optString("name"), o.optString("comment"), o.optInt("songCount"))
-        }
-    }
-
-    /** Stars ([on]) or unstars songs and albums, 100 at a time. Blocks. */
-    fun setStars(context: Context, songs: List<String>, albums: List<String>, on: Boolean) {
-        val c = config(context) ?: throw IOException("No server set up.")
-        val all = songs.map { "id" to it } + albums.map { "albumId" to it }
-        all.chunked(100).forEach { call(c, if (on) "star" else "unstar", emptyMap(), post = true, multi = it) }
-    }
-
-    /** Gives a copied playlist its songs (making it first if [w] has no server id). Blocks. */
-    fun writeCopiedPlaylist(context: Context, w: com.linkedplayer.shared.NavidromeMirror.Write) {
-        val c = config(context) ?: throw IOException("No server set up.")
-        val songs = w.songs.map { "songId" to it }
-        val serverId = w.serverId
-        if (serverId != null) {
-            call(c, "createPlaylist", mapOf("playlistId" to serverId), post = true, multi = songs)
-            return
-        }
-        val id = call(c, "createPlaylist", mapOf("name" to w.name), post = true, multi = songs)
-            .optJSONObject("playlist")?.optString("id")?.takeIf { it.isNotBlank() }
-            ?: throw IOException("The server didn't make the playlist “${w.name}”.")
-        call(c, "updatePlaylist", mapOf("playlistId" to id, "comment" to com.linkedplayer.shared.NavidromeMirror.MARK + w.appId, "public" to "false"), post = true)
-    }
-
-    fun renamePlaylist(context: Context, id: String, name: String) {
-        val c = config(context) ?: throw IOException("No server set up.")
-        call(c, "updatePlaylist", mapOf("playlistId" to id, "name" to name), post = true)
     }
 
     // ---- Library sync ----

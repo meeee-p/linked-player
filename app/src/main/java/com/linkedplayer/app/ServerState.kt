@@ -149,43 +149,4 @@ class ServerState(private val vm: AppViewModel) {
             }
         }
     }
-
-    // ---- Server status ----
-
-    var serverStatus by mutableStateOf<RemoteLibrary.Status?>(null)
-        private set
-    var serverStatusError by mutableStateOf<String?>(null)
-        private set
-    var checkingStatus by mutableStateOf(false)
-        private set
-
-    /** Asks the server how it's doing (Server tab → Server status). */
-    fun refreshStatus() {
-        if (checkingStatus || address == null) return
-        checkingStatus = true
-        val ctx = app
-        thread {
-            val result = runCatching { RemoteLibrary.status(ctx) }
-            main.post {
-                checkingStatus = false
-                serverStatus = result.getOrNull() ?: serverStatus
-                serverStatusError = result.exceptionOrNull()?.let { it.message ?: "Couldn't reach the server." }
-            }
-        }
-    }
-
-    fun startScan() {
-        val ctx = app
-        thread {
-            val error = runCatching { RemoteLibrary.startScan(ctx) }.exceptionOrNull()
-            main.post {
-                if (error != null) vm.showSnack(error.message ?: "Couldn't start a scan.")
-                else {
-                    vm.showSnack("Scanning the server's music…")
-                    com.linkedplayer.shared.DebugLog.info("server", "Asked the server to scan")
-                    main.postDelayed({ refreshStatus() }, 3_000)
-                }
-            }
-        }
-    }
 }
