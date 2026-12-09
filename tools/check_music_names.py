@@ -120,6 +120,17 @@ def check_art(root, folder, files, tags):
     return out
 
 
+def year_of(date):
+    """The year in a date tag, whatever the order: 2023, 2023-10-18, 10-18-2023, 18/10/2023,
+    2023.10.18, "Oct 18, 2023", 20231018. None when there's no four-digit year in it."""
+    date = (date or "").strip()
+    m = re.search(r"(?<!\d)(1[89]\d\d|2\d\d\d)(?!\d)", date)
+    if m:
+        return m.group(1)
+    m = re.match(r"^((?:1[89]|20)\d\d)(?:0[1-9]|1[0-2])(?:[0-2]\d|3[01])$", date)  # 20231018
+    return m.group(1) if m else None
+
+
 def check_tags(artist_folder, album_folder, files, tags):
     """Tags that don't match the Artist/Year - Album/NN - Title names."""
     out = defaultdict(list)
@@ -138,9 +149,10 @@ def check_tags(artist_folder, album_folder, files, tags):
     tag_album = common("album")
     if tag_album and norm(tag_album) != norm(album):
         out[P_TAG_ALBUM].append((files[0], f"tag: {tag_album}"))
-    tag_year = common("date")[:4]
+    tag_date = common("date")
+    tag_year = year_of(tag_date)
     if year and tag_year and tag_year != year:
-        out[P_TAG_YEAR].append((files[0], f"tag: {tag_year}"))
+        out[P_TAG_YEAR].append((files[0], f"tag: {tag_date}"))
     for f, t in readable.items():
         if not (t.get("title") and t.get("album") and (t.get("artist") or t.get("albumartist"))):
             out[P_TAG_MISSING].append((f, ""))
@@ -260,10 +272,39 @@ def album_parts(root, lib, folder):
     return None if parts[0] == os.pardir else parts
 
 
+def check_folder(root, lib, folder, files, art=True, tags=True):
+    """Problems in one folder of music files: ({problem: [(file, suggestion)]}, suggested album folder name)."""
+    out = defaultdict(list)
+    parts = album_parts(root, lib, folder)
+    if parts is None:
+        out[f"Not in the {os.path.basename(lib)} folder"] = [(f, "") for f in files]
+        return out, ""
+    if len(parts) < 2:
+        out[P_SHALLOW] = [(f, "") for f in files]
+        return out, ""
+    if len(parts) > 2:
+        extra = "/".join(parts[2:])
+        out[f"Extra folder inside the album ({extra}); put the files in the album folder"] = [(f, "") for f in files]
+        return out, ""
+    suggestion = ""
+    if not ALBUM.match(parts[1]):
+        out[P_ALBUM] = [(f, "") for f in files]
+        suggestion = album_suggestion(parts[1])
+    for problem, items in check_album(folder, files).items():
+        out[problem].extend(items)
+    if art or tags:
+        read = {f: music_tags.read_tags(os.path.join(root, folder, f)) for f in files}
+        for problem, items in (check_art(root, folder, files, read) if art else {}).items():
+            out[problem].extend(items)
+        for problem, items in (check_tags(parts[0], parts[1], files, read) if tags else {}).items():
+            out[problem].extend(items)
+    return out, suggestion
+
+
 def check(root, only=None, art=True, tags=True, progress=None):
-    """{folder: {problem: [(file, suggestion)]}}, album folder suggestions, and how many files were checked.
-    Folders are relative to root. progress(done, total) is called as album folders are checked."""
-    problems = defaultdict(lambda: defaultdict(list))
+    """{folder: {problem: [(file, suggestion)]}}, album folder suggestions, how many files and folders
+    were checked. Folders are relative to root. progress(done, total) is called as folders are checked."""
+    problems = {}
     suggestions = {}
     total = 0
     lib = library_root(root)
@@ -273,31 +314,11 @@ def check(root, only=None, art=True, tags=True, progress=None):
         if progress:
             progress(done, len(todo))
         total += len(files)
-        parts = album_parts(root, lib, folder)
-        if parts is None:
-            problems[folder][f"Not in the {os.path.basename(lib)} folder"] = [(f, "") for f in files]
-            continue
-        if len(parts) < 2:
-            problems[folder][P_SHALLOW] = [(f, "") for f in files]
-            continue
-        if len(parts) > 2:
-            extra = "/".join(parts[2:])
-            problems[folder][f"Extra folder inside the album ({extra}); put the files in the album folder"] = [(f, "") for f in files]
-            continue
-        album = parts[1]
-        if not ALBUM.match(album):
-            problems[folder][P_ALBUM] = [(f, "") for f in files]
-            s = album_suggestion(album)
-            if s:
-                suggestions[folder] = s
-        for problem, items in check_album(folder, files).items():
-            problems[folder][problem].extend(items)
-        if art or tags:
-            read = {f: music_tags.read_tags(os.path.join(root, folder, f)) for f in files}
-            for problem, items in (check_art(root, folder, files, read) if art else {}).items():
-                problems[folder][problem].extend(items)
-            for problem, items in (check_tags(parts[0], parts[1], files, read) if tags else {}).items():
-                problems[folder][problem].extend(items)
+        found, suggestion = check_folder(root, lib, folder, files, art, tags)
+        if found:
+            problems[folder] = found
+        if suggestion:
+            suggestions[folder] = suggestion
     return problems, suggestions, total, len(todo)
 
 
