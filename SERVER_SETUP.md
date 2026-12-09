@@ -195,6 +195,24 @@ Treat the PC as the master copy: anything in the server's `Lossless` folder that
 is removed (after the preview). If the server's file name watcher is set up (below), it checks
 the uploaded albums a minute later.
 
+### Checking music on your PC before uploading
+
+`tools/windows/Check music on this PC.bat` runs the same check as the server (names, cover art,
+tags) on the PC's `Lossless` folder and opens the result in your browser: how many albums are
+right, what kind of problems there are (click one to show only those), a search box, and every
+album to fix with its files and the suggested names (with Copy buttons). Nothing is renamed.
+
+1. Install **Python 3** (free, https://www.python.org/downloads/; tick "Add python.exe to PATH"),
+   or run `winget install Python.Python.3.12` in a terminal.
+2. Put `check_music_names.py` and `music_tags.py` from `tools/` in the same folder as the `.bat`
+   (or keep the repository's layout, `tools\windows\` below them).
+3. Open the `.bat` in Notepad and set `LOCAL` to your `Lossless` folder (the same as in
+   `Upload music.bat`).
+4. Double-click it. The report is saved as `Documents\Music check.html`.
+
+The check accepts the `Lossless` folder itself, the folder that holds it, or any folder with the
+Artist folders right inside.
+
 **Why not FileZilla?** Its synchronized browsing with "Overwrite if source file is newer" also skips
 unchanged files, but it never deletes, so every renamed file or folder is left behind on the
 server as a duplicate.

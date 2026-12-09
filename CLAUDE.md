@@ -695,6 +695,8 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   `~/.config/linked-player/check-music.conf`) runs it; `tools/watch-music` (inotifywait, 60 s quiet
   debounce) runs it after uploads as the user service `tools/systemd/music-name-watch.service`;
   `tools/windows/Check music.bat` runs it over SSH from the owner's PC (uploads were FileZilla SFTP);
+  `tools/windows/Check music on this PC.bat` runs it on the PC's own Lossless folder with `--html … --open`
+  (a browser report; `library_root` accepts Lossless itself, its parent, or any folder of Artist folders);
   `tools/windows/Upload music.bat` mirrors the PC's Lossless folder to the server with WinSCP
   (`synchronize remote -delete -criteria=time,size`, preview + y/n first; SERVER_SETUP.md →
   Uploading music from Windows).

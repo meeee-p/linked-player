@@ -273,6 +273,7 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 - [ ] Tile, complication and overnight sync.
 
 ## Server tools (on the server)
+- [ ] On the PC: **Check music on this PC.bat** (set `LOCAL` to your Lossless folder first) checks the PC's music and opens a report in the browser; it no longer says "Not in the Lossless folder" for every album. Click a problem type to show only those, search, and Copy a suggested name.
 - [ ] The name check also lists albums with no cover, small covers and tags that don't match the names (copy the new `music_tags.py` next to `check_music_names.py`).
 - [ ] Nightly Navidrome backup (`backup-navidrome` + its timer): `/var/backups/navidrome` gets one copy a day, 7 kept.
 
