@@ -31,7 +31,9 @@ files, at least 500 × 500) and that the tags match the names: artist, album, ye
 number and title (music_tags.py reads them; keep it next to this script). Turn these off with
 --no-art / --no-tags.
 
-Only reads; nothing is renamed. Needs Python 3.8+ and nothing else.
+On its own it only reads; nothing is renamed. With --serve the report has buttons that rename files
+and folders and fix tags (music_fix.py, next to this script; tag fixes need: pip install mutagen).
+Needs Python 3.8+.
 """
 import argparse
 import csv
@@ -134,7 +136,8 @@ def year_of(date):
 def check_tags(artist_folder, album_folder, files, tags):
     """Tags that don't match the Artist/Year - Album/NN - Title names."""
     out = defaultdict(list)
-    m = ALBUM.match(album_folder)
+    # A folder not named "Year - Album" is flagged already; compare with the name it should have.
+    m = ALBUM.match(album_folder) or ALBUM.match(album_suggestion(album_folder))
     year, album = (m.group(1), m.group(2)) if m else (None, album_folder)
     readable = {f: t for f, t in tags.items() if any(k in t for k in ("title", "album", "artist"))}
     if not readable:
@@ -192,15 +195,17 @@ def track_suggestion(stem, multi_disc=None, disc=None):
     return (f"{int(d)}-" if d else "") + f"{num:02d} - {title}"
 
 
-def check_album(folder, files):
-    """Problems in one album folder: {problem: [(file, suggested name)]}."""
+def check_album(folder, files, tag_discs=None):
+    """Problems in one album folder: {problem: [(file, suggested name)]}. tag_discs ({file: disc
+    number from its tag}) tells a two-disc album apart when only some names carry the disc."""
     out = defaultdict(list)
+    tag_discs = {f: d for f, d in (tag_discs or {}).items() if d}
     parsed = {}
     for f in files:
         m = TRACK.match(os.path.splitext(f)[0])
         if m:
             parsed[f] = m
-    discs = {int(m.group(1)) for m in parsed.values() if m.group(1)}
+    discs = {int(m.group(1)) for m in parsed.values() if m.group(1)} | set(tag_discs.values())
     with_disc = [f for f, m in parsed.items() if m.group(1)]
     # More than one disc number in use: every track needs one. Only one disc: none should have it.
     multi = len(discs) > 1
@@ -216,8 +221,8 @@ def check_album(folder, files):
         if with_disc and not multi and m.group(1):
             out[P_DISC_ON_SINGLE].append((f, track_suggestion(stem, multi_disc=False)))
         if multi and not m.group(1):
-            out[P_DISC_MISSING].append((f, ""))
-        key = (int(m.group(1) or 1), int(m.group(2)))
+            out[P_DISC_MISSING].append((f, f"{tag_discs[f]}-{stem}" if f in tag_discs else ""))
+        key = (int(m.group(1) or tag_discs.get(f) or 1), int(m.group(2)))
         if key in seen:
             out[P_DUPLICATE].append((f, f"same number as {seen[key]}"))
         else:
@@ -290,10 +295,11 @@ def check_folder(root, lib, folder, files, art=True, tags=True):
     if not ALBUM.match(parts[1]):
         out[P_ALBUM] = [(f, "") for f in files]
         suggestion = album_suggestion(parts[1])
-    for problem, items in check_album(folder, files).items():
+    read = {f: music_tags.read_tags(os.path.join(root, folder, f)) for f in files} if (art or tags) else {}
+    discs = {f: first_number(t.get("disc")) for f, t in read.items()} if tags else None
+    for problem, items in check_album(folder, files, discs).items():
         out[problem].extend(items)
     if art or tags:
-        read = {f: music_tags.read_tags(os.path.join(root, folder, f)) for f in files}
         for problem, items in (check_art(root, folder, files, read) if art else {}).items():
             out[problem].extend(items)
         for problem, items in (check_tags(parts[0], parts[1], files, read) if tags else {}).items():
@@ -366,6 +372,11 @@ def main():
     ap.add_argument("--html", metavar="FILE", help="also write a report you can open in a browser")
     ap.add_argument("--open", action="store_true", help="open the --html report when done")
     ap.add_argument("--no-csv", action="store_true", help="don't write the spreadsheet (with --html)")
+    ap.add_argument("--serve", action="store_true",
+                    help="open the report in the browser with Rename and Fix buttons, and keep running while "
+                         "you use them (needs music_fix.py next to this script; tag fixes need mutagen)")
+    ap.add_argument("--log", metavar="FILE", default="music-check-changes.txt",
+                    help="with --serve: where to write what was renamed or retagged (default: %(default)s)")
     ap.add_argument("--changed", action="store_true",
                     help="only check albums added or changed since the last --changed run")
     ap.add_argument("--notify", metavar="URL",
@@ -398,6 +409,14 @@ def main():
         def progress(done, of):
             if done == of or done % 10 == 0:
                 print(f"\r  {done} of {of} folders", end="\n" if done == of else "", flush=True)
+    if args.serve:
+        import music_fix
+        library = music_fix.Library(args.music, art=not args.no_art, tags=not args.no_tags,
+                                    log_path=os.path.abspath(args.log), progress=progress)
+        n = len(library.entries)
+        print(f"Checked {plural(library.files, 'music file')}: {plural(n, 'folder')} to fix.")
+        music_fix.serve(library)
+        return 0
     problems, suggestions, total, albums = check(args.music, only, art=not args.no_art, tags=not args.no_tags,
                                          progress=progress)
     if args.html:
@@ -433,6 +452,75 @@ def main():
     return 1 if args.changed and problems else 0
 
 
+def plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def safe_name(text):
+    """A tag value as a Windows file or folder name: "Re: Stacks" -> "Re - Stacks", "AC/DC" -> "AC-DC"."""
+    t = text.replace(": ", " - ").replace(":", "-").replace("/", "-").replace("\\", "-")
+    t = t.replace('"', "'")
+    t = re.sub(r'[<>|?*\x00-\x1f]', "", t)
+    return re.sub(r"\s+", " ", t).strip().rstrip(". ")
+
+
+# What the report's buttons can do for each problem (only shown when check_music_names --serve runs it).
+FIXES = {P_NAME: "rename", P_DIGITS: "rename", P_DISC_ON_SINGLE: "rename", P_DISC_MISSING: "rename",
+         P_TAG_TRACK: "tag", P_TAG_DISC: "tag", P_TAG_TITLE: "title", P_TAG_MISSING: "missing",
+         P_TAG_ARTIST: "albumtag", P_TAG_ALBUM: "albumtag", P_TAG_YEAR: "albumtag"}
+
+
+def folder_entry(root, lib, folder, problems, suggestion):
+    """One album folder as the report shows it."""
+    parts = album_parts(root, lib, folder) or []
+    album = parts[1] if len(parts) > 1 else ""
+    m = ALBUM.match(album)
+    year, name = (m.group(1), m.group(2)) if m else (None, album)
+    out = []
+    for problem, items in problems.items():
+        p = {"text": problem, "kind": kind_of(problem), "files": [[f, hint_for(f, s)] for f, s in items]}
+        fix = FIXES.get(problem) if len(parts) == 2 else None
+        if fix:
+            p["fix"] = fix
+            tag = next((s[len("tag: "):] for _, s in items if s.startswith("tag: ")), "")
+            if problem == P_TAG_ARTIST:
+                p["fixTo"] = parts[0]
+            elif problem == P_TAG_ALBUM:
+                p["fixTo"] = name
+                if year and tag and safe_name(tag):
+                    p["folderTo"] = f"{year} - {safe_name(tag)}"
+            elif problem == P_TAG_YEAR:
+                p["fixTo"] = year
+                if year and m and year_of(tag):
+                    p["folderTo"] = f"{year_of(tag)} - {name}"
+        out.append(p)
+    return {
+        "folder": folder.replace(os.sep, "/"),
+        "path": os.path.normpath(os.path.join(os.path.abspath(root), folder)),
+        "artist": parts[0] if len(parts) > 1 else "",
+        "album": album or (parts[0] if parts else folder),
+        "suggest": suggestion,
+        "problems": out,
+    }
+
+
+def report_data(root, entries, files_checked, folders_checked, changed_only=False, live=False, undo=None):
+    return {
+        "library": library_root(root),
+        "when": time.strftime("%Y-%m-%d %H:%M"),
+        "files": files_checked,
+        "folders": folders_checked,
+        "changedOnly": changed_only,
+        "live": live,
+        "undo": undo,
+        "list": entries,
+    }
+
+
+def render_html(data):
+    return HTML_REPORT.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+
+
 def kind_of(problem):
     """Which group a problem belongs to in the report: names, folders, art or tags."""
     if problem in (P_NO_ART, P_SMALL_ART, P_BIG_ART):
@@ -453,31 +541,10 @@ def write_html(path, problems, suggestions, root, files_checked, folders_checked
     """A one-file report for the browser: totals, the problem types (click one to show only it),
     search, and every folder to fix with its files and suggested names."""
     lib = library_root(root)
-    folders = []
-    for folder in sorted(problems, key=str.lower):
-        parts = album_parts(root, lib, folder) or []
-        folders.append({
-            "folder": folder.replace(os.sep, "/"),
-            "path": os.path.normpath(os.path.join(os.path.abspath(root), folder)),
-            "artist": parts[0] if len(parts) > 1 else "",
-            "album": parts[1] if len(parts) > 1 else (parts[0] if parts else folder),
-            "suggest": suggestions.get(folder, ""),
-            "problems": [{"text": problem, "kind": kind_of(problem),
-                          "files": [[f, hint_for(f, s)] for f, s in items]}
-                         for problem, items in problems[folder].items()],
-        })
-    data = {
-        "library": lib,
-        "when": time.strftime("%Y-%m-%d %H:%M"),
-        "files": files_checked,
-        "folders": folders_checked,
-        "changedOnly": changed_only,
-        "list": folders,
-    }
-    page = HTML_REPORT.replace("/*DATA*/null", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+    entries = [folder_entry(root, lib, f, problems[f], suggestions.get(f, "")) for f in sorted(problems, key=str.lower)]
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", encoding="utf-8") as out:
-        out.write(page)
+        out.write(render_html(report_data(root, entries, files_checked, folders_checked, changed_only)))
 
 
 HTML_REPORT = r"""<!doctype html>
@@ -535,85 +602,178 @@ li{padding:3px 0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font
 .allgood b{display:block;font-size:22px;margin:10px 0 4px}
 .empty{color:var(--mut);padding:20px 0}
 .legend{color:var(--mut);font-size:13px;margin-top:30px}
+.fix{border:0;background:color-mix(in srgb,var(--names) 14%,transparent);color:var(--names);border-radius:7px;font:inherit;font-size:12.5px;font-weight:600;padding:3px 9px;cursor:pointer}
+.fix:hover{background:color-mix(in srgb,var(--names) 24%,transparent)}
+.fix.alt{background:transparent;border:1px solid var(--sep);color:var(--ink);font-weight:500}
+.fix:disabled{opacity:.45;cursor:default}
+.pactions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0 18px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px 10px 16px;display:flex;gap:14px;align-items:center;font-size:14px;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.toast.err{background:var(--tags);color:#fff}
+.toast button{border:0;border-radius:8px;padding:5px 11px;font:inherit;font-weight:600;cursor:pointer;background:color-mix(in srgb,var(--bg) 22%,transparent);color:inherit}
+.toast[hidden]{display:none}
+.fadeout{opacity:0;transition:opacity .25s}
 </style></head><body><main>
-<h1>Music check</h1>
+<div class="head"><h1>Music check</h1><button class="fix alt" id="again" hidden>Check again</button></div>
 <p class="where" id="where"></p>
 <div class="tiles" id="tiles"></div>
 <div id="controls"></div>
 <div id="out"></div>
-<p class="legend">This only reads your files: nothing was renamed. Fix what's listed, then run the check again.
-The format is <code>Artist\Year - Album\01 - Title.flac</code>; albums with more than one disc use <code>1-01 - Title</code> on every track.</p>
+<p class="legend" id="legend"></p>
 </main>
+<div class="toast" id="toast" role="status" hidden><span id="tmsg"></span><button id="tundo" hidden>Undo</button><button id="tclose" aria-label="Close">✕</button></div>
 <script>
-const D=/*DATA*/null;
+let D=/*DATA*/null;
 const KINDS={names:"File and folder names",folders:"Folders in the wrong place",art:"Cover art",tags:"Tags"};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const plural=(n,w)=>n.toLocaleString()+" "+w+(n==1?"":"s");
-document.getElementById("where").textContent=D.library+" · "+D.when+(D.changedOnly?" · new or changed albums only":"");
-const bad=D.list.length, good=Math.max(D.folders-bad,0), pct=D.folders?Math.floor(good*100/D.folders):100;
-const fileCount=D.list.reduce((a,f)=>a+f.problems.reduce((b,p)=>b+p.files.length,0),0);
-const C=2*Math.PI*22;
-document.getElementById("tiles").innerHTML=`
-<div class="tile ring"><svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="22" fill="none" stroke="var(--chip)" stroke-width="7"/>
-${pct?`<circle cx="28" cy="28" r="22" fill="none" stroke="var(--ok)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C*pct/100} ${C}" transform="rotate(-90 28 28)"/>`:""}</svg>
-<div><b>${pct}%</b><span>of album folders are right</span></div></div>
-<div class="tile"><b>${D.folders.toLocaleString()}</b><span>folders checked (${plural(D.files,"song")})</span></div>
-<div class="tile"><b style="color:${bad?"var(--tags)":"var(--ok)"}">${bad.toLocaleString()}</b><span>${bad==1?"folder needs":"folders need"} fixing</span></div>
-<div class="tile"><b>${fileCount.toLocaleString()}</b><span>${fileCount==1?"file to look at":"files to look at"}</span></div>`;
-if(!bad){
-  document.getElementById("out").innerHTML=`<div class="allgood"><svg width="64" height="64" viewBox="0 0 24 24" fill="var(--ok)" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 14.2-4-4 1.4-1.4 2.6 2.6 5.6-5.6 1.4 1.4z"/></svg><b>Everything follows the format</b><span class="note">Names, cover art and tags all look right.</span></div>`;
-}else{
+const $=id=>document.getElementById(id);
+const isNote=h=>/^(same number|tag: |art: )/.test(h);
+let only=null, busy=false;
+const SHOW=6, opened=new Set();
+$("legend").innerHTML=(D.live?"Renames stay inside the album's folder and never replace another file. Every change can be undone here and is written to the changes log.":
+  "This only reads your files: nothing was renamed. Fix what's listed, then run the check again.")+
+  " The format is <code>Artist\\Year - Album\\01 - Title.flac</code>; albums with more than one disc use <code>1-01 - Title</code> on every track.";
+if(D.live)$("again").hidden=false;
+
+function render(){
+  $("where").textContent=D.library+" · "+D.when+(D.changedOnly?" · new or changed albums only":"");
+  const bad=D.list.length, good=Math.max(D.folders-bad,0), pct=D.folders?Math.floor(good*100/D.folders):100;
+  const fileCount=D.list.reduce((a,f)=>a+f.problems.reduce((b,p)=>b+p.files.length,0),0);
+  const C=2*Math.PI*22;
+  $("tiles").innerHTML=`
+  <div class="tile ring"><svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="22" fill="none" stroke="var(--chip)" stroke-width="7"/>
+  ${pct?`<circle cx="28" cy="28" r="22" fill="none" stroke="var(--ok)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C*pct/100} ${C}" transform="rotate(-90 28 28)"/>`:""}</svg>
+  <div><b>${pct}%</b><span>of album folders are right</span></div></div>
+  <div class="tile"><b>${D.folders.toLocaleString()}</b><span>folders checked (${plural(D.files,"song")})</span></div>
+  <div class="tile"><b style="color:${bad?"var(--tags)":"var(--ok)"}">${bad.toLocaleString()}</b><span>${bad==1?"folder needs":"folders need"} fixing</span></div>
+  <div class="tile"><b>${fileCount.toLocaleString()}</b><span>${fileCount==1?"file to look at":"files to look at"}</span></div>`;
+  if(!bad){
+    $("controls").innerHTML="";
+    $("out").innerHTML=`<div class="allgood"><svg width="64" height="64" viewBox="0 0 24 24" fill="var(--ok)" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.2 14.2-4-4 1.4-1.4 2.6 2.6 5.6-5.6 1.4 1.4z"/></svg><b>Everything follows the format</b><span class="note">Names, cover art and tags all look right.</span></div>`;
+    return;
+  }
   const types=new Map(), kinds={};
   for(const f of D.list){const seen=new Set();for(const p of f.problems){const t=types.get(p.text)||{kind:p.kind,folders:0};t.folders++;types.set(p.text,t);
     if(!seen.has(p.kind)){seen.add(p.kind);kinds[p.kind]=(kinds[p.kind]||0)+1}}}
+  if(only!==null&&!types.has(only))only=null;
   const order=Object.keys(KINDS);
   const sorted=[...types].sort((a,b)=>order.indexOf(a[1].kind)-order.indexOf(b[1].kind)||b[1].folders-a[1].folders);
-  let only=null;
-  const controls=document.getElementById("controls");
-  controls.innerHTML=`<div class="bars"><h2>What needs fixing</h2>${order.filter(k=>kinds[k]).map(k=>`<div class="bar"><span>${KINDS[k]}</span><span>${kinds[k]}</span>
-    <div class="track"><i style="width:${Math.max(2,kinds[k]*100/bad)}%;background:var(--${k})"></i></div></div>`).join("")}</div>
-  <input type="search" id="q" placeholder="Search artists, albums and files" aria-label="Search">
-  <div class="chips" id="chips"></div>`;
-  const chips=document.getElementById("chips"), q=document.getElementById("q"), out=document.getElementById("out");
-  function drawChips(){
-    chips.innerHTML=`<button class="chip" data-t="" aria-pressed="${only===null}">All <small>${bad}</small></button>`+
-      sorted.map(([t,v])=>`<button class="chip" data-t="${esc(t)}" aria-pressed="${only===t}" title="${esc(KINDS[v.kind])}"><i style="background:var(--${v.kind})"></i>${esc(t)} <small>${v.folders}</small></button>`).join("");
+  if(!$("q")){
+    $("controls").innerHTML=`<div class="bars" id="bars"></div>
+    <input type="search" id="q" placeholder="Search artists, albums and files" aria-label="Search">
+    <div class="chips" id="chips"></div>`;
+    $("q").addEventListener("input",drawList);
+    $("chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;only=b.dataset.t||null;render()});
   }
-  const SHOW=6;
-  function fileRow(f,h){
-    if(!h)return `<li><span class="from">${esc(f)}</span></li>`;
-    if(/^(same number|tag: |art: )/.test(h)){
-      const say=h.startsWith("tag: ")?"the tag says "+h.slice(5):h.startsWith("art: ")?h.slice(5):h;
-      return `<li><span class="from">${esc(f)}</span><span class="note">(${esc(say)})</span></li>`;
-    }
-    return `<li><span class="from">${esc(f)}</span><span class="note">→</span><span class="to">${esc(h)}</span><button class="copy" data-c="${esc(h)}">Copy</button></li>`;
-  }
-  function draw(){
-    const t=q.value.trim().toLowerCase();
-    let html="",last=null,shown=0;
-    for(const f of D.list){
-      const probs=f.problems.filter(p=>only===null||p.text===only);
-      if(!probs.length)continue;
-      if(t&&!(f.folder.toLowerCase().includes(t)||probs.some(p=>p.files.some(([n])=>n.toLowerCase().includes(t)))))continue;
-      shown++;
-      if(f.artist!==last){last=f.artist;html+=`<h2 class="artist">${esc(f.artist||"Not in an artist folder")}</h2>`}
-      html+=`<section class="album"><header><b>${esc(f.album)}</b>${f.suggest?`<span class="sugg"><span class="note">rename to</span> <span class="to">${esc(f.suggest)}</span> <button class="copy" data-c="${esc(f.suggest)}">Copy</button></span>`:""}
-      <span class="path">${esc(f.path)} <button class="copy" data-c="${esc(f.path)}">Copy path</button></span></header>`+
-      probs.map(p=>`<div class="prob"><div class="ptitle"><i style="background:var(--${p.kind})"></i><span>${esc(p.text)} <small>${plural(p.files.length,"file")}</small></span></div>
-      <ul>${p.files.slice(0,SHOW).map(([n,h])=>fileRow(n,h)).join("")}</ul>${p.files.length>SHOW?`<ul hidden>${p.files.slice(SHOW).map(([n,h])=>fileRow(n,h)).join("")}</ul><button class="more">Show ${p.files.length-SHOW} more</button>`:""}</div>`).join("")+`</section>`;
-    }
-    out.innerHTML=shown?html:`<p class="empty">Nothing matches.</p>`;
-  }
-  chips.addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;only=b.dataset.t||null;drawChips();draw()});
-  q.addEventListener("input",draw);
-  out.addEventListener("click",e=>{
-    const c=e.target.closest(".copy");
-    if(c){navigator.clipboard.writeText(c.dataset.c).then(()=>{const o=c.textContent;c.textContent="Copied";setTimeout(()=>c.textContent=o,1200)});return}
-    const m=e.target.closest(".more");
-    if(m){m.previousElementSibling.hidden=false;m.remove()}
-  });
-  drawChips();draw();
+  $("bars").innerHTML=`<h2>What needs fixing</h2>${order.filter(k=>kinds[k]).map(k=>`<div class="bar"><span>${KINDS[k]}</span><span>${kinds[k]}</span>
+    <div class="track"><i style="width:${Math.max(2,kinds[k]*100/bad)}%;background:var(--${k})"></i></div></div>`).join("")}`;
+  $("chips").innerHTML=`<button class="chip" data-t="" aria-pressed="${only===null}">All <small>${bad}</small></button>`+
+    sorted.map(([t,v])=>`<button class="chip" data-t="${esc(t)}" aria-pressed="${only===t}" title="${esc(KINDS[v.kind])}"><i style="background:var(--${v.kind})"></i>${esc(t)} <small>${v.folders}</small></button>`).join("");
+  drawList();
 }
+
+function btn(label,req,alt){
+  return D.live?`<button class="fix${alt?" alt":""}" data-req="${esc(JSON.stringify(req))}">${esc(label)}</button>`:"";
+}
+function fileRow(f,p,n,h){
+  const base={folder:f.folder,problem:p.text,file:n};
+  let extra="";
+  if(p.fix=="tag")extra=btn("Use the file name",{...base,action:"tag-name"});
+  if(p.fix=="title")extra=btn("Use the file name",{...base,action:"tag-name"})+btn("Rename to the tag",{...base,action:"name-tag"},1);
+  if(p.fix=="missing")extra=btn("Fill in from the names",{...base,action:"tag-name"});
+  if(!h)return `<li><span class="from">${esc(n)}</span>${extra}</li>`;
+  if(isNote(h)){
+    const say=h.startsWith("tag: ")?"the tag says "+h.slice(5):h.startsWith("art: ")?h.slice(5):h;
+    return `<li><span class="from">${esc(n)}</span><span class="note">(${esc(say)})</span>${extra}</li>`;
+  }
+  return `<li><span class="from">${esc(n)}</span><span class="note">→</span><span class="to">${esc(h)}</span>`+
+    (p.fix=="rename"?btn("Rename",{...base,action:"rename"}):"")+`<button class="copy" data-c="${esc(h)}">Copy</button></li>`;
+}
+function problemActions(f,p){
+  if(!D.live||!p.fix)return "";
+  const base={folder:f.folder,problem:p.text};
+  const b=[];
+  const named=p.files.filter(([n,h])=>h&&!isNote(h)).length;
+  if(p.fix=="rename"&&named>1)b.push(btn(`Rename all ${named}`,{...base,action:"rename"}));
+  if((p.fix=="tag"||p.fix=="missing")&&p.files.length>1)b.push(btn(`Fix all ${p.files.length}`,{...base,action:"tag-name"}));
+  if(p.fix=="title"&&p.files.length>1){b.push(btn(`Use the file names for all ${p.files.length}`,{...base,action:"tag-name"}));
+    b.push(btn("Rename all to their tags",{...base,action:"name-tag"},1))}
+  if(p.fix=="albumtag"){
+    if(p.fixTo)b.push(btn(`Set the tags to “${p.fixTo}”`,{...base,action:"tag-name"}));
+    if(p.folderTo)b.push(btn(`Rename the folder to “${p.folderTo}”`,{...base,action:"name-tag"},1));
+  }
+  return b.length?`<div class="pactions">${b.join("")}</div>`:"";
+}
+function drawList(){
+  const t=$("q").value.trim().toLowerCase();
+  let html="",last=null,shown=0;
+  for(const f of D.list){
+    const probs=f.problems.filter(p=>only===null||p.text===only);
+    if(!probs.length)continue;
+    if(t&&!(f.folder.toLowerCase().includes(t)||probs.some(p=>p.files.some(([n])=>n.toLowerCase().includes(t)))))continue;
+    shown++;
+    if(f.artist!==last){last=f.artist;html+=`<h2 class="artist">${esc(f.artist||"Not in an artist folder")}</h2>`}
+    html+=`<section class="album" data-key="${esc(f.folder)}"><header><b>${esc(f.album)}</b>${f.suggest?`<span class="sugg"><span class="note">rename to</span> <span class="to">${esc(f.suggest)}</span> ${btn("Rename folder",{folder:f.folder,action:"rename-folder"})}<button class="copy" data-c="${esc(f.suggest)}">Copy</button></span>`:""}
+    <span class="path">${esc(f.path)} <button class="copy" data-c="${esc(f.path)}">Copy path</button></span></header>`+
+    probs.map(p=>{const id=f.folder+"|"+p.text, all=opened.has(id)||p.files.length<=SHOW;
+      return `<div class="prob"><div class="ptitle"><i style="background:var(--${p.kind})"></i><span>${esc(p.text)} <small>${plural(p.files.length,"file")}</small></span></div>
+      <ul>${(all?p.files:p.files.slice(0,SHOW)).map(([n,h])=>fileRow(f,p,n,h)).join("")}</ul>${all?"":`<button class="more" data-id="${esc(id)}">Show ${p.files.length-SHOW} more</button>`}${problemActions(f,p)}</div>`}).join("")+`</section>`;
+  }
+  $("out").innerHTML=shown?html:`<p class="empty">Nothing matches.</p>`;
+}
+
+let toastTimer;
+function toast(msg,err,undo){
+  $("tmsg").textContent=msg;$("toast").classList.toggle("err",!!err);$("tundo").hidden=!undo;$("toast").hidden=false;
+  clearTimeout(toastTimer);if(!undo)toastTimer=setTimeout(()=>$("toast").hidden=true,err?9000:4000);
+}
+async function call(path,body){
+  if(busy)return null;busy=true;document.querySelectorAll(".fix").forEach(b=>b.disabled=true);
+  try{
+    const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...body,token:D.token})});
+    const j=await r.json();
+    if(!j.ok){toast(j.message,true);return null}
+    return j;
+  }catch(e){toast("The check has stopped. Run “Check music on this PC” again to keep fixing.",true);return null}
+  finally{busy=false;document.querySelectorAll(".fix").forEach(b=>b.disabled=false)}
+}
+function applyUpdates(j){
+  for(const u of j.updates){
+    const i=D.list.findIndex(f=>f.folder===u.key);
+    if(i>=0)D.list.splice(i,1);
+  }
+  for(const u of j.updates){
+    if(!u.entry)continue;
+    const i=D.list.findIndex(f=>f.folder===u.entry.folder);
+    if(i>=0)D.list[i]=u.entry;
+    else{
+      const k=u.entry.folder.toLowerCase();
+      let at=D.list.findIndex(f=>f.folder.toLowerCase()>k);
+      D.list.splice(at<0?D.list.length:at,0,u.entry);
+    }
+  }
+  D.undo=j.undo;render();
+  $("tundo").textContent=j.message.startsWith("Undid")?"Undo more":"Undo";
+  $("tundo").title=j.undo?"Undo: "+j.undo:"";
+  toast(j.message+(j.updates.some(u=>u.entry)?"":" · the album is all right now"),false,!!j.undo);
+}
+document.addEventListener("click",async e=>{
+  const c=e.target.closest(".copy");
+  if(c){navigator.clipboard.writeText(c.dataset.c).then(()=>{const o=c.textContent;c.textContent="Copied";setTimeout(()=>c.textContent=o,1200)});return}
+  const m=e.target.closest(".more");
+  if(m){opened.add(m.dataset.id);drawList();return}
+  const b=e.target.closest(".fix[data-req]");
+  if(b){const j=await call("/api/fix",JSON.parse(b.dataset.req));if(j)applyUpdates(j);return}
+});
+$("tundo").addEventListener("click",async()=>{const j=await call("/api/undo",{});if(j)applyUpdates(j)});
+$("tclose").addEventListener("click",()=>$("toast").hidden=true);
+$("again").addEventListener("click",async()=>{
+  const b=$("again");b.textContent="Checking…";
+  const j=await call("/api/recheck",{});b.textContent="Check again";
+  if(j){const tok=D.token;D=j.data;D.token=tok;render();toast("Checked everything again.")}
+});
+render();
 </script></body></html>
 """
 

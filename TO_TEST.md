@@ -274,6 +274,8 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 
 ## Server tools (on the server)
 - [ ] The year check reads full dates in the tag (10-18-2023, 2023-10-18, 18/10/2023…) instead of flagging them.
+- [ ] On the PC: the music check page has **Rename / Fix buttons** (copy the new `music_fix.py` next to the script too): rename a file, Rename all, Rename folder, "Use the file name" / "Rename to the tag" for titles, "Fill in from the names" for missing tags, "Set the tags to …" for album artist/album/year. The album is checked again right after; **Undo** takes it back; `Documents\Music check changes.txt` lists every change.
+- [ ] A two-disc album where one track's name has no disc number now suggests adding it (from the disc tag), instead of removing it from the others.
 - [ ] On the PC: **Check music on this PC.bat** (set `LOCAL` to your Lossless folder first) checks the PC's music and opens a report in the browser; it no longer says "Not in the Lossless folder" for every album. Click a problem type to show only those, search, and Copy a suggested name.
 - [ ] The name check also lists albums with no cover, small covers and tags that don't match the names (copy the new `music_tags.py` next to `check_music_names.py`).
 - [ ] Nightly Navidrome backup (`backup-navidrome` + its timer): `/var/backups/navidrome` gets one copy a day, 7 kept.

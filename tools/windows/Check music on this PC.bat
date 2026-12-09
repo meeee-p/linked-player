@@ -1,21 +1,29 @@
 @echo off
 setlocal
 rem Checks the music on this PC before you upload it: file and folder names, cover art and tags.
-rem Opens a report in your browser. Only reads your files; nothing is renamed.
+rem Opens the result in your browser, with buttons to rename files and folders and fix tags
+rem (each change can be undone, and is listed in Documents\Music check changes.txt).
+rem Leave the black window open while you use the buttons; close it when you're done.
 rem
 rem Needs Python 3 (free): https://www.python.org/downloads/ (tick "Add python.exe to PATH"),
-rem or type "winget install Python.Python.3.12" in a terminal.
-rem Keep this file in the same folder as check_music_names.py and music_tags.py (or one folder
-rem below them, as in the repository's tools\windows). Change LOCAL below to your Lossless folder,
-rem the same one as in "Upload music.bat".
+rem or type "winget install Python.Python.3.12" in a terminal. The first time, this also installs
+rem the free "mutagen" package, which the tag fixes use.
+rem Keep this file in the same folder as check_music_names.py, music_fix.py and music_tags.py (or one
+rem folder below them, as in the repository's tools\windows). Change LOCAL below to your Lossless
+rem folder, the same one as in "Upload music.bat".
 
 set LOCAL=D:\Music\Lossless
-set REPORT=%USERPROFILE%\Documents\Music check.html
+set LOG=%USERPROFILE%\Documents\Music check changes.txt
 
-set SCRIPT=%~dp0check_music_names.py
-if not exist "%SCRIPT%" set SCRIPT=%~dp0..\check_music_names.py
-if not exist "%SCRIPT%" (
-  echo Can't find check_music_names.py. Put it ^(and music_tags.py^) next to this file.
+set HERE=%~dp0
+if not exist "%HERE%check_music_names.py" set HERE=%~dp0..\
+if not exist "%HERE%check_music_names.py" (
+  echo Can't find check_music_names.py. Put it, music_fix.py and music_tags.py next to this file.
+  pause
+  exit /b 1
+)
+if not exist "%HERE%music_fix.py" (
+  echo Can't find music_fix.py. Put it next to check_music_names.py.
   pause
   exit /b 1
 )
@@ -32,7 +40,11 @@ where py >nul 2>nul || set PY=python
   pause
   exit /b 1
 )
+%PY% -c "import mutagen" >nul 2>nul || (
+  echo Installing mutagen ^(used to fix tags^)...
+  %PY% -m pip install --user --quiet mutagen
+)
 
-%PY% "%SCRIPT%" "%LOCAL%" --html "%REPORT%" --no-csv --open
+%PY% "%HERE%check_music_names.py" "%LOCAL%" --serve --log "%LOG%"
 echo.
 pause

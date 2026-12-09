@@ -195,23 +195,35 @@ Treat the PC as the master copy: anything in the server's `Lossless` folder that
 is removed (after the preview). If the server's file name watcher is set up (below), it checks
 the uploaded albums a minute later.
 
-### Checking music on your PC before uploading
+### Checking and fixing music on your PC before uploading
 
 `tools/windows/Check music on this PC.bat` runs the same check as the server (names, cover art,
-tags) on the PC's `Lossless` folder and opens the result in your browser: how many albums are
-right, what kind of problems there are (click one to show only those), a search box, and every
-album to fix with its files and the suggested names (with Copy buttons). Nothing is renamed.
+tags) on the PC's `Lossless` folder and opens the result in your browser. The page shows:
+
+- how many albums are right, and what kinds of problems there are (click one to show only those);
+- a search box, and every album to fix with its files and the suggested names;
+- **buttons that fix them**: Rename (or Rename all) for file names, Rename folder for album
+  folders, and for tags "Use the file name", "Rename to the tag", "Fill in from the names" and
+  "Set the tags to …". Each album is checked again right after a fix.
+
+Renames stay inside the album's folder and never replace another file. **Undo** (at the bottom
+of the page after each fix) takes changes back one at a time, and every change is listed in
+`Documents\Music check changes.txt`. Cover art and folders in the wrong place are still for you
+to fix. Keep the black window open while you use the page; close it when you're done.
 
 1. Install **Python 3** (free, https://www.python.org/downloads/; tick "Add python.exe to PATH"),
-   or run `winget install Python.Python.3.12` in a terminal.
-2. Put `check_music_names.py` and `music_tags.py` from `tools/` in the same folder as the `.bat`
-   (or keep the repository's layout, `tools\windows\` below them).
+   or run `winget install Python.Python.3.12` in a terminal. The first run also installs the free
+   `mutagen` package, which writes the tags.
+2. Put `check_music_names.py`, `music_fix.py` and `music_tags.py` from `tools/` in the same folder
+   as the `.bat` (or keep the repository's layout, `tools\windows\` below them).
 3. Open the `.bat` in Notepad and set `LOCAL` to your `Lossless` folder (the same as in
    `Upload music.bat`).
-4. Double-click it. The report is saved as `Documents\Music check.html`.
+4. Double-click it.
 
 The check accepts the `Lossless` folder itself, the folder that holds it, or any folder with the
-Artist folders right inside.
+Artist folders right inside. Renamed songs are new files to Navidrome after the upload; the apps
+follow them by their path when they sync (Navidrome's **Report Real Path** must stay on), so links,
+favorites and playlists carry over.
 
 **Why not FileZilla?** Its synchronized browsing with "Overwrite if source file is newer" also skips
 unchanged files, but it never deletes, so every renamed file or folder is left behind on the

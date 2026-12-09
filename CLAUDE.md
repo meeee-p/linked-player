@@ -697,6 +697,9 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   `tools/windows/Check music.bat` runs it over SSH from the owner's PC (uploads were FileZilla SFTP);
   `tools/windows/Check music on this PC.bat` runs it on the PC's own Lossless folder with `--html … --open`
   (a browser report; `library_root` accepts Lossless itself, its parent, or any folder of Artist folders);
+  since Dec 2026 it runs `--serve`: `tools/music_fix.py` serves the report on 127.0.0.1 (key in the page,
+  Host checked) with Rename/Fix buttons (renames via temp names, no overwrites; tags via mutagen), Undo
+  and a changes log; each fix re-derives the change from a fresh `check_folder` of that album;
   `tools/windows/Upload music.bat` mirrors the PC's Lossless folder to the server with WinSCP
   (`synchronize remote -delete -criteria=time,size`, preview + y/n first; SERVER_SETUP.md →
   Uploading music from Windows).
