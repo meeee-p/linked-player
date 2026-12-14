@@ -10,7 +10,7 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 ## Windows Rust preview (LinkedPlayer-Rust-Preview.msi)
 
 ### 2.0 (first preview)
-Not in a release until its branch is merged: until then, download `windows-rs-release` from the newest Build APK run of the branch (Actions tab, signed in to GitHub).
+Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin app first (both would play, scrobble and sync).
 - [ ] Install **LinkedPlayer-Rust-Preview.msi**: Start menu shows "Linked Player (Rust preview)"; the Kotlin app is still there and unchanged. Close the Kotlin app before using the preview.
 - [ ] It opens with your library, playlists, links, favorites and the song you were on (paused).
 - [ ] Clicking around feels quicker than the Kotlin app: Songs, Albums, an album, Artists, Playlists, Stats, Settings.

@@ -55,8 +55,7 @@ Settings → Sound:
 
 ## Trying the faster preview
 
-**LinkedPlayer-Rust-Preview.msi** (in the releases once it is merged; before that, under the
-branch's Actions run as `windows-rs-release`) is the Windows app rewritten to use much
+**LinkedPlayer-Rust-Preview.msi** (in the same releases) is the Windows app rewritten to use much
 less memory (about a third to a sixth of this app's, on your PC). It installs as **Linked Player
 (Rust preview)** beside this app, not over it, and uses the same library, settings and logins, so
 what you do in one shows in the other. Run one at a time: both would play, scrobble and sync.

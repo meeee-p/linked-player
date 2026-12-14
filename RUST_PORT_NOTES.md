@@ -141,8 +141,13 @@ reason, so it can be revisited.
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from
   Java's for a few rare letters. Plain Latin, accents and CJK match.
 - "Match Windows" theme: follows Windows' setting when the app starts (not yet tested on Windows).
-- Tested on Windows so far: it builds (MSVC), opens in both drawing modes without a crash, reads a
+- First Windows run: it builds (MSVC), opens in both drawing modes without a crash, reads a
   real library (3,822 songs from the PC folder and the server) and restores the queue in ~24–133 ms.
-  Not yet clicked through on Windows: pages, playback through WASAPI, exclusive mode, media keys,
-  the dark title bar, the MSI. Layout, playback (on Linux's libmpv), search, playlists, dialogs,
+  Layout, playback (on Linux's libmpv), search, playlists, dialogs,
   Stats, Up Next and dark mode were checked in the build container with screenshots.
+- Since then, on the owner's PC (a copy of the data, sync off): every page, playback from the PC
+  and the server, search, menus, Now Playing, Up Next, the equalizer, resizing, the dark title bar,
+  media keys, dragging, link colors and the color wheel, and the MSI (install, run, uninstall; the
+  Kotlin app untouched). Playlists count missing songs the same as the Kotlin app (739 songs, 78
+  can't be found, in "work playlist"). Not yet: long-run memory, offline mode, downloads,
+  creating/deleting playlists, real server sync and scrobbling.

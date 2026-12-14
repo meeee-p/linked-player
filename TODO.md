@@ -24,8 +24,7 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Set up the nightly Navidrome backup** (SERVER_SETUP.md → "Backing up Navidrome"): a week of
       daily copies of `navidrome.db`, and a phone warning when a disk is nearly full.
 - [ ] **Windows Rust preview:** try **LinkedPlayer-Rust-Preview.msi** (see TO_TEST.md), and say
-      when it should replace the Kotlin Windows app (and whether its branch can go to `main`;
-      until then it's built from the `claude/dreamy-ride-q6ghvd` branch only).
+      when it should replace the Kotlin Windows app.
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
