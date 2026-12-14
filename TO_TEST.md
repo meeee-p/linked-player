@@ -7,6 +7,20 @@ adds new ones with every release.
 Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
+## Windows Rust preview (LinkedPlayer-Rust-Preview.msi)
+
+### 2.0 (first preview)
+Not in a release until its branch is merged: until then, download `windows-rs-release` from the newest Build APK run of the branch (Actions tab, signed in to GitHub).
+- [ ] Install **LinkedPlayer-Rust-Preview.msi**: Start menu shows "Linked Player (Rust preview)"; the Kotlin app is still there and unchanged. Close the Kotlin app before using the preview.
+- [ ] It opens with your library, playlists, links, favorites and the song you were on (paused).
+- [ ] Clicking around feels quicker than the Kotlin app: Songs, Albums, an album, Artists, Playlists, Stats, Settings.
+- [ ] Play a song on the PC and one from the server; gapless between linked songs; Up Next opens at the queue with History above it.
+- [ ] **Space** plays/pauses, **Ctrl+F** goes to Search, **Escape** closes a menu, Now Playing or the selection.
+- [ ] Task Manager → Details: "Linked Player Preview.exe" uses far less memory than the Kotlin app's java.exe (about 130–250 MB against 860+).
+- [ ] Settings → Appearance → **Draw with the graphics card**: after a restart, scrolling still feels smooth either way (off uses less memory).
+- [ ] Media keys work, also when the Kotlin app had them first and was closed afterwards (within about 10 seconds).
+- [ ] Changes made in the preview (a favorite, a playlist) show in the Kotlin app and on the phones after a sync, and the other way around.
+
 ## Windows app
 
 ### 1.9

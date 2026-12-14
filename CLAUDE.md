@@ -94,7 +94,8 @@ APKs and publishes them as Releases; the owner installs from there.
   `:shared`, `:core` and the changed apps, then their release APKs), `ios` (macos-26, if the iPhone
   app changed: the `:core` iOS framework, XcodeGen, `xcodebuild`, an unsigned `LinkedPlayer.ipa`;
   fails unless the log says BUILD SUCCEEDED, printing its `error:` lines), `release` (main only:
-  writes the release notes, and for each app not built this time downloads the newest earlier
+  writes the release notes, and for each app not built this time (the Rust preview of the Windows
+  app included, job `windows-rs`, see below) downloads the newest earlier
   release's file with `gh release download`, listed under "Not rebuilt (no changes)"; no release
   when no app changed; a failed `build` stops it, a failed `ios` adds a note), `lint` (if phone or
   watch changed), `smoke` (if the phone app changed). The repository was made public (Nov 2026) so
@@ -209,6 +210,42 @@ it somewhere testable (`:shared` or a plain object) and add a test.
   The folder scan reads tags on several threads and shows its progress in the sidebar.
 - **Not on Windows yet** (see `PLATFORM_DIFFERENCES.md`): the system media overlay (SMTC), album-art
   link colors, tag editing, Missing Info, backups, the watch, casting.
+
+## Windows app, Rust preview (`desktop-rs/`, Dec 2026)
+
+A port of the Windows app to Rust, for less memory and CPU and a snappier feel, built side by side:
+it installs as **"Linked Player (Rust preview)"** next to the Kotlin app, reads and writes the same
+`%APPDATA%\Linked Player` files, and replaces the Kotlin app once the owner says so. Every problem
+and decision of the port is in **`RUST_PORT_NOTES.md`** (read it first; add to it as you go).
+Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
+
+- **Stack:** Rust 2021, **Slint 1.19** (Fluent style; `ui/*.slint`, compiled by `build.rs`; drawn by
+  the software renderer by default, Settings → Appearance → "Draw with the graphics card" switches
+  to femtovg/OpenGL at the next start, prefs `rsGpuDrawing`; `SLINT_BACKEND` wins), libmpv through
+  `libloading` (`mpv.rs`; `libmpv-2.dll` next to the exe, `libmpv.so.2` on Linux), `ureq` + rustls
+  for HTTP, `lofty` for tags, `image` for covers, `windows-sys` for the dark title bar and media
+  keys (`win32.rs`), `rfd` for folder pickers. `version` in `desktop-rs/Cargo.toml` is the version
+  in About; BUILD comes from `GITHUB_RUN_NUMBER`, Last.fm keys from the env or `local.properties`.
+- **Layout:** `src/core/` is the Rust port of `:core` (linked shuffle, sync format + merge + path
+  matching, history parts, sync history, stats, duplicates, mirror, audio format, debug text; unit
+  tests beside each, `cargo test`). Backend: `app.rs` (library state, favorites, playlists, links,
+  settings), `player.rs` (queue + mpv), `subsonic.rs`, `sync.rs`, `lastfm.rs`, `local_music.rs`,
+  `downloads.rs`, `artwork.rs` (cover workers, byte-capped cache), `equalizer.rs`, `offline.rs`,
+  `store.rs` (JSON files + prefs), `debug_log.rs`. UI glue in `src/ui/` (`mod.rs` routes and the
+  player bar, `pages.rs` every page as one lazy `Model`, `upnext.rs`, `stats.rs`, `settings.rs`,
+  `dialogs.rs`). **Threading:** UI state lives on the window thread; background work goes through
+  `runtime::bg_then`, changes are announced with `runtime::notify(changed::…)` bits and redrawn
+  once per frame.
+- **Testing in the cloud container:** `cargo test`; the app runs under Xvfb with
+  `SLINT_BACKEND=winit-software` (apt: xvfb, libxkbcommon-x11-0, libmpv2, xdotool, x11-utils,
+  imagemagick), driven with `xdotool` and checked with screenshots, against a made-up library in a
+  temporary `APPDATA`. Windows itself is tested by a Claude session on the owner's PC that builds
+  the branch and measures memory/CPU (`RUST_PORT_NOTES.md` → Measurements); it works on a copy of
+  the data folder with sync off and Last.fm signed out.
+- **CI:** job `windows-rs` (when `desktop-rs/` or `.github/` changed): `cargo test --release`,
+  `cargo build --release`, libmpv from shinchiro, WiX 5 (`desktop-rs/installer/preview.wxs`,
+  per-user, its own UpgradeCode: keep it) → `LinkedPlayer-Rust-Preview.msi`, carried in releases
+  like the other apps with its own "Latest versions" row.
 
 ## Dependencies
 

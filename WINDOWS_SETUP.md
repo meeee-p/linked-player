@@ -53,6 +53,16 @@ Settings → Sound:
 - **Up Next:** the list button at the top right. Drag the handles to reorder; scroll up for History.
 - **Media keys** on the keyboard work while the app is open (unless another player has taken them).
 
+## Trying the faster preview
+
+**LinkedPlayer-Rust-Preview.msi** (in the releases once it is merged; before that, under the
+branch's Actions run as `windows-rs-release`) is the Windows app rewritten to use much
+less memory (about a third to a sixth of this app's, on your PC). It installs as **Linked Player
+(Rust preview)** beside this app, not over it, and uses the same library, settings and logins, so
+what you do in one shows in the other. Run one at a time: both would play, scrobble and sync.
+Uninstall it in Settings → Apps; your data stays. What it doesn't do yet is listed in
+`RUST_PORT_NOTES.md`.
+
 ## When something goes wrong
 
 | What you see | Try this |
