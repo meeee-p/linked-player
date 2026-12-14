@@ -19,6 +19,7 @@ Not in a release until its branch is merged: until then, download `windows-rs-re
 - [ ] Task Manager → Details: "Linked Player Preview.exe" uses far less memory than the Kotlin app's java.exe (about 130–250 MB against 860+).
 - [ ] Settings → Appearance → **Draw with the graphics card**: after a restart, scrolling still feels smooth either way (off uses less memory).
 - [ ] Media keys work, also when the Kotlin app had them first and was closed afterwards (within about 10 seconds).
+- [ ] Songs, Artists and Albums: the letter (or year) stays at the top while you scroll, and the next one pushes it away.
 - [ ] Linked groups' bars take their color from the first song's cover (gray for black-and-white covers); Linked page → Color… shows colors from the covers to pick from.
 - [ ] Changes made in the preview (a favorite, a playlist) show in the Kotlin app and on the phones after a sync, and the other way around.
 

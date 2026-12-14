@@ -304,6 +304,8 @@ fn rebuild_page(fresh: bool) {
             s.anchor = None;
         });
         ui.set_page_serial(ui.get_page_serial() + 1);
+        ui.set_sticky_letter(SharedString::default());
+        ui.set_sticky_push(0.0);
     }
     match route {
         Route::Settings | Route::Server => {
@@ -1180,6 +1182,15 @@ fn wire(w: &AppWindow) {
         root(Route::Recent);
     });
     ui.on_page_width_changed(page_width_changed);
+    ui.on_page_top_row(|i| {
+        let letter = st(|s| s.model.letter_at(i.max(0) as usize)).unwrap_or_default();
+        if let Some(w) = win() {
+            let ui = w.global::<Ui>();
+            if ui.get_sticky_letter().as_str() != letter {
+                ui.set_sticky_letter(ss(&letter));
+            }
+        }
+    });
     ui.on_turn_off_offline(|| offline::change_manual(false));
     ui.on_new_playlist(dialogs::new_playlist);
     ui.on_hero_subtitle_clicked(|| {

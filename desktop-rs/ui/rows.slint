@@ -717,6 +717,26 @@ component Pad inherits HorizontalLayout {
 
 export component ItemRow inherits VerticalLayout {
     in property <Item> item;
+    in property <int> row-index;
+    in property <length> list-top;
+    // Tells Rust once when this row becomes the one at the top of the list (for the pinned letter).
+    property <bool> at-top: self.absolute-position.y <= list-top + 1px && self.absolute-position.y + self.height > list-top + 1px;
+    changed at-top => { if (at-top) { Ui.page-top-row(row-index); } }
+    // A letter row coming up under the pinned letter pushes it out of the way.
+    property <length> from-top: self.absolute-position.y - list-top;
+    property <bool> pushing;
+    changed from-top => {
+        if (item.kind == 3) {
+            if (from-top > 0 && from-top < 34px) {
+                pushing = true;
+                Ui.sticky-push = from-top - 34px;
+            } else if (pushing) {
+                pushing = false;
+                Ui.sticky-push = 0;
+            }
+        }
+    }
+    init => { if (at-top) { Ui.page-top-row(row-index); } }
     if item.kind == 1 || item.kind == 2: SongRow { item: root.item; track-mode: item.kind == 2; }
     if item.kind == 3: Pad {
         padding-top: 12px;

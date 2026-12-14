@@ -59,6 +59,12 @@ export global Ui {
     callback navigate(string);
     callback back();
     callback page-width-changed(length);
+    /// The letter (or year) of the section at the top of the list, pinned there; "" for none.
+    in property <string> sticky-letter;
+    /// How far the next letter row has pushed the pinned one up (0 or negative).
+    in-out property <length> sticky-push;
+    /// A row reached the top of the list (Rust works out its section's letter).
+    callback page-top-row(int);
     in property <[SideItem]> side-playlists;
     in property <string> scan-text;
     in property <string> offline-text;

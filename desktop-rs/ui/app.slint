@@ -13,7 +13,28 @@ export { Ui, Settings, Theme, Item, Tile, MenuEntry, Action, SideItem, Bar, Habi
 
 component ListPage inherits Rectangle {
     list := ListView {
-        for item in Ui.page: ItemRow { item: item; }
+        for item[i] in Ui.page: ItemRow { item: item; row-index: i; list-top: list.absolute-position.y; }
+    }
+    // The section letter stays at the top while its songs scroll under it (like the phones).
+    if Ui.sticky-letter != "": Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width - 16px;
+        height: 34px;
+        clip: true;
+        Rectangle {
+            y: Ui.sticky-push;
+            height: 34px;
+            background: Theme.bg;
+            Text {
+                x: 20px;
+                y: 12px;
+                text: Ui.sticky-letter;
+                font-size: 13px;
+                font-weight: 600;
+                color: Theme.secondary;
+            }
+        }
     }
     property <int> serial: Ui.page-serial;
     changed serial => { list.content-y = 0; }

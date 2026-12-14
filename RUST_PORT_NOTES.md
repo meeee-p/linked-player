@@ -115,13 +115,17 @@ reason, so it can be revisited.
 11. **A restore from sync history was lost when that sync failed** (no network, say). The failed
     sync now hands it back and the next sync applies it (debug log: "The restore wasn't applied;
     it will be with the next sync").
+12. **Sticky letter headers without row positions.** Slint's list only estimates where rows it
+    hasn't drawn are, so Rust can't tell which letter is at the top from the scroll offset. Instead
+    each drawn row notices when it reaches the top of the list and says so once (`page-top-row`);
+    Rust finds that row's letter, and the next letter row pushes the pinned one up as it arrives
+    (`sticky-push`), like the phones.
 
 ## Not ported yet (or different)
 
 - **Color wheel** in the group color dialog: it has the cover swatches, presets and hex, but no
   wheel. (Link colors from album art are in since Dec 14: each cover's color is worked out when it
   loads, from the same 120 px cover the song rows use, so it costs no extra download.)
-- **Sticky letter headers** on Songs/Artists/Albums: the letters are there, but they scroll away.
 - **Dragging** in playlists and Up Next moves one step per row dragged, without the live gap the
   Kotlin app shows.
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from

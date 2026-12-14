@@ -724,6 +724,16 @@ impl PageModel {
         }
     }
 
+    /// The letter (or year) of the section row [i] is in, for the pinned header: the nearest
+    /// letter row at or above it; None above the first one, or on a page without letters.
+    pub fn letter_at(&self, i: usize) -> Option<String> {
+        let rows = self.rows.borrow();
+        rows.get(..=i.min(rows.len().saturating_sub(1)))?.iter().rev().find_map(|r| match r {
+            Row::Plain { kind: kind::LETTER, title, .. } => Some(title.clone()),
+            _ => None,
+        })
+    }
+
     pub fn row(&self, i: usize) -> Option<Row> {
         self.rows.borrow().get(i).cloned()
     }
