@@ -916,19 +916,66 @@ fn row_button(i: i32, what: &str, x: f32, y: f32) {
     }
 }
 
-/// A song was dragged by [delta] rows: its linked block moves as one, past whole blocks.
+thread_local! {
+    // The block being dragged in a playlist: the lengths of the blocks below it and above it,
+    // nearest first (see `linked::drag_rows`).
+    static DRAG: RefCell<(Vec<usize>, Vec<usize>)> = RefCell::new((Vec::new(), Vec::new()));
+}
+
+/// The playlist's song ids and a way to find each song's linked group, while it can be reordered.
+fn reorder_list() -> Option<(String, Vec<String>, Option<String>)> {
+    let (songs, pid, reorder) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone(), s.page.reorder));
+    let pid = pid.filter(|_| reorder)?;
+    let ids = songs.iter().map(|s| s.id.clone()).collect();
+    let gid = pid_for_groups(Some(&pid));
+    Some((pid, ids, gid))
+}
+
+/// The linked blocks of [ids] (a song on its own is a block of one).
+fn blocks_of(ids: &[String], gid: Option<&str>) -> Vec<std::ops::RangeInclusive<usize>> {
+    app::with(|a| {
+        let group_of = |id: &str| a.group(id, gid).map(|g| g.id.clone());
+        crate::core::linked::blocks(ids, &group_of)
+    })
+}
+
+/// A drag starts on row [i]: remembers the blocks around it and answers how many rows go along.
+fn drag_block(i: i32) -> i32 {
+    let none = || {
+        DRAG.with(|d| *d.borrow_mut() = (Vec::new(), Vec::new()));
+        1
+    };
+    let Some(Row::Song { song, .. }) = row(i) else { return none() };
+    let Some((_, ids, gid)) = reorder_list() else { return none() };
+    let Some(pos) = ids.iter().position(|x| *x == song.id) else { return none() };
+    let blocks = blocks_of(&ids, gid.as_deref());
+    let Some(k) = blocks.iter().position(|b| b.contains(&pos)) else { return none() };
+    let len = |b: &std::ops::RangeInclusive<usize>| b.end() - b.start() + 1;
+    let after = blocks[k + 1..].iter().map(len).collect();
+    let before = blocks[..k].iter().rev().map(len).collect();
+    DRAG.with(|d| *d.borrow_mut() = (after, before));
+    len(&blocks[k]) as i32
+}
+
+fn drag_snap(rows: f32) -> i32 {
+    DRAG.with(|d| {
+        let d = d.borrow();
+        crate::core::linked::drag_rows(&d.0, &d.1, rows)
+    })
+}
+
+/// Row [i]'s block was dropped [delta] rows away (whole blocks, from `drag_snap`).
 fn row_moved(i: i32, delta: i32) {
     if delta == 0 {
         return;
     }
     let Some(Row::Song { song, .. }) = row(i) else { return };
-    let (songs, pid, reorder) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone(), s.page.reorder));
-    let Some(pid) = pid.filter(|_| reorder) else { return };
-    let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
+    let Some((pid, ids, gid)) = reorder_list() else { return };
     let Some(from) = ids.iter().position(|x| *x == song.id) else { return };
-    let to = (from as i64 + delta as i64).clamp(0, ids.len() as i64 - 1) as usize;
-    let target = ids[to].clone();
-    let gid = pid_for_groups(Some(&pid));
+    let Some(own) = blocks_of(&ids, gid.as_deref()).into_iter().find(|b| b.contains(&from)) else { return };
+    // The last row passed going down, the first going up: its block is the one to move past.
+    let to = if delta > 0 { *own.end() as i64 + delta as i64 } else { *own.start() as i64 + delta as i64 };
+    let target = ids[to.clamp(0, ids.len() as i64 - 1) as usize].clone();
     let order = app::with(|a| {
         let group_of = |id: &str| a.group(id, gid.as_deref()).map(|g| g.id.clone());
         crate::core::linked::move_block(&ids, &song.id, &target, &group_of)
@@ -1216,6 +1263,8 @@ fn wire(w: &AppWindow) {
     ui.on_row_menu(row_menu);
     ui.on_row_button(|i, what, x, y| row_button(i, &what, x, y));
     ui.on_row_moved(row_moved);
+    ui.on_drag_block(drag_block);
+    ui.on_drag_snap(drag_snap);
     ui.on_tile_clicked(tile_clicked);
     ui.on_tile_menu(tile_menu);
     ui.on_selection_cleared(clear_selection);

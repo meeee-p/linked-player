@@ -54,18 +54,19 @@ component SongRow inherits Rectangle {
     in property <bool> track-mode;
     property <bool> ctrl;
     property <bool> shift;
-    property <length> drag-dy;
-    property <bool> dragging;
     height: track-mode && item.subtitle == "" ? 44px : 54px;
+    // The dragged song and the rest of its linked group follow the mouse together.
+    property <bool> dragging: Ui.drag-list == "page" && Ui.drag-from >= 0
+        && item.index >= Ui.drag-from && item.index < Ui.drag-from + Ui.drag-count;
     z: dragging ? 10 : 0;
-    // While another row in this list is dragged past this one, it slides over to make room.
+    // While a block in this list is dragged past this row, it slides over to make room.
     property <bool> shifting: Ui.drag-list == "page" && Ui.drag-from >= 0 && !dragging;
     property <length> gap: !shifting ? 0px
-        : Ui.drag-delta > 0 && item.index > Ui.drag-from && item.index <= Ui.drag-from + Ui.drag-delta ? -Ui.drag-h
-        : Ui.drag-delta < 0 && item.index < Ui.drag-from && item.index >= Ui.drag-from + Ui.drag-delta ? Ui.drag-h
+        : Ui.drag-delta > 0 && item.index >= Ui.drag-from + Ui.drag-count && item.index < Ui.drag-from + Ui.drag-count + Ui.drag-delta ? -Ui.drag-h * Ui.drag-count
+        : Ui.drag-delta < 0 && item.index < Ui.drag-from && item.index >= Ui.drag-from + Ui.drag-delta ? Ui.drag-h * Ui.drag-count
         : 0px;
     content := Rectangle {
-        y: root.drag-dy + root.gap;
+        y: (root.dragging ? Ui.drag-dy : 0px) + root.gap;
         animate y { duration: root.shifting ? 120ms : 0ms; easing: ease-out; }
         height: root.height;
         background: item.selected ? Theme.selection : dragging ? Theme.container : touch.has-hover ? Theme.hover : Theme.bg;
@@ -146,26 +147,27 @@ component SongRow inherits Rectangle {
                     mouse-cursor: move;
                     pointer-event(e) => {
                         if (e.kind == PointerEventKind.down) {
-                            root.dragging = true;
                             Ui.drag-list = "page";
-                            Ui.drag-from = item.index;
+                            Ui.drag-count = Ui.drag-block(item.index);
                             Ui.drag-delta = 0;
+                            Ui.drag-dy = 0;
                             Ui.drag-h = root.height;
+                            Ui.drag-from = item.index;
                         }
                         if (e.kind == PointerEventKind.up && root.dragging) {
-                            root.dragging = false;
+                            let moved = Ui.drag-delta;
                             Ui.drag-from = -1;
                             Ui.drag-delta = 0;
-                            Ui.row-moved(item.index, round(root.drag-dy / root.height));
-                            root.drag-dy = 0;
+                            Ui.drag-dy = 0;
+                            Ui.row-moved(item.index, moved);
                         }
                     }
                     moved => {
-                        if (self.pressed) {
+                        if (self.pressed && root.dragging) {
                             // The handle moves with the row, so its mouse position is measured from
                             // where the row is now: add the change up.
-                            root.drag-dy += self.mouse-y - self.pressed-y;
-                            Ui.drag-delta = round(root.drag-dy / root.height);
+                            Ui.drag-dy += self.mouse-y - self.pressed-y;
+                            Ui.drag-delta = Ui.drag-snap(Ui.drag-dy / Ui.drag-h);
                         }
                     }
                 }

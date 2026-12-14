@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9 · Windows Rust preview 2.0**
+Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9 · Windows Rust preview 2.0.1**
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows Rust preview (LinkedPlayer-Rust-Preview.msi)
+
+### 2.0.1
+- [ ] In a playlist, drag a linked group by its handle: the whole group follows the mouse, the songs it passes slide out of the way, and another group is jumped over whole. It lands where the gap was.
 
 ### 2.0 (first preview)
 Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin app first (both would play, scrobble and sync).

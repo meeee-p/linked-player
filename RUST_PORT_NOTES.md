@@ -133,11 +133,16 @@ reason, so it can be revisited.
     same 120 px cover the song rows use, so they cost no extra download.
 15. **Search results are sorted by title, then artist** (the Kotlin app kept library order), so
     double-clicking one plays the results after it in a sensible order.
+16. **Dragging a linked group as one piece** (2.0.1; 2.0 only moved the group when you let go).
+    The Kotlin app draws a linked run as one list item; here each song is still its own row (so
+    selection, double-click and the lazy page model stay the same), and the rows of the group all
+    follow one shared drag offset (`Ui.drag-count`, `Ui.drag-dy`). When the drag starts, Rust
+    notes the blocks above and below (`drag_block`), and `linked::drag_rows` (tested) snaps the
+    drag to whole blocks: another group is passed once the dragged edge reaches its middle, so the
+    gap you see is where it will land.
 
 ## Not ported yet (or different)
 
-- **Dragging a linked song:** the whole group moves when you let go, but while dragging only the
-  song under the mouse moves and the gap is one row tall.
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from
   Java's for a few rare letters. Plain Latin, accents and CJK match.
 - "Match Windows" theme: follows Windows' setting when the app starts (not yet tested on Windows).

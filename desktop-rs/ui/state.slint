@@ -67,6 +67,14 @@ export global Ui {
     in-out property <int> drag-from: -1;
     in-out property <int> drag-delta;
     in-out property <length> drag-h;
+    /// In a playlist, a linked group is dragged as one: how many rows go along, and how far the
+    /// mouse has moved them.
+    in-out property <int> drag-count: 1;
+    in-out property <length> drag-dy;
+    /// A drag starts on a row: Rust answers how many rows its block has.
+    callback drag-block(int) -> int;
+    /// How many rows the block has passed, moved this many rows (whole groups are jumped over).
+    callback drag-snap(float) -> int;
     /// How far the next letter row has pushed the pinned one up (0 or negative).
     in-out property <length> sticky-push;
     /// A row reached the top of the list (Rust works out its section's letter).

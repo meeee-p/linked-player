@@ -103,6 +103,23 @@ pub fn move_block(ids: &[String], song_id: &str, target_id: &str, group_of: &dyn
     rest
 }
 
+/// How many rows a dragged block has passed, moved [rows] rows (down when positive): [after] are
+/// the lengths of the blocks below it, nearest first, [before] those above it, nearest first. A
+/// block is passed once the dragged block's edge reaches its middle, so a linked group is jumped
+/// over whole, the way it will land.
+pub fn drag_rows(after: &[usize], before: &[usize], rows: f32) -> i32 {
+    let (blocks, dist) = if rows >= 0.0 { (after, rows) } else { (before, -rows) };
+    let mut passed = 0usize;
+    for &len in blocks {
+        if dist >= passed as f32 + len as f32 / 2.0 {
+            passed += len;
+        } else {
+            break;
+        }
+    }
+    if rows >= 0.0 { passed as i32 } else { -(passed as i32) }
+}
+
 /// [order] with the rest of [moved]'s linked [group] brought next to it, in the group's order.
 pub fn gather_group(order: &[String], moved: &str, group: &[String]) -> Vec<String> {
     if !group.iter().any(|x| x == moved) || !order.iter().any(|x| x == moved) {
@@ -144,6 +161,22 @@ mod tests {
     use super::*;
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+    #[test]
+    fn drag_jumps_whole_blocks() {
+        // Below: a song, then a group of three, then a song.
+        let after = [1, 3, 1];
+        assert_eq!(drag_rows(&after, &[], 0.0), 0);
+        assert_eq!(drag_rows(&after, &[], 0.4), 0);
+        assert_eq!(drag_rows(&after, &[], 0.5), 1);
+        assert_eq!(drag_rows(&after, &[], 2.4), 1);
+        assert_eq!(drag_rows(&after, &[], 2.5), 4);
+        assert_eq!(drag_rows(&after, &[], 9.0), 5);
+        // Above: a group of two nearest.
+        let before = [2, 1];
+        assert_eq!(drag_rows(&[], &before, -0.9), 0);
+        assert_eq!(drag_rows(&[], &before, -1.0), -2);
+        assert_eq!(drag_rows(&[], &before, -3.0), -3);
     }
     #[test]
     fn linked_groups_start_from_the_top() {
