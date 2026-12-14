@@ -557,11 +557,18 @@ pub fn find_duplicates(songs: &[SongRef]) -> Vec<Vec<SongRef>> {
         .collect()
 }
 
-pub fn group_color(color: Option<i32>) -> Color {
-    match color {
-        Some(c) => Color::from_argb_encoded(c as u32),
-        None => accent_color(),
+/// A linked group's bar color: the one picked for it; else its first song's cover color (Settings
+/// → "Link colors from album art"; the accent until the cover is in); else the accent color.
+pub fn group_color(a: &App, g: &crate::model::LinkGroup) -> Color {
+    if let Some(c) = g.color {
+        return Color::from_argb_encoded(c as u32);
     }
+    if a.art_colors {
+        if let Some(c) = a.songs_for(&g.song_ids).first().and_then(|s| artwork::art_color(s)) {
+            return Color::from_argb_encoded(c);
+        }
+    }
+    accent_color()
 }
 
 fn linked_page(a: &App, f: &Filters) -> Page {
@@ -589,7 +596,7 @@ fn linked_page(a: &App, f: &Filters) -> Page {
                 group: g.id.clone(),
                 playlist: pid.map(str::to_string),
                 title: format!("{} · {place}{custom}", song_count(songs.len())),
-                color: group_color(g.color),
+                color: group_color(a, g),
             });
             let n = songs.len();
             for (i, s) in songs.iter().enumerate() {
@@ -804,11 +811,11 @@ impl Model for PageModel {
                 let pid = ctx.playlist_id.clone();
                 let (fav, bar) = app::with(|a| {
                     let gid = pid.as_deref().filter(|p| *p != FAVORITES);
-                    (a.is_favorite(&song.id), a.group(&song.id, gid).map(|g| g.color))
+                    (a.is_favorite(&song.id), a.group(&song.id, gid).map(|g| group_color(a, g)))
                 });
                 it.favorite = fav;
                 if let Some(c) = bar {
-                    it.bar = group_color(c);
+                    it.bar = c;
                 }
                 it.mark = if downloads::is_pending(&song.id) {
                     3

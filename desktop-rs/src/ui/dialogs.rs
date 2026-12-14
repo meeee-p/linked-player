@@ -8,7 +8,7 @@ use crate::model::{match_key, SongRef};
 use crate::runtime::{self, snack};
 use crate::{artwork, equalizer, player, store, sync};
 use crate::{Action, AppWindow, Item, Swatch, Ui};
-use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::collections::HashSet;
 
@@ -342,6 +342,9 @@ fn edit_preview() {
 // ---------------- Group colors ----------------
 
 pub fn group_color(group: String, playlist: Option<String>) {
+    let group_id = group.clone();
+    let playlist_id = playlist.clone();
+    let songs = app::with(|a| a.groups_for(playlist.as_deref()).into_iter().find(|g| g.id == group).map(|g| a.songs_for(&g.song_ids)).unwrap_or_default());
     let current = app::with(|a| a.groups_for(playlist.as_deref()).into_iter().find(|g| g.id == group).and_then(|g| g.color));
     show(
         Dialog::Color { group, playlist, chosen: current },
@@ -359,8 +362,18 @@ pub fn group_color(group: String, playlist: Option<String>) {
         let presets: Vec<Swatch> = PRESETS.iter().map(|c| Swatch { color: Color::from_argb_encoded(*c), argb: *c as i32 }).collect();
         ui.set_dialog_presets(ModelRc::new(VecModel::from(presets)));
         ui.set_dialog_swatches(ModelRc::new(VecModel::from(Vec::<Swatch>::new())));
-        ui.set_dialog_color(current.map(|c| Color::from_argb_encoded(c as u32)).unwrap_or(Color::from_argb_encoded(0)));
+        // No color picked: the preview shows the automatic one (cover or accent).
+        let auto = app::with(|a| a.groups_for(playlist_id.as_deref()).into_iter().find(|g| g.id == group_id).map(|g| super::pages::group_color(a, &g)));
+        ui.set_dialog_color(current.map(|c| Color::from_argb_encoded(c as u32)).or(auto).unwrap_or(Color::from_argb_encoded(0)));
     }
+    // Colors from the group's covers, once they're read.
+    crate::artwork::cover_colors(&songs, move |colors| {
+        let still_open = with(|d| matches!(d, Dialog::Color { group: g, .. } if *g == group_id));
+        if let (true, Some(w)) = (still_open, win()) {
+            let list: Vec<Swatch> = colors.iter().map(|c| Swatch { color: Color::from_argb_encoded(*c), argb: *c as i32 }).collect();
+            w.global::<Ui>().set_dialog_swatches(ModelRc::new(VecModel::from(list)));
+        }
+    });
 }
 
 fn choose_color(argb: i32) {
@@ -556,7 +569,11 @@ pub fn start(w: &AppWindow) {
     });
     ui.on_dialog_action(|id| dialog_action(&id));
     ui.on_dialog_swatch(|i| {
-        let argb = if i >= 1000 { PRESETS.get((i - 1000) as usize).copied() } else { None };
+        let argb = if i >= 1000 {
+            PRESETS.get((i - 1000) as usize).copied()
+        } else {
+            win().and_then(|w| w.global::<Ui>().get_dialog_swatches().row_data(i.max(0) as usize)).map(|s| s.argb as u32)
+        };
         if let Some(c) = argb {
             choose_color(c as i32);
         }

@@ -238,6 +238,18 @@ fn refresh(what: u32) {
     if what & (changed::QUEUE | changed::PLAYBACK | changed::STATE | changed::LIBRARY) != 0 {
         upnext::refresh(what & changed::PLAYBACK != 0);
     }
+    if what & changed::ART_COLORS != 0 {
+        // A link bar's cover color came in: the Linked page shows it in its headings, every other
+        // page in its rows.
+        if st(|s| matches!(s.stack.last(), Some(Route::Linked))) {
+            rebuild_page(false);
+        } else {
+            st(|s| s.model.clone()).redraw();
+        }
+    }
+    if what & (changed::ART_COLORS | changed::SETTINGS) != 0 {
+        upnext::rebuild();
+    }
     if what & changed::SNACK != 0 {
         show_snack(&w);
     }

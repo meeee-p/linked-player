@@ -47,6 +47,11 @@ struct Cache {
     missing: HashSet<String>,
     /// Called with each cover's key when it arrives (the lists showing it redraw that row).
     listeners: Vec<Box<dyn Fn(&str)>>,
+    /// Each arrived cover's color for link bars (`tune`d average), by cover key; kept after the
+    /// image itself leaves the cache (a few bytes each).
+    colors: HashMap<String, u32>,
+    /// Covers whose color a link bar is waiting for.
+    want_color: HashSet<String>,
 }
 
 thread_local! {
@@ -57,6 +62,8 @@ thread_local! {
         waiting: HashSet::new(),
         missing: HashSet::new(),
         listeners: Vec::new(),
+        colors: HashMap::new(),
+        want_color: HashSet::new(),
     });
 }
 
@@ -132,14 +139,17 @@ pub fn retry_missing() {
 }
 
 fn arrived(key: String, pixels: Option<SharedPixelBuffer<Rgba8Pixel>>) {
-    CACHE.with(|c| {
+    let wanted = CACHE.with(|c| {
         let mut c = c.borrow_mut();
         c.waiting.remove(&key);
+        let wanted = c.want_color.remove(&key);
         match pixels {
             None => {
                 c.missing.insert(key.clone());
             }
             Some(px) => {
+                let color = average(px.as_bytes(), px.width() as usize, px.height() as usize);
+                c.colors.insert(key.clone(), color);
                 let bytes = px.width() as usize * px.height() as usize * 4;
                 c.images.insert(key.clone(), (Image::from_rgba8(px), bytes));
                 c.order.push_back(key.clone());
@@ -152,6 +162,7 @@ fn arrived(key: String, pixels: Option<SharedPixelBuffer<Rgba8Pixel>>) {
                 }
             }
         }
+        wanted
     });
     // Listeners may read the cache again: call them with it unborrowed.
     let listeners = CACHE.with(|c| std::mem::take(&mut c.borrow_mut().listeners));
@@ -163,8 +174,185 @@ fn arrived(key: String, pixels: Option<SharedPixelBuffer<Rgba8Pixel>>) {
         let added = std::mem::replace(&mut c.listeners, listeners);
         c.listeners.extend(added);
     });
-    notify(changed::COVERS);
+    notify(if wanted { changed::COVERS | changed::ART_COLORS } else { changed::COVERS });
 }
+
+/// Gray for black-and-white covers.
+pub const GRAY: u32 = 0xFF8E8E93;
+
+/// The size song rows ask for, so a row's cover and its bar color are one download.
+const ROW_SIZE: u32 = 120;
+
+/// A song's cover color for its linked group's bar, like the Kotlin app's `GroupArtColors`: None
+/// until the cover is in (asked for now; `changed::ART_COLORS` says when), or when it has none.
+pub fn art_color(s: &Song) -> Option<u32> {
+    let key = key_of(s, ROW_SIZE);
+    if let Some(c) = CACHE.with(|c| c.borrow().colors.get(&key).copied()) {
+        return Some(c);
+    }
+    let asked = CACHE.with(|c| {
+        let c = &mut *c.borrow_mut();
+        !c.missing.contains(&key) && c.want_color.insert(key.clone())
+    });
+    if asked {
+        cover(s, ROW_SIZE);
+    }
+    None
+}
+
+/// Colors found in a group's covers, for the color dialog, like the Kotlin app: each of up to 6
+/// albums' covers cut into a 6 × 6 grid, each square's color `tune`d, near-duplicates dropped, at
+/// most 10. Read on a background thread; [done] gets them on the window thread.
+pub fn cover_colors(songs: &[crate::model::SongRef], done: impl FnOnce(Vec<u32>) + Send + 'static) {
+    let mut albums = HashSet::new();
+    let jobs: Vec<Job> = songs
+        .iter()
+        .filter(|s| albums.insert(s.album_id.clone()))
+        .take(6)
+        .map(|s| Job { key: key_of(s, ROW_SIZE), size: ROW_SIZE, path: s.path.clone(), url: app::with(|a| a.cover_url(s, ROW_SIZE)), base64: None })
+        .collect();
+    crate::runtime::bg_then(
+        "cover-colors",
+        move || {
+            let mut out: Vec<u32> = Vec::new();
+            for job in &jobs {
+                let Some(px) = fetch(job).and_then(|b| decode(&b, job.size)) else { continue };
+                for c in grid_colors(px.as_bytes(), px.width() as usize, px.height() as usize) {
+                    if !out.iter().any(|o| close(*o, c)) {
+                        out.push(c);
+                    }
+                }
+            }
+            out.truncate(10);
+            out
+        },
+        done,
+    );
+}
+
+/// Each square of a 6 × 6 grid over the picture, averaged and `tune`d.
+fn grid_colors(rgba: &[u8], width: usize, height: usize) -> Vec<u32> {
+    let (cw, ch) = ((width / 6).max(1), (height / 6).max(1));
+    let mut out = Vec::new();
+    for gy in 0..6 {
+        for gx in 0..6 {
+            let (mut r, mut g, mut b, mut n) = (0u64, 0u64, 0u64, 0u64);
+            for y in gy * ch..((gy + 1) * ch).min(height) {
+                for x in gx * cw..((gx + 1) * cw).min(width) {
+                    let i = (y * width + x) * 4;
+                    if let Some(p) = rgba.get(i..i + 3) {
+                        r += p[0] as u64;
+                        g += p[1] as u64;
+                        b += p[2] as u64;
+                        n += 1;
+                    }
+                }
+            }
+            if n > 0 {
+                out.push(tune((r / n) as u8, (g / n) as u8, (b / n) as u8));
+            }
+        }
+    }
+    out
+}
+
+/// Two colors a person wouldn't tell apart in a swatch row.
+fn close(a: u32, b: u32) -> bool {
+    let d = |s: u32| ((a >> s) & 0xFF) as i32 - ((b >> s) & 0xFF) as i32;
+    d(16).pow(2) + d(8).pow(2) + d(0).pow(2) < 30 * 30
+}
+
+/// The average of a grid of pixels (about 24 × 24 of them), `tune`d.
+fn average(rgba: &[u8], width: usize, height: usize) -> u32 {
+    let step = (width / 24).max(1);
+    let (mut r, mut g, mut b, mut n) = (0u64, 0u64, 0u64, 0u64);
+    for y in (0..height).step_by(step) {
+        for x in (0..width).step_by(step) {
+            let i = (y * width + x) * 4;
+            if let Some(p) = rgba.get(i..i + 3) {
+                r += p[0] as u64;
+                g += p[1] as u64;
+                b += p[2] as u64;
+                n += 1;
+            }
+        }
+    }
+    if n == 0 {
+        return GRAY;
+    }
+    tune((r / n) as u8, (g / n) as u8, (b / n) as u8)
+}
+
+/// A bar color: the cover's hue kept, made vivid and bright enough to show as a thin bar; gray
+/// when there's almost no color (Java's RGBtoHSB / HSBtoRGB, as in the Kotlin app).
+pub fn tune(r: u8, g: u8, b: u8) -> u32 {
+    let (rf, gf, bf) = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+    let max = rf.max(gf).max(bf);
+    let min = rf.min(gf).min(bf);
+    let sat = if max > 0.0 { (max - min) / max } else { 0.0 };
+    if sat < 0.12 {
+        return GRAY;
+    }
+    let d = max - min;
+    let hue = if max == rf {
+        ((gf - bf) / d).rem_euclid(6.0) / 6.0
+    } else if max == gf {
+        ((bf - rf) / d + 2.0) / 6.0
+    } else {
+        ((rf - gf) / d + 4.0) / 6.0
+    };
+    let (s, v) = (sat.max(0.5), max.max(0.7));
+    let h = (hue - hue.floor()) * 6.0;
+    let f = h - h.floor();
+    let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
+    let (r, g, b) = match h as i32 {
+        0 => (v, t, p),
+        1 => (q, v, p),
+        2 => (p, v, t),
+        3 => (p, q, v),
+        4 => (t, p, v),
+        _ => (v, p, q),
+    };
+    let byte = |x: f32| (x * 255.0 + 0.5) as u32;
+    0xFF00_0000 | byte(r) << 16 | byte(g) << 8 | byte(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colors_for_link_bars() {
+        // Gray covers stay gray.
+        assert_eq!(tune(120, 120, 125), GRAY);
+        assert_eq!(tune(10, 10, 10), GRAY);
+        // A dull dark red becomes a vivid, bright red.
+        let c = tune(90, 30, 30);
+        let (r, g, b) = ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        assert!(r >= 178 && g < r / 2 && g == b, "{r} {g} {b}");
+        // Pure colors keep their hue.
+        assert_eq!(tune(0, 0, 255), 0xFF0000FF);
+        assert_eq!(tune(0, 255, 0), 0xFF00FF00);
+        // Averaging: half red, half blue pixels make a purple.
+        let px: Vec<u8> = (0..4).flat_map(|i| if i % 2 == 0 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }).collect();
+        assert_eq!(average(&px, 2, 2), tune(127, 0, 127));
+    }
+
+    #[test]
+    fn cover_swatches() {
+        // A 12 × 12 picture: left half red, right half blue → red and blue squares, nothing else.
+        let px: Vec<u8> = (0..144).flat_map(|i| if i % 12 < 6 { [200, 20, 20, 255] } else { [20, 20, 200, 255] }).collect();
+        let mut found: Vec<u32> = Vec::new();
+        for c in grid_colors(&px, 12, 12) {
+            if !found.iter().any(|o| close(*o, c)) {
+                found.push(c);
+            }
+        }
+        assert_eq!(found.len(), 2);
+        assert!(close(0xFF102030, 0xFF112131) && !close(0xFFFF0000, 0xFF0000FF));
+    }
+}
+
 
 fn worker() {
     let q = &*QUEUE;

@@ -115,9 +115,9 @@ reason, so it can be revisited.
 
 ## Not ported yet (or different)
 
-- **Link colors from album art** (`GroupArtColors`): the switch is there, but groups without a
-  picked color use the accent color for now. The color dialog has presets and hex, but no cover
-  swatches or color wheel yet.
+- **Color wheel** in the group color dialog: it has the cover swatches, presets and hex, but no
+  wheel. (Link colors from album art are in since Dec 14: each cover's color is worked out when it
+  loads, from the same 120 px cover the song rows use, so it costs no extra download.)
 - **Sticky letter headers** on Songs/Artists/Albums: the letters are there, but they scroll away.
 - **Dragging** in playlists and Up Next moves one step per row dragged, without the live gap the
   Kotlin app shows.

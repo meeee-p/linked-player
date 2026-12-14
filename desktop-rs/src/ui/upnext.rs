@@ -230,7 +230,7 @@ fn clicked(i: i32) {
 
 /// Rebuilds the rows. [song_changed]: settle on the queue again (History grew above it).
 /// Builds the rows again even though the queue didn't change (the panel's height, link mode).
-fn rebuild() {
+pub fn rebuild() {
     LAST.with(|l| l.borrow_mut().0 = u64::MAX);
     refresh(false);
 }
@@ -256,7 +256,7 @@ pub fn refresh(song_changed: bool) {
     let (up_next, pid, repeat) = player::with(|p| (p.up_next().to_vec(), p.playlist_id.clone(), p.repeat));
     let gid = pid.clone().filter(|p| p != FAVORITES);
     let groups: HashMap<String, Color> = app::with(|a| {
-        up_next.iter().filter_map(|s| a.group(&s.id, gid.as_deref()).map(|g| (s.id.clone(), super::pages::group_color(g.color)))).collect()
+        up_next.iter().filter_map(|s| a.group(&s.id, gid.as_deref()).map(|g| (s.id.clone(), super::pages::group_color(a, g)))).collect()
     });
     let mut rows = Vec::with_capacity(history.len() + up_next.len() + 2);
     if !history.is_empty() {

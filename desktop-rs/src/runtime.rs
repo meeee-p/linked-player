@@ -22,6 +22,8 @@ pub mod changed {
     pub const SERVER: u32 = 1 << 11;
     pub const COVERS: u32 = 1 << 12;
     pub const EQ: u32 = 1 << 13;
+    /// A cover a linked group's color was waiting for has arrived.
+    pub const ART_COLORS: u32 = 1 << 14;
     pub const ALL: u32 = u32::MAX;
 }
 
