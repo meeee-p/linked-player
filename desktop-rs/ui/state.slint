@@ -1,0 +1,398 @@
+// Everything the Rust side fills in (models, texts, flags) and every callback it handles. Screens
+// read and call this one global, so Rust never needs to reach into a component.
+import { Item, Tile, MenuEntry } from "widgets.slint";
+
+/// A button or chip whose look comes from Rust: Play/Shuffle extras, sort chips, filters.
+export struct Action {
+    id: string,
+    label: string,
+    icon: int,
+    on: bool,
+    drop: bool,
+    enabled: bool,
+}
+
+export struct SideItem {
+    id: string,
+    title: string,
+    star: bool,
+}
+
+/// One bar of a stats chart (height 0–1).
+export struct Bar {
+    value: float,
+    label: string,
+}
+
+export struct Habit {
+    value: string,
+    label: string,
+    detail: string,
+}
+
+export struct Swatch {
+    color: color,
+    argb: int,
+}
+
+export struct Choice {
+    id: string,
+    label: string,
+}
+
+export global Ui {
+    // ----- Navigation -----
+    /// What the sidebar highlights: recent, artists, albums, songs, linked, duplicates, favorites,
+    /// smart:most, playlist:<id>, stats, server, settings…
+    in property <string> side-key;
+    in property <bool> can-back;
+    /// 0 = a list page (`page`), 1 = Settings, 2 = Server.
+    in property <int> page-kind;
+    in property <[Item]> page;
+    /// Bumped when a new page opens, so the list goes back to the top.
+    in property <int> page-serial;
+    /// Album grids: how many tiles per row (Rust regroups the rows when this changes).
+    in property <int> tile-columns: 5;
+    in-out property <string> search-text;
+    callback search-edited(string);
+    callback search-cleared();
+    callback navigate(string);
+    callback back();
+    callback page-width-changed(length);
+    /// The letter (or year) of the section at the top of the list, pinned there; "" for none.
+    in property <string> sticky-letter;
+    /// A song being dragged to a new place: which list ("page" or "queue"), its row, how many rows
+    /// it has moved so far, and its height. The rows in between slide over to make room.
+    in-out property <string> drag-list;
+    in-out property <int> drag-from: -1;
+    in-out property <int> drag-delta;
+    in-out property <length> drag-h;
+    /// How far the next letter row has pushed the pinned one up (0 or negative).
+    in-out property <length> sticky-push;
+    /// A row reached the top of the list (Rust works out its section's letter).
+    callback page-top-row(int);
+    in property <[SideItem]> side-playlists;
+    in property <string> scan-text;
+    in property <string> offline-text;
+    in property <bool> offline-can-turn-off;
+    callback turn-off-offline();
+    callback new-playlist();
+
+    // ----- Page header (list pages) -----
+    in property <string> header-title;
+    in property <string> header-subtitle;
+    in property <[Action]> header-actions;
+    /// Play and Shuffle under the header (Songs, smart lists).
+    in property <bool> header-play;
+    in property <bool> header-play-enabled: true;
+    /// Album / playlist / artist header.
+    in property <image> hero-image;
+    in property <bool> hero-has-image;
+    in property <int> hero-art;   // 0 = cover, 1 = Favorite Songs' star
+    in property <string> hero-title;
+    in property <string> hero-subtitle;
+    in property <bool> hero-subtitle-link;
+    in property <string> hero-detail;
+    in property <string> hero-description;
+    in property <[Action]> hero-actions;
+    in property <bool> hero-favorite;
+    in property <bool> hero-favorite-shown;
+    callback hero-subtitle-clicked();
+    callback hero-favorite-clicked();
+    callback play-all();
+    callback shuffle-all();
+    callback shuffle-options(length, length);
+    /// A header chip or hero button: its id and where it is on screen (for its menu).
+    callback action(string, length, length);
+
+    // ----- Rows -----
+    /// Click (with Ctrl / Shift held?), double-click, right-click at x/y in the window.
+    callback row-pressed(int, bool, bool);
+    callback row-activated(int);
+    callback row-menu(int, length, length);
+    callback row-button(int, string, length, length);
+    callback row-moved(int, int);
+    callback tile-clicked(int, int);
+    callback tile-menu(int, int, length, length);
+    callback row-cover-wanted(int);
+
+    // ----- Selection -----
+    in property <int> selection-count;
+    in property <string> selection-title;
+    in property <string> selection-note;
+    in property <[Action]> selection-actions;
+    callback selection-cleared();
+
+    // ----- The player -----
+    in property <bool> player-available: true;
+    in property <bool> np-has;
+    in property <string> np-title;
+    in property <string> np-artist;
+    in property <string> np-album-line;
+    in property <image> np-image;
+    in property <bool> np-has-image;
+    in property <image> np-large;
+    in property <bool> np-has-large;
+    in property <image> np-backdrop;
+    in property <bool> np-playing;
+    in property <bool> np-favorite;
+    in property <float> np-position;
+    in property <float> np-loaded;
+    in property <string> np-elapsed;
+    in property <string> np-remaining;
+    in property <float> np-volume;
+    in property <bool> np-bit-perfect;
+    /// A sleep timer or A–B loop is on (red dot on the ⋯ button).
+    in property <bool> np-tools-on;
+    in property <int> np-shuffle;   // 0 off, 1 shuffle, 2 smart
+    in property <int> np-repeat;    // 0 off, 1 all, 2 one
+    in property <string> np-quality;
+    in property <color> np-quality-color;
+    in property <string> np-source;
+    in-out property <bool> upnext-open;
+    in-out property <bool> nowplaying-open;
+    callback toggle-play();
+    callback next();
+    callback previous();
+    callback seek(float);
+    callback volume(float);
+    callback volume-done();
+    callback toggle-shuffle();
+    callback cycle-repeat();
+    callback toggle-favorite();
+    callback player-menu(length, length);
+    callback open-album();
+    callback toggle-upnext();
+    callback quality-details();
+    callback open-now-playing();
+
+    // ----- Up Next -----
+    in property <[Item]> upnext;
+    /// Where the queue starts in the list (below History).
+    in property <length> upnext-anchor;
+    in property <int> search-focus-serial;
+    callback upnext-height(length);
+    in property <int> upnext-serial;
+    in property <string> upnext-from;
+    in property <string> upnext-empty;
+    in property <bool> upnext-picking;
+    in property <int> upnext-picked;
+    in property <bool> upnext-can-link;
+    callback upnext-clicked(int);
+    callback upnext-remove(int);
+    callback upnext-moved(int, int);
+    callback upnext-menu(int, length, length);
+    callback clear-history();
+    callback upnext-link-mode();
+    callback upnext-link();
+    callback upnext-save();
+
+    // ----- Menus -----
+    in-out property <bool> menu-open;
+    in property <length> menu-x;
+    in property <length> menu-y;
+    in property <[MenuEntry]> menu-entries;
+    callback menu-picked(int);
+
+    // ----- Dialogs -----
+    /// "" none, name, confirm, list, text, edit-playlist, color, eq-import
+    in-out property <string> dialog;
+    in property <string> dialog-title;
+    in property <string> dialog-text;
+    in-out property <string> dialog-input;
+    in-out property <string> dialog-input2;
+    in property <string> dialog-placeholder;
+    in property <string> dialog-ok;
+    in property <bool> dialog-ok-enabled: true;
+    in property <bool> dialog-danger;
+    in property <string> dialog-cancel: "Cancel";
+    in property <bool> dialog-has-search;
+    in property <string> dialog-list-label;
+    in property <[Item]> dialog-list;
+    in property <image> dialog-image;
+    in property <bool> dialog-has-image;
+    in property <[Swatch]> dialog-swatches;
+    in property <[Swatch]> dialog-presets;
+    in property <color> dialog-color;
+    /// The color dialog's wheel (drawn by Rust at full brightness), the spot on it (fractions of
+    /// the radius from the middle) and the brightness (0.2–1).
+    in property <image> dialog-wheel;
+    in property <float> dialog-wheel-x;
+    in property <float> dialog-wheel-y;
+    in property <float> dialog-bright: 1;
+    callback dialog-wheel-picked(float, float);
+    callback dialog-bright-changed(float);
+    in property <[Action]> dialog-actions;
+    callback dialog-done(bool);
+    callback dialog-row(int);
+    callback dialog-row-button(int, string);
+    callback dialog-search(string);
+    callback dialog-action(string);
+    callback dialog-swatch(int);
+    callback dialog-hex(string);
+
+    // ----- Snack -----
+    in property <string> snack;
+    in property <bool> snack-shown;
+
+    // ----- Stats (rows of kinds 50–56 read these) -----
+    in property <[Choice]> stats-sources;
+    in property <string> stats-source;
+    in property <[Choice]> stats-periods;
+    in property <string> stats-period;
+    callback stats-pick-source(string);
+    callback stats-pick-period(string);
+    in property <string> recap-title;
+    in property <[Habit]> recap-stats;
+    in property <string> recap-artist;
+    in property <string> recap-artist-detail;
+    in property <image> recap-artist-image;
+    in property <bool> recap-artist-has-image;
+    in property <string> recap-song;
+    in property <string> recap-song-detail;
+    in property <image> recap-song-image;
+    in property <bool> recap-song-has-image;
+    callback recap-open(int);
+    in property <[Bar]> chart;
+    in-out property <int> chart-selected: -1;
+    in property <string> chart-top-text;
+    in property <string> chart-note;
+    in property <string> chart-pick-title;
+    in property <string> chart-pick-detail;
+    in property <bool> chart-pick-open;
+    callback chart-select(int);
+    callback chart-open();
+    in property <[float]> heat;    // 7 × 24, 0–1
+    in property <[int]> heat-counts;
+    in property <string> heat-text;
+    in-out property <int> heat-selected: -1;
+    callback heat-select(int);
+    in property <[Habit]> habits;
+    in property <string> lastfm-import-title;
+    in property <string> lastfm-import-detail;
+    in property <bool> lastfm-import-enabled;
+    in property <bool> lastfm-import-busy;
+    callback lastfm-import();
+    in property <float> share-fraction;
+    in property <string> share-app;
+    in property <string> share-elsewhere;
+}
+
+// The settings pages read and write this one (see settings.slint and ui_settings.rs).
+export global Settings {
+    // Appearance
+    in property <int> theme;
+    in property <int> accent;
+    in property <[color]> accent-colors;
+    in property <[string]> accent-names;
+    callback change-theme(int);
+    callback change-accent(int);
+    in-out property <bool> gpu-drawing;
+    callback change-gpu-drawing(bool);
+    // Library
+    in property <[string]> folders;
+    in property <string> scan-text;
+    in property <bool> scanning;
+    in property <bool> art-colors;
+    in property <bool> smart-shuffle;
+    callback add-folder();
+    callback remove-folder(int);
+    callback rescan();
+    callback change-art-colors(bool);
+    callback change-smart-shuffle(bool);
+    // Sound
+    in property <[Choice]> devices;
+    in property <string> device;
+    in property <bool> bit-perfect;
+    in property <string> leveling;
+    in property <[Choice]> levelings;
+    callback change-device(string);
+    callback refresh-devices();
+    callback change-bit-perfect(bool);
+    callback change-leveling(string);
+    // Equalizer
+    in property <bool> eq-enabled;
+    in property <string> eq-mode;
+    in property <[float]> eq-gains;
+    in property <[string]> eq-bands;
+    in property <[string]> eq-presets;
+    in property <string> eq-profile;
+    in property <string> eq-summary;
+    in property <bool> eq-per-device;
+    in property <string> eq-device-note;
+    callback change-eq-enabled(bool);
+    callback change-eq-mode(string);
+    callback eq-gain(int, float);
+    callback eq-preset(int);
+    callback eq-import();
+    callback change-eq-per-device(bool);
+    // Last.fm
+    in property <bool> lastfm-configured;
+    in property <string> lastfm-user;
+    in property <bool> lastfm-busy;
+    in property <string> lastfm-status;
+    in property <string> lastfm-pending;
+    in property <bool> love-favorites;
+    callback lastfm-sign-in();
+    callback lastfm-sign-out();
+    callback change-love-favorites(bool);
+    // Downloads
+    in property <string> download-folder;
+    in property <[Choice]> qualities;
+    in property <string> download-quality;
+    in property <string> download-count;
+    callback change-download-folder();
+    callback change-download-quality(string);
+    // About and the debug log
+    in property <string> version;
+    in property <string> playback-note;
+    in property <string> data-folder;
+    in property <string> local-count;
+    in property <string> log-note;
+    callback copy-log();
+    callback clear-log();
+    callback open-data-folder();
+
+    // Server page
+    in property <bool> connected;
+    in property <string> server-name;
+    in property <string> server-user;
+    in-out property <string> url-input;
+    in-out property <string> user-input;
+    in-out property <string> password-input;
+    in property <bool> connecting;
+    in property <string> connect-error;
+    callback connect();
+    callback disconnect();
+    in property <string> library-status;
+    in property <bool> library-syncing;
+    callback sync-library();
+    in property <color> status-color;
+    in property <string> status-title;
+    in property <[string]> status-lines;
+    in property <bool> status-checking;
+    in property <string> status-note;
+    in property <string> server-songs;
+    callback refresh-status();
+    callback start-scan();
+    in property <string> stream-quality;
+    callback change-stream-quality(string);
+    in property <bool> hide-copies;
+    in property <string> hidden-note;
+    in property <bool> better-copy;
+    callback change-hide-copies(bool);
+    callback change-better-copy(bool);
+    in property <bool> sync-enabled;
+    in property <bool> syncing;
+    in property <string> sync-status;
+    in property <bool> sync-error;
+    in property <bool> copy-to-navidrome;
+    callback change-sync(bool);
+    callback sync-now();
+    callback sync-history();
+    callback change-copy-to-navidrome(bool);
+    in property <bool> offline-manual;
+    in property <string> offline-note;
+    in property <bool> offline-on;
+    callback change-offline(bool);
+}

@@ -134,3 +134,8 @@ AutoEq/APO import, volume leveling, sleep timer and A–B loop (right-click the 
 | Link colors | From the album cover (gray for black-and-white covers), or a custom color; switch in Settings → Linked Songs. |
 | Left out (for now) | Tag editor, Missing Info, artwork changes, backups to a file, the watch, DLNA casting, home-screen widget, import play counts from Last.fm. |
 
+**Rust preview (`desktop-rs/`, Dec 2026):** the same app rewritten in Rust + Slint for less memory
+(3–6× less than the Kotlin app at idle on the owner's PC). Same features and data files; what
+differs or isn't ported yet is listed in `RUST_PORT_NOTES.md`. Extras over the Kotlin app: Space
+plays/pauses, Escape closes menus/Now Playing/the selection, Ctrl+F goes to Search.
+

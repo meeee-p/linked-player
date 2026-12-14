@@ -1,0 +1,1279 @@
+//! The window: fills the Slint screens from the app's state and turns clicks into actions.
+//!
+//! All of it runs on the window's thread. State lives in one `RefCell` ([STATE]); every function
+//! here borrows it briefly and never while calling into code that might come back here.
+
+mod dialogs;
+pub mod pages;
+mod settings;
+mod stats;
+mod upnext;
+
+use crate::app::{self, AlbumSort, SongSort, FAVORITES};
+use crate::model::{format_time, SongRef};
+use crate::player::{self, QueueShuffle, Repeat};
+use crate::runtime::{self, changed};
+use crate::{artwork, downloads, offline, store};
+use crate::{Action, AppWindow, MenuEntry, SideItem, Theme, Ui};
+use pages::{Context, Filters, Page, PageModel, Row};
+use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Route {
+    Recent,
+    Songs,
+    Albums,
+    Artists,
+    Linked,
+    Duplicates,
+    Favorites,
+    Smart(String),
+    Album(String),
+    Artist(String),
+    Playlist(String),
+    Search,
+    Stats,
+    StatsDetail(String),
+    Server,
+    Settings,
+}
+
+impl Route {
+    fn from_key(key: &str) -> Route {
+        match key {
+            "recent" => Route::Recent,
+            "songs" => Route::Songs,
+            "albums" => Route::Albums,
+            "artists" => Route::Artists,
+            "linked" => Route::Linked,
+            "duplicates" => Route::Duplicates,
+            "favorites" => Route::Favorites,
+            "stats" => Route::Stats,
+            "server" => Route::Server,
+            "settings" => Route::Settings,
+            "search" => Route::Search,
+            k => {
+                if let Some(x) = k.strip_prefix("smart:") {
+                    Route::Smart(x.into())
+                } else if let Some(x) = k.strip_prefix("playlist:") {
+                    Route::Playlist(x.into())
+                } else {
+                    Route::Recent
+                }
+            }
+        }
+    }
+
+    fn side_key(&self) -> String {
+        match self {
+            Route::Recent => "recent".into(),
+            Route::Songs => "songs".into(),
+            Route::Albums => "albums".into(),
+            Route::Artists => "artists".into(),
+            Route::Linked => "linked".into(),
+            Route::Duplicates => "duplicates".into(),
+            Route::Favorites => "favorites".into(),
+            Route::Smart(k) => format!("smart:{k}"),
+            Route::Playlist(id) => format!("playlist:{id}"),
+            Route::Stats | Route::StatsDetail(_) => "stats".into(),
+            Route::Server => "server".into(),
+            Route::Settings => "settings".into(),
+            _ => String::new(),
+        }
+    }
+
+    fn page_kind(&self) -> i32 {
+        match self {
+            Route::Settings => 1,
+            Route::Server => 2,
+            _ => 0,
+        }
+    }
+}
+
+type Act = Rc<dyn Fn(f32, f32)>;
+
+struct State {
+    stack: Vec<Route>,
+    page: Page,
+    model: Rc<PageModel>,
+    filters: Filters,
+    columns: usize,
+    width: f32,
+    /// Selected song ids, in the order they were picked (the order they link in).
+    selection: Vec<String>,
+    anchor: Option<usize>,
+    menu: Vec<Rc<dyn Fn()>>,
+    actions: HashMap<String, Act>,
+    search: String,
+    np_cover_key: Option<String>,
+    /// The page's big cover, while it loads.
+    hero_waiting: Option<(pages::Cover, String)>,
+    /// Which cover the blurred Now Playing backdrop was made from.
+    np_backdrop_key: String,
+    np_title: String,
+    snack_timer: slint::Timer,
+    page_rev: u64,
+}
+
+thread_local! {
+    static WINDOW: RefCell<Option<slint::Weak<AppWindow>>> = const { RefCell::new(None) };
+    static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+}
+
+fn win() -> Option<AppWindow> {
+    WINDOW.with(|w| w.borrow().as_ref().and_then(|w| w.upgrade()))
+}
+
+fn st<R>(f: impl FnOnce(&mut State) -> R) -> R {
+    STATE.with(|s| f(s.borrow_mut().as_mut().expect("ui state")))
+}
+
+pub fn accent_color() -> Color {
+    let i = app::with(|a| a.accent);
+    Color::from_argb_encoded(app::ACCENTS.get(i).map(|x| x.1).unwrap_or(0xffff3b30))
+}
+
+fn ss(x: &str) -> SharedString {
+    SharedString::from(x)
+}
+
+fn action(id: &str, label: &str, icon: i32, on: bool, drop: bool, enabled: bool) -> Action {
+    Action { id: ss(id), label: ss(label), icon, on, drop, enabled }
+}
+
+// ---------------- Start ----------------
+
+pub fn start(w: &AppWindow) {
+    WINDOW.with(|x| *x.borrow_mut() = Some(w.as_weak()));
+    let model = PageModel::new();
+    w.global::<Ui>().set_page(ModelRc::from(model.clone() as Rc<dyn Model<Data = crate::Item>>));
+    let collapsed = store::prefs::string("linkedCollapsed").unwrap_or_default();
+    STATE.with(|s| {
+        *s.borrow_mut() = Some(State {
+            stack: vec![Route::Recent],
+            page: Page::default(),
+            model,
+            filters: Filters { linked_collapsed: collapsed.split('\n').filter(|x| !x.is_empty()).map(str::to_string).collect(), ..Default::default() },
+            columns: 5,
+            width: 0.0,
+            selection: Vec::new(),
+            anchor: None,
+            menu: Vec::new(),
+            actions: HashMap::new(),
+            search: String::new(),
+            np_cover_key: None,
+            np_backdrop_key: String::new(),
+            hero_waiting: None,
+            np_title: String::new(),
+            snack_timer: slint::Timer::default(),
+            page_rev: 0,
+        })
+    });
+    upnext::start(w);
+    artwork::add_listener(|key| {
+        let m = st(|s| s.model.clone());
+        m.cover_arrived(key);
+        upnext::cover_arrived(key);
+        stats::cover_arrived(key);
+        let hero = st(|s| s.hero_waiting.clone());
+        if let (Some((cover, k)), Some(w)) = (hero, win()) {
+            if k == key {
+                set_hero_cover(&w.global::<Ui>(), Some(&cover));
+            }
+        }
+        let np = st(|s| s.np_cover_key.clone());
+        if np.as_deref().is_some_and(|k| key.starts_with(&format!("{k}@"))) {
+            refresh_player();
+        }
+    });
+    wire(w);
+    settings::start(w);
+    dialogs::start(w);
+    stats::start(w);
+    runtime::set_refresher(refresh);
+    w.global::<Ui>().set_upnext_open(store::prefs::bool("showUpNext", false));
+    apply_theme();
+    refresh(changed::ALL);
+    dialogs::crash_report();
+}
+
+/// Theme and accent color.
+fn apply_theme() {
+    let Some(w) = win() else { return };
+    let (mode, accent) = app::with(|a| (a.theme, a.accent));
+    let m = match mode {
+        app::ThemeMode::System => 0,
+        app::ThemeMode::Light => 1,
+        app::ThemeMode::Dark => 2,
+    };
+    w.set_theme_mode(m);
+    w.global::<Theme>().set_accent(Color::from_argb_encoded(app::ACCENTS.get(accent).map(|x| x.1).unwrap_or(0xffff3b30)));
+    crate::win32::title_bar(&w, m);
+}
+
+// ---------------- Refresh ----------------
+
+fn refresh(what: u32) {
+    let Some(w) = win() else { return };
+    if what & changed::SETTINGS != 0 {
+        apply_theme();
+    }
+    if what & (changed::LIBRARY | changed::STATE | changed::DOWNLOADS | changed::SETTINGS | changed::SERVER | changed::SCAN) != 0 {
+        refresh_sidebar(&w);
+    }
+    if what & (changed::LIBRARY | changed::STATE | changed::DOWNLOADS | changed::SETTINGS | changed::SERVER) != 0 {
+        rebuild_page(false);
+    } else if what & changed::PLAYBACK != 0 {
+        refresh_context();
+    }
+    if what & (changed::PLAYBACK | changed::STATE | changed::SETTINGS) != 0 {
+        refresh_player();
+    } else if what & changed::POSITION != 0 {
+        refresh_position();
+    }
+    if what & (changed::QUEUE | changed::PLAYBACK | changed::STATE | changed::LIBRARY) != 0 {
+        upnext::refresh(what & changed::PLAYBACK != 0);
+    }
+    if what & changed::ART_COLORS != 0 {
+        // A link bar's cover color came in: the Linked page shows it in its headings, every other
+        // page in its rows.
+        if st(|s| matches!(s.stack.last(), Some(Route::Linked))) {
+            rebuild_page(false);
+        } else {
+            st(|s| s.model.clone()).redraw();
+        }
+    }
+    if what & (changed::ART_COLORS | changed::SETTINGS) != 0 {
+        upnext::rebuild();
+    }
+    if what & changed::SNACK != 0 {
+        show_snack(&w);
+    }
+    settings::refresh(&w, what);
+    stats::refresh(what);
+}
+
+fn refresh_sidebar(w: &AppWindow) {
+    let ui = w.global::<Ui>();
+    let (lists, scan, scanning) = app::with(|a| {
+        let lists: Vec<SideItem> = a.sorted_playlists().iter().map(|p| SideItem { id: ss(&p.id), title: ss(&p.name), star: p.favorite }).collect();
+        (lists, settings::scan_text(a), a.local_scanning)
+    });
+    ui.set_side_playlists(ModelRc::new(VecModel::from(lists)));
+    ui.set_scan_text(if scanning { ss(&scan) } else { SharedString::default() });
+    let (text, can_off) = if offline::unreachable() {
+        ("Offline: server not reachable", false)
+    } else if offline::manual() {
+        ("Offline mode", true)
+    } else {
+        ("", false)
+    };
+    ui.set_offline_text(ss(text));
+    ui.set_offline_can_turn_off(can_off);
+}
+
+fn context() -> Context {
+    let (playlist_id, selection) = st(|s| {
+        (s.page.playlist_id.clone(), s.selection.iter().enumerate().map(|(i, id)| (id.clone(), i)).collect::<HashMap<_, _>>())
+    });
+    Context { playing: pages::playing_id(), selection, playlist_id, local_exists: app::with(|a| !a.local_songs.is_empty()) }
+}
+
+fn refresh_context() {
+    let ctx = context();
+    let m = st(|s| s.model.clone());
+    m.set_context(ctx);
+    refresh_selection_bar();
+}
+
+/// Builds the current page again. [fresh]: a new page (back to the top, selection cleared).
+fn rebuild_page(fresh: bool) {
+    let Some(w) = win() else { return };
+    let route = st(|s| s.stack.last().cloned().unwrap_or(Route::Recent));
+    let ui = w.global::<Ui>();
+    ui.set_page_kind(route.page_kind());
+    ui.set_side_key(ss(&route.side_key()));
+    ui.set_can_back(st(|s| s.stack.len() > 1));
+    if fresh {
+        st(|s| {
+            s.selection.clear();
+            s.anchor = None;
+        });
+        ui.set_page_serial(ui.get_page_serial() + 1);
+        ui.set_sticky_letter(SharedString::default());
+        ui.set_sticky_push(0.0);
+    }
+    match route {
+        Route::Settings | Route::Server => {
+            st(|s| s.page = Page::default());
+            refresh_selection_bar();
+            return;
+        }
+        Route::Stats | Route::StatsDetail(_) => {
+            let page = stats::page(&route);
+            let model = st(|s| s.model.clone());
+            st(|s| s.page = Page { header: page.header.clone(), ..Default::default() });
+            set_header(&ui, &page.header, true);
+            let ctx = context();
+            model.set(page.rows, ctx);
+            refresh_selection_bar();
+            return;
+        }
+        Route::Duplicates => ensure_duplicates(),
+        _ => {}
+    }
+    let (columns, search) = st(|s| (s.columns, s.search.clone()));
+    let mut filters = st(|s| std::mem::take(&mut s.filters));
+    let page = pages::build(&route, &mut filters, columns, &search);
+    st(|s| s.filters = filters);
+    set_header(&ui, &page.header, page.songs.is_empty());
+    // Selected songs that left the page leave the selection.
+    let ids: HashSet<String> = page.songs.iter().map(|s| s.id.clone()).collect();
+    let rows = page.rows.clone();
+    let model = st(|s| {
+        s.selection.retain(|id| ids.contains(id));
+        s.page = Page { rows: Vec::new(), ..page };
+        s.page_rev += 1;
+        s.model.clone()
+    });
+    let ctx = context();
+    model.set(rows, ctx);
+    refresh_selection_bar();
+}
+
+fn set_header(ui: &Ui, h: &pages::Header, songs_empty: bool) {
+    ui.set_header_title(ss(&h.title));
+    ui.set_header_subtitle(ss(&h.subtitle));
+    ui.set_header_play(h.play);
+    ui.set_header_play_enabled(!songs_empty);
+    let actions: Vec<Action> = h.actions.iter().map(|(id, label, icon, on, drop, en)| action(id, label, *icon, *on, *drop, *en)).collect();
+    ui.set_header_actions(ModelRc::new(VecModel::from(actions.clone())));
+    ui.set_hero_actions(ModelRc::new(VecModel::from(actions)));
+    ui.set_hero_title(ss(&h.title));
+    ui.set_hero_subtitle(ss(&h.subtitle));
+    ui.set_hero_subtitle_link(h.hero_subtitle_link);
+    ui.set_hero_detail(ss(&h.hero_detail));
+    ui.set_hero_description(ss(&h.hero_description));
+    ui.set_hero_art(h.hero_art);
+    ui.set_hero_favorite_shown(h.hero_favorite.is_some() && h.hero_art == 0 && !matches!(h.hero_cover, None));
+    ui.set_hero_favorite(h.hero_favorite.unwrap_or(false));
+    set_hero_cover(ui, h.hero_cover.as_ref());
+}
+
+fn set_hero_cover(ui: &Ui, cover: Option<&pages::Cover>) {
+    let (img, key) = match cover {
+        Some(c) => pages::image_of(c),
+        None => (None, None),
+    };
+    // Still loading: shown when it arrives (see the artwork listener).
+    let waiting = match (&img, key, cover) {
+        (None, Some(k), Some(c)) => Some((c.clone(), k)),
+        _ => None,
+    };
+    st(|s| s.hero_waiting = waiting);
+    ui.set_hero_has_image(img.is_some());
+    ui.set_hero_image(img.unwrap_or_default());
+}
+
+/// Duplicates are worked out in the background (they compare the whole library).
+fn ensure_duplicates() {
+    let rev = app::with(|a| a.library_rev);
+    let busy = st(|s| {
+        let fresh = s.filters.duplicates.is_some() && s.filters.duplicates_rev == rev;
+        let busy = s.filters.duplicates_busy;
+        if !fresh && !busy {
+            s.filters.duplicates_busy = true;
+        }
+        fresh || busy
+    });
+    if busy {
+        return;
+    }
+    let songs = app::with(|a| a.songs.clone());
+    runtime::bg_then(
+        "duplicates",
+        move || pages::find_duplicates(&songs),
+        move |groups| {
+            st(|s| {
+                s.filters.duplicates = Some(groups);
+                s.filters.duplicates_rev = rev;
+                s.filters.duplicates_busy = false;
+            });
+            if st(|s| s.stack.last() == Some(&Route::Duplicates)) {
+                rebuild_page(false);
+            }
+        },
+    );
+}
+
+// ---------------- Navigation ----------------
+
+pub fn open(r: Route) {
+    let same = st(|s| s.stack.last() == Some(&r));
+    if !same {
+        st(|s| s.stack.push(r));
+        rebuild_page(true);
+    }
+}
+
+pub fn root(r: Route) {
+    st(|s| {
+        s.stack.clear();
+        s.stack.push(r);
+    });
+    rebuild_page(true);
+}
+
+fn back() {
+    let moved = st(|s| {
+        if s.stack.len() > 1 {
+            s.stack.pop();
+            true
+        } else {
+            false
+        }
+    });
+    if moved {
+        rebuild_page(true);
+    }
+}
+
+fn page_width_changed(width: f32) {
+    // Tiles at least 180 px wide (as the Kotlin app), 18 px apart, 20 px margins.
+    let columns = (((width - 40.0 + 18.0) / (180.0 + 18.0)).floor() as usize).max(2);
+    let changed = st(|s| {
+        s.width = width;
+        let c = s.columns != columns;
+        s.columns = columns;
+        c
+    });
+    if changed {
+        if let Some(w) = win() {
+            w.global::<Ui>().set_tile_columns(columns as i32);
+        }
+        let has_tiles = st(|s| (0..s.model.len()).any(|i| matches!(s.model.row(i), Some(Row::Tiles(_)))));
+        if has_tiles {
+            rebuild_page(false);
+        }
+    }
+}
+
+// ---------------- The player ----------------
+
+/// Twice a second while playing: only the bar and the times, nothing that touches covers.
+fn refresh_position() {
+    let Some(w) = win() else { return };
+    let ui = w.global::<Ui>();
+    let (position, duration, buffered, streaming) = player::with(|p| (p.position, p.duration, p.buffered, p.source == player::Source::Streaming));
+    let dur = duration.max(1.0);
+    ui.set_np_position((position / dur) as f32);
+    ui.set_np_loaded(if streaming { (buffered / dur) as f32 } else { 0.0 });
+    ui.set_np_elapsed(ss(&format_time(position)));
+    ui.set_np_remaining(ss(&format!("-{}", format_time((duration - position).max(0.0)))));
+}
+
+fn refresh_player() {
+    let Some(w) = win() else { return };
+    let ui = w.global::<Ui>();
+    struct P {
+        song: Option<SongRef>,
+        from: Option<SongRef>,
+        playing: bool,
+        position: f64,
+        duration: f64,
+        buffered: f64,
+        streaming: bool,
+        source: &'static str,
+        quality: Option<crate::model::StreamQuality>,
+        volume: f64,
+        bit_perfect: bool,
+        shuffle: QueueShuffle,
+        repeat: Repeat,
+        available: bool,
+    }
+    let p = player::with(|p| P {
+        song: p.current().cloned(),
+        from: p.playing_from.clone(),
+        playing: p.playing,
+        position: p.position,
+        duration: p.duration,
+        buffered: p.buffered,
+        streaming: p.source == player::Source::Streaming,
+        source: p.source.label(),
+        quality: p.stream_quality,
+        volume: p.volume,
+        bit_perfect: p.bit_perfect,
+        shuffle: p.shuffle,
+        repeat: p.repeat,
+        available: p.available,
+    });
+    ui.set_player_available(p.available);
+    ui.set_np_playing(p.playing);
+    ui.set_np_shuffle(match p.shuffle {
+        QueueShuffle::Off => 0,
+        QueueShuffle::Shuffle => 1,
+        QueueShuffle::Smart => 2,
+    });
+    ui.set_np_repeat(match p.repeat {
+        Repeat::Off => 0,
+        Repeat::All => 1,
+        Repeat::One => 2,
+    });
+    ui.set_np_volume((p.volume / 100.0) as f32);
+    ui.set_np_bit_perfect(p.bit_perfect);
+    ui.set_np_tools_on(player::with(|p| p.any_tool_on()));
+    let title = player::title();
+    if st(|x| x.np_title != title) {
+        w.set_window_title(ss(&title));
+        st(|x| x.np_title = title);
+    }
+    let dur = p.duration.max(1.0);
+    ui.set_np_position((p.position / dur) as f32);
+    ui.set_np_loaded(if p.streaming { (p.buffered / dur) as f32 } else { 0.0 });
+    ui.set_np_elapsed(ss(&format_time(p.position)));
+    ui.set_np_remaining(ss(&format!("-{}", format_time((p.duration - p.position).max(0.0)))));
+    let Some(s) = p.song else {
+        ui.set_np_has(false);
+        ui.set_np_has_image(false);
+        ui.set_np_has_large(false);
+        return;
+    };
+    ui.set_np_has(true);
+    ui.set_np_title(ss(&s.title));
+    ui.set_np_artist(ss(&s.artist));
+    ui.set_np_album_line(ss(&format!("{} — {}", s.artist, s.album)));
+    ui.set_np_favorite(app::with(|a| a.is_favorite(&s.id)));
+    st(|x| x.np_cover_key = Some(artwork::key_of(&s, 200).trim_end_matches("@200").to_string()));
+    let small = artwork::cover(&s, 200);
+    ui.set_np_has_image(small.is_some());
+    ui.set_np_image(small.unwrap_or_default());
+    let large = if ui.get_nowplaying_open() { artwork::cover(&s, 1000) } else { None };
+    if let Some(img) = &large {
+        // Blurring copies the whole cover, so only when the cover changes.
+        let key = artwork::key_of(&s, 1000);
+        if st(|x| x.np_backdrop_key != key) {
+            ui.set_np_backdrop(blurred(img));
+            st(|x| x.np_backdrop_key = key);
+        }
+    }
+    ui.set_np_has_large(large.is_some());
+    ui.set_np_large(large.unwrap_or_default());
+    // The quality pill: "FLAC · 24/96", colored by quality.
+    let from = p.from.unwrap_or_else(|| s.clone());
+    let (text, color) = quality_pill(&from, p.quality);
+    ui.set_np_quality(ss(&text));
+    ui.set_np_quality_color(color);
+    ui.set_np_source(ss(&format!("{}{}", p.source, if p.bit_perfect { " · Bit-perfect" } else { "" })));
+}
+
+pub fn quality_pill(from: &crate::model::Song, quality: Option<crate::model::StreamQuality>) -> (String, Color) {
+    use crate::model::StreamQuality;
+    let mut text = crate::core::audio_format::codec(&from.suffix, from.bit_depth, from.bit_rate);
+    let converted = quality.is_some_and(|q| q != StreamQuality::Original);
+    if converted {
+        text = format!("MP3 · {}", quality.unwrap().kbps());
+    } else if from.bit_depth > 0 && from.sample_rate > 0 {
+        let khz = from.sample_rate as f64 / 1000.0;
+        let khz = if khz.fract() == 0.0 { format!("{}", khz as i64) } else { format!("{khz}") };
+        text += &format!(" · {}/{}", from.bit_depth, khz);
+    } else if from.bit_rate > 0 {
+        text += &format!(" · {}", from.bit_rate);
+    }
+    let color = if converted {
+        0xff34c759
+    } else if app::App::is_lossless(from) {
+        0xffffcc00
+    } else if (1..=159).contains(&from.bit_rate) {
+        0xffff3b30
+    } else if (160..=255).contains(&from.bit_rate) {
+        0xffff9500
+    } else {
+        0xff34c759
+    };
+    (text, Color::from_argb_encoded(color))
+}
+
+/// A soft, blurred copy of a cover for Now Playing's background (tiny, scaled up smoothly).
+fn blurred(img: &Image) -> Image {
+    let Some(px) = img.to_rgba8() else { return Image::default() };
+    let Some(buf) = image::RgbaImage::from_raw(px.width(), px.height(), px.as_bytes().to_vec()) else { return Image::default() };
+    let small = image::imageops::resize(&buf, 32, 32, image::imageops::FilterType::Triangle);
+    let small = image::imageops::blur(&small, 2.5);
+    Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(small.as_raw(), small.width(), small.height()))
+}
+
+fn show_snack(w: &AppWindow) {
+    let Some(text) = runtime::take_snack() else { return };
+    let ui = w.global::<Ui>();
+    ui.set_snack(ss(&text));
+    ui.set_snack_shown(true);
+    let weak = w.as_weak();
+    st(|s| {
+        s.snack_timer.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(2500), move || {
+            if let Some(w) = weak.upgrade() {
+                w.global::<Ui>().set_snack_shown(false);
+            }
+        })
+    });
+}
+
+// ---------------- Menus ----------------
+
+pub struct MenuItem {
+    label: String,
+    checked: bool,
+    run: Rc<dyn Fn()>,
+}
+
+pub fn item(label: impl Into<String>, run: impl Fn() + 'static) -> MenuItem {
+    MenuItem { label: label.into(), checked: false, run: Rc::new(run) }
+}
+
+pub fn checked(label: impl Into<String>, on: bool, run: impl Fn() + 'static) -> MenuItem {
+    MenuItem { label: label.into(), checked: on, run: Rc::new(run) }
+}
+
+/// The icon beside a menu item, picked by its wording so every menu matches.
+fn menu_icon(label: &str) -> i32 {
+    match label {
+        "Remove from Playlist" => 1,
+        l if l.starts_with("Add to") && l.contains("Playlist") => 2,
+        "Play Next" => 3,
+        "Add to Queue" => 4,
+        l if l.starts_with("Favorite") => 5,
+        l if l.starts_with("Unfavorite") => 6,
+        "Start Radio" => 7,
+        l if l.starts_with("Remove Download") => 9,
+        l if l.starts_with("Download") => 8,
+        "Go to Album" => 10,
+        "Go to Artist" => 11,
+        l if l.starts_with("Sleep") || l.contains("Sleep Timer") => 12,
+        l if l.contains("A–B") || l.contains("Loop") => 13,
+        l if l.starts_with("Shuffle") || l.starts_with("Smart Shuffle") => 20,
+        _ => 0,
+    }
+}
+
+pub fn open_menu(x: f32, y: f32, items: Vec<MenuItem>) {
+    let Some(w) = win() else { return };
+    if items.is_empty() {
+        return;
+    }
+    let entries: Vec<MenuEntry> = items
+        .iter()
+        .map(|m| MenuEntry { label: ss(&m.label), icon: menu_icon(&m.label), action: SharedString::default(), checked: m.checked })
+        .collect();
+    st(|s| s.menu = items.into_iter().map(|m| m.run).collect());
+    let ui = w.global::<Ui>();
+    ui.set_menu_entries(ModelRc::new(VecModel::from(entries)));
+    ui.set_menu_x(x);
+    ui.set_menu_y(y);
+    ui.set_menu_open(true);
+}
+
+fn menu_picked(i: usize) {
+    let run = st(|s| s.menu.get(i).cloned());
+    st(|s| s.menu.clear());
+    if let Some(f) = run {
+        f();
+    }
+}
+
+fn pid_for_groups(pid: Option<&str>) -> Option<String> {
+    pid.filter(|p| *p != FAVORITES).map(str::to_string)
+}
+
+/// A song's menu: the same everywhere (and as on the phones).
+pub fn song_menu(s: SongRef, playlist_id: Option<String>, on_album_page: bool) -> Vec<MenuItem> {
+    let mut m = Vec::new();
+    let gid = pid_for_groups(playlist_id.as_deref());
+    if let Some(pid) = playlist_id.clone().filter(|p| p != FAVORITES) {
+        let id = s.id.clone();
+        m.push(item("Remove from Playlist", move || app::with_mut(|a| a.remove_from_playlist(&pid, &HashSet::from([id.clone()])))));
+    }
+    let label = if playlist_id.is_none() || playlist_id.as_deref() == Some(FAVORITES) { "Add to Playlist…" } else { "Add to Another Playlist…" };
+    let x = s.clone();
+    m.push(item(label, move || dialogs::add_to_playlist(vec![x.clone()])));
+    let (x, g) = (s.clone(), gid.clone());
+    m.push(item("Play Next", move || player::play_next(app::with(|a| a.with_group(&x, g.as_deref())))));
+    let (x, g) = (s.clone(), gid.clone());
+    m.push(item("Add to Queue", move || player::add_to_queue(app::with(|a| a.with_group(&x, g.as_deref())))));
+    let fav = app::with(|a| a.is_favorite(&s.id));
+    let x = s.clone();
+    m.push(item(if fav { "Unfavorite" } else { "Favorite" }, move || app::with_mut(|a| a.toggle_favorite(&x))));
+    let x = s.clone();
+    m.push(item("Start Radio", move || downloads::radio(x.clone())));
+    let (server, has_copy) = app::with(|a| (a.server_song(&s), a.server_copy_of_local.contains_key(&s.id)));
+    if !s.is_local() || has_copy {
+        let downloaded = server.as_ref().is_some_and(|x| downloads::is_downloaded(&x.id));
+        let x = s.clone();
+        if downloaded {
+            m.push(item("Remove Download", move || downloads::remove(&[x.clone()])));
+        } else if !s.is_local() {
+            m.push(item("Download", move || downloads::download(&[x.clone()])));
+        }
+    }
+    if !on_album_page {
+        let id = s.album_id.clone();
+        m.push(item("Go to Album", move || open(Route::Album(id.clone()))));
+    }
+    let name = s.library_artist().to_string();
+    m.push(item("Go to Artist", move || open(Route::Artist(name.clone()))));
+    m
+}
+
+/// The menu for a whole list (album, playlist, artist).
+pub fn list_menu(songs: Vec<SongRef>, except_playlist: Option<String>) -> Vec<MenuItem> {
+    let mut m = Vec::new();
+    let _ = except_playlist;
+    let x = songs.clone();
+    m.push(item("Add to Playlist…", move || dialogs::add_to_playlist(x.clone())));
+    let x = songs.clone();
+    m.push(item("Play Next", move || player::play_next(x.clone())));
+    let x = songs.clone();
+    m.push(item("Add to Queue", move || player::add_to_queue(x.clone())));
+    if !songs.is_empty() {
+        let seed = songs[rand::random_range(0..songs.len())].clone();
+        m.push(item("Start Radio", move || downloads::radio(seed.clone())));
+    }
+    if songs.iter().any(|s| !s.is_local()) {
+        let x = songs.clone();
+        m.push(item("Download", move || downloads::download(&x)));
+    }
+    m
+}
+
+/// Sleep timer and A–B loop, in the player's menu.
+fn player_tools() -> Vec<MenuItem> {
+    let mut m = Vec::new();
+    let (on, loop_a, loop_b) = player::with(|p| (p.sleep_at.is_some() || p.sleep_at_end_of_song, p.loop_a, p.loop_b));
+    if on {
+        m.push(item("Turn Off Sleep Timer", || {
+            player::cancel_sleep();
+            runtime::snack("Sleep timer off");
+        }));
+    }
+    for minutes in [15i64, 30, 45, 60, 90] {
+        let label = match minutes {
+            60 => "Sleep in 1 hour".to_string(),
+            90 => "Sleep in 1½ hours".to_string(),
+            n => format!("Sleep in {n} minutes"),
+        };
+        m.push(item(label, move || {
+            player::sleep(minutes);
+            runtime::snack(format!("Music will stop in {minutes} minutes"));
+        }));
+    }
+    m.push(item("Sleep at End of Song", || {
+        player::sleep_at_end_of_song();
+        runtime::snack("Music will stop after this song");
+    }));
+    let label = match (loop_a, loop_b) {
+        (None, _) => "Loop from Here (A–B)",
+        (Some(_), None) => "End Loop Here",
+        _ => "Turn Off Loop",
+    };
+    m.push(item(label, player::set_loop_point));
+    if loop_a.is_some() && loop_b.is_none() {
+        m.push(item("Cancel Loop", player::clear_loop));
+    }
+    m
+}
+
+fn shuffle_menu(x: f32, y: f32) {
+    let (songs, pid) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone()));
+    let p2 = pid.clone();
+    let s2 = songs.clone();
+    open_menu(
+        x,
+        y,
+        vec![
+            item("Shuffle", move || player::shuffle_play(songs.clone(), Some(false), pid.clone())),
+            item("Smart Shuffle (artists spread out)", move || player::shuffle_play(s2.clone(), Some(true), p2.clone())),
+        ],
+    );
+}
+
+// ---------------- Rows ----------------
+
+fn row(i: i32) -> Option<Row> {
+    st(|s| s.model.row(i.max(0) as usize))
+}
+
+fn row_pressed(i: i32, _ctrl: bool, shift: bool) {
+    let Some(Row::Song { song, pos, .. }) = row(i) else { return };
+    if !st(|s| s.page.selectable) {
+        return;
+    }
+    // Like the phones' selection mode: each click adds a song (in the order they should play,
+    // which is the order they link in) or takes it out. Shift+click adds everything between.
+    st(|s| {
+        if shift && s.anchor.is_some() {
+            let a = s.anchor.unwrap();
+            let (lo, hi) = if a <= pos { (a, pos) } else { (pos, a) };
+            for k in lo..=hi {
+                if let Some(x) = s.page.songs.get(k) {
+                    if !s.selection.contains(&x.id) {
+                        s.selection.push(x.id.clone());
+                    }
+                }
+            }
+        } else if let Some(at) = s.selection.iter().position(|x| *x == song.id) {
+            s.selection.remove(at);
+        } else {
+            s.selection.push(song.id.clone());
+            s.anchor = Some(pos);
+        }
+    });
+    refresh_context();
+}
+
+fn row_activated(i: i32) {
+    let Some(r) = row(i) else { return };
+    match r {
+        Row::Song { pos, song, .. } => {
+            st(|s| {
+                s.selection.clear();
+                s.anchor = None;
+            });
+            let (songs, pid, single) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone(), s.stack.last() == Some(&Route::Duplicates)));
+            if single {
+                player::play(vec![song], 0, None);
+            } else {
+                player::play(songs, pos, pid);
+            }
+            refresh_context();
+        }
+        Row::Artist(a) => open(Route::Artist(a.name.clone())),
+        Row::Link { open: r, .. } => open(r),
+        Row::Heading { key, .. } => {
+            let text = st(|s| {
+                let c = &mut s.filters.linked_collapsed;
+                if !c.remove(&key) {
+                    c.insert(key);
+                }
+                c.iter().cloned().collect::<Vec<_>>().join("\n")
+            });
+            store::prefs::set_string("linkedCollapsed", Some(&text));
+            rebuild_page(false);
+        }
+        Row::GroupSong { i, songs, playlist, .. } => player::play(songs, i, playlist),
+        Row::Plain { kind: pages::kind::ADD_MUSIC, .. } => {
+            if let Some(pid) = st(|s| s.page.playlist_id.clone()) {
+                dialogs::add_music(pid);
+            }
+        }
+        Row::StatEntry { open: r, .. } => open(Route::StatsDetail(r)),
+        Row::PlayRow { song: Some(s), .. } => player::play(vec![s], 0, None),
+        _ => {}
+    }
+}
+
+fn row_menu(i: i32, x: f32, y: f32) {
+    let Some(r) = row(i) else { return };
+    let items = match r {
+        Row::Song { song, track, .. } => {
+            let pid = st(|s| s.page.playlist_id.clone());
+            song_menu(song, pid, track)
+        }
+        Row::Artist(a) => {
+            let mut m = list_menu(a.songs.clone(), None);
+            let fav = app::with(|x| x.is_favorite_artist(&a.name));
+            let name = a.name.clone();
+            m.push(item(if fav { "Unfavorite Artist" } else { "Favorite Artist" }, move || app::with_mut(|x| x.toggle_favorite_artist(&name))));
+            m
+        }
+        Row::Link { songs, open: Route::Album(id), .. } => album_menu(songs, id),
+        Row::Link { songs, .. } => list_menu(songs, None),
+        Row::PlayRow { song: Some(s), .. } => song_menu(s, None, false),
+        _ => return,
+    };
+    open_menu(x, y, items);
+}
+
+fn album_menu(songs: Vec<SongRef>, id: String) -> Vec<MenuItem> {
+    let mut m = list_menu(songs, None);
+    let fav = app::with(|a| a.is_favorite_album(&id));
+    m.push(item(if fav { "Unfavorite Album" } else { "Favorite Album" }, move || app::with_mut(|a| a.toggle_favorite_album(&id))));
+    m
+}
+
+fn row_button(i: i32, what: &str, x: f32, y: f32) {
+    let Some(r) = row(i) else { return };
+    match (r, what) {
+        (Row::GroupTop { group, playlist, .. }, "color") => dialogs::group_color(group, playlist),
+        (Row::GroupTop { group, playlist, .. }, "unlink") => app::with_mut(|a| a.unlink(&group, playlist.as_deref())),
+        (Row::GroupSong { group, playlist, i, .. }, "up") if i > 0 => app::with_mut(|a| a.move_in_group(&group, i, i - 1, playlist.as_deref())),
+        (Row::GroupSong { group, playlist, i, n, .. }, "down") if i + 1 < n => app::with_mut(|a| a.move_in_group(&group, i, i + 1, playlist.as_deref())),
+        (Row::Entity { .. }, "open") => stats::open_entity(),
+        _ => {
+            let _ = (x, y);
+        }
+    }
+}
+
+/// A song was dragged by [delta] rows: its linked block moves as one, past whole blocks.
+fn row_moved(i: i32, delta: i32) {
+    if delta == 0 {
+        return;
+    }
+    let Some(Row::Song { song, .. }) = row(i) else { return };
+    let (songs, pid, reorder) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone(), s.page.reorder));
+    let Some(pid) = pid.filter(|_| reorder) else { return };
+    let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
+    let Some(from) = ids.iter().position(|x| *x == song.id) else { return };
+    let to = (from as i64 + delta as i64).clamp(0, ids.len() as i64 - 1) as usize;
+    let target = ids[to].clone();
+    let gid = pid_for_groups(Some(&pid));
+    let order = app::with(|a| {
+        let group_of = |id: &str| a.group(id, gid.as_deref()).map(|g| g.id.clone());
+        crate::core::linked::move_block(&ids, &song.id, &target, &group_of)
+    });
+    if order != ids {
+        app::with_mut(|a| a.set_list_order(&pid, order));
+    }
+}
+
+fn tile_clicked(i: i32, t: i32) {
+    let Some(tile) = row(i).and_then(|r| pages::tile_at(&r, t as usize)) else { return };
+    open(tile.open);
+}
+
+fn tile_menu(i: i32, t: i32, x: f32, y: f32) {
+    let Some(tile) = row(i).and_then(|r| pages::tile_at(&r, t as usize)) else { return };
+    let items = match tile.album_id {
+        Some(id) => album_menu(tile.songs, id),
+        None => list_menu(tile.songs, None),
+    };
+    open_menu(x, y, items);
+}
+
+// ---------------- Header actions ----------------
+
+fn header_action(id: &str, x: f32, y: f32) {
+    if let Some(f) = st(|s| s.actions.get(id).cloned()) {
+        f(x, y);
+        return;
+    }
+    let route = st(|s| s.stack.last().cloned().unwrap_or(Route::Recent));
+    match id {
+        "sort" => open_menu(
+            x,
+            y,
+            pages::song_sorts()
+                .into_iter()
+                .map(|o: SongSort| {
+                    let on = app::with(|a| a.song_sort == o);
+                    checked(o.label(), on, move || app::with_mut(|a| a.change_song_sort(o)))
+                })
+                .collect(),
+        ),
+        "albumsort" => open_menu(
+            x,
+            y,
+            pages::album_sorts()
+                .into_iter()
+                .map(|o: AlbumSort| {
+                    let on = app::with(|a| a.album_sort == o);
+                    checked(o.label(), on, move || app::with_mut(|a| a.change_album_sort(o)))
+                })
+                .collect(),
+        ),
+        "favorites" => {
+            st(|s| s.filters.songs_favorites = !s.filters.songs_favorites);
+            rebuild_page(false);
+        }
+        "albumfavorites" => {
+            st(|s| s.filters.albums_favorites = !s.filters.albums_favorites);
+            rebuild_page(false);
+        }
+        "artistfavorites" => {
+            st(|s| s.filters.artists_favorites = !s.filters.artists_favorites);
+            rebuild_page(false);
+        }
+        "artist" => {
+            if st(|s| s.filters.songs_artist.take().is_some()) {
+                rebuild_page(false);
+            } else {
+                dialogs::pick_artist();
+            }
+        }
+        "where" => {
+            let current = st(|s| s.filters.songs_where);
+            open_menu(
+                x,
+                y,
+                pages::WHERE
+                    .iter()
+                    .enumerate()
+                    .map(|(i, label)| {
+                        checked(*label, i == current, move || {
+                            st(|s| s.filters.songs_where = i);
+                            rebuild_page(false);
+                        })
+                    })
+                    .collect(),
+            )
+        }
+        "more" => {
+            let (songs, pid) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone()));
+            open_menu(x, y, list_menu(songs, pid));
+        }
+        "download" => {
+            let songs = st(|s| s.page.songs.clone());
+            downloads::download(&songs);
+        }
+        "edit" => {
+            if let Route::Playlist(id) = route {
+                dialogs::edit_playlist(id);
+            }
+        }
+        "delete" => {
+            if let Route::Playlist(id) = route {
+                dialogs::delete_playlist(id);
+            }
+        }
+        // Selection bar
+        "sel-link" => selection_link(),
+        "sel-next" => {
+            let picked = selected_songs();
+            clear_selection();
+            player::play_next(picked);
+        }
+        "sel-add" => {
+            let picked = selected_songs();
+            clear_selection();
+            dialogs::add_to_playlist(picked);
+        }
+        "sel-fav" => {
+            let picked = selected_songs();
+            clear_selection();
+            app::with_mut(|a| a.set_favorite(&picked, true));
+        }
+        "sel-remove" => {
+            let picked: HashSet<String> = selected_songs().iter().map(|s| s.id.clone()).collect();
+            let pid = st(|s| s.page.playlist_id.clone());
+            clear_selection();
+            if let Some(pid) = pid.filter(|p| p != FAVORITES) {
+                app::with_mut(|a| a.remove_from_playlist(&pid, &picked));
+            }
+        }
+        other => {
+            settings::action(other, x, y);
+        }
+    }
+}
+
+fn hero_favorite() {
+    let route = st(|s| s.stack.last().cloned());
+    match route {
+        Some(Route::Album(id)) => app::with_mut(|a| a.toggle_favorite_album(&id)),
+        Some(Route::Artist(name)) => app::with_mut(|a| a.toggle_favorite_artist(&name)),
+        Some(Route::Playlist(id)) => app::with_mut(|a| a.toggle_favorite_playlist(&id)),
+        _ => {}
+    }
+}
+
+// ---------------- Selection ----------------
+
+fn selected_songs() -> Vec<SongRef> {
+    st(|s| {
+        let by_id: HashMap<&str, &SongRef> = s.page.songs.iter().map(|x| (x.id.as_str(), x)).collect();
+        s.selection.iter().filter_map(|id| by_id.get(id.as_str()).map(|x| (*x).clone())).collect()
+    })
+}
+
+fn clear_selection() {
+    st(|s| {
+        s.selection.clear();
+        s.anchor = None;
+    });
+    refresh_context();
+}
+
+fn selection_link() {
+    let picked: Vec<String> = selected_songs().iter().map(|s| s.id.clone()).collect();
+    let pid = st(|s| s.page.playlist_id.clone());
+    clear_selection();
+    app::with_mut(|a| a.link(&picked, pid_for_groups(pid.as_deref()).as_deref()));
+}
+
+fn refresh_selection_bar() {
+    let Some(w) = win() else { return };
+    let ui = w.global::<Ui>();
+    let n = st(|s| s.selection.len());
+    ui.set_selection_count(n as i32);
+    if n == 0 {
+        return;
+    }
+    let pid = st(|s| s.page.playlist_id.clone());
+    let in_playlist = pid.as_deref().is_some_and(|p| p != FAVORITES);
+    ui.set_selection_title(ss(&format!("{} selected", if n == 1 { "1 song".to_string() } else { format!("{n} songs") })));
+    ui.set_selection_note(ss(if n < 2 { "Click more songs, in the order they should play, to link them." } else { "They'll link in the order you picked them." }));
+    let mut actions = vec![
+        action("sel-link", if in_playlist { "Link in Playlist" } else { "Link" }, 15, false, false, n >= 2),
+        action("sel-next", "Play Next", 3, false, false, true),
+        action("sel-add", "Add to Playlist…", 2, false, false, true),
+        action("sel-fav", "Favorite", 5, false, false, true),
+    ];
+    if in_playlist {
+        actions.push(action("sel-remove", "Remove", 1, false, false, true));
+    }
+    ui.set_selection_actions(ModelRc::new(VecModel::from(actions)));
+}
+
+// ---------------- Keys ----------------
+
+fn key(text: &str, ctrl: bool, _shift: bool) -> bool {
+    let Some(w) = win() else { return false };
+    let ui = w.global::<Ui>();
+    match text {
+        " " if !ctrl => {
+            player::toggle();
+            true
+        }
+        "f" | "F" if ctrl => {
+            ui.set_search_focus_serial(ui.get_search_focus_serial() + 1);
+            true
+        }
+        "\u{1b}" => {
+            if ui.get_menu_open() {
+                ui.set_menu_open(false);
+            } else if ui.get_nowplaying_open() {
+                ui.set_nowplaying_open(false);
+            } else if st(|s| !s.selection.is_empty()) {
+                clear_selection();
+            } else {
+                return false;
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+// ---------------- Wiring ----------------
+
+fn wire(w: &AppWindow) {
+    let ui = w.global::<Ui>();
+    ui.on_navigate(|key| {
+        let r = Route::from_key(&key);
+        root(r);
+    });
+    ui.on_back(back);
+    ui.on_search_edited(|t| {
+        st(|s| s.search = t.to_string());
+        if t.trim().is_empty() {
+            return;
+        }
+        let on_search = st(|s| s.stack.last() == Some(&Route::Search));
+        if on_search {
+            rebuild_page(false);
+        } else {
+            root(Route::Search);
+        }
+    });
+    ui.on_search_cleared(|| {
+        st(|s| s.search.clear());
+        root(Route::Recent);
+    });
+    ui.on_page_width_changed(page_width_changed);
+    ui.on_page_top_row(|i| {
+        let letter = st(|s| s.model.letter_at(i.max(0) as usize)).unwrap_or_default();
+        if let Some(w) = win() {
+            let ui = w.global::<Ui>();
+            if ui.get_sticky_letter().as_str() != letter {
+                ui.set_sticky_letter(ss(&letter));
+            }
+        }
+    });
+    ui.on_turn_off_offline(|| offline::change_manual(false));
+    ui.on_new_playlist(dialogs::new_playlist);
+    ui.on_hero_subtitle_clicked(|| {
+        if let Some(Route::Album(id)) = st(|s| s.stack.last().cloned()) {
+            if let Some(artist) = app::with(|a| a.albums_by_id.get(&id).map(|al| al.artist.clone())) {
+                open(Route::Artist(artist));
+            }
+        }
+    });
+    ui.on_hero_favorite_clicked(hero_favorite);
+    ui.on_play_all(|| {
+        let (songs, pid) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone()));
+        player::play(songs, 0, pid);
+    });
+    ui.on_shuffle_all(|| {
+        let (songs, pid) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone()));
+        player::shuffle_play(songs, None, pid);
+    });
+    ui.on_shuffle_options(shuffle_menu);
+    ui.on_action(|id, x, y| header_action(&id, x, y));
+    ui.on_row_pressed(row_pressed);
+    ui.on_row_activated(row_activated);
+    ui.on_row_menu(row_menu);
+    ui.on_row_button(|i, what, x, y| row_button(i, &what, x, y));
+    ui.on_row_moved(row_moved);
+    ui.on_tile_clicked(tile_clicked);
+    ui.on_tile_menu(tile_menu);
+    ui.on_selection_cleared(clear_selection);
+    ui.on_menu_picked(|i| menu_picked(i.max(0) as usize));
+
+    ui.on_toggle_play(player::toggle);
+    ui.on_next(player::next);
+    ui.on_previous(player::previous);
+    ui.on_seek(|f| {
+        let d = player::with(|p| p.duration);
+        player::seek(f as f64 * d);
+    });
+    ui.on_volume(|v| player::change_volume(v as f64 * 100.0));
+    ui.on_volume_done(player::save_volume);
+    ui.on_toggle_shuffle(|| {
+        let (now, smart) = (player::with(|p| p.shuffle), app::with(|a| a.smart_shuffle));
+        player::change_shuffle(if now == QueueShuffle::Off {
+            if smart {
+                QueueShuffle::Smart
+            } else {
+                QueueShuffle::Shuffle
+            }
+        } else {
+            QueueShuffle::Off
+        });
+    });
+    ui.on_cycle_repeat(player::cycle_repeat);
+    ui.on_toggle_favorite(|| {
+        if let Some(s) = player::with(|p| p.current().cloned()) {
+            app::with_mut(|a| a.toggle_favorite(&s));
+        }
+    });
+    ui.on_player_menu(|x, y| {
+        let Some(s) = player::with(|p| p.current().cloned()) else { return };
+        let pid = player::with(|p| p.playlist_id.clone());
+        let mut m = song_menu(s, pid, false);
+        m.extend(player_tools());
+        open_menu(x, y, m);
+    });
+    ui.on_open_album(|| {
+        if let Some(s) = player::with(|p| p.current().cloned()) {
+            open(Route::Album(s.album_id.clone()));
+        }
+    });
+    ui.on_toggle_upnext(|| {
+        let Some(w) = win() else { return };
+        let ui = w.global::<Ui>();
+        let on = !ui.get_upnext_open();
+        ui.set_upnext_open(on);
+        store::prefs::set_bool("showUpNext", on);
+    });
+    ui.on_quality_details(dialogs::quality);
+    ui.on_open_now_playing(|| {
+        if let Some(w) = win() {
+            w.global::<Ui>().set_nowplaying_open(true);
+        }
+        refresh_player();
+    });
+    w.on_key(|t, c, s| key(&t, c, s));
+}
+

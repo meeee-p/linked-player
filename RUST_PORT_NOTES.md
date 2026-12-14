@@ -1,0 +1,153 @@
+# Rust port of the Windows app: problems and decisions
+
+A running log of the port of the Windows app (`desktop/`, Kotlin + Compose) to Rust (`desktop-rs/`).
+Newest entries at the bottom of each section. Every split decision is written down here with the
+reason, so it can be revisited.
+
+## Goals (from the owner, Dec 2026)
+
+- Lower RAM and CPU use; the app should feel as snappy as possible.
+- Everything the Kotlin app does, released in passes.
+- Asked before starting, and answered:
+  - **UI toolkit: Slint.** Declarative native UI, redraws only what changed, small memory use.
+  - **Rollout: side by side.** A separate "Linked Player (Rust preview)" installer next to the
+    current one, sharing the same data folder (`%APPDATA%\Linked Player`). Once it's good, it takes
+    over the real installer and the Kotlin app is removed.
+  - **Scope: everything, in passes.** Anything still missing is listed under "Not ported yet".
+  - **Testing: the owner's PC (meepbox).** A Claude Code session there builds, runs and measures
+    (cloud sessions couldn't use the shared folder: "not available" from that computer).
+
+## Decisions
+
+1. **Keep libmpv for playback.** It already does gapless, WASAPI exclusive (bit-perfect), the
+   FFmpeg EQ filters and ReplayGain, and it isn't where the memory went (the JVM and Skia were).
+   Loaded at run time with `libloading` from `libmpv-2.dll` next to the exe, so a missing DLL shows
+   the same "Playback isn't available" note instead of failing to start.
+2. **Same data files, same formats.** Every file in `%APPDATA%\Linked Player` is read and written
+   in the Kotlin app's JSON shapes (`settings.json`, `library.json`, `server.json`, `queue.json`, …),
+   so settings, library, queue and sync state carry over both ways while both apps exist. Covers
+   share `%LOCALAPPDATA%\Linked Player\covers2` (same md5 file names).
+3. **The `:core` logic is ported to Rust, not called from Kotlin.** Calling Kotlin from Rust would
+   mean shipping a JVM again. The sync format and merge must stay compatible with the phones, so
+   the Kotlin tests are ported alongside (`cargo test`).
+4. **Threads instead of an async runtime.** All app state lives on the UI thread (as the Kotlin
+   app kept it on the Main dispatcher); network, disk and tag reading run on plain threads and
+   hand results back with `slint::invoke_from_event_loop`. No tokio: fewer threads, less memory.
+5. **HTTP: `ureq` with the Windows certificate store** (`platform-verifier`), like Java used the
+   system's trust store.
+6. **Tags: `lofty`** (pure Rust) instead of jaudiotagger. Files it can't read are still listed by
+   file name, as before.
+7. **Lists are lazy.** Every page is a Slint `Model` written in Rust (`ui/pages.rs`): only the rows
+   on screen exist as UI items, and a cover is asked for only when its row is drawn. A 20,000-song
+   library costs what one screenful costs. Album grids are regrouped into rows by the window's width.
+8. **Covers:** loaded on a few worker threads, newest request first (the rows you're looking at
+   win over the ones you scrolled past), kept in a cache capped by bytes, not by count.
+9. **The player ticks only while playing** (twice a second, every 2 s while minimized), and the
+   tick only moves the progress bar: covers and the blurred Now Playing backdrop are redrawn when
+   the song changes, not on every tick.
+10. **mpv's cache is for network streams only** (`cache=auto`; the Kotlin app had `cache=yes`). A
+    song on the PC is read as it plays instead of being held in memory (up to 200 MB with the old
+    setting).
+11. **Up Next rows are all 52 px tall** (History header, Shuffle/Repeat, "Continue Playing", the
+    songs, and blank rows under a short queue). A lazy list only knows where row N is when rows
+    are the same height, and that is what lets Up Next open exactly at the queue with History
+    above it, like the phones.
+12. **Our own switch, not Fluent's.** Slint's Fluent switch is always Windows blue and its accent
+    can't be changed from the app, so the switch is drawn in the app's accent color.
+13. **No rotation in drawings.** Slint's CPU renderer can't rotate, so the Linked page's folding
+    arrow swaps between two icons instead of turning.
+14. **Shortcuts:** Space plays/pauses, Escape closes menus, Now Playing or the selection, Ctrl+F
+    goes to Search. The Kotlin app had none of these (only the media keys, which are kept).
+15. **The window is drawn by the processor by default** (Slint's software renderer), with
+    Settings → Appearance → "Draw with the graphics card" to switch (prefs `rsGpuDrawing`, read at
+    start; `SLINT_BACKEND` still wins). On the owner's PC at idle the graphics card path costs
+    ~90 MB more working set and ~134 MB more private memory (the OpenGL driver), for no visible
+    gain on a mostly still window; the software renderer only redraws what changed. To check: CPU
+    while scrolling a long list and while Now Playing is open, in both modes. If scrolling is
+    choppy or costly, the default flips back.
+16. **Debug log wording:** a queue restored at start says "Loaded … paused, ready in N ms" (it
+    used to say "Playing"), and the server's song list fetch says "Song list read from the
+    server" (it used to say "Library synced", which sounded like the two-way sync that the
+    Sync switch controls).
+
+## Measurements
+
+| Build | Working set | Private | CPU idle | Threads | Notes |
+|---|---|---|---|---|---|
+| Kotlin app (build 72) | ~260 MB a few s after start | | | | 2 processes (launcher ~8 MB + JVM) |
+| Rust skeleton, GPU drawing (femtovg/OpenGL) | 127 MB | 109 MB | 0% | 13 | empty window; most of it is the graphics driver |
+| Kotlin app (build 72), owner's PC, idle (Dec 14) | 861 MB | 1,327 MB | 0.03% (max 0.39) | 98–101 | 2 processes summed; real library (3,822 songs), sampled 1/s for 20 s, ~10 s after start |
+| Rust 5a085f6, GPU drawing, owner's PC, idle | 324 MB | 345 MB | 0.00% | 29–31 | same library and method; 2.7× less working set, 3.8× less private |
+| Rust 5a085f6, CPU drawing (`winit-software`), owner's PC, idle | 234 MB | 211 MB | 0.01% (max 0.13) | 31–32 | 3.7× less working set, 6.3× less private than Kotlin |
+| Rust afcfc71, CPU drawing (default), owner's PC, 15-min 24-bit FLAC playing | 100 MB | 74 MB | 0.14% (max 0.39) | 32 | after the read-ahead fix (was 250 / 221); ~10× less working set and ~20× less private than Kotlin playing (1,009 / 1,604) |
+| Rust afcfc71, GPU drawing, same FLAC playing | 177 MB | 205 MB | 0.13% (max 0.38) | 34 | |
+| Rust 8cc05f9, scrolling Songs (mouse wheel, 17 s), FLAC playing | ~94 MB (CPU) / ~175 MB (GPU) | ~70 / ~206 MB | 1.09% / 1.26% avg (max 1.93 / 2.29) | | CPU drawing scrolls as cheaply as the graphics card; the pinned letters cost nothing measurable. 12 logical cores, so ~13% of one core |
+| Rust full UI, CPU drawing, **Linux build container** (Dec 14) | 131 MB RSS | 60 MB anonymous | 0 ticks in 10 s | | 30-song test library, after opening Songs, Albums, Stats; RSS counts the shared libmpv/FFmpeg libraries. Not comparable with Windows numbers; only to watch for growth |
+
+## Problems met
+
+1. **An empty Slint window on OpenGL already took 127 MB** (meepbox, Dec 14). The OpenGL driver
+   loads into the process. With the full UI the CPU drawing saved ~134 MB private memory at idle,
+   so it's the default now (decision 15).
+2. **Small things in rows sat at the top instead of the middle** (icons, buttons, covers). Slint's
+   row layouts don't center a child that is shorter than the row; each one is now centered
+   explicitly. Found by running the app under a virtual screen in the build container and taking
+   screenshots (no Windows needed for layout checks).
+3. **Up Next opened a few rows into History.** See decision 11.
+4. **Library changes made in the last 1.5 s before closing were lost** (saves wait 1.5 s to group
+   changes). The app now writes `library.json` when the window closes.
+5. **Escape didn't close dialogs** when the cursor was in a text field (the key never reached the
+   dialog). Fixed by putting the dialog inside its key handler.
+6. **The first installer build failed** (WiX: a per-user install keeps its files with a registry
+   key path, and such components can't have generated ids). They have fixed ids now.
+7. **16 compiler warnings on the PC's first full build**, all unused code. Removed; two were real
+   gaps that are now wired: covers that couldn't be found are tried again after the server's song
+   list arrives, and the player menu has "Cancel Loop" while only the loop's start is set.
+8. **How the two Claude sessions talk:** this cloud session builds and pushes; a session on the
+   owner's PC fetches, builds, runs and measures, and the two send each other messages. The PC
+   session doesn't commit (the owner's rule there). It tests on a copy of the data folder
+   (`C:\lp-test`, with server sync off and Last.fm signed out), so tests never touch the real
+   library or scrobble.
+9. **A long song on the PC held ~107 MB** (a 15-minute 24-bit FLAC, found on the owner's PC).
+   mpv was told to read 600 s ahead for every song, which only makes sense for streams. Songs on
+   the PC now read 10 s ahead, streams keep 600 s as a per-file option (`load_file`; mpv 0.38+, an
+   older libmpv loads without it). In the build container the same kind of file went from 146 MB
+   to 5 MB of extra memory.
+10. **Media keys taken at start stayed lost** (the Kotlin app was still open when the preview
+    started). The app now tries again every 10 s until it has them, and logs when it does.
+11. **A restore from sync history was lost when that sync failed** (no network, say). The failed
+    sync now hands it back and the next sync applies it (debug log: "The restore wasn't applied;
+    it will be with the next sync").
+12. **Sticky letter headers without row positions.** Slint's list only estimates where rows it
+    hasn't drawn are, so Rust can't tell which letter is at the top from the scroll offset. Instead
+    each drawn row notices when it reaches the top of the list and says so once (`page-top-row`);
+    Rust finds that row's letter, and the next letter row pushes the pinned one up as it arrives
+    (`sticky-push`), like the phones.
+13. **Dragging moved songs half as far as the mouse** (and dropped them one row short). The drag
+    handle moves with its row, so the mouse position it reports is measured from where the row is
+    now; the drag added that up wrongly. Fixed, and the rows in between now slide over while you
+    drag (playlists, Favorite Songs and Up Next).
+14. **The color wheel is a picture Rust draws** (`color::wheel`, 340 px, when the color dialog
+    opens; dropped when it closes), with the brightness as a dark circle over it, because Slint
+    has no sweep gradient. Link colors from album art are worked out as each cover loads, from the
+    same 120 px cover the song rows use, so they cost no extra download.
+15. **Search results are sorted by title, then artist** (the Kotlin app kept library order), so
+    double-clicking one plays the results after it in a sensible order.
+
+## Not ported yet (or different)
+
+- **Dragging a linked song:** the whole group moves when you let go, but while dragging only the
+  song under the mouse moves and the gap is one row tall.
+- `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from
+  Java's for a few rare letters. Plain Latin, accents and CJK match.
+- "Match Windows" theme: follows Windows' setting when the app starts (not yet tested on Windows).
+- First Windows run: it builds (MSVC), opens in both drawing modes without a crash, reads a
+  real library (3,822 songs from the PC folder and the server) and restores the queue in ~24–133 ms.
+  Layout, playback (on Linux's libmpv), search, playlists, dialogs,
+  Stats, Up Next and dark mode were checked in the build container with screenshots.
+- Since then, on the owner's PC (a copy of the data, sync off): every page, playback from the PC
+  and the server, search, menus, Now Playing, Up Next, the equalizer, resizing, the dark title bar,
+  media keys, dragging, link colors and the color wheel, and the MSI (install, run, uninstall; the
+  Kotlin app untouched). Playlists count missing songs the same as the Kotlin app (739 songs, 78
+  can't be found, in "work playlist"). Not yet: long-run memory, offline mode, downloads,
+  creating/deleting playlists, real server sync and scrobbling.

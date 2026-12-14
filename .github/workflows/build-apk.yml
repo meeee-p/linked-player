@@ -22,6 +22,7 @@ jobs:
       watch: ${{ steps.check.outputs.watch }}
       ios: ${{ steps.check.outputs.ios }}
       windows: ${{ steps.check.outputs.windows }}
+      windows_rs: ${{ steps.check.outputs.windows_rs }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,7 +32,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          all() { for app in phone watch ios windows; do echo "$app=true" >> "$GITHUB_OUTPUT"; done; }
+          all() { for app in phone watch ios windows windows_rs; do echo "$app=true" >> "$GITHUB_OUTPUT"; done; }
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then all; exit 0; fi
           from="${BASE:-$BEFORE}"
           # A new branch or an unknown starting point: build everything to be safe.
@@ -45,6 +46,8 @@ jobs:
           if has "$setup|^wear/|^shared/"; then echo "watch=true"; else echo "watch=false"; fi >> "$GITHUB_OUTPUT"
           if has "$setup|^ios/"; then echo "ios=true"; else echo "ios=false"; fi >> "$GITHUB_OUTPUT"
           if has "$setup|^desktop/"; then echo "windows=true"; else echo "windows=false"; fi >> "$GITHUB_OUTPUT"
+          # The Rust preview of the Windows app uses none of the Kotlin code, only its own folder.
+          if has '^desktop-rs/|^\.github/'; then echo "windows_rs=true"; else echo "windows_rs=false"; fi >> "$GITHUB_OUTPUT"
 
   # The phone and/or watch app (whichever changed): unit tests first (a broken linked shuffle, file
   # names, stats… stops the release), then the signed release APKs.
@@ -168,15 +171,69 @@ jobs:
           name: windows-release
           path: LinkedPlayer-Windows.msi
 
+  # The Rust preview of the Windows app (desktop-rs/, see RUST_PORT_NOTES.md): its tests, the
+  # release exe, and a per-user MSI "Linked Player (Rust preview)" that installs beside the Kotlin
+  # app (its own folder and upgrade code; both read the same %APPDATA%\Linked Player).
+  windows-rs:
+    needs: changes
+    if: needs.changes.outputs.windows_rs == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop-rs
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable && cargo --version
+      - name: Cache Rust builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop-rs/target
+          key: rust-win-${{ hashFiles('desktop-rs/Cargo.lock') }}
+          restore-keys: rust-win-
+      - name: Get libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' -D ../mpv
+          7z x -o../mpv/out ../mpv/*.7z > /dev/null
+          mkdir -p pkg
+          cp ../mpv/out/libmpv-2.dll pkg/
+      - name: Test
+        run: cargo test --release
+      - name: Build
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+        run: |
+          cargo build --release
+          cp target/release/linked-player.exe icon.ico pkg/
+          ls -la pkg
+      - name: Package
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          version=$(sed -n 's/^version = "\([0-9]*\)\.\([0-9]*\).*/\1.\2/p' Cargo.toml | head -n 1)
+          wix build -arch x64 -d "Version=$version.${GITHUB_RUN_NUMBER}" -d Src=pkg installer/preview.wxs -o ../LinkedPlayer-Rust-Preview.msi
+          ls -la ../LinkedPlayer-Rust-Preview.msi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-rs-release
+          path: LinkedPlayer-Rust-Preview.msi
+
   # Publishes the release from main with all four apps: the ones built now, and for the others the
   # newest earlier release's copy (the notes say which). Nothing changed in any app (docs only): no
   # release. A failed build stops it, except the iPhone app's, which adds a note instead.
   release:
-    needs: [changes, build, ios, windows]
+    needs: [changes, build, ios, windows, windows-rs]
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
-      (needs.build.result == 'success' || needs.ios.result == 'success' || needs.windows.result == 'success')
+      (needs.build.result == 'success' || needs.ios.result == 'success' || needs.windows.result == 'success' || needs.windows-rs.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -194,6 +251,10 @@ jobs:
         continue-on-error: true
         with:
           name: windows-release
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: windows-rs-release
       - name: Release notes
         run: |
           # The commit subjects since the previous release, newest first.
@@ -203,6 +264,7 @@ jobs:
             echo "**LinkedPlayer-Watch.apk** is the Wear OS app (install it on the watch; see WEAR_SETUP.md)."
             echo "**LinkedPlayer.ipa** is the iPhone app (install it with SideStore; see IOS_SETUP.md)."
             echo "**LinkedPlayer-Windows.msi** is the Windows app (run it to install or update; see WINDOWS_SETUP.md)."
+            echo "**LinkedPlayer-Rust-Preview.msi** is the faster Windows app being tested: it installs beside the other one and uses the same library (see RUST_PORT_NOTES.md)."
             echo
             echo "### What's new"
             if [ -n "$prev" ]; then
@@ -220,7 +282,7 @@ jobs:
           tags=$(gh release list -R "$GITHUB_REPOSITORY" -L 40 --json tagName -q '.[].tagName')
           carried=""
           declare -A from
-          for file in LinkedPlayer.apk LinkedPlayer-Watch.apk LinkedPlayer.ipa LinkedPlayer-Windows.msi; do
+          for file in LinkedPlayer.apk LinkedPlayer-Watch.apk LinkedPlayer.ipa LinkedPlayer-Windows.msi LinkedPlayer-Rust-Preview.msi; do
             if [ -f "$file" ]; then from[$file]="build-${GITHUB_RUN_NUMBER}"; continue; fi
             for tag in $tags; do
               if gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$file" 2>/dev/null; then
@@ -259,6 +321,7 @@ jobs:
             row "Wear OS watch" LinkedPlayer-Watch.apk wear/build.gradle.kts 'versionName = '
             row "iPhone" LinkedPlayer.ipa ios/project.yml 'MARKETING_VERSION: '
             row "Windows" LinkedPlayer-Windows.msi desktop/build.gradle.kts 'appVersion = '
+            row "Windows (Rust preview)" LinkedPlayer-Rust-Preview.msi desktop-rs/Cargo.toml 'version = '
             echo
           } > versions.md
           # Right below the download lines, above "What's new".
@@ -275,6 +338,11 @@ jobs:
         run: |
           echo "" >> release-notes.md
           echo "(The Windows app's build failed: LinkedPlayer-Windows.msi is the previous one, if there is one.)" >> release-notes.md
+      - name: Note a failed Rust preview build
+        if: needs.windows-rs.result == 'failure' || needs.windows-rs.result == 'cancelled'
+        run: |
+          echo "" >> release-notes.md
+          echo "(The Windows Rust preview's build failed: LinkedPlayer-Rust-Preview.msi is the previous one, if there is one.)" >> release-notes.md
       - name: Publish to Releases
         uses: softprops/action-gh-release@v3
         with:
@@ -286,6 +354,7 @@ jobs:
             LinkedPlayer-Watch.apk
             LinkedPlayer.ipa
             LinkedPlayer-Windows.msi
+            LinkedPlayer-Rust-Preview.msi
           make_latest: true
 
   # Android's code checker, as a report (it doesn't stop a release), when the phone or watch app

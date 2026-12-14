@@ -1,0 +1,126 @@
+// Colors and icons shared by every screen. The colors are the Kotlin app's (Apple Music-like).
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    /// 0 = match Windows, 1 = light, 2 = dark.
+    in property <int> mode: 0;
+    in property <color> accent: #ff3b30;
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> bg: dark ? #1c1c1e : #ffffff;
+    out property <color> fg: dark ? #ffffff : #000000;
+    out property <color> secondary: dark ? #98989f : #6e6e73;
+    out property <color> surface-variant: dark ? #2c2c2e : #f2f2f7;
+    out property <color> container: dark ? #242426 : #f5f5f7;
+    out property <color> outline: dark ? #38383a : #e0e0e5;
+    out property <color> selection: dark ? accent.with-alpha(0.25) : accent.with-alpha(0.15);
+    out property <color> hover: dark ? #ffffff10 : #0000000a;
+    out property <color> scrim: #00000080;
+    out property <length> font-small: 12px;
+    out property <length> font: 14px;
+}
+
+// Icons by number, for menus built in Rust (the same order as `menu_icon` in ui.rs).
+export global Icons {
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> close: @image-url("icons/close.svg");
+    out property <image> schedule: @image-url("icons/schedule.svg");
+    out property <image> mic: @image-url("icons/mic.svg");
+    out property <image> album: @image-url("icons/album.svg");
+    out property <image> note: @image-url("icons/music_note.svg");
+    out property <image> link: @image-url("icons/link.svg");
+    out property <image> link-off: @image-url("icons/link_off.svg");
+    out property <image> copy: @image-url("icons/content_copy.svg");
+    out property <image> add: @image-url("icons/add.svg");
+    out property <image> star: @image-url("icons/star.svg");
+    out property <image> star-border: @image-url("icons/star_border.svg");
+    out property <image> whatshot: @image-url("icons/whatshot.svg");
+    out property <image> history: @image-url("icons/history.svg");
+    out property <image> new-releases: @image-url("icons/new_releases.svg");
+    out property <image> queue: @image-url("icons/queue_music.svg");
+    out property <image> cloud-off: @image-url("icons/cloud_off.svg");
+    out property <image> chart: @image-url("icons/bar_chart.svg");
+    out property <image> dns: @image-url("icons/dns.svg");
+    out property <image> settings: @image-url("icons/settings.svg");
+    out property <image> back: @image-url("icons/arrow_back.svg");
+    out property <image> play: @image-url("icons/play_arrow.svg");
+    out property <image> pause: @image-url("icons/pause.svg");
+    out property <image> next: @image-url("icons/skip_next.svg");
+    out property <image> previous: @image-url("icons/skip_previous.svg");
+    out property <image> shuffle: @image-url("icons/shuffle.svg");
+    out property <image> repeat: @image-url("icons/repeat.svg");
+    out property <image> repeat-one: @image-url("icons/repeat_one.svg");
+    out property <image> drop-down: @image-url("icons/arrow_drop_down.svg");
+    out property <image> more: @image-url("icons/more_horiz.svg");
+    out property <image> more-vert: @image-url("icons/more_vert.svg");
+    out property <image> graphic-eq: @image-url("icons/graphic_eq.svg");
+    out property <image> cloud: @image-url("icons/cloud.svg");
+    out property <image> download: @image-url("icons/download.svg");
+    out property <image> download-done: @image-url("icons/download_done.svg");
+    out property <image> downloading: @image-url("icons/downloading.svg");
+    out property <image> volume-down: @image-url("icons/volume_down.svg");
+    out property <image> volume-up: @image-url("icons/volume_up.svg");
+    out property <image> delete: @image-url("icons/delete.svg");
+    out property <image> edit: @image-url("icons/edit.svg");
+    out property <image> drag: @image-url("icons/drag_indicator.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> palette: @image-url("icons/palette.svg");
+    out property <image> folder: @image-url("icons/folder.svg");
+    out property <image> refresh: @image-url("icons/refresh.svg");
+    out property <image> expand-more: @image-url("icons/expand_more.svg");
+    out property <image> expand-less: @image-url("icons/expand_less.svg");
+    out property <image> chevron: @image-url("icons/chevron_right.svg");
+    out property <image> down: @image-url("icons/keyboard_arrow_down.svg");
+    out property <image> image: @image-url("icons/image.svg");
+    out property <image> sync: @image-url("icons/sync.svg");
+    out property <image> restore: @image-url("icons/restore.svg");
+    out property <image> person: @image-url("icons/person.svg");
+    out property <image> playlist-add: @image-url("icons/playlist_add.svg");
+    out property <image> playlist-play: @image-url("icons/playlist_play.svg");
+    out property <image> remove: @image-url("icons/remove_circle_outline.svg");
+    out property <image> radio: @image-url("icons/radio.svg");
+    out property <image> download-off: @image-url("icons/file_download_off.svg");
+    out property <image> bedtime: @image-url("icons/bedtime.svg");
+    out property <image> equalizer: @image-url("icons/equalizer.svg");
+    out property <image> info: @image-url("icons/info.svg");
+    out property <image> sparkle: @image-url("icons/auto_awesome.svg");
+    out property <image> add-circle: @image-url("icons/add_circle.svg");
+    out property <image> check-circle: @image-url("icons/check_circle.svg");
+    out property <image> add-circle-outline: @image-url("icons/add_circle_outline.svg");
+    out property <image> open-new: @image-url("icons/open_in_new.svg");
+
+    // For menus: index → icon (0 = none).
+    out property <[image]> list: [
+        @image-url("icons/close.svg"),               // 0 unused
+        @image-url("icons/remove_circle_outline.svg"), // 1
+        @image-url("icons/playlist_add.svg"),         // 2
+        @image-url("icons/playlist_play.svg"),        // 3
+        @image-url("icons/queue_music.svg"),          // 4
+        @image-url("icons/star_border.svg"),          // 5
+        @image-url("icons/star.svg"),                 // 6
+        @image-url("icons/radio.svg"),                // 7
+        @image-url("icons/download.svg"),             // 8
+        @image-url("icons/file_download_off.svg"),    // 9
+        @image-url("icons/album.svg"),                // 10
+        @image-url("icons/person.svg"),               // 11
+        @image-url("icons/bedtime.svg"),              // 12
+        @image-url("icons/repeat.svg"),               // 13
+        @image-url("icons/check.svg"),                // 14
+        @image-url("icons/link.svg"),                 // 15
+        @image-url("icons/link_off.svg"),             // 16
+        @image-url("icons/palette.svg"),              // 17
+        @image-url("icons/edit.svg"),                 // 18
+        @image-url("icons/delete.svg"),               // 19
+        @image-url("icons/shuffle.svg"),              // 20
+        @image-url("icons/play_arrow.svg"),           // 21
+        @image-url("icons/more_horiz.svg"),           // 22
+        @image-url("icons/add.svg"),                  // 23
+        @image-url("icons/close.svg"),                // 24
+        @image-url("icons/folder.svg"),               // 25
+        @image-url("icons/refresh.svg"),              // 26
+        @image-url("icons/sync.svg"),                 // 27
+        @image-url("icons/restore.svg"),              // 28
+        @image-url("icons/content_copy.svg"),         // 29
+        @image-url("icons/auto_awesome.svg"),         // 30
+        @image-url("icons/image.svg"),                // 31
+    ];
+}
