@@ -1,7 +1,7 @@
 // Every dialog: one card over a dimmed window; `Ui.dialog` says which.
 import { ListView, LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Item, IconButton, FilledButton, TextButton, Artwork } from "widgets.slint";
+import { Item, IconButton, FilledButton, TextButton, Artwork, FlatBar } from "widgets.slint";
 import { Ui, Action, Swatch } from "state.slint";
 
 component Buttons inherits HorizontalLayout {
@@ -144,6 +144,47 @@ export component DialogLayer inherits Rectangle {
             if Ui.dialog == "color" && Ui.dialog-swatches.length > 0: Swatches { colors: Ui.dialog-swatches; offset: 0; }
             if Ui.dialog == "color": Text { text: "Colors"; font-size: 12px; color: Theme.secondary; }
             if Ui.dialog == "color": Swatches { colors: Ui.dialog-presets; offset: 1000; }
+            if Ui.dialog == "color": Text { text: "Any color"; font-size: 12px; color: Theme.secondary; }
+            if Ui.dialog == "color": HorizontalLayout {
+                alignment: center;
+                wheel := Rectangle {
+                    width: 170px;
+                    height: 170px;
+                    Image { source: Ui.dialog-wheel; width: parent.width; height: parent.height; }
+                    // Darker as the brightness goes down.
+                    Rectangle { border-radius: self.width / 2; background: black; opacity: 1 - Ui.dialog-bright; }
+                    Rectangle {
+                        x: parent.width / 2 * (1 + Ui.dialog-wheel-x) - 10px;
+                        y: parent.height / 2 * (1 + Ui.dialog-wheel-y) - 10px;
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 10px;
+                        border-width: 3px;
+                        border-color: white;
+                        background: Ui.dialog-color;
+                        drop-shadow-blur: 4px;
+                        drop-shadow-color: #00000060;
+                    }
+                    TouchArea {
+                        mouse-cursor: crosshair;
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                Ui.dialog-wheel-picked((self.mouse-x - self.width / 2) / (self.width / 2), (self.mouse-y - self.height / 2) / (self.height / 2));
+                            }
+                        }
+                        moved => {
+                            if (self.pressed) {
+                                Ui.dialog-wheel-picked((self.mouse-x - self.width / 2) / (self.width / 2), (self.mouse-y - self.height / 2) / (self.height / 2));
+                            }
+                        }
+                    }
+                }
+            }
+            if Ui.dialog == "color": Text { text: "Brightness"; font-size: 12px; color: Theme.secondary; }
+            if Ui.dialog == "color": FlatBar {
+                value: (Ui.dialog-bright - 0.2) / 0.8;
+                changed(v) => { Ui.dialog-bright-changed(0.2 + v * 0.8); }
+            }
             if Ui.dialog == "color": HorizontalLayout {
                 spacing: 10px;
                 VerticalLayout { alignment: center; Rectangle { width: 34px; height: 34px; border-radius: 17px; background: Ui.dialog-color; } }

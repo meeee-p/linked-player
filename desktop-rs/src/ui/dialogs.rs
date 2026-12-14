@@ -362,8 +362,13 @@ pub fn group_color(group: String, playlist: Option<String>) {
         let presets: Vec<Swatch> = PRESETS.iter().map(|c| Swatch { color: Color::from_argb_encoded(*c), argb: *c as i32 }).collect();
         ui.set_dialog_presets(ModelRc::new(VecModel::from(presets)));
         ui.set_dialog_swatches(ModelRc::new(VecModel::from(Vec::<Swatch>::new())));
+        let size = 340;
+        let px = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&crate::color::wheel(size), size, size);
+        ui.set_dialog_wheel(slint::Image::from_rgba8(px));
         // No color picked: the preview shows the automatic one (cover or accent).
         let auto = app::with(|a| a.groups_for(playlist_id.as_deref()).into_iter().find(|g| g.id == group_id).map(|g| super::pages::group_color(a, &g)));
+        // The wheel starts at the color the group shows now.
+        set_wheel(current.map(|c| c as u32).or(auto.map(|c| c.as_argb_encoded())).unwrap_or(PRESETS[1]));
         ui.set_dialog_color(current.map(|c| Color::from_argb_encoded(c as u32)).or(auto).unwrap_or(Color::from_argb_encoded(0)));
     }
     // Colors from the group's covers, once they're read.
@@ -376,16 +381,55 @@ pub fn group_color(group: String, playlist: Option<String>) {
     });
 }
 
+/// Picks [argb] in the color dialog: the preview, the hex code and the wheel follow.
 fn choose_color(argb: i32) {
+    set_chosen(argb);
+    set_wheel(argb as u32);
+    if let Some(w) = win() {
+        w.global::<Ui>().set_dialog_input(ss(&crate::core::linked::hex_format(argb)));
+    }
+}
+
+fn set_chosen(argb: i32) {
     with(|d| {
         if let Dialog::Color { chosen, .. } = d {
             *chosen = Some(argb);
         }
     });
     if let Some(w) = win() {
+        w.global::<Ui>().set_dialog_color(Color::from_argb_encoded(argb as u32));
+    }
+}
+
+thread_local! {
+    /// The color wheel's hue, saturation and brightness while the color dialog is open.
+    static WHEEL: std::cell::Cell<(f32, f32, f32)> = const { std::cell::Cell::new((0.0, 0.0, 1.0)) };
+}
+
+/// Moves the wheel's spot and brightness to [argb] (brightness at least 0.2, like the slider).
+fn set_wheel(argb: u32) {
+    let (h, s, v) = crate::color::to_hsb(argb);
+    show_wheel(h, s, v.max(0.2));
+}
+
+fn show_wheel(h: f32, s: f32, v: f32) {
+    WHEEL.with(|w| w.set((h, s, v)));
+    if let Some(w) = win() {
         let ui = w.global::<Ui>();
-        ui.set_dialog_color(Color::from_argb_encoded(argb as u32));
-        ui.set_dialog_input(ss(&crate::core::linked::hex_format(argb)));
+        let (x, y) = crate::color::wheel_spot(h, s);
+        ui.set_dialog_wheel_x(x);
+        ui.set_dialog_wheel_y(y);
+        ui.set_dialog_bright(v);
+    }
+}
+
+/// A color from the wheel (or the brightness slider): chosen, with its hex code.
+fn wheel_color(h: f32, s: f32, v: f32) {
+    show_wheel(h, s, v);
+    let argb = crate::color::from_hsb(h, s, v) as i32;
+    set_chosen(argb);
+    if let Some(w) = win() {
+        w.global::<Ui>().set_dialog_input(ss(&crate::core::linked::hex_format(argb)));
     }
 }
 
@@ -580,15 +624,18 @@ pub fn start(w: &AppWindow) {
     });
     ui.on_dialog_hex(|t| {
         if let Some(v) = crate::core::linked::hex_parse(&t) {
-            with(|d| {
-                if let Dialog::Color { chosen, .. } = d {
-                    *chosen = Some(v);
-                }
-            });
-            if let Some(w) = win() {
-                w.global::<Ui>().set_dialog_color(Color::from_argb_encoded(v as u32));
-            }
+            set_chosen(v);
+            set_wheel(v as u32);
         }
+    });
+    ui.on_dialog_wheel_picked(|dx, dy| {
+        let (h, s) = crate::color::wheel_pick(dx, dy);
+        let v = WHEEL.with(|w| w.get().2);
+        wheel_color(h, s, v);
+    });
+    ui.on_dialog_bright_changed(|v| {
+        let (h, s, _) = WHEEL.with(|w| w.get());
+        wheel_color(h, s, v.clamp(0.2, 1.0));
     });
 }
 
@@ -599,6 +646,8 @@ fn done(ok: bool) {
     let input2 = ui.get_dialog_input2().to_string();
     let d = with(|d| std::mem::replace(d, Dialog::None));
     close();
+    // The color wheel's picture isn't kept while no dialog shows it.
+    ui.set_dialog_wheel(slint::Image::default());
     match d {
         Dialog::Name(f) if ok && !input.trim().is_empty() => f(input.trim().to_string()),
         Dialog::Confirm(f) if ok => f(),

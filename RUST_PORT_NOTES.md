@@ -124,12 +124,13 @@ reason, so it can be revisited.
     handle moves with its row, so the mouse position it reports is measured from where the row is
     now; the drag added that up wrongly. Fixed, and the rows in between now slide over while you
     drag (playlists, Favorite Songs and Up Next).
+14. **The color wheel is a picture Rust draws** (`color::wheel`, 340 px, when the color dialog
+    opens; dropped when it closes), with the brightness as a dark circle over it, because Slint
+    has no sweep gradient. Link colors from album art are worked out as each cover loads, from the
+    same 120 px cover the song rows use, so they cost no extra download.
 
 ## Not ported yet (or different)
 
-- **Color wheel** in the group color dialog: it has the cover swatches, presets and hex, but no
-  wheel. (Link colors from album art are in since Dec 14: each cover's color is worked out when it
-  loads, from the same 120 px cover the song rows use, so it costs no extra download.)
 - **Dragging a linked song:** the whole group moves when you let go, but while dragging only the
   song under the mouse moves and the gap is one row tall.
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from

@@ -3,6 +3,7 @@
 
 mod app;
 mod artwork;
+mod color;
 // A port of the shared Kotlin :core module: a few of its parts only the phones use yet.
 #[allow(dead_code)]
 mod core;

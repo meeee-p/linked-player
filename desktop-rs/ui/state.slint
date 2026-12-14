@@ -214,6 +214,14 @@ export global Ui {
     in property <[Swatch]> dialog-swatches;
     in property <[Swatch]> dialog-presets;
     in property <color> dialog-color;
+    /// The color dialog's wheel (drawn by Rust at full brightness), the spot on it (fractions of
+    /// the radius from the middle) and the brightness (0.2–1).
+    in property <image> dialog-wheel;
+    in property <float> dialog-wheel-x;
+    in property <float> dialog-wheel-y;
+    in property <float> dialog-bright: 1;
+    callback dialog-wheel-picked(float, float);
+    callback dialog-bright-changed(float);
     in property <[Action]> dialog-actions;
     callback dialog-done(bool);
     callback dialog-row(int);

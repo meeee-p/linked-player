@@ -286,35 +286,11 @@ fn average(rgba: &[u8], width: usize, height: usize) -> u32 {
 /// A bar color: the cover's hue kept, made vivid and bright enough to show as a thin bar; gray
 /// when there's almost no color (Java's RGBtoHSB / HSBtoRGB, as in the Kotlin app).
 pub fn tune(r: u8, g: u8, b: u8) -> u32 {
-    let (rf, gf, bf) = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
-    let max = rf.max(gf).max(bf);
-    let min = rf.min(gf).min(bf);
-    let sat = if max > 0.0 { (max - min) / max } else { 0.0 };
+    let (hue, sat, bright) = crate::color::to_hsb((r as u32) << 16 | (g as u32) << 8 | b as u32);
     if sat < 0.12 {
         return GRAY;
     }
-    let d = max - min;
-    let hue = if max == rf {
-        ((gf - bf) / d).rem_euclid(6.0) / 6.0
-    } else if max == gf {
-        ((bf - rf) / d + 2.0) / 6.0
-    } else {
-        ((rf - gf) / d + 4.0) / 6.0
-    };
-    let (s, v) = (sat.max(0.5), max.max(0.7));
-    let h = (hue - hue.floor()) * 6.0;
-    let f = h - h.floor();
-    let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
-    let (r, g, b) = match h as i32 {
-        0 => (v, t, p),
-        1 => (q, v, p),
-        2 => (p, v, t),
-        3 => (p, q, v),
-        4 => (t, p, v),
-        _ => (v, p, q),
-    };
-    let byte = |x: f32| (x * 255.0 + 0.5) as u32;
-    0xFF00_0000 | byte(r) << 16 | byte(g) << 8 | byte(b)
+    crate::color::from_hsb(hue, sat.max(0.5), bright.max(0.7))
 }
 
 #[cfg(test)]

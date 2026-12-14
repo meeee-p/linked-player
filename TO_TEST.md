@@ -21,7 +21,7 @@ Not in a release until its branch is merged: until then, download `windows-rs-re
 - [ ] Media keys work, also when the Kotlin app had them first and was closed afterwards (within about 10 seconds).
 - [ ] Drag a song in a playlist or Up Next: the songs it passes slide out of the way, and it lands where you let go.
 - [ ] Songs, Artists and Albums: the letter (or year) stays at the top while you scroll, and the next one pushes it away.
-- [ ] Linked groups' bars take their color from the first song's cover (gray for black-and-white covers); Linked page → Color… shows colors from the covers to pick from.
+- [ ] Linked groups' bars take their color from the first song's cover (gray for black-and-white covers); Linked page → Color… shows colors from the covers to pick from, and a color wheel with brightness.
 - [ ] Changes made in the preview (a favorite, a playlist) show in the Kotlin app and on the phones after a sync, and the other way around.
 
 ## Windows app
