@@ -658,7 +658,7 @@ fn menu_icon(label: &str) -> i32 {
     match label {
         "Remove from Playlist" => 1,
         l if l.starts_with("Add to") && l.contains("Playlist") => 2,
-        "Play Next" => 3,
+        "Play Next" | "Play from Here" => 3,
         "Add to Queue" | "Add Just This Song to Queue" => 4,
         l if l.starts_with("Favorite") => 5,
         l if l.starts_with("Unfavorite") => 6,
@@ -907,9 +907,21 @@ fn row_activated(i: i32) {
 fn row_menu(i: i32, x: f32, y: f32) {
     let Some(r) = row(i) else { return };
     let items = match r {
-        Row::Song { song, track, .. } => {
+        Row::Song { song, track, pos, .. } => {
             let pid = st(|s| s.page.playlist_id.clone());
-            song_menu(song, pid, track)
+            let mut m = song_menu(song.clone(), pid.clone(), track);
+            // Clicking a linked song plays its group from the top; this starts right at this song.
+            let gid = pid_for_groups(pid.as_deref());
+            let mid_group = app::with(|a| a.group(&song.id, gid.as_deref()).is_some_and(|g| g.song_ids.first() != Some(&song.id)));
+            if mid_group && st(|s| s.stack.last() != Some(&Route::Duplicates)) {
+                let at = usize::from(m.first().is_some_and(|x| x.label == "Remove from Playlist"));
+                m.insert(at, item("Play from Here", move || {
+                    let songs = st(|s| s.page.songs.clone());
+                    player::play_from(songs, pos, pid.clone(), false);
+                    refresh_context();
+                }));
+            }
+            m
         }
         Row::Artist(a) => {
             let mut m = list_menu(a.songs.clone(), None);

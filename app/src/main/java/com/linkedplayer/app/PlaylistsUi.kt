@@ -308,6 +308,10 @@ internal fun PlaylistPage(
                                             vm, controller, nav, song,
                                             extra = listOf("Remove from playlist" to { vm.removeFromPlaylist(playlist.id, song.id) }),
                                             playlist = playlist,
+                                            playFromHere = {
+                                                controller?.playList(songs, index, emptyList())
+                                                QueueShuffle.fromPlaylist(playlist.id)
+                                            },
                                         )
                                     )
                                     // One handle per linked group, on its first song: the group moves as one.
@@ -468,7 +472,7 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
                             onLongClick = { if (pos < 0) selected.add(song.id) },
                             trailing = if (selected.isNotEmpty()) null else {
                                 {
-                                    SongMenu(songActions(vm, controller, nav, song))
+                                    SongMenu(songActions(vm, controller, nav, song, playFromHere = { controller?.playList(songs, index, emptyList()) }))
                                     Icon(
                                         Icons.Filled.DragHandle, contentDescription = "Drag to reorder", tint = Secondary,
                                         modifier = Modifier.draggableHandle().padding(horizontal = 4.dp)

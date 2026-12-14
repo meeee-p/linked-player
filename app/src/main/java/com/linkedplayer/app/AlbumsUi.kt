@@ -512,7 +512,7 @@ internal fun AlbumPage(
                     subtitle = if (Sorting.nameKey(song.artist) != Sorting.nameKey(album.artist)) song.artist else "",
                     onClick = { controller?.playList(album.songs, index) },
                     trailing = {
-                        SongMenu(songActions(vm, controller, nav, song, onAlbumPage = true))
+                        SongMenu(songActions(vm, controller, nav, song, onAlbumPage = true, playFromHere = { controller?.playList(album.songs, index, emptyList()) }))
                     }
                 )
             }

@@ -160,6 +160,10 @@ final class Player {
 
     // MARK: Starting playback
 
+    /// "Play from Here" in a song's menu: the next `play` starts right at the song, even in the
+    /// middle of a linked group (set just before the row's own action runs).
+    var fromHereOnce = false
+
     /// Plays [songs] from [startAt]. [playlistId]: the playlist they came from (its links count when shuffling).
     func play(_ all: [Song], startAt: Int = 0, playlistId: String? = nil) {
         // Offline: leave out what can't play now, starting from the song that was tapped.
@@ -170,8 +174,11 @@ final class Player {
             if !all.isEmpty { model.showSnack("Offline: none of these songs are on this iPhone.") }
             return
         }
-        // A linked group always plays from its first song (as on Android).
-        let (ordered, from) = LinkedStart.arrange(songs, start: max(0, min(startAt, songs.count - 1))) { model.group(of: $0, playlistId: playlistId)?.songIds }
+        // A linked group always plays from its first song (as on Android), unless "Play from Here".
+        let fromHere = fromHereOnce
+        fromHereOnce = false
+        let (ordered, from) = fromHere ? (songs, max(0, min(startAt, songs.count - 1)))
+            : LinkedStart.arrange(songs, start: max(0, min(startAt, songs.count - 1))) { model.group(of: $0, playlistId: playlistId)?.songIds }
         queue = ordered
         index = from
         shuffle = .off

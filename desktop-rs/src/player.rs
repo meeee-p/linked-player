@@ -565,6 +565,12 @@ pub fn refresh_devices() {
 // ---------------- Starting playback ----------------
 
 pub fn play(all: Vec<SongRef>, start_at: usize, playlist_id: Option<String>) {
+    play_from(all, start_at, playlist_id, true);
+}
+
+/// `play`, where `group_from_top` false starts right at the song even in the middle of a linked
+/// group ("Play from Here").
+pub fn play_from(all: Vec<SongRef>, start_at: usize, playlist_id: Option<String>, group_from_top: bool) {
     // Offline: leave out what can't play now, starting from the song that was clicked.
     let start = all.get(start_at).map(|s| s.id.clone());
     let any = !all.is_empty();
@@ -579,7 +585,12 @@ pub fn play(all: Vec<SongRef>, start_at: usize, playlist_id: Option<String>) {
     // A linked group always plays from its first song (as on the phones).
     let gid = playlist_id.as_deref().filter(|id| *id != FAVORITES).map(str::to_string);
     let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
-    let (order, from) = app::with(|a| linked::arrange(&ids, start_at.min(songs.len() - 1), |id: &String| a.group(id, gid.as_deref()).map(|g| g.song_ids.clone())));
+    let start_at = start_at.min(songs.len() - 1);
+    let (order, from) = if group_from_top {
+        app::with(|a| linked::arrange(&ids, start_at, |id: &String| a.group(id, gid.as_deref()).map(|g| g.song_ids.clone())))
+    } else {
+        (ids.clone(), start_at)
+    };
     let by_id: HashMap<&str, &SongRef> = songs.iter().map(|s| (s.id.as_str(), s)).collect();
     let queue: Vec<SongRef> = order.iter().filter_map(|id| by_id.get(id.as_str()).map(|s| (*s).clone())).collect();
     with_mut(|p| {

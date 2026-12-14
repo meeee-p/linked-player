@@ -139,7 +139,7 @@ internal fun SongListPage(
                         joinBottom = down,
                         subtitle = rowSubtitle?.invoke(song),
                         onClick = { controller?.playList(songs, index) },
-                        trailing = { SongMenu(songActions(vm, controller, nav, song)) }
+                        trailing = { SongMenu(songActions(vm, controller, nav, song, playFromHere = { controller?.playList(songs, index, emptyList()) })) }
                     )
                 }
             }
@@ -263,7 +263,7 @@ internal fun SearchPage(vm: AppViewModel, controller: MediaController?, groupCol
                         groupColor = groupColors[song.id]?.color,
                         joinTop = up, joinBottom = down,
                         onClick = { controller?.playList(results.songs, i) },
-                        trailing = { SongMenu(songActions(vm, controller, nav, song)) }
+                        trailing = { SongMenu(songActions(vm, controller, nav, song, playFromHere = { controller?.playList(results.songs, i, emptyList()) })) }
                     )
                 }
             }

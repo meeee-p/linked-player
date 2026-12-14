@@ -183,7 +183,7 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
                         },
                         onLongClick = { if (pos < 0) selected.add(song.id) },
                         trailing = if (selected.isEmpty()) {
-                            { SongMenu(songActions(vm, controller, nav, song)) }
+                            { SongMenu(songActions(vm, controller, nav, song, playFromHere = { controller?.playList(filtered, index, emptyList()) })) }
                         } else null
                     )
                 }

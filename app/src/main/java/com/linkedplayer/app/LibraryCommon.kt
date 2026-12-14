@@ -109,6 +109,7 @@ internal fun menuIcon(label: String): ImageVector? = when {
     label == "Remove from playlist" -> Icons.Filled.RemoveCircleOutline
     label.startsWith("Add to") && label.contains("playlist") -> Icons.AutoMirrored.Filled.PlaylistAdd
     label == "Play next" -> Icons.AutoMirrored.Filled.PlaylistPlay
+    label == "Play from here" -> Icons.Filled.PlayArrow
     label == "Add to queue" -> Icons.AutoMirrored.Filled.QueueMusic
     label == "Add just this song to queue" -> Icons.Filled.MusicNote
     label == "Favorite" -> Icons.Filled.StarOutline
@@ -140,6 +141,7 @@ internal fun songActions(
     extra: List<Pair<String, () -> Unit>> = emptyList(),
     playlist: Playlist? = null,
     onAlbumPage: Boolean = false,
+    playFromHere: (() -> Unit)? = null,
 ): List<Pair<String, () -> Unit>> {
     val next = "Play next" to {
         val songs = vm.withGroup(song, playlist)
@@ -151,6 +153,9 @@ internal fun songActions(
         controller?.addToQueue(songs)
         vm.showSnack(if (songs.size > 1) "Added to queue (with ${songs.size - 1} linked)" else "Added to queue")
     }
+    // Tapping a linked song plays its group from the top; this starts right at this song.
+    val fromHere = if (playFromHere != null && vm.withGroup(song, playlist).let { it.size > 1 && it.first().id != song.id })
+        listOf("Play from here" to playFromHere) else emptyList()
     // A linked song can also be queued on its own.
     val justThis = if (vm.withGroup(song, playlist).size > 1) listOf("Add just this song to queue" to {
         controller?.addToQueue(listOf(song))
@@ -163,7 +168,7 @@ internal fun songActions(
     val edit = if (RemoteLibrary.isRemote(song.id)) emptyList() else listOf("Edit info" to { nav.editSong(song) })
     val download = downloadActions(vm, listOf(song))
     // The same order on every page; a page's own actions (Remove from playlist) come first.
-    return extra + listOf(addTo, next, queue) + justThis + listOf(favorite, radio) + download + goTo + edit
+    return extra + fromHere + listOf(addTo, next, queue) + justThis + listOf(favorite, radio) + download + goTo + edit
 }
 
 /** "Go to album" / "Go to artist", when those pages exist (and you're not on the album already). */

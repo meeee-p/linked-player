@@ -63,7 +63,12 @@ struct SongRow: View {
         .opacity(model.canPlay(song) ? 1 : 0.4)
         .buttonStyle(.plain)
         .listRowBackground(group.map { LinkBarBackground(color: groupColor($0, model), grouped: grouped) })
-        .contextMenu { SongMenu(song: song, playlistId: playlistId, hideAlbumLink: hideAlbumLink) }
+        .contextMenu {
+            SongMenu(song: song, playlistId: playlistId, hideAlbumLink: hideAlbumLink) {
+                player.fromHereOnce = true
+                action()
+            }
+        }
         .swipeActions(edge: .leading) {
             Button { player.playNext(model.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                 .tint(.indigo)
@@ -78,6 +83,8 @@ struct SongMenu: View {
     let song: Song
     var playlistId: String? = nil
     var hideAlbumLink = false
+    /// Plays the row's list from this song (shown for a linked song that isn't its group's first).
+    var playFromHere: (() -> Void)? = nil
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
     @Environment(UIState.self) private var ui
@@ -88,6 +95,10 @@ struct SongMenu: View {
         if let pid = playlistId {
             Button(role: .destructive) { model.removeFromPlaylist(pid, [song.id]) } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
             Divider()
+        }
+        if let playFromHere, let g = model.group(of: song.id, playlistId: playlistId), g.songIds.first != song.id {
+            // Tapping a linked song plays its group from the top; this starts right at this song.
+            Button { playFromHere() } label: { Label("Play from Here", systemImage: "play") }
         }
         Button { ui.addToPlaylistExcept = playlistId; ui.addToPlaylist = [song] } label: {
             Label(playlistId == nil ? "Add to Playlist…" : "Add to Another Playlist…", systemImage: "text.badge.plus")
