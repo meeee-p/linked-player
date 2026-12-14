@@ -5,10 +5,16 @@ it up to date:** when a feature is added to one app, add it to the other or list
 the reason. "Owner's choice" means the owner decided to leave it out; "iOS limit" means iOS
 doesn't allow it (or not without unreasonable work).
 
-Status (November 2026): Linked Player 2.1 on both. 2.1 brought the same tabs (Library, Stats,
-Server, Settings + Search), the Stats tab, Favorite Songs as a playlist, letter headers, the new
-artist page and the Apple Music-style Now Playing / Up Next to both apps; Genres were removed from
-both. The watch app has none of these screens and is unchanged.
+Status (December 2026): Android 2.16, iPhone 2.15, Windows (Rust) 2.1.0. Since 2.1 both phones
+have the same tabs (Library, Stats, Server, Settings + Search), the Stats tab, Favorite Songs as a
+playlist, letter headers, the artist page and the Apple Music-style Now Playing / Up Next. The
+watch app and the Kotlin Windows app are no longer updated (Dec 2026).
+
+Added to all three in Android 2.16 / iPhone 2.15 / Windows 2.1.0: removals by hand that survive a
+sync, one rule for Last.fm errors (`ScrobbleRules`), Play next / Add to queue bringing linked groups
+(plus "Add just this song to queue"), the "End of linked group" sleep timer, "Play from here" for a
+linked song in the middle of its group, and a less busy Server tab (pages on the phones, tabs on
+Windows). Windows also got hover labels on its icon buttons.
 
 ## How the iPhone app is built
 
@@ -112,7 +118,11 @@ colors and Light/Dark, crash reports, server sync of favorites/playlists/links/p
 - **Settings stay per phone** (accent, sorts, streaming quality, …); not synced.
 - **Same Last.fm account on both phones**; each scrobbles what it plays.
 
-## The Windows app (`desktop/`)
+## The Windows app
+
+**Now the Rust app (`desktop-rs/`)**; the first, Kotlin app (`desktop/`) is no longer updated since
+Dec 2026. What's below was written for the Kotlin app and holds for the Rust one too, except where
+`RUST_PORT_NOTES.md` says otherwise.
 
 Built in November 2026 (Windows 1.0) on Kotlin + Compose for Desktop with libmpv for sound; see
 `CLAUDE.md` → "Windows app" and `WINDOWS_SETUP.md`. Same as the phones: library pages with letter
@@ -134,7 +144,7 @@ AutoEq/APO import, volume leveling, sleep timer and A–B loop (right-click the 
 | Link colors | From the album cover (gray for black-and-white covers), or a custom color; switch in Settings → Linked Songs. |
 | Left out (for now) | Tag editor, Missing Info, artwork changes, backups to a file, the watch, DLNA casting, home-screen widget, import play counts from Last.fm. |
 
-**Rust preview (`desktop-rs/`, Dec 2026):** the same app rewritten in Rust + Slint for less memory
+**Rust app (`desktop-rs/`, Dec 2026):** the same app rewritten in Rust + Slint for less memory
 (3–6× less than the Kotlin app at idle on the owner's PC). Same features and data files; what
 differs or isn't ported yet is listed in `RUST_PORT_NOTES.md`. Extras over the Kotlin app: Space
 plays/pauses, Escape closes menus/Now Playing/the selection, Ctrl+F goes to Search.

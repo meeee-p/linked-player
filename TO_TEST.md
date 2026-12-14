@@ -4,10 +4,19 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9 · Windows Rust preview 2.0.1**
+Current versions: **Android 2.16 · iPhone 2.15 · Windows (Rust) 2.1.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
-## Windows Rust preview (LinkedPlayer-Rust-Preview.msi)
+## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.1.0
+- [ ] Take more than 20 songs out of a playlist at once (select them, right-click → Remove from Playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).
+- [ ] Play Next on several selected songs: any linked song brings its whole group, in order. A linked song's right-click menu has **Add Just This Song to Queue**, which adds only that one.
+- [ ] Player's ⋯ menu → **Sleep at End of Linked Group** (only shown while a linked song plays): the music stops after the group's last song.
+- [ ] On a linked song that isn't its group's first: right-click → **Play from Here** starts right at that song (double-clicking it still plays the group from the top).
+- [ ] Server page: tabs Overview, Sync, Streaming and Downloads at the top; each shows its own cards.
+- [ ] Rest the mouse on an icon button (Previous, Play, Next, Shuffle, Repeat, the star, ✕ in Up Next…): a small label says what it does, and goes away when the mouse leaves.
+- [ ] Last.fm: scrobbles still go out (Last.fm card says "All scrobbles sent" after a while). If Last.fm says the session ended, you're signed out but the waiting scrobbles stay for when you sign in again.
 
 ### 2.0.1
 - [ ] In a playlist, drag a linked group by its handle: the whole group follows the mouse, the songs it passes slide out of the way, and another group is jumped over whole. It lands where the gap was.
@@ -29,7 +38,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Linked groups' bars take their color from the first song's cover (gray for black-and-white covers); Linked page → Color… shows colors from the covers to pick from, and a color wheel with brightness.
 - [ ] Changes made in the preview (a favorite, a playlist) show in the Kotlin app and on the phones after a sync, and the other way around.
 
-## Windows app
+## Windows app, Kotlin (no longer updated)
 
 ### 1.9
 - [ ] Songs → **All Artists** button: type to find an artist, pick one; only their songs show (with Favorites and Where still working). Click the artist chip to go back to all.
@@ -105,6 +114,14 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 2.15
+- [ ] Take more than 20 songs out of a playlist at once (select them → Remove from playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).
+- [ ] Play Next / Add to Queue on several selected songs (and swiping a linked song): any linked song brings its whole group, in order. A linked song's menu has **Add Just This Song to Queue**, which adds only that one.
+- [ ] Now Playing → Sleep Timer → **End of Linked Group** (only shown while a linked song plays): the music stops after the group's last song.
+- [ ] On a linked song that isn't its group's first: long-press → **Play from Here** starts right at that song (tapping it still plays the group from the top).
+- [ ] Server tab: your account, Offline mode, then Sync, Streaming, Song Cache, iPhone Songs and Server Status, each opening its own page with the same options as before.
+- [ ] Last.fm: scrobbles still go out. If Last.fm says the session ended, you're signed out but the waiting scrobbles stay for when you sign in again.
+
 ### 2.14
 - [ ] **Duplicates** (Library → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
 
@@ -177,6 +194,14 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.16
+- [ ] Take more than 20 songs out of a playlist at once (select them → Remove from playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).
+- [ ] Play next / Add to queue on several selected songs: any linked song brings its whole group, in order. A linked song's menu has **Add just this song to queue**, which adds only that one.
+- [ ] Now Playing ⋮ → Sleep timer → **End of linked group** (only shown while a linked song plays): the music stops after the group's last song.
+- [ ] On a linked song that isn't its group's first: menu → **Play from here** starts right at that song (tapping it still plays the group from the top).
+- [ ] Server tab: your account, Offline mode, then Sync, Streaming, Downloads, Song cache, Phone songs and Server status, each with a short summary and its own page (back with the Server button or the back gesture).
+- [ ] Last.fm: scrobbles still go out. If Last.fm says the session ended, you're signed out but the waiting scrobbles stay for when you sign in again.
 
 ### 2.15
 - [ ] **Duplicates** (Library → Duplicates): songs that are in the library twice show together, each with its album, length and where it is. A remaster and the original count as the same; a live version or remix doesn't; songs more than 3 seconds apart in length don't.
@@ -266,7 +291,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Android Auto browsing and voice ("play X on Linked Player").
 - [ ] MusicBrainz suggestions in Missing Info → Suggest Info.
 
-## Watch app
+## Watch app (no longer updated)
 
 ### 2.5
 - [ ] Tap the 2nd song of a linked group in a list: the group plays from its first song.

@@ -63,8 +63,8 @@ The keys stay out of the code. They're only added inside the built app.
 - **Missing info:** an orange mark flags songs with no title, artist or album; Library → Missing Info lists every gap (year, genre, track, artwork…). **Suggest fixes** fills gaps from the rest of the album, from file and folder names, and from MusicBrainz (with cover art); you tick what to keep before anything is written.
 - **Download file names:** Server tab → File names. Build names from tags like `{albumartist}/{album}/[{disc}-]{track} {title}`; `/` makes folders, `[ ]` parts drop out when a tag is empty.
 - **Android Auto:** browse Playlists, Albums, Artists and Songs in the car, with shuffle that keeps linked songs together, search and voice ("play Radiohead on Linked Player").
-- **Wear OS remote:** see what's playing, control it, change volume with the crown, favorite, and browse to start music from the watch. Setup: [WEAR_SETUP.md](WEAR_SETUP.md).
-- **Tabs:** Library, Server (streaming, downloads), Last.fm, and Settings (Appearance, Sound, Library, About).
+- **Wear OS app** (no longer updated since Dec 2026; its last version is linked from each release): see what's playing, control it, change volume with the crown, favorite, and browse to start music from the watch. Setup: [WEAR_SETUP.md](WEAR_SETUP.md).
+- **Tabs:** Library, Stats, Server (your account and offline mode, then Sync, Streaming, Downloads, Song cache, Phone songs and Server status pages), and Settings (Appearance, Sound, Library, Last.fm, Watch, Backup, About), plus Search.
 - **Linked (Library → Linked):** change the order of songs in a group, or unlink a group.
 - **Last.fm:** tap **Sign in with Last.fm** and allow access in the browser (no password typed into the app). A song is scrobbled after you've played half of it or 4 minutes, whichever comes first (Last.fm's standard rule). Scrobbles made while you're offline are saved and sent later.
 
@@ -72,7 +72,7 @@ Requires Android 8.0 or newer. Album art shows on Android 10 or newer.
 
 **iPhone:** each release also has **LinkedPlayer.ipa**, the iPhone app (iOS 26). Install it with SideStore, set up once from a Windows PC: [IOS_SETUP.md](IOS_SETUP.md). What it does differently from the Android app: [PLATFORM_DIFFERENCES.md](PLATFORM_DIFFERENCES.md).
 
-**Windows:** each release also has **LinkedPlayer-Windows.msi**, the Windows app (server streaming, your PC's music folders, sync with the phones, Last.fm, Stats, downloads, and an optional bit-perfect mode for a DAC). Setup: [WINDOWS_SETUP.md](WINDOWS_SETUP.md).
+**Windows:** each release also has **LinkedPlayer-Rust-Preview.msi**, the Windows app (it still installs as "Linked Player (Rust preview)"; the older Kotlin Windows app, LinkedPlayer-Windows.msi, is no longer updated) (server streaming, your PC's music folders, sync with the phones, Last.fm, Stats, downloads, and an optional bit-perfect mode for a DAC). Setup: [WINDOWS_SETUP.md](WINDOWS_SETUP.md).
 
 ## Files
 

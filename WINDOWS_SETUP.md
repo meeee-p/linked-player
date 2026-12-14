@@ -6,14 +6,15 @@ favorites, playlists, links, plays and History the same as on your phones (throu
 ## Installing
 
 1. Open the newest release on GitHub (Releases → the top one) and download
-   **LinkedPlayer-Windows.msi**.
+   **LinkedPlayer-Rust-Preview.msi**. (It's still called the preview; the older Kotlin app,
+   LinkedPlayer-Windows.msi, is no longer updated since Dec 2026.)
 2. Run it. Windows may warn that the app isn't from a known publisher (it isn't signed with a
    paid certificate): click **More info → Run anyway**.
-3. It installs for your Windows account only (no admin rights needed) and adds Linked Player to
-   the Start menu and the desktop.
+3. It installs for your Windows account only (no admin rights needed) and adds **Linked Player
+   (Rust preview)** to the Start menu.
 
 **Updating:** download the newer .msi and run it; it replaces the old version and keeps your
-settings and data. **Uninstalling:** Settings → Apps → Linked Player. Your data stays in
+settings and data. **Uninstalling:** Settings → Apps → Linked Player (Rust preview). Your data stays in
 `%APPDATA%\Linked Player` (delete that folder to remove it too).
 
 ## First start
@@ -53,14 +54,12 @@ Settings → Sound:
 - **Up Next:** the list button at the top right. Drag the handles to reorder; scroll up for History.
 - **Media keys** on the keyboard work while the app is open (unless another player has taken them).
 
-## Trying the faster preview
+## The older Kotlin app
 
-**LinkedPlayer-Rust-Preview.msi** (in the same releases) is the Windows app rewritten to use much
-less memory (about a third to a sixth of this app's, on your PC). It installs as **Linked Player
-(Rust preview)** beside this app, not over it, and uses the same library, settings and logins, so
-what you do in one shows in the other. Run one at a time: both would play, scrobble and sync.
-Uninstall it in Settings → Apps; your data stays. What it doesn't do yet is listed in
-`RUST_PORT_NOTES.md`.
+The first Windows app (Kotlin, **LinkedPlayer-Windows.msi**, last version 1.9) is no longer
+updated. The Rust app uses the same library, settings and logins, so you can uninstall the old one
+(Settings → Apps → Linked Player) whenever you like; your data stays. Don't run both at once: both
+would play, scrobble and sync. What the Rust app does differently is in `RUST_PORT_NOTES.md`.
 
 ## When something goes wrong
 

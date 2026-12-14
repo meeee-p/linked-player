@@ -69,6 +69,19 @@ reason, so it can be revisited.
     used to say "Playing"), and the server's song list fetch says "Song list read from the
     server" (it used to say "Library synced", which sounded like the two-way sync that the
     Sync switch controls).
+17. **The Rust app is the Windows app** (Dec 2026, 2.1.0): the Kotlin app is no longer built or
+    released. The installer keeps its name and UpgradeCode for now (renaming it is a question for
+    the owner in TODO.md), so updates still install over the preview.
+18. **Hover labels are drawn by the window, not the button** (2.1.0). An element only draws inside
+    the order of its siblings, so a label inside `IconButton` would hide under the rows after it.
+    The button (a `Timer`, 550 ms of hover) fills the `Tip` global with its text and position, and
+    `AppWindow` draws one label last, below the button or above it near the window's bottom.
+19. **libmpv is pinned** (2.1.0): one shinchiro build, checked by SHA-256 in CI, with a copy kept as
+    a release of this repo (`libmpv-<tag>`). The newest build used to be taken, so two builds of
+    the same code could ship different libmpv versions.
+20. **Server page in tabs** (2.1.0) instead of the phones' sub-pages: Overview, Sync, Streaming,
+    Downloads, as chips under the title; a wide window has room for a tab row, and it keeps one
+    level of navigation.
 
 ## Measurements
 

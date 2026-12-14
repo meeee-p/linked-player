@@ -12,8 +12,11 @@ together (an intro and the next track, a suite, a medley), and shuffle keeps eac
 together and in order. It plays music stored on the phone, and streams and downloads from the
 owner's own **Navidrome** (Subsonic API) server, reached over **Tailscale**. It scrobbles to
 **Last.fm**, works in **Android Auto**, and has a **Wear OS** remote. There is also an iPhone app
-(`ios/`, see `PLATFORM_DIFFERENCES.md`) and, since Nov 2026, a **Windows app** (`desktop/`, see
-"Windows app" below and `WINDOWS_SETUP.md`).
+(`ios/`, see `PLATFORM_DIFFERENCES.md`) and a **Windows app**: since Dec 2026 the Rust one
+(`desktop-rs/`, see "Windows app, Rust" below and `RUST_PORT_NOTES.md`). **No longer updated
+(Dec 2026):** the Wear OS app (`wear/`) and the first, Kotlin Windows app (`desktop/`). Their code
+stays in the repo but is left out of `settings.gradle.kts` and CI (each folder has a README saying
+how to bring it back); the phone keeps its side of the watch features. Don't add features to them.
 
 It's a single-user, sideloaded app: there is no Play Store listing. GitHub Actions builds signed
 APKs and publishes them as Releases; the owner installs from there.
@@ -74,7 +77,8 @@ APKs and publishes them as Releases; the owner installs from there.
   package still `com.linkedplayer.shared`; JVM target for Android, iOS targets only build on a Mac,
   `kotlin.native.ignoreDisabledTargets=true` keeps Linux quiet; tests in `core/src/jvmTest`, run by
   CI as `:core:jvmTest`; `core/src/jvmMain` holds JVM-only shared code: `StatsEngine` + `StatsPlay`,
-  used by the phone and the Windows app). `settings.gradle.kts` includes all five (with `:desktop`). The **iPhone app** lives in
+  used by the phone and the Windows app). `settings.gradle.kts` includes `:app`, `:shared` and `:core` (`:wear` and `:desktop` are commented
+  out since they're no longer built). The **iPhone app** lives in
   `ios/` (SwiftUI); everything about it is in `PLATFORM_DIFFERENCES.md`. Put logic the phone and watch
   both need in `:shared` (package `com.linkedplayer.shared`) instead of copying it; a dependency
   whose types appear in a shared class's signature must be `api(...)`, not `implementation(...)`
@@ -88,17 +92,19 @@ APKs and publishes them as Releases; the owner installs from there.
   catalog; modules use `libs.…` and `alias(libs.plugins.…)`). Add new dependencies there.
 - **CI:** `.github/workflows/build-apk.yml` runs on every push to `main` (and on pull requests,
   e.g. Dependabot's, without releasing). **Only the apps that changed are built:** `changes`
-  (Linux) compares the push with the previous commit: `app/` → phone, `wear/` → watch, `ios/` →
-  iPhone, `shared/` → phone + watch, and `core/`, `gradle/`, root Gradle files, `gradlew`, `.github/`
-  → all three (Run workflow → all). `build` (Linux, if phone or watch changed: unit tests of
-  `:shared`, `:core` and the changed apps, then their release APKs), `ios` (macos-26, if the iPhone
+  (Linux) compares the push with the previous commit: `app/` and `shared/` → phone, `ios/` →
+  iPhone, `desktop-rs/` → Windows, and `core/`, `gradle/`, root Gradle files, `gradlew` → phone and
+  iPhone, `.github/` → all three (Run workflow → all). `build` (Linux, if the phone changed: unit
+  tests of `:shared`, `:core` and `:app`, then the release APK), `ios` (macos-26, if the iPhone
   app changed: the `:core` iOS framework, XcodeGen, `xcodebuild`, an unsigned `LinkedPlayer.ipa`;
   fails unless the log says BUILD SUCCEEDED, printing its `error:` lines), `release` (main only:
-  writes the release notes, and for each app not built this time (the Rust preview of the Windows
-  app included, job `windows-rs`, see below) downloads the newest earlier
-  release's file with `gh release download`, listed under "Not rebuilt (no changes)"; no release
-  when no app changed; a failed `build` stops it, a failed `ios` adds a note), `lint` (if phone or
-  watch changed), `smoke` (if the phone app changed). The repository was made public (Nov 2026) so
+  writes the release notes, and for each app not built this time (the Windows app included, job
+  `windows-rs`, see below) downloads the newest earlier
+  release's file with `gh release download`, listed under "Not rebuilt (no changes)"; the watch APK
+  and the Kotlin Windows MSI aren't attached any more, the notes link the last release that has
+  each ("No longer updated"); no release
+  when no app changed; a failed `build` stops it, a failed `ios` adds a note), `lint` (if the phone
+  changed), `smoke` (if the phone app changed). The repository was made public (Nov 2026) so
   Actions minutes are free; the Mac build used to use up the private allowance (macOS minutes count
   about 10×). A branch can be built by hand with Run workflow
   (`gh workflow run build-apk.yml --ref <branch>`): it builds and tests but only `main` publishes
@@ -106,8 +112,7 @@ APKs and publishes them as Releases; the owner installs from there.
   `gradle/actions/setup-gradle@v6`, whose caching is a proprietary component; the owner accepted
   Gradle's terms of use for it (Nov 2026). Three jobs:
   - `build`: `./gradlew testDebugUnitTest` (all modules' unit tests; a failure stops the release),
-    `assembleRelease`, copies `app-release.apk` → `LinkedPlayer.apk` and `wear-release.apk` →
-    `LinkedPlayer-Watch.apk`, writes release notes from the commit subjects since the previous
+    `assembleRelease`, copies `app-release.apk` → `LinkedPlayer.apk`, writes release notes from the commit subjects since the previous
     `build-*` tag ("What's new"), and publishes a GitHub Release tagged `build-<run_number>`
     (marked latest). Commit subjects are what the owner reads there: keep them plain.
   - Release notes start with a **"Latest versions"** table (each app's version and the build it
@@ -129,8 +134,8 @@ APKs and publishes them as Releases; the owner installs from there.
   host is blocked); read the job logs instead.
 - **Version:** `versionCode` is the GitHub Actions run number (`GITHUB_RUN_NUMBER`, so it always
   goes up and equals the `build-N` tag; local builds get 1). Bump **`versionName`** by hand with
-  each user-visible change (phone `app/build.gradle.kts`, e.g. 1.61 → 1.62; watch
-  `wear/build.gradle.kts`, 1.11 at phone 1.61, when the watch app changes). About shows
+  each user-visible change (phone `app/build.gradle.kts`, e.g. 1.61 → 1.62; iPhone
+  `MARKETING_VERSION` in `ios/project.yml`; Windows `version` in `desktop-rs/Cargo.toml`). About shows
   "Version 1.61 (build N)".
 - **Secrets:** Last.fm API key/secret come from GitHub secrets `LASTFM_API_KEY` /
   `LASTFM_API_SECRET` (or `local.properties` locally) into `BuildConfig`. Never commit them.
@@ -169,7 +174,10 @@ There has been no device or emulator in the loop. Changes are checked three ways
 Real behaviour is confirmed by the owner on their phone and watch. When adding pure logic, put
 it somewhere testable (`:shared` or a plain object) and add a test.
 
-## Windows app (`desktop/`)
+## Windows app, Kotlin (`desktop/`, no longer updated since Dec 2026)
+
+Kept for reference; replaced by the Rust app below. What follows describes it as it was.
+
 
 - **Stack:** Kotlin JVM + Compose Multiplatform for Desktop (`org.jetbrains.compose`, version in the
   catalog), Material 3, `:core` for linked shuffle / sync format+merge / history parts / stats,
@@ -211,11 +219,12 @@ it somewhere testable (`:shared` or a plain object) and add a test.
 - **Not on Windows yet** (see `PLATFORM_DIFFERENCES.md`): the system media overlay (SMTC), album-art
   link colors, tag editing, Missing Info, backups, the watch, casting.
 
-## Windows app, Rust preview (`desktop-rs/`, Dec 2026)
+## Windows app, Rust (`desktop-rs/`, Dec 2026)
 
-A port of the Windows app to Rust, for less memory and CPU and a snappier feel, built side by side:
-it installs as **"Linked Player (Rust preview)"** next to the Kotlin app, reads and writes the same
-`%APPDATA%\Linked Player` files, and replaces the Kotlin app once the owner says so. Every problem
+A port of the Windows app to Rust, for less memory and CPU and a snappier feel. It is now the
+Windows app (the Kotlin one is no longer built), but still installs as **"Linked Player (Rust
+preview)"** (`LinkedPlayer-Rust-Preview.msi`) next to the Kotlin app; renaming it is an open
+question in TODO.md. It reads and writes the same `%APPDATA%\Linked Player` files. Every problem
 and decision of the port is in **`RUST_PORT_NOTES.md`** (read it first; add to it as you go).
 Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
 
@@ -243,7 +252,10 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   the branch and measures memory/CPU (`RUST_PORT_NOTES.md` → Measurements); it works on a copy of
   the data folder with sync off and Last.fm signed out.
 - **CI:** job `windows-rs` (when `desktop-rs/` or `.github/` changed): `cargo test --release`,
-  `cargo build --release`, libmpv from shinchiro, WiX 5 (`desktop-rs/installer/preview.wxs`,
+  `cargo build --release`, libmpv from shinchiro: **one pinned build** (`MPV_TAG`, `MPV_FILE`,
+  `MPV_SHA256` in the workflow; the file is checked with `sha256sum -c`), taken first from this
+  repo's own release `libmpv-<tag>` (made by the first build after a new pin, since shinchiro's
+  builds don't stay up); to update, change the three values. WiX 5 (`desktop-rs/installer/preview.wxs`,
   per-user, its own UpgradeCode: keep it) → `LinkedPlayer-Rust-Preview.msi`, carried in releases
   like the other apps with its own "Latest versions" row.
 
@@ -366,10 +378,12 @@ Wear module (`wear/src/main/java/com/linkedplayer/app/wear/`):
 | `WatchCache.kt` | Stream cache (`SimpleCache`, LRU) + shared `SwitchingDataSource` |
 | `Outbox.kt`, `PhoneReport.kt`, `WatchListener.kt` | Queued favorites/plays for the phone; state pushes to the phone; phone → watch messages (sync now, clear cache, state/control requests) |
 
-Shared module (`shared/src/main/java/com/linkedplayer/shared/`): `LibrarySync.kt` (the server
-sync format `SyncData`/`SyncEnvelope` with kotlinx.serialization, `SyncJson`, and the three-way
-`SyncMerge`; pure, tested in `LibrarySyncTest`, meant to be shared with the iPhone app), `LinkedShuffleCore.kt`
-(`linkedShuffle` generic over the song type, `nameKey`, `songCount`, `playCount`, `countsAsPlay`),
+Shared code: `:core` (`core/src/commonMain/kotlin/com/linkedplayer/shared/`, also used by the
+iPhone and ported to Rust in `desktop-rs/src/core/`) has `LibrarySync.kt` (the server sync format
+`SyncData`/`SyncEnvelope` with kotlinx.serialization, `SyncJson`, and the three-way `SyncMerge`;
+tested in `LibrarySyncTest`), `LinkedShuffleCore.kt` (`linkedShuffle` generic over the song type,
+`nameKey`, `songCount`, `playCount`, `countsAsPlay`), `LinkedStart.kt`, `ScrobbleRules.kt`, and
+more. The Android library `:shared` (`shared/src/main/java/com/linkedplayer/shared/`) has
 `WearProtocol.kt` (`WearPaths` = every Data Layer path, `Framing` = the 64 KB block channel
 format), `SwitchingDataSource.kt` (cache for http(s), plain source for local files).
 
@@ -504,7 +518,7 @@ format), `SwitchingDataSource.kt` (cache for http(s), plain source for local fil
   item; search and voice ("play X on Linked Player"). Art via `ArtProvider`.
 - Sideloaded apps need Android Auto developer settings → Unknown sources.
 
-**Wear OS app** (`:wear`, see `WEAR_SETUP.md`)
+**Wear OS app** (`:wear`, see `WEAR_SETUP.md`; no longer updated or built since Dec 2026, described as it was)
 - Home: Now playing (watch), Music on watch, Shuffle all, Control phone, Sync now (status).
 - **Plays on its own** through Bluetooth headphones: synced music from the phone (Settings →
   Watch on the phone: Favorite songs, Favorite albums, chosen playlists; playlist ⋮ "Copy to
@@ -571,7 +585,7 @@ Playing's ⋮. Server songs (or phone songs with a server copy) use Subsonic `ge
 from the library (`localRadio`). Linked groups are added whole and in order. The watch has the
 same from its Up Next ("Radio from this song", streaming only).
 
-**Listening Stats** (Library home → Listening Stats) and **Save Up Next as a playlist** (button
+**Listening Stats** (the Stats tab) and **Save Up Next as a playlist** (button
 in Up Next's header: the playing song and everything after it become a new playlist).
 
 **Home-screen widget** and, on the watch, a **Tile** and a **complication** (see the source maps).
@@ -742,6 +756,34 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   Uploading music from Windows).
 - **Watch 2.1:** Favorite Songs at the top of Playlists, letter headers on Songs/Artists, Up Next
   with the playing song, Shuffle (rest of the queue, links kept) and Repeat.
+
+## Added in Android 2.16 / iPhone 2.15 / Windows (Rust) 2.1.0 (Dec 2026)
+
+- **Removals by hand survive a sync:** `SyncData.removed` (`SyncRemoval(list, song, at)`, list =
+  playlist id or `SyncData.FAVORITES_LIST`) records songs taken out of a playlist or Favorite Songs
+  by hand, kept 30 days (`REMOVAL_DAYS`) while the song stays out. `SyncMerge.guardRemovals` only
+  puts back removals nobody recorded (the safety net against devices that can't see songs).
+  Recorded by Android `HandRemovals.kt` (`filesDir/sync_removed.json`), iPhone `HandRemovals`
+  (Sync.swift, `sync_removed.json`), Windows `App::note_removed` (`sync_removed.json`). Tested in
+  `LibrarySyncTest` and `sync_tests.rs`.
+- **Last.fm errors, one rule:** `ScrobbleRules` (:core, Rust `core/scrobble_rules.rs`): 9 → sign out,
+  keep the queue; 8/11/16/29 (busy) and 4/10/13/14/15/26 (the app refused) → keep everything, try
+  later; anything else → send the batch again one by one, drop only a single scrobble still refused
+  (logged). Scrobbles Last.fm accepts but ignores are logged with `ignoredReason`. Android
+  `LastFm.flush`, iPhone `LastFmClient.flush` (`LastFmError` carries the code), Windows `flush_now`.
+- **Queuing keeps linked groups:** `LinkedStart.withGroups` (selected songs bring their groups);
+  song menus offer "Add just this song to queue" for a linked song.
+- **Sleep timer "End of linked group":** `LinkedStart.stopsAfter(current, next, group)`; Android
+  `SleepTimer.endOfGroup` (checked in `PlaybackService.runSleepTimer` through
+  `pauseAtEndOfMediaItems`), iPhone `Player.sleepAtEndOfGroup`, Windows `sleep_at_end_of_group`.
+- **Play from here:** a linked song that isn't its group's first gets it in its menu; plays the
+  list from that song without `LinkedStart.arrange` (Android `playList(…, groups = emptyList())`,
+  iPhone `Player.fromHereOnce`, Windows `player::play_from(…, false)`).
+- **Server tab pages:** Android `ServerPage` (Sync, Streaming, Downloads, Song cache, Phone songs,
+  Server status) like `SettingsPage`; iPhone NavigationLinks (`ServerSyncView`, `StreamingView`,
+  `SongCacheView`, `IPhoneSongsView`); Windows tabs on `ServerPage` (settings.slint).
+- **Windows hover labels:** `Tip` global (widgets.slint), set by `IconButton`/`QueueToggle` after
+  550 ms of hover, drawn last in `AppWindow`; give every icon-only button a `tooltip`.
 
 ## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
 

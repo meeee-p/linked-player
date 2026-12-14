@@ -23,8 +23,10 @@ Answer any of these whenever you like; nothing below is blocked on them except t
       `music_tags.py` next to `check_music_names.py`.
 - [ ] **Set up the nightly Navidrome backup** (SERVER_SETUP.md → "Backing up Navidrome"): a week of
       daily copies of `navidrome.db`, and a phone warning when a disk is nearly full.
-- [ ] **Windows Rust preview:** try **LinkedPlayer-Rust-Preview.msi** (see TO_TEST.md), and say
-      when it should replace the Kotlin Windows app.
+- [ ] **Rename the Rust Windows app?** The Kotlin Windows app is no longer built (Dec 2026), so the
+      Rust one is now the Windows app, but it still installs as "Linked Player (Rust preview)".
+      Should it become plain "Linked Player" (an installer that also removes the old Kotlin app)?
+      Until then, uninstall the Kotlin app yourself once you're happy with the Rust one.
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
@@ -93,6 +95,11 @@ Ideas that fit how you use the app. Say which ones you want.
 - [ ] **Mini player window** (small, always on top) and a tray icon with play/pause/next.
 
 ## Partly done / known limits
+- [ ] **Windows: one copy at a time.** Nothing stops the app from being opened twice; both would
+      play, scrobble and save.
+- [ ] **The sync data keeps every play** (for play counts and Stats), so it grows over the years.
+- [ ] **The sync merge exists twice** (Kotlin in `:core`, Rust in `desktop-rs/src/core`), each with
+      its own tests; shared test cases (JSON in, JSON out) would keep them the same.
 - [ ] **DLNA (HiBy R1):** no gapless between songs, because SetNextAVTransportURI isn't sent. EQ and
       volume leveling don't apply while casting.
 - [ ] **Undo:** album, artist and playlist favorites have none; songs do.
@@ -101,22 +108,16 @@ Ideas that fit how you use the app. Say which ones you want.
 - [ ] **Code tidy-up (Android):** move downloads and playlists/links out of `AppViewModel` into their
       own classes, the way Last.fm, server and watch already are.
 
-## Windows app
+## Windows app (`desktop-rs/`, the Rust one)
 - [ ] **Windows media overlay (SMTC)** and taskbar play/pause/next buttons. The media keys already
       work, but you said you don't need them.
 - [ ] **Tag editor**, Missing Info and Suggest Info, and changing artwork.
 - [ ] **Backups to a file.** Server sync covers most of what a backup would.
 - [ ] **Import play counts from Last.fm**, and sync loved tracks to favorites (scrobbling and
       loving already work).
-- [ ] **Watch link:** probably never, since the watch talks to the Android phone.
 - [ ] **DLNA casting.**
 
-## Windows Rust preview (`desktop-rs/`)
-Not ported yet (details in RUST_PORT_NOTES.md):
-- [ ] Windows media overlay (SMTC), like the Kotlin app's list above.
-
 ## iPhone app
-- [ ] **Filter songs by one artist** (Android has it in the sort & filter menu).
 - [ ] **Import play counts from Last.fm**, and sync loved tracks to favorites.
 - [ ] **Playback health:** glitch counts in the quality details.
 - [ ] **"Load whole songs", the "Songs in the cache" page and the cache ring** in the source pill.
@@ -125,7 +126,8 @@ Not ported yet (details in RUST_PORT_NOTES.md):
       animations, the network while streaming).
 
 ## Watch app
-- [ ] Nothing waiting (the 2.1 changes are built; see TO_TEST.md).
+No longer updated (Dec 2026): it isn't built any more, and its last version stays in the releases.
+The phone keeps its side of the watch features.
 
 ## Decided against (for now)
 - **iPhone: left out by choice.** Downloads, equalizer, volume leveling, smooth volume, tag
@@ -133,4 +135,6 @@ Not ported yet (details in RUST_PORT_NOTES.md):
 - **iPhone: not possible on iOS.** DLNA (needs an entitlement a free account can't get) and
   editing songs in the iPhone's library.
 - **Windows: media keys.** You don't need them.
+- **The watch app and the Kotlin Windows app:** no longer updated (Dec 2026). The Rust Windows app
+  replaces the Kotlin one; the code of both stays in the repo (`wear/`, `desktop/`).
 - **Daily Last.fm check of loved tracks:** the daily check only brings in the scrobble history.
