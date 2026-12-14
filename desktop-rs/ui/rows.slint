@@ -242,6 +242,7 @@ component Header inherits VerticalLayout {
         if Ui.can-back: BackButton { y: (parent.height - self.height) / 2; }
         VerticalLayout {
             alignment: center;
+            horizontal-stretch: 1;
             Text { text: Ui.header-title; font-size: 30px; font-weight: 700; color: Theme.fg; overflow: elide; }
             if Ui.header-subtitle != "": Text { text: Ui.header-subtitle; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
         }
@@ -263,14 +264,17 @@ component Hero inherits HorizontalLayout {
     padding: 20px;
     spacing: 24px;
     if Ui.can-back: VerticalLayout { BackButton { } Rectangle { } }
-    if Ui.hero-art == 1: Rectangle {
-        width: 200px;
-        height: 200px;
-        border-radius: 20px;
-        background: Theme.accent;
-        Image { source: Icons.star; width: 100px; height: 100px; colorize: white; }
+    if Ui.hero-art == 1: VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 200px;
+            height: 200px;
+            border-radius: 20px;
+            background: Theme.accent;
+            Image { source: Icons.star; width: 100px; height: 100px; colorize: white; }
+        }
     }
-    if Ui.hero-art == 0: Artwork { width: 220px; height: 220px; image: Ui.hero-image; has-image: Ui.hero-has-image; corner: 10px; }
+    if Ui.hero-art == 0: VerticalLayout { alignment: center; Artwork { width: 220px; height: 220px; image: Ui.hero-image; has-image: Ui.hero-has-image; corner: 10px; } }
     VerticalLayout {
         alignment: end;
         spacing: 2px;
@@ -284,7 +288,7 @@ component Hero inherits HorizontalLayout {
         }
         if Ui.hero-description != "": Text { text: Ui.hero-description; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
         if Ui.hero-detail != "": Text { text: Ui.hero-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
-        Rectangle { height: 14px; }
+        VerticalLayout { alignment: center; Rectangle { height: 14px; } }
         PlayShuffleRow {
             enabled: Ui.header-play-enabled;
             extras: Ui.hero-actions;
@@ -304,17 +308,19 @@ component ArtistHero inherits Rectangle {
         alignment: start;
         HorizontalLayout {
             alignment: center;
-            Artwork { width: 170px; height: 170px; image: Ui.hero-image; has-image: Ui.hero-has-image; round: true; }
+            VerticalLayout { alignment: center; Artwork { width: 170px; height: 170px; image: Ui.hero-image; has-image: Ui.hero-has-image; round: true; } }
         }
         HorizontalLayout {
             alignment: center;
             spacing: 4px;
             Text { text: Ui.hero-title; font-size: 34px; font-weight: 700; color: Theme.fg; }
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
-                tint: Theme.accent;
-                clicked => { Ui.hero-favorite-clicked(); }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
+                    tint: Theme.accent;
+                    clicked => { Ui.hero-favorite-clicked(); }
+                }
             }
         }
         Text { text: Ui.hero-subtitle; color: Theme.secondary; horizontal-alignment: center; }
@@ -342,7 +348,7 @@ component GroupSong inherits Rectangle {
             Text { text: item.track; color: Theme.secondary; width: 20px; vertical-alignment: center; }
             Text { text: item.title; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
             Text { text: item.subtitle; color: Theme.secondary; font-size: 13px; overflow: elide; vertical-alignment: center; max-width: 200px; }
-            IconButton { y: 3px; icon: Icons.expand-less; enabled: mod(item.order, 2) == 1; clicked => { Ui.row-button(item.index, "up", 0, 0); } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.expand-less; enabled: mod(item.order, 2) == 1; clicked => { Ui.row-button(item.index, "up", 0, 0); } } }
             IconButton { y: 3px; icon: Icons.expand-more; enabled: item.order >= 2; clicked => { Ui.row-button(item.index, "down", 0, 0); } }
         }
     }
@@ -388,14 +394,15 @@ component Heading inherits Rectangle {
         Text { text: item.title; font-size: 20px; font-weight: 700; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 0; }
         Text { text: item.subtitle; font-size: 13px; color: Theme.secondary; vertical-alignment: center; }
         Rectangle { horizontal-stretch: 1; }
-        Image {
-            source: Icons.chevron;
-            width: 22px;
-            height: 22px;
-            y: (parent.height - self.height) / 2;
-            colorize: Theme.secondary;
-            transform-rotation: item.expanded ? 90deg : 0deg;
-            animate transform-rotation { duration: 150ms; }
+        VerticalLayout {
+            alignment: center;
+            Image {
+                // Two icons, not a rotation: the software renderer can't rotate.
+                source: item.expanded ? Icons.expand-more : Icons.chevron;
+                width: 22px;
+                height: 22px;
+                colorize: Theme.secondary;
+            }
         }
     }
 }
@@ -658,14 +665,16 @@ component Share inherits Rectangle {
         padding-top: 12px;
         padding-bottom: 12px;
         spacing: 16px;
-        Rectangle {
-            width: 160px;
-            height: 10px;
-            y: (parent.height - self.height) / 2;
-            border-radius: 5px;
-            background: #8080804d;
-            clip: true;
-            Rectangle { x: 0; width: parent.width * Ui.share-fraction; background: Theme.accent; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 160px;
+                height: 10px;
+                border-radius: 5px;
+                background: #8080804d;
+                clip: true;
+                Rectangle { x: 0; width: parent.width * Ui.share-fraction; background: Theme.accent; }
+            }
         }
         VerticalLayout {
             alignment: center;
@@ -681,7 +690,7 @@ component EntityHero inherits HorizontalLayout {
     padding-left: 20px;
     padding-right: 20px;
     spacing: 20px;
-    Artwork { width: 140px; height: 140px; image: Ui.hero-image; has-image: Ui.hero-has-image; round: item.mark == 1; corner: 10px; }
+    VerticalLayout { alignment: center; Artwork { width: 140px; height: 140px; image: Ui.hero-image; has-image: Ui.hero-has-image; round: item.mark == 1; corner: 10px; } }
     VerticalLayout {
         alignment: center;
         spacing: 8px;

@@ -92,12 +92,18 @@ pub fn cover(s: &Song, size: u32) -> Option<Image> {
 /// A playlist's own image (base64 JPEG), if it has one.
 pub fn playlist_image(p: &Playlist, size: u32) -> Option<Image> {
     let art = p.art.as_ref()?;
-    let key = format!("playlist:{}:{}@{size}", p.id, art.len() ^ art.bytes().take(64).fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize)));
+    let key = playlist_key(p, size)?;
     if let Some(img) = cached(&key) {
         return Some(img);
     }
     request(&key, || Job { key: key.clone(), size, path: None, url: None, base64: Some(art.clone()) });
     None
+}
+
+/// The key a playlist's own image is cached (and announced) under.
+pub fn playlist_key(p: &Playlist, size: u32) -> Option<String> {
+    let art = p.art.as_ref()?;
+    Some(format!("playlist:{}:{}@{size}", p.id, art.len() ^ art.bytes().take(64).fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize))))
 }
 
 /// A playlist's cover: its own image, or the first song's cover.
@@ -219,7 +225,9 @@ pub fn decode(bytes: &[u8], size: u32) -> Option<SharedPixelBuffer<Rgba8Pixel>> 
 /// For the playlist editor: a picked image as a 600 px JPEG, base64 (like the phones' SyncArt).
 pub fn playlist_art_from_file(path: &std::path::Path) -> Option<String> {
     let img = image::open(path).ok()?;
-    let img = img.resize_to_fill(600, 600, image::imageops::FilterType::Lanczos3).to_rgb8();
+    // Fits within 600 px, like the Kotlin app (the screens crop it to a square when they show it).
+    let img = if img.width() > 600 || img.height() > 600 { img.resize(600, 600, image::imageops::FilterType::Lanczos3) } else { img };
+    let img = img.to_rgb8();
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85).encode_image(&img).ok()?;
     use base64::Engine;

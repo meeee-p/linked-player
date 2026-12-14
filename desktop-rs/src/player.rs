@@ -466,11 +466,12 @@ pub fn start() {
         ("keep-open", "no"),
         ("prefetch-playlist", "yes"),
         ("gapless-audio", "weak"),
-        ("cache", "yes"),
+        // Network streams only: a song on the PC is read as it plays, not held in memory.
+        ("cache", "auto"),
         // Load well ahead: the network can rest between bursts, and seeking back is instant.
         ("demuxer-max-bytes", "200MiB"),
         ("demuxer-readahead-secs", "600"),
-        ("ao", "wasapi"),
+        ("ao", if cfg!(windows) { "wasapi" } else { "pulse,alsa,null" }),
         ("volume-max", "100"),
         ("replaygain-clip", "no"),
     ] {

@@ -130,6 +130,8 @@ export global Ui {
     in property <string> np-remaining;
     in property <float> np-volume;
     in property <bool> np-bit-perfect;
+    /// A sleep timer or A–B loop is on (red dot on the ⋯ button).
+    in property <bool> np-tools-on;
     in property <int> np-shuffle;   // 0 off, 1 shuffle, 2 smart
     in property <int> np-repeat;    // 0 off, 1 all, 2 one
     in property <string> np-quality;
@@ -150,11 +152,13 @@ export global Ui {
     callback open-album();
     callback toggle-upnext();
     callback quality-details();
+    callback open-now-playing();
 
     // ----- Up Next -----
     in property <[Item]> upnext;
     /// Where the queue starts in the list (below History).
     in property <length> upnext-anchor;
+    callback upnext-height(length);
     in property <int> upnext-serial;
     in property <string> upnext-from;
     in property <string> upnext-empty;

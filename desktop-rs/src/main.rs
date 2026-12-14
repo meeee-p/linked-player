@@ -18,6 +18,8 @@ mod runtime;
 mod store;
 mod subsonic;
 mod sync;
+mod ui;
+mod win32;
 
 mod build_info {
     include!(concat!(env!("OUT_DIR"), "/build_info.rs"));
@@ -25,10 +27,55 @@ mod build_info {
 
 slint::include_modules!();
 
+use slint::ComponentHandle;
+use store::prefs;
+
 fn main() {
-    let w = AppWindow::new().unwrap();
+    // A crash is written down and shown (with Copy) the next time the app starts.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let text = format!("{info}\n\n{}", std::backtrace::Backtrace::force_capture());
+        let short: String = text.chars().take(20_000).collect();
+        let _ = std::fs::write(store::file("last_crash.txt"), &short);
+        debug_log::error("crash", &short.chars().take(500).collect::<String>());
+        default_hook(info);
+    }));
+
+    let w = AppWindow::new().expect("The window couldn't be created");
+    // The size it had last time (in logical pixels, like the Kotlin app's "winW"/"winH").
+    let (width, height) = (prefs::double("winW", 1280.0), prefs::double("winH", 820.0));
+    w.window().set_size(slint::LogicalSize::new(width.max(900.0) as f32, height.max(560.0) as f32));
+    if prefs::bool("winMax", false) {
+        w.window().set_maximized(true);
+    }
+    ui::start(&w);
     app::start();
     player::start();
-    w.run().unwrap();
+    win32::media_keys();
+
+    // The player ticks less often while the window is minimized.
+    let minimized = slint::Timer::default();
+    let weak = w.as_weak();
+    minimized.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(1), move || {
+        if let Some(w) = weak.upgrade() {
+            player::set_minimized(win32::minimized(&w));
+        }
+    });
+
+    let weak = w.as_weak();
+    w.window().on_close_requested(move || {
+        if let Some(w) = weak.upgrade() {
+            let win = w.window();
+            let max = win.is_maximized();
+            prefs::set_bool("winMax", max);
+            if !max && !win.is_minimized() {
+                let size = win.size().to_logical(win.scale_factor());
+                prefs::set_double("winW", size.width as f64);
+                prefs::set_double("winH", size.height as f64);
+            }
+        }
+        slint::CloseRequestResponse::HideWindow
+    });
+    w.run().expect("The window stopped unexpectedly");
     player::shutdown();
 }

@@ -38,7 +38,7 @@ component PickRow inherits Rectangle {
             Rectangle { width: 40px; height: 40px; border-radius: 6px; background: Theme.surface-variant; }
             Image { source: Icons.add; width: 22px; height: 22px; colorize: Theme.accent; }
         }
-        if item.kind == 40: Artwork { width: 40px; height: 40px; image: item.image; has-image: item.has-image; round: item.handle; corner: 6px; }
+        if item.kind == 40: VerticalLayout { alignment: center; Artwork { width: 40px; height: 40px; image: item.image; has-image: item.has-image; round: item.handle; corner: 6px; } }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
@@ -46,10 +46,10 @@ component PickRow inherits Rectangle {
             if item.subtitle != "": Text { text: item.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
         }
         if item.detail != "": TextButton { text: item.detail; enabled: !item.dimmed; clicked => { Ui.dialog-row-button(item.index, "button"); } }
-        if item.mark == 1: Image { source: Icons.add-circle-outline; width: 22px; height: 22px; colorize: Theme.accent; }
-        if item.mark == 2: Image { source: Icons.check-circle; width: 22px; height: 22px; colorize: Theme.accent; }
-        if item.mark == 3: Image { source: Icons.check-circle; width: 22px; height: 22px; colorize: Theme.secondary; }
-        if item.mark == 4: Image { source: Icons.chevron; width: 20px; height: 20px; colorize: Theme.secondary; }
+        if item.mark == 1: Image { y: (parent.height - self.height) / 2; source: Icons.add-circle-outline; width: 22px; height: 22px; colorize: Theme.accent; }
+        if item.mark == 2: Image { y: (parent.height - self.height) / 2; source: Icons.check-circle; width: 22px; height: 22px; colorize: Theme.accent; }
+        if item.mark == 3: Image { y: (parent.height - self.height) / 2; source: Icons.check-circle; width: 22px; height: 22px; colorize: Theme.secondary; }
+        if item.mark == 4: Image { y: (parent.height - self.height) / 2; source: Icons.chevron; width: 20px; height: 20px; colorize: Theme.secondary; }
     }
 }
 
@@ -126,7 +126,7 @@ export component DialogLayer inherits Rectangle {
 
             if Ui.dialog == "edit-playlist": HorizontalLayout {
                 spacing: 14px;
-                Artwork { width: 96px; height: 96px; image: Ui.dialog-image; has-image: Ui.dialog-has-image; corner: 8px; }
+                VerticalLayout { alignment: center; Artwork { width: 96px; height: 96px; image: Ui.dialog-image; has-image: Ui.dialog-has-image; corner: 8px; } }
                 VerticalLayout {
                     alignment: center;
                     spacing: 4px;
@@ -145,7 +145,7 @@ export component DialogLayer inherits Rectangle {
             if Ui.dialog == "color": Swatches { colors: Ui.dialog-presets; offset: 1000; }
             if Ui.dialog == "color": HorizontalLayout {
                 spacing: 10px;
-                Rectangle { width: 34px; height: 34px; border-radius: 17px; background: Ui.dialog-color; }
+                VerticalLayout { alignment: center; Rectangle { width: 34px; height: 34px; border-radius: 17px; background: Ui.dialog-color; } }
                 LineEdit {
                     text <=> Ui.dialog-input;
                     placeholder-text: "#RRGGBB";

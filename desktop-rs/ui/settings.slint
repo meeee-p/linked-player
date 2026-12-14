@@ -174,7 +174,7 @@ export component SettingsPage inherits Page {
             footer: "Every song in these folders (and their subfolders) is in your library, like the songs on your phone.";
             for f[i] in Settings.folders: HorizontalLayout {
                 Text { text: f; font-size: 13px; color: Theme.fg; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                IconButton { icon: Icons.close; tooltip: "Remove folder"; clicked => { Settings.remove-folder(i); } }
+                VerticalLayout { alignment: center; IconButton { icon: Icons.close; tooltip: "Remove folder"; clicked => { Settings.remove-folder(i); } } }
             }
             HorizontalLayout {
                 spacing: 4px;
@@ -278,7 +278,7 @@ export component ServerPage inherits Page {
             footer: "Scan for New Music asks the server to look for songs you've uploaded (admin users only). Then Sync Now brings them in.";
             HorizontalLayout {
                 spacing: 8px;
-                Rectangle { width: 10px; height: 10px; border-radius: 5px; background: Settings.status-color; }
+                VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: Settings.status-color; } }
                 Text { text: Settings.status-title; color: Theme.fg; horizontal-stretch: 1; vertical-alignment: center; }
                 if Settings.status-checking: Note { text: "Checking…"; }
             }

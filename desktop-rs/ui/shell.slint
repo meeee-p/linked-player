@@ -22,9 +22,9 @@ component SideRow inherits Rectangle {
                 padding-left: 8px;
                 padding-right: 8px;
                 spacing: 10px;
-                Image { source: icon; width: 18px; height: 18px; colorize: Theme.accent; }
+                VerticalLayout { alignment: center; Image { source: icon; width: 18px; height: 18px; colorize: Theme.accent; } }
                 Text { text: label; font-size: 14px; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
-                if star: Image { source: Icons.star; width: 12px; height: 12px; colorize: Theme.accent; }
+                if star: VerticalLayout { alignment: center; Image { source: Icons.star; width: 12px; height: 12px; colorize: Theme.accent; } }
             }
             ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.navigate(key); } }
         }
@@ -66,7 +66,7 @@ export component Sidebar inherits Rectangle {
                 HorizontalLayout {
                     padding-right: 10px;
                     SideHeader { text: "Playlists"; horizontal-stretch: 1; }
-                    IconButton { icon: Icons.add; width: 26px; height: 26px; icon-size: 18px; tint: Theme.accent; clicked => { Ui.new-playlist(); } }
+                    VerticalLayout { alignment: center; IconButton { icon: Icons.add; width: 26px; height: 26px; icon-size: 18px; tint: Theme.accent; clicked => { Ui.new-playlist(); } } }
                 }
                 SideRow { label: "Favorite Songs"; icon: Icons.star; key: "favorites"; }
                 SideRow { label: "Most Played"; icon: Icons.whatshot; key: "smart:most"; }
@@ -87,7 +87,7 @@ export component Sidebar inherits Rectangle {
             padding-right: 16px;
             padding-top: 6px;
             spacing: 6px;
-            Image { source: Icons.cloud-off; width: 16px; height: 16px; colorize: Theme.secondary; }
+            VerticalLayout { alignment: center; Image { source: Icons.cloud-off; width: 16px; height: 16px; colorize: Theme.secondary; } }
             Text { text: Ui.offline-text; font-size: 12px; color: Theme.secondary; horizontal-stretch: 1; wrap: word-wrap; }
             if Ui.offline-can-turn-off: Text {
                 text: "Turn off";
@@ -113,16 +113,19 @@ export component PlayerBar inherits Rectangle {
         padding-right: 16px;
         spacing: 4px;
         alignment: stretch;
-        IconButton {
-            icon: Ui.np-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
-            tint: Ui.np-shuffle > 0 ? Theme.accent : Theme.secondary;
-            tooltip: "Shuffle";
-            clicked => { Ui.toggle-shuffle(); }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: Ui.np-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
+                tint: Ui.np-shuffle > 0 ? Theme.accent : Theme.secondary;
+                tooltip: "Shuffle";
+                clicked => { Ui.toggle-shuffle(); }
+            }
         }
-        IconButton { icon: Icons.previous; icon-size: 28px; width: 40px; height: 40px; tint: Theme.fg; clicked => { Ui.previous(); } }
-        IconButton { icon: Ui.np-playing ? Icons.pause : Icons.play; icon-size: 36px; width: 48px; height: 48px; tint: Theme.fg; clicked => { Ui.toggle-play(); } }
-        IconButton { icon: Icons.next; icon-size: 28px; width: 40px; height: 40px; tint: Theme.fg; clicked => { Ui.next(); } }
-        IconButton {
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.previous; icon-size: 28px; width: 40px; height: 40px; tint: Theme.fg; clicked => { Ui.previous(); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Ui.np-playing ? Icons.pause : Icons.play; icon-size: 36px; width: 48px; height: 48px; tint: Theme.fg; clicked => { Ui.toggle-play(); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.next; icon-size: 28px; width: 40px; height: 40px; tint: Theme.fg; clicked => { Ui.next(); } }
+        IconButton { y: (parent.height - self.height) / 2;
             icon: Ui.np-repeat == 2 ? Icons.repeat-one : Icons.repeat;
             tint: Ui.np-repeat > 0 ? Theme.accent : Theme.secondary;
             tooltip: "Repeat";
@@ -130,7 +133,7 @@ export component PlayerBar inherits Rectangle {
         }
         Rectangle { width: 12px; }
         // The "now playing" box: cover, title, artist, progress.
-        Rectangle {
+        Rectangle { y: (parent.height - self.height) / 2;
             horizontal-stretch: 1;
             height: 80px;
             border-radius: 8px;
@@ -142,7 +145,7 @@ export component PlayerBar inherits Rectangle {
                 Rectangle {
                     width: 80px;
                     Artwork { width: 80px; height: 80px; image: Ui.np-image; has-image: Ui.np-has-image; corner: 8px; }
-                    TouchArea { enabled: Ui.np-has; mouse-cursor: pointer; clicked => { Ui.nowplaying-open = true; } }
+                    TouchArea { enabled: Ui.np-has; mouse-cursor: pointer; clicked => { Ui.open-now-playing(); } }
                 }
                 if !Ui.np-has: Text { text: "Not Playing"; color: Theme.secondary; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
                 if Ui.np-has: VerticalLayout {
@@ -175,6 +178,14 @@ export component PlayerBar inherits Rectangle {
                             height: 26px;
                             icon: Icons.more;
                             clicked => { Ui.player-menu(self.absolute-position.x, self.absolute-position.y + self.height); }
+                            if Ui.np-tools-on: Rectangle {
+                                x: parent.width - 8px;
+                                y: 1px;
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 3.5px;
+                                background: Theme.accent;
+                            }
                         }
                     }
                     Rectangle { vertical-stretch: 1; }
@@ -193,18 +204,19 @@ export component PlayerBar inherits Rectangle {
             }
         }
         Rectangle { width: 12px; }
-        Image { source: Icons.volume-down; width: 18px; height: 18px; colorize: Theme.secondary.with-alpha(0.6); }
+        Image { y: (parent.height - self.height) / 2; source: Icons.volume-down; width: 18px; height: 18px; colorize: Theme.secondary.with-alpha(0.6); }
         if Ui.np-bit-perfect: Text { text: "Bit-perfect"; width: 110px; font-size: 11px; color: Theme.secondary; horizontal-alignment: center; vertical-alignment: center; }
         if !Ui.np-bit-perfect: FlatBar {
+            y: (parent.height - self.height) / 2;
             width: 110px;
             subtle: true;
             value: Ui.np-volume;
             changed(v) => { Ui.volume(v); }
             released(v) => { Ui.volume(v); Ui.volume-done(); }
         }
-        Image { source: Icons.volume-up; width: 18px; height: 18px; colorize: Theme.secondary.with-alpha(0.6); }
+        Image { y: (parent.height - self.height) / 2; source: Icons.volume-up; width: 18px; height: 18px; colorize: Theme.secondary.with-alpha(0.6); }
         Rectangle { width: 4px; }
-        IconButton {
+        IconButton { y: (parent.height - self.height) / 2;
             icon: Icons.queue;
             tint: Ui.upnext-open ? Theme.accent : Theme.secondary;
             tooltip: "Up Next";
@@ -253,7 +265,7 @@ component QueueRow inherits Rectangle {
             spacing: 0;
             Rectangle { width: 3px; background: item.bar; }
             Rectangle { width: 13px; }
-            Artwork { width: 40px; height: 40px; image: item.image; has-image: item.has-image; corner: 5px; }
+            VerticalLayout { alignment: center; Artwork { width: 40px; height: 40px; image: item.image; has-image: item.has-image; corner: 5px; } }
             Rectangle { width: 10px; }
             VerticalLayout {
                 horizontal-stretch: 1;
@@ -261,14 +273,17 @@ component QueueRow inherits Rectangle {
                 Text { text: item.title; color: item.dimmed ? dim : fg; font-size: 14px; overflow: elide; }
                 Text { text: item.subtitle; color: dim; font-size: 12px; overflow: elide; }
             }
-            if item.order > 0: OrderBadge { order: item.order; }
-            if item.kind == 33: IconButton {
-                width: 28px;
-                height: 28px;
-                icon-size: 16px;
-                icon: Icons.close;
-                tint: dim;
-                clicked => { Ui.upnext-remove(item.index); }
+            if item.order > 0: VerticalLayout { alignment: center; OrderBadge { order: item.order; } }
+            if item.kind == 33: VerticalLayout {
+                alignment: center;
+                IconButton {
+                    width: 28px;
+                    height: 28px;
+                    icon-size: 16px;
+                    icon: Icons.close;
+                    tint: dim;
+                    clicked => { Ui.upnext-remove(item.index); }
+                }
             }
             if item.kind == 33: Rectangle {
                 width: 28px;
@@ -304,7 +319,7 @@ export component UpNextPanel inherits Rectangle {
         if Ui.np-has: HorizontalLayout {
             padding: 16px;
             spacing: 12px;
-            Artwork { width: 52px; height: 52px; image: Ui.np-image; has-image: Ui.np-has-image; corner: 6px; }
+            VerticalLayout { alignment: center; Artwork { width: 52px; height: 52px; image: Ui.np-image; has-image: Ui.np-has-image; corner: 6px; } }
             VerticalLayout {
                 alignment: center;
                 Text { text: Ui.np-title; color: fg; font-weight: 600; overflow: elide; }
@@ -313,48 +328,51 @@ export component UpNextPanel inherits Rectangle {
         }
         list := ListView {
             vertical-stretch: 1;
+            // Every row is 52 px tall, so the list knows exactly where the queue starts.
             for item in Ui.upnext: VerticalLayout {
+                height: 52px;
                 if item.kind == 30: HorizontalLayout {
                     padding-left: 16px;
                     padding-right: 10px;
-                    height: 40px;
+                    padding-top: 12px;
                     Text { text: "History"; color: fg; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-                    TextButton { text: "Clear"; clicked => { Ui.clear-history(); } }
+                    VerticalLayout { alignment: center; TextButton { text: "Clear"; clicked => { Ui.clear-history(); } } }
                 }
                 if item.kind == 31 || item.kind == 33: QueueRow { item: item; fg: root.fg; dim: root.dim; }
-                if item.kind == 32: VerticalLayout {
+                if item.kind == 32: HorizontalLayout {
                     padding-left: 16px;
                     padding-right: 16px;
-                    padding-top: 8px;
-                    padding-bottom: 8px;
-                    spacing: 6px;
-                    HorizontalLayout {
-                        spacing: 10px;
-                        QueueToggle {
-                            horizontal-stretch: 1;
-                            on: Ui.np-shuffle > 0;
-                            icon: Ui.np-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
-                            fg: root.fg;
-                            back: root.back;
-                            clicked => { Ui.toggle-shuffle(); }
-                        }
-                        QueueToggle {
-                            horizontal-stretch: 1;
-                            on: Ui.np-repeat > 0;
-                            icon: Ui.np-repeat == 2 ? Icons.repeat-one : Icons.repeat;
-                            fg: root.fg;
-                            back: root.back;
-                            clicked => { Ui.cycle-repeat(); }
-                        }
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 10px;
+                    QueueToggle {
+                        horizontal-stretch: 1;
+                        on: Ui.np-shuffle > 0;
+                        icon: Ui.np-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
+                        fg: root.fg;
+                        back: root.back;
+                        clicked => { Ui.toggle-shuffle(); }
                     }
-                    HorizontalLayout {
-                        padding-top: 6px;
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            Text { text: "Continue Playing"; color: fg; font-size: 17px; font-weight: 700; }
-                            if Ui.upnext-from != "": Text { text: Ui.upnext-from; color: dim; font-size: 13px; overflow: elide; }
-                        }
+                    QueueToggle {
+                        horizontal-stretch: 1;
+                        on: Ui.np-repeat > 0;
+                        icon: Ui.np-repeat == 2 ? Icons.repeat-one : Icons.repeat;
+                        fg: root.fg;
+                        back: root.back;
+                        clicked => { Ui.cycle-repeat(); }
+                    }
+                }
+                if item.kind == 35: HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Text { text: "Continue Playing"; color: fg; font-size: 17px; font-weight: 700; }
+                        if Ui.upnext-from != "": Text { text: Ui.upnext-from; color: dim; font-size: 13px; overflow: elide; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                         IconButton {
                             icon: Icons.link;
                             enabled: Ui.upnext-can-link;
@@ -362,6 +380,9 @@ export component UpNextPanel inherits Rectangle {
                             tooltip: "Link songs in Up Next";
                             clicked => { Ui.upnext-link-mode(); }
                         }
+                    }
+                    VerticalLayout {
+                        alignment: center;
                         IconButton {
                             icon: Icons.playlist-add;
                             enabled: Ui.np-has;
@@ -370,9 +391,19 @@ export component UpNextPanel inherits Rectangle {
                             clicked => { Ui.upnext-save(); }
                         }
                     }
-                    if Ui.upnext-empty != "": Text { text: Ui.upnext-empty; color: dim; font-size: 13px; wrap: word-wrap; }
-                    if Ui.upnext-picking: Text { text: "Click the songs to link, in the order they should play."; color: dim; font-size: 13px; wrap: word-wrap; }
                 }
+                if item.kind == 36: HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    Text {
+                        text: Ui.upnext-picking ? "Click the songs to link, in the order they should play." : Ui.upnext-empty;
+                        color: dim;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                }
+                // kind 34: room under a short queue (blank).
             }
             // The mouse wheel scrolls in small steps: wait until it has been still for a moment,
             // then settle on the queue if it stopped between History and the queue.
@@ -411,6 +442,8 @@ export component UpNextPanel inherits Rectangle {
     }
     changed width => { }
     // A new queue (or the panel opening) starts at the queue, History above it.
+    property <length> list-height: list.visible-height;
+    changed list-height => { Ui.upnext-height(list-height); }
     property <int> serial: Ui.upnext-serial;
     changed serial => { list.content-y = -Ui.upnext-anchor; root.rest = 0; }
     init => { list.content-y = -Ui.upnext-anchor; }
@@ -440,7 +473,7 @@ export component NowPlaying inherits Rectangle {
                 spacing: 0;
                 HorizontalLayout {
                     alignment: center;
-                    Artwork { width: side; height: side; image: Ui.np-large; has-image: Ui.np-has-large; corner: 14px; }
+                    VerticalLayout { alignment: center; Artwork { width: side; height: side; image: Ui.np-large; has-image: Ui.np-has-large; corner: 14px; } }
                 }
                 Rectangle { height: 24px; }
                 HorizontalLayout {
@@ -463,16 +496,19 @@ export component NowPlaying inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: center;
                                     spacing: 6px;
-                                    if Ui.np-quality != "": Rectangle {
-                                        height: 20px;
-                                        border-radius: 10px;
-                                        border-width: 1px;
-                                        border-color: Ui.np-quality-color.with-alpha(0.6);
-                                        min-width: q.preferred-width + 14px;
-                                        q := Text { text: Ui.np-quality; font-size: 11px; font-weight: 600; color: Ui.np-quality-color; }
-                                        TouchArea { mouse-cursor: pointer; clicked => { Ui.quality-details(); } }
+                                    if Ui.np-quality != "": VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            height: 20px;
+                                            border-radius: 10px;
+                                            border-width: 1px;
+                                            border-color: Ui.np-quality-color.with-alpha(0.6);
+                                            min-width: q.preferred-width + 14px;
+                                            q := Text { text: Ui.np-quality; font-size: 11px; font-weight: 600; color: Ui.np-quality-color; }
+                                            TouchArea { mouse-cursor: pointer; clicked => { Ui.quality-details(); } }
+                                        }
                                     }
-                                    if Ui.np-source != "": Rectangle {
+                                    if Ui.np-source != "": Rectangle { y: (parent.height - self.height) / 2;
                                         height: 20px;
                                         border-radius: 10px;
                                         border-width: 1px;
@@ -487,9 +523,9 @@ export component NowPlaying inherits Rectangle {
                         HorizontalLayout {
                             padding-top: 12px;
                             alignment: space-around;
-                            IconButton { width: 56px; height: 56px; icon-size: 40px; icon: Icons.previous; tint: white; clicked => { Ui.previous(); } }
-                            IconButton { width: 72px; height: 72px; icon-size: 60px; icon: Ui.np-playing ? Icons.pause : Icons.play; tint: white; clicked => { Ui.toggle-play(); } }
-                            IconButton { width: 56px; height: 56px; icon-size: 40px; icon: Icons.next; tint: white; clicked => { Ui.next(); } }
+                            VerticalLayout { alignment: center; IconButton { width: 56px; height: 56px; icon-size: 40px; icon: Icons.previous; tint: white; clicked => { Ui.previous(); } } }
+                            VerticalLayout { alignment: center; IconButton { width: 72px; height: 72px; icon-size: 60px; icon: Ui.np-playing ? Icons.pause : Icons.play; tint: white; clicked => { Ui.toggle-play(); } } }
+                            VerticalLayout { alignment: center; IconButton { width: 56px; height: 56px; icon-size: 40px; icon: Icons.next; tint: white; clicked => { Ui.next(); } } }
                         }
                     }
                 }
@@ -542,7 +578,7 @@ export component SelectionBar inherits Rectangle {
                 enabled: a.enabled;
                 clicked => { Ui.action(a.id, self.absolute-position.x, self.absolute-position.y); }
             }
-            IconButton { icon: Icons.close; clicked => { Ui.selection-cleared(); } }
+            IconButton { y: (parent.height - self.height) / 2; icon: Icons.close; clicked => { Ui.selection-cleared(); } }
         }
     }
 }
@@ -584,7 +620,7 @@ export component MenuLayer inherits Rectangle {
                         if e.icon > 0: Image { source: Icons.list[e.icon]; width: 18px; height: 18px; colorize: Theme.secondary; }
                     }
                     Text { text: e.label; font-size: 14px; color: Theme.fg; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                    if e.checked: Image { source: Icons.check; width: 16px; height: 16px; colorize: Theme.accent; }
+                    if e.checked: VerticalLayout { alignment: center; Image { source: Icons.check; width: 16px; height: 16px; colorize: Theme.accent; } }
                 }
                 ta := TouchArea {
                     mouse-cursor: pointer;

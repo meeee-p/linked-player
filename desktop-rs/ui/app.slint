@@ -1,6 +1,6 @@
 // The Linked Player window: sidebar, player bar on top, the page, Up Next on the right, and the
 // layers above (Now Playing, menus, dialogs, the snack).
-import { ListView } from "std-widgets.slint";
+import { ListView, Palette } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
 import { Item, Tile, MenuEntry } from "widgets.slint";
 import { Ui, Settings, Action, SideItem, Bar, Habit, Swatch, Choice } from "state.slint";
@@ -22,7 +22,8 @@ component ListPage inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "Linked Player";
+    in property <string> window-title: "Linked Player";
+    title: window-title;
     icon: @image-url("icon.png");
     preferred-width: 1280px;
     preferred-height: 820px;
@@ -31,6 +32,11 @@ export component AppWindow inherits Window {
     background: Theme.bg;
     default-font-size: 14px;
     callback key(string, bool, bool) -> bool;
+    // 0 = follow Windows, 1 = light, 2 = dark.
+    in property <int> theme-mode;
+    changed theme-mode => {
+        Palette.color-scheme = theme-mode == 1 ? ColorScheme.light : theme-mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
 
     FocusScope {
         key-pressed(e) => {

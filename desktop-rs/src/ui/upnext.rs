@@ -1,0 +1,312 @@
+//! Up Next: History (last 100 played), the Shuffle / Repeat / Continue Playing row, then the
+//! queue after the playing song. Lazy like the pages: a queue can be the whole library.
+
+use super::{dialogs, open_menu, song_menu, ss, win};
+use crate::app::{self, FAVORITES};
+use crate::artwork;
+use crate::model::{ago_text, SongRef};
+use crate::player::{self, Repeat};
+use crate::{AppWindow, Item, Ui};
+use slint::{Color, ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+const HISTORY_HEADER: i32 = 30;
+const HISTORY: i32 = 31;
+const TOP: i32 = 32;
+const QUEUE: i32 = 33;
+const SPACER: i32 = 34;
+const CONTINUE: i32 = 35;
+const NOTE: i32 = 36;
+/// Every row's height (the list then knows exactly where the queue starts).
+const ROW: f32 = 52.0;
+
+#[derive(Clone)]
+enum Up {
+    HistoryHeader,
+    History(SongRef, i64),
+    Top,
+    Continue,
+    Note,
+    Queue(SongRef, usize),
+    /// Room under a short queue, so it can scroll up to the top with History hidden.
+    Spacer,
+}
+
+struct UpModel {
+    rows: RefCell<Vec<Up>>,
+    picked: RefCell<Vec<usize>>,
+    groups: RefCell<HashMap<String, Color>>,
+    waiting: RefCell<HashMap<String, Vec<usize>>>,
+    notify: ModelNotify,
+}
+
+thread_local! {
+    static MODEL: RefCell<Option<Rc<UpModel>>> = const { RefCell::new(None) };
+    static PICKING: RefCell<bool> = const { RefCell::new(false) };
+    static LAST: RefCell<(u64, u64, Option<String>)> = const { RefCell::new((u64::MAX, u64::MAX, None)) };
+    /// The panel's list height, for the room under a short queue.
+    static HEIGHT: RefCell<f32> = const { RefCell::new(600.0) };
+}
+
+fn model() -> Rc<UpModel> {
+    MODEL.with(|m| m.borrow().clone().expect("up next model"))
+}
+
+impl Model for UpModel {
+    type Data = Item;
+    fn row_count(&self) -> usize {
+        self.rows.borrow().len()
+    }
+    fn row_data(&self, i: usize) -> Option<Item> {
+        let row = self.rows.borrow().get(i)?.clone();
+        let mut it = Item { index: i as i32, bar: Color::from_argb_encoded(0), ..Default::default() };
+        let song = match &row {
+            Up::HistoryHeader => {
+                it.kind = HISTORY_HEADER;
+                return Some(it);
+            }
+            Up::Top => {
+                it.kind = TOP;
+                return Some(it);
+            }
+            Up::Spacer => {
+                it.kind = SPACER;
+                return Some(it);
+            }
+            Up::Continue => {
+                it.kind = CONTINUE;
+                return Some(it);
+            }
+            Up::Note => {
+                it.kind = NOTE;
+                return Some(it);
+            }
+            Up::History(s, at) => {
+                it.kind = HISTORY;
+                it.subtitle = ss(&format!("{} · {}", s.artist, ago_text(*at)));
+                it.dimmed = true;
+                s.clone()
+            }
+            Up::Queue(s, offset) => {
+                it.kind = QUEUE;
+                it.subtitle = ss(&s.artist);
+                it.order = self.picked.borrow().iter().position(|x| x == offset).map(|p| p as i32 + 1).unwrap_or(0);
+                if let Some(c) = self.groups.borrow().get(&s.id) {
+                    it.bar = *c;
+                }
+                s.clone()
+            }
+        };
+        it.title = ss(&song.title);
+        match artwork::cover(&song, 120) {
+            Some(img) => {
+                it.image = img;
+                it.has_image = true;
+            }
+            None => self.waiting.borrow_mut().entry(artwork::key_of(&song, 120)).or_default().push(i),
+        }
+        Some(it)
+    }
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &self.notify
+    }
+}
+
+pub fn start(w: &AppWindow) {
+    let m = Rc::new(UpModel {
+        rows: RefCell::new(Vec::new()),
+        picked: RefCell::new(Vec::new()),
+        groups: RefCell::new(HashMap::new()),
+        waiting: RefCell::new(HashMap::new()),
+        notify: ModelNotify::default(),
+    });
+    MODEL.with(|x| *x.borrow_mut() = Some(m.clone()));
+    let ui = w.global::<Ui>();
+    ui.set_upnext(ModelRc::from(m as Rc<dyn Model<Data = Item>>));
+    ui.on_upnext_clicked(clicked);
+    ui.on_upnext_remove(|i| {
+        if let Some(Up::Queue(_, off)) = row(i) {
+            player::remove_from_up_next(off);
+        }
+    });
+    ui.on_upnext_moved(|i, delta| {
+        if let Some(Up::Queue(_, off)) = row(i) {
+            let n = player::with(|p| p.up_next().len()) as i64;
+            let to = (off as i64 + delta as i64).clamp(0, (n - 1).max(0)) as usize;
+            if to != off {
+                player::move_in_up_next(off, to);
+            }
+        }
+    });
+    ui.on_upnext_menu(|i, x, y| {
+        let s = match row(i) {
+            Some(Up::Queue(s, _)) | Some(Up::History(s, _)) => s,
+            _ => return,
+        };
+        let pid = player::with(|p| p.playlist_id.clone());
+        open_menu(x, y, song_menu(s, pid, false));
+    });
+    ui.on_clear_history(|| app::with_mut(|a| a.clear_history()));
+    ui.on_upnext_height(|h| {
+        let rows = |x: f32| (x / ROW).ceil() as i32;
+        let before = HEIGHT.with(|v| std::mem::replace(&mut *v.borrow_mut(), h));
+        if rows(before) != rows(h) {
+            // The panel just opened or the window was resized: start at the queue again.
+            LAST.with(|l| l.borrow_mut().0 = u64::MAX);
+            refresh(true);
+        }
+    });
+    ui.on_upnext_link_mode(|| {
+        let on = PICKING.with(|p| {
+            let v = !*p.borrow();
+            *p.borrow_mut() = v;
+            v
+        });
+        model().picked.borrow_mut().clear();
+        set_picking(on);
+        rebuild();
+    });
+    ui.on_upnext_link(|| {
+        let picked = model().picked.borrow().clone();
+        PICKING.with(|p| *p.borrow_mut() = false);
+        model().picked.borrow_mut().clear();
+        set_picking(false);
+        player::link_in_up_next(&picked);
+    });
+    ui.on_upnext_save(|| {
+        dialogs::name("Save Up Next as a Playlist", "Up Next", |name| {
+            let ids: Vec<String> = player::with(|p| p.current().into_iter().chain(p.up_next().iter()).map(|s| s.id.clone()).collect());
+            app::with_mut(|a| {
+                a.create_playlist(&name, &ids);
+            });
+            crate::runtime::snack(format!("Saved “{name}”"));
+        });
+    });
+}
+
+fn row(i: i32) -> Option<Up> {
+    model().rows.borrow().get(i.max(0) as usize).cloned()
+}
+
+fn set_picking(on: bool) {
+    if let Some(w) = win() {
+        let ui = w.global::<Ui>();
+        ui.set_upnext_picking(on);
+        ui.set_upnext_picked(model().picked.borrow().len() as i32);
+    }
+    let m = model();
+    for i in 0..m.rows.borrow().len() {
+        m.notify.row_changed(i);
+    }
+}
+
+fn clicked(i: i32) {
+    match row(i) {
+        Some(Up::History(s, _)) => player::play_from_history(s),
+        Some(Up::Queue(_, off)) => {
+            if PICKING.with(|p| *p.borrow()) {
+                let m = model();
+                {
+                    let mut picked = m.picked.borrow_mut();
+                    if let Some(at) = picked.iter().position(|x| *x == off) {
+                        picked.remove(at);
+                    } else {
+                        picked.push(off);
+                    }
+                }
+                m.notify.row_changed(i as usize);
+                if let Some(w) = win() {
+                    w.global::<Ui>().set_upnext_picked(m.picked.borrow().len() as i32);
+                }
+            } else {
+                player::jump_to_up_next(off);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Rebuilds the rows. [song_changed]: settle on the queue again (History grew above it).
+/// Builds the rows again even though the queue didn't change (the panel's height, link mode).
+fn rebuild() {
+    LAST.with(|l| l.borrow_mut().0 = u64::MAX);
+    refresh(false);
+}
+
+pub fn refresh(song_changed: bool) {
+    let Some(w) = win() else { return };
+    let ui = w.global::<Ui>();
+    let (queue_rev, state_rev) = (player::with(|p| p.queue_rev), app::with(|a| a.state_rev));
+    let current = player::with(|p| p.current().map(|s| s.id.clone()));
+    let unchanged = LAST.with(|l| {
+        let mut l = l.borrow_mut();
+        let same = l.0 == queue_rev && l.1 == state_rev && l.2 == current;
+        *l = (queue_rev, state_rev, current);
+        same
+    });
+    if unchanged && !song_changed {
+        return;
+    }
+    let history: Vec<(SongRef, i64)> = app::with(|a| {
+        let h = &a.state.history;
+        h[h.len().saturating_sub(100)..].iter().filter_map(|e| a.song(&e.song).map(|s| (s, e.at))).collect()
+    });
+    let (up_next, pid, repeat) = player::with(|p| (p.up_next().to_vec(), p.playlist_id.clone(), p.repeat));
+    let gid = pid.clone().filter(|p| p != FAVORITES);
+    let groups: HashMap<String, Color> = app::with(|a| {
+        up_next.iter().filter_map(|s| a.group(&s.id, gid.as_deref()).map(|g| (s.id.clone(), super::pages::group_color(g.color)))).collect()
+    });
+    let mut rows = Vec::with_capacity(history.len() + up_next.len() + 2);
+    if !history.is_empty() {
+        rows.push(Up::HistoryHeader);
+        rows.extend(history.iter().map(|(s, at)| Up::History(s.clone(), *at)));
+    }
+    rows.push(Up::Top);
+    rows.push(Up::Continue);
+    let note = up_next.is_empty() || PICKING.with(|p| *p.borrow());
+    if note {
+        rows.push(Up::Note);
+    }
+    rows.extend(up_next.iter().enumerate().map(|(i, s)| Up::Queue(s.clone(), i)));
+    let anchor = if history.is_empty() { 0.0 } else { ROW * (1 + history.len()) as f32 };
+    if !history.is_empty() {
+        // Enough blank rows that the queue can scroll up to the top, History out of sight.
+        let below = rows.len() - 1 - history.len();
+        let fits = (HEIGHT.with(|h| *h.borrow()) / ROW).ceil() as usize;
+        for _ in below..fits {
+            rows.push(Up::Spacer);
+        }
+    }
+    let m = model();
+    *m.rows.borrow_mut() = rows;
+    *m.groups.borrow_mut() = groups;
+    m.waiting.borrow_mut().clear();
+    {
+        let n = up_next.len();
+        m.picked.borrow_mut().retain(|x| *x < n);
+    }
+    m.notify.reset();
+    ui.set_upnext_anchor(anchor);
+    let from = pid.and_then(|id| if id == FAVORITES { Some("Favorite Songs".to_string()) } else { app::with(|a| a.playlist(&id).map(|p| p.name.clone())) });
+    ui.set_upnext_from(from.map(|f| ss(&format!("From {f}"))).unwrap_or_default());
+    ui.set_upnext_empty(if up_next.is_empty() {
+        ss(if repeat == Repeat::All { "The queue starts again after this song." } else { "Nothing after this song." })
+    } else {
+        SharedString::default()
+    });
+    ui.set_upnext_can_link(up_next.len() >= 2);
+    ui.set_upnext_picked(m.picked.borrow().len() as i32);
+    if song_changed {
+        ui.set_upnext_serial(ui.get_upnext_serial() + 1);
+    }
+}
+
+pub fn cover_arrived(key: &str) {
+    let m = model();
+    let rows = m.waiting.borrow_mut().remove(key);
+    for i in rows.unwrap_or_default() {
+        m.notify.row_changed(i);
+    }
+}
