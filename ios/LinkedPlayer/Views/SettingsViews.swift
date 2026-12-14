@@ -100,10 +100,6 @@ struct ServerView: View {
     @State private var user = ""
     @State private var password = ""
     @State private var connecting = false
-    @State private var syncOn = SyncEngine.enabled
-    @State private var cacheMB = StreamCache.limitMB
-    @State private var cacheNote = ""
-    @State private var showHistory = false
 
     var body: some View {
         @Bindable var model = model
@@ -124,34 +120,6 @@ struct ServerView: View {
                     if let s = model.libraryStatus { Text(s).font(.footnote).foregroundStyle(.secondary) }
                     Button("Disconnect", role: .destructive) { model.disconnect() }
                 }
-                ServerStatusSection(config: c)
-                Section {
-                    Toggle("Keep in sync through the server", isOn: $syncOn)
-                        .onChange(of: syncOn) { _, on in
-                            SyncEngine.enabled = on
-                            if on { Task { await SyncEngine.shared.sync(model) } }
-                        }
-                    if syncOn {
-                        Button {
-                            Task { await SyncEngine.shared.sync(model) }
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text("Sync Now")
-                                    Text(syncStatus).font(.footnote).foregroundStyle(SyncEngine.lastError != nil && !SyncEngine.shared.syncing ? Color.red : Color.secondary)
-                                }
-                                Spacer()
-                                if SyncEngine.shared.syncing { ProgressView() }
-                            }
-                        }
-                        .id(model.syncTick)
-                        Button("Earlier Versions…") { showHistory = true }
-                    }
-                } header: {
-                    Text("Sync")
-                } footer: {
-                    Text("Favorites, playlists, links, play counts and History stay the same as on your Android phone. They're kept on your server in a hidden playlist called \"\(Subsonic.syncPlaylist)\", with a copy each day for a week (Earlier Versions) to bring back a playlist or favorites that lost songs.")
-                }
                 Section {
                     Toggle("Offline mode", isOn: $model.offlineManual)
                     if model.noConnection { Text("On now: there's no connection.").font(.footnote).foregroundStyle(.secondary) }
@@ -160,44 +128,17 @@ struct ServerView: View {
                 } footer: {
                     Text("Only shows and plays songs you have without a connection: the iPhone's own songs and songs saved in the song cache. Turns on by itself when there's no connection.")
                 }
+                // The details, each on its own page (like Settings).
                 Section {
-                    Picker("Cache size", selection: $cacheMB) {
-                        ForEach([500, 1024, 2048, 5120, 0], id: \.self) { mb in Text(mb == 0 ? "No limit" : mb < 1024 ? "\(mb) MB" : "\(mb / 1024) GB").tag(mb) }
+                    NavigationLink { ServerSyncView() } label: { LabeledContent("Sync", value: syncSummary) }
+                    NavigationLink { StreamingView() } label: {
+                        LabeledContent("Streaming", value: "Wi-Fi \(model.wifiQuality.label) · mobile \(model.mobileQuality.label)")
                     }
-                    .onChange(of: cacheMB) { _, mb in StreamCache.limitMB = mb; cacheNote = cacheText() }
-                    Button("Clear Cache", role: .destructive) { StreamCache.clear(); cacheNote = cacheText() }
-                    Text(cacheNote).font(.footnote).foregroundStyle(.secondary)
-                } header: {
-                    Text("Song Cache")
-                } footer: {
-                    Text("The next songs in Up Next are saved ahead of time, so they start at once and play again without using data. The oldest go first when it's full (with No limit: when the iPhone has less than 2 GB free).")
-                }
-                Section {
-                    Toggle("Hide server copies of iPhone songs", isOn: $model.hideCopies)
-                    Toggle("Play the better copy", isOn: $model.preferBetterCopy)
-                    if model.hideCopies && model.hiddenCopies > 0 {
-                        Text("\(model.hiddenCopies) server songs are also on this iPhone, so only the iPhone's copy is shown.").font(.footnote).foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Library")
-                } footer: {
-                    Text("Play the better copy: when this iPhone's copy is compressed (AAC or MP3) and your server has the song lossless (FLAC, ALAC…), the server's copy plays instead, while streaming quality is Original.")
-                }
-                Section("Streaming Quality on Wi-Fi") {
-                    Picker("Wi-Fi", selection: $model.wifiQuality) {
-                        ForEach(StreamQuality.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.inline).labelsHidden()
-                }
-                Section {
-                    Picker("Mobile Data", selection: $model.mobileQuality) {
-                        ForEach(StreamQuality.allCases) { Text($0.label).tag($0) }
-                    }
-                    .pickerStyle(.inline).labelsHidden()
-                } header: {
-                    Text("Streaming Quality on Mobile Data")
-                } footer: {
-                    Text("If this iPhone can't play an original file, it plays as MP3 320 instead.")
+                    NavigationLink { SongCacheView() } label: { LabeledContent("Song Cache", value: "\(StreamCache.usedMB) MB") }
+                    NavigationLink { IPhoneSongsView() } label: { Text("iPhone Songs") }
+                    NavigationLink {
+                        Form { ServerStatusSection(config: c) }.navigationTitle("Server Status")
+                    } label: { Text("Server Status") }
                 }
             } else {
                 Section {
@@ -224,12 +165,56 @@ struct ServerView: View {
             }
         }
         .navigationTitle("Server")
-        .onAppear { cacheNote = cacheText() }
-        .sheet(isPresented: $showHistory) { SyncHistoryView() }
     }
 
-    private func cacheText() -> String {
-        "\(songCount(StreamCache.count)) saved · \(StreamCache.usedMB) MB"
+    private var syncSummary: String {
+        _ = model.syncTick
+        if !SyncEngine.enabled { return "Off" }
+        if SyncEngine.shared.syncing { return "Syncing…" }
+        if SyncEngine.lastError != nil { return "Didn't sync" }
+        if let d = SyncEngine.lastSynced { return agoText(d) }
+        return "Not synced yet"
+    }
+}
+
+/// Server tab → Sync.
+struct ServerSyncView: View {
+    @Environment(AppModel.self) private var model
+    @State private var syncOn = SyncEngine.enabled
+    @State private var showHistory = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Keep in sync through the server", isOn: $syncOn)
+                    .onChange(of: syncOn) { _, on in
+                        SyncEngine.enabled = on
+                        if on { Task { await SyncEngine.shared.sync(model) } }
+                    }
+                if syncOn {
+                    Button {
+                        Task { await SyncEngine.shared.sync(model) }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text("Sync Now")
+                                Text(syncStatus).font(.footnote).foregroundStyle(SyncEngine.lastError != nil && !SyncEngine.shared.syncing ? Color.red : Color.secondary)
+                            }
+                            Spacer()
+                            if SyncEngine.shared.syncing { ProgressView() }
+                        }
+                    }
+                    .id(model.syncTick)
+                    Button("Earlier Versions…") { showHistory = true }
+                }
+            } header: {
+                Text("Sync")
+            } footer: {
+                Text("Favorites, playlists, links, play counts and History stay the same as on your Android phone. They're kept on your server in a hidden playlist called \"\(Subsonic.syncPlaylist)\", with a copy each day for a week (Earlier Versions) to bring back a playlist or favorites that lost songs.")
+            }
+        }
+        .navigationTitle("Sync")
+        .sheet(isPresented: $showHistory) { SyncHistoryView() }
     }
 
     private var syncStatus: String {
@@ -238,6 +223,86 @@ struct ServerView: View {
         if let e = SyncEngine.lastError { return e }
         if let d = SyncEngine.lastSynced { return "Last synced " + agoText(d) }
         return "Not synced yet"
+    }
+}
+
+/// Server tab → Streaming.
+struct StreamingView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section("Streaming Quality on Wi-Fi") {
+                Picker("Wi-Fi", selection: $model.wifiQuality) {
+                    ForEach(StreamQuality.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.inline).labelsHidden()
+            }
+            Section {
+                Picker("Mobile Data", selection: $model.mobileQuality) {
+                    ForEach(StreamQuality.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.inline).labelsHidden()
+            } header: {
+                Text("Streaming Quality on Mobile Data")
+            } footer: {
+                Text("If this iPhone can't play an original file, it plays as MP3 320 instead.")
+            }
+        }
+        .navigationTitle("Streaming")
+    }
+}
+
+/// Server tab → Song Cache.
+struct SongCacheView: View {
+    @State private var cacheMB = StreamCache.limitMB
+    @State private var cacheNote = ""
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Cache size", selection: $cacheMB) {
+                    ForEach([500, 1024, 2048, 5120, 0], id: \.self) { mb in Text(mb == 0 ? "No limit" : mb < 1024 ? "\(mb) MB" : "\(mb / 1024) GB").tag(mb) }
+                }
+                .onChange(of: cacheMB) { _, mb in StreamCache.limitMB = mb; cacheNote = cacheText() }
+                Button("Clear Cache", role: .destructive) { StreamCache.clear(); cacheNote = cacheText() }
+                Text(cacheNote).font(.footnote).foregroundStyle(.secondary)
+            } header: {
+                Text("Song Cache")
+            } footer: {
+                Text("The next songs in Up Next are saved ahead of time, so they start at once and play again without using data. The oldest go first when it's full (with No limit: when the iPhone has less than 2 GB free).")
+            }
+        }
+        .navigationTitle("Song Cache")
+        .onAppear { cacheNote = cacheText() }
+    }
+
+    private func cacheText() -> String {
+        "\(songCount(StreamCache.count)) saved · \(StreamCache.usedMB) MB"
+    }
+}
+
+/// Server tab → iPhone Songs: hiding server copies, playing the better copy.
+struct IPhoneSongsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Toggle("Hide server copies of iPhone songs", isOn: $model.hideCopies)
+                Toggle("Play the better copy", isOn: $model.preferBetterCopy)
+                if model.hideCopies && model.hiddenCopies > 0 {
+                    Text("\(model.hiddenCopies) server songs are also on this iPhone, so only the iPhone's copy is shown.").font(.footnote).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Library")
+            } footer: {
+                Text("Play the better copy: when this iPhone's copy is compressed (AAC or MP3) and your server has the song lossless (FLAC, ALAC…), the server's copy plays instead, while streaming quality is Original.")
+            }
+        }
+        .navigationTitle("iPhone Songs")
     }
 }
 
