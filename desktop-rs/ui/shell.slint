@@ -247,10 +247,11 @@ component QueueRow inherits Rectangle {
     in property <Item> item;
     in property <color> fg;
     in property <color> dim;
-    property <length> drag-dy;
-    property <bool> dragging;
+    in property <color> back;
     height: 52px;
-    z: dragging ? 10 : 0;
+    // The drag lives in Ui (not in this row), so the right song stays lifted even if the list
+    // hands this row to another song meanwhile.
+    property <bool> dragging: Ui.drag-list == "queue" && Ui.drag-from >= 0 && item.index == Ui.drag-from;
     // While another row in this list is dragged past this one, it slides over to make room.
     property <bool> shifting: Ui.drag-list == "queue" && Ui.drag-from >= 0 && !dragging;
     property <length> gap: !shifting ? 0px
@@ -258,10 +259,10 @@ component QueueRow inherits Rectangle {
         : Ui.drag-delta < 0 && item.index < Ui.drag-from && item.index >= Ui.drag-from + Ui.drag-delta ? Ui.drag-h
         : 0px;
     content := Rectangle {
-        y: root.drag-dy + root.gap;
+        y: (root.dragging ? Ui.drag-dy : 0px) + root.gap;
         animate y { duration: root.shifting ? 120ms : 0ms; easing: ease-out; }
         height: root.height;
-        background: dragging ? fg.with-alpha(0.12) : item.order > 0 ? fg.with-alpha(0.08) : ta.has-hover ? fg.with-alpha(0.05) : transparent;
+        background: dragging ? fg.mix(back, 0.12) : item.order > 0 ? fg.with-alpha(0.08) : ta.has-hover ? fg.with-alpha(0.05) : transparent;
         ta := TouchArea {
             mouse-cursor: pointer;
             clicked => { Ui.upnext-clicked(item.index); }
@@ -302,26 +303,27 @@ component QueueRow inherits Rectangle {
                     mouse-cursor: move;
                     pointer-event(e) => {
                         if (e.kind == PointerEventKind.down) {
-                            root.dragging = true;
                             Ui.drag-list = "queue";
-                            Ui.drag-from = item.index;
+                            Ui.drag-count = 1;
                             Ui.drag-delta = 0;
+                            Ui.drag-dy = 0;
                             Ui.drag-h = root.height;
+                            Ui.drag-start-y = self.absolute-position.y + self.mouse-y;
+                            Ui.drag-from = item.index;
                         }
-                        if (e.kind == PointerEventKind.up && root.dragging) {
-                            root.dragging = false;
+                        if (e.kind == PointerEventKind.up && Ui.drag-list == "queue" && Ui.drag-from >= 0) {
+                            let from = Ui.drag-from;
+                            let moved = Ui.drag-delta;
                             Ui.drag-from = -1;
                             Ui.drag-delta = 0;
-                            Ui.upnext-moved(item.index, round(root.drag-dy / root.height));
-                            root.drag-dy = 0;
+                            Ui.drag-dy = 0;
+                            Ui.upnext-moved(from, moved);
                         }
                     }
                     moved => {
-                        if (self.pressed) {
-                            // The handle moves with the row, so its mouse position is measured from
-                            // where the row is now: add the change up.
-                            root.drag-dy += self.mouse-y - self.pressed-y;
-                            Ui.drag-delta = round(root.drag-dy / root.height);
+                        if (self.pressed && Ui.drag-list == "queue" && Ui.drag-from >= 0) {
+                            Ui.drag-dy = self.absolute-position.y + self.mouse-y - Ui.drag-start-y;
+                            Ui.drag-delta = round(Ui.drag-dy / Ui.drag-h);
                         }
                     }
                 }
@@ -354,81 +356,86 @@ export component UpNextPanel inherits Rectangle {
         list := ListView {
             vertical-stretch: 1;
             // Every row is 52 px tall, so the list knows exactly where the queue starts.
-            for item in Ui.upnext: VerticalLayout {
+            // In a Rectangle so the dragged song can be drawn over the rows after it.
+            for item in Ui.upnext: Rectangle {
                 height: 52px;
-                if item.kind == 30: HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 10px;
-                    padding-top: 12px;
-                    Text { text: "History"; color: fg; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-                    VerticalLayout { alignment: center; TextButton { text: "Clear"; clicked => { Ui.clear-history(); } } }
-                }
-                if item.kind == 31 || item.kind == 33: QueueRow { item: item; fg: root.fg; dim: root.dim; }
-                if item.kind == 32: HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    padding-top: 10px;
-                    padding-bottom: 10px;
-                    spacing: 10px;
-                    QueueToggle {
-                        horizontal-stretch: 1;
-                        on: Ui.np-shuffle > 0;
-                        icon: Ui.np-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
-                        fg: root.fg;
-                        back: root.back;
-                        clicked => { Ui.toggle-shuffle(); }
+                z: Ui.drag-list == "queue" && Ui.drag-from >= 0 && item.index == Ui.drag-from ? 10 : 0;
+                VerticalLayout {
+                    height: 52px;
+                    if item.kind == 30: HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 10px;
+                        padding-top: 12px;
+                        Text { text: "History"; color: fg; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; TextButton { text: "Clear"; clicked => { Ui.clear-history(); } } }
                     }
-                    QueueToggle {
-                        horizontal-stretch: 1;
-                        on: Ui.np-repeat > 0;
-                        icon: Ui.np-repeat == 2 ? Icons.repeat-one : Icons.repeat;
-                        fg: root.fg;
-                        back: root.back;
-                        clicked => { Ui.cycle-repeat(); }
-                    }
-                }
-                if item.kind == 35: HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        alignment: center;
-                        Text { text: "Continue Playing"; color: fg; font-size: 17px; font-weight: 700; }
-                        if Ui.upnext-from != "": Text { text: Ui.upnext-from; color: dim; font-size: 13px; overflow: elide; }
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            icon: Icons.link;
-                            enabled: Ui.upnext-can-link;
-                            tint: Ui.upnext-picking ? Theme.accent : dim;
-                            tooltip: "Link songs in Up Next";
-                            clicked => { Ui.upnext-link-mode(); }
+                    if item.kind == 31 || item.kind == 33: QueueRow { item: item; fg: root.fg; dim: root.dim; back: root.back; }
+                    if item.kind == 32: HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                        spacing: 10px;
+                        QueueToggle {
+                            horizontal-stretch: 1;
+                            on: Ui.np-shuffle > 0;
+                            icon: Ui.np-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
+                            fg: root.fg;
+                            back: root.back;
+                            clicked => { Ui.toggle-shuffle(); }
+                        }
+                        QueueToggle {
+                            horizontal-stretch: 1;
+                            on: Ui.np-repeat > 0;
+                            icon: Ui.np-repeat == 2 ? Icons.repeat-one : Icons.repeat;
+                            fg: root.fg;
+                            back: root.back;
+                            clicked => { Ui.cycle-repeat(); }
                         }
                     }
-                    VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            icon: Icons.playlist-add;
-                            enabled: Ui.np-has;
-                            tint: dim;
-                            tooltip: "Save Up Next as a playlist";
-                            clicked => { Ui.upnext-save(); }
+                    if item.kind == 35: HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text { text: "Continue Playing"; color: fg; font-size: 17px; font-weight: 700; }
+                            if Ui.upnext-from != "": Text { text: Ui.upnext-from; color: dim; font-size: 13px; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: Icons.link;
+                                enabled: Ui.upnext-can-link;
+                                tint: Ui.upnext-picking ? Theme.accent : dim;
+                                tooltip: "Link songs in Up Next";
+                                clicked => { Ui.upnext-link-mode(); }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: Icons.playlist-add;
+                                enabled: Ui.np-has;
+                                tint: dim;
+                                tooltip: "Save Up Next as a playlist";
+                                clicked => { Ui.upnext-save(); }
+                            }
                         }
                     }
-                }
-                if item.kind == 36: HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    Text {
-                        text: Ui.upnext-picking ? "Click the songs to link, in the order they should play." : Ui.upnext-empty;
-                        color: dim;
-                        font-size: 13px;
-                        wrap: word-wrap;
-                        vertical-alignment: center;
+                    if item.kind == 36: HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        Text {
+                            text: Ui.upnext-picking ? "Click the songs to link, in the order they should play." : Ui.upnext-empty;
+                            color: dim;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
                     }
+                    // kind 34: room under a short queue (blank).
                 }
-                // kind 34: room under a short queue (blank).
             }
             // The mouse wheel scrolls in small steps: wait until it has been still for a moment,
             // then settle on the queue if it stopped between History and the queue.

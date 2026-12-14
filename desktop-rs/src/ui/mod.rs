@@ -225,8 +225,18 @@ fn refresh(what: u32) {
     if what & (changed::LIBRARY | changed::STATE | changed::DOWNLOADS | changed::SETTINGS | changed::SERVER | changed::SCAN) != 0 {
         refresh_sidebar(&w);
     }
+    // While a song is being dragged, its list isn't rebuilt under it (rows would shift and the
+    // drop land on the wrong song): that waits for the drop.
+    let dragging = |list: &str| {
+        let ui = w.global::<Ui>();
+        ui.get_drag_from() >= 0 && ui.get_drag_list() == list
+    };
     if what & (changed::LIBRARY | changed::STATE | changed::DOWNLOADS | changed::SETTINGS | changed::SERVER) != 0 {
-        rebuild_page(false);
+        if dragging("page") {
+            HELD.with(|h| h.borrow_mut().0 = true);
+        } else {
+            rebuild_page(false);
+        }
     } else if what & changed::PLAYBACK != 0 {
         refresh_context();
     }
@@ -235,8 +245,17 @@ fn refresh(what: u32) {
     } else if what & changed::POSITION != 0 {
         refresh_position();
     }
-    if what & (changed::QUEUE | changed::PLAYBACK | changed::STATE | changed::LIBRARY) != 0 {
-        upnext::refresh(what & changed::PLAYBACK != 0);
+    if what & (changed::QUEUE | changed::PLAYBACK | changed::STATE | changed::LIBRARY | changed::ART_COLORS | changed::SETTINGS) != 0
+        && dragging("queue")
+    {
+        HELD.with(|h| h.borrow_mut().1 = true);
+    } else {
+        if what & (changed::QUEUE | changed::PLAYBACK | changed::STATE | changed::LIBRARY) != 0 {
+            upnext::refresh(what & changed::PLAYBACK != 0);
+        }
+        if what & (changed::ART_COLORS | changed::SETTINGS) != 0 {
+            upnext::rebuild();
+        }
     }
     if what & changed::ART_COLORS != 0 {
         // A link bar's cover color came in: the Linked page shows it in its headings, every other
@@ -246,9 +265,6 @@ fn refresh(what: u32) {
         } else {
             st(|s| s.model.clone()).redraw();
         }
-    }
-    if what & (changed::ART_COLORS | changed::SETTINGS) != 0 {
-        upnext::rebuild();
     }
     if what & changed::SNACK != 0 {
         show_snack(&w);
@@ -916,7 +932,19 @@ fn row_button(i: i32, what: &str, x: f32, y: f32) {
     }
 }
 
+/// After a drag: the rebuilds held back while it was on (page, Up Next).
+pub fn drag_ended() {
+    let (page, up) = HELD.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    if page {
+        rebuild_page(false);
+    }
+    if up {
+        upnext::rebuild();
+    }
+}
+
 thread_local! {
+    static HELD: RefCell<(bool, bool)> = const { RefCell::new((false, false)) };
     // The block being dragged in a playlist: the lengths of the blocks below it and above it,
     // nearest first (see `linked::drag_rows`).
     static DRAG: RefCell<(Vec<usize>, Vec<usize>)> = RefCell::new((Vec::new(), Vec::new()));
@@ -966,6 +994,7 @@ fn drag_snap(rows: f32) -> i32 {
 
 /// Row [i]'s block was dropped [delta] rows away (whole blocks, from `drag_snap`).
 fn row_moved(i: i32, delta: i32) {
+    drag_ended();
     if delta == 0 {
         return;
     }

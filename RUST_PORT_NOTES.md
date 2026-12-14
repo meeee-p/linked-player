@@ -140,6 +140,15 @@ reason, so it can be revisited.
     notes the blocks above and below (`drag_block`), and `linked::drag_rows` (tested) snaps the
     drag to whole blocks: another group is passed once the dragged edge reaches its middle, so the
     gap you see is where it will land.
+17. **Two drag bugs the PC test found in 2.0.1's first build.** (a) Dragging down drew the
+    dragged rows *under* the rows after them: a list draws later rows on top, and `z` on a layout
+    does nothing, so each row of the page and of Up Next now sits in a Rectangle that carries the
+    `z`. (b) In Up Next, pressing a song's handle sometimes lifted another song (two rows down)
+    and the drop did nothing. The "being dragged" state lived in the row itself, and a list reuses
+    its row slots for other songs when it's rebuilt; Up Next is rebuilt when a cover color or the
+    saved state changes. Now the drag lives in `Ui` (which row, how far, measured from where the
+    mouse was pressed), so whichever slot shows that song draws it lifted, and the page and Up
+    Next aren't rebuilt while a drag is on (held until the drop, `HELD` / `drag_ended`).
 
 ## Not ported yet (or different)
 

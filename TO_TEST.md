@@ -11,6 +11,8 @@ Current versions: **Android 2.15 · Watch 2.5 · iPhone 2.14 · Windows 1.9 · W
 
 ### 2.0.1
 - [ ] In a playlist, drag a linked group by its handle: the whole group follows the mouse, the songs it passes slide out of the way, and another group is jumped over whole. It lands where the gap was.
+- [ ] Dragging down (a group or one song), the dragged rows stay on top of the rows they pass.
+- [ ] Up Next: press a song's handle right above a linked group and drag: that song lifts (not another), and it lands where you let go.
 
 ### 2.0 (first preview)
 Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin app first (both would play, scrobble and sync).

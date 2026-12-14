@@ -132,6 +132,7 @@ pub fn start(w: &AppWindow) {
         }
     });
     ui.on_upnext_moved(|i, delta| {
+        super::drag_ended();
         if let Some(Up::Queue(_, off)) = row(i) {
             let n = player::with(|p| p.up_next().len()) as i64;
             let to = (off as i64 + delta as i64).clamp(0, (n - 1).max(0)) as usize;

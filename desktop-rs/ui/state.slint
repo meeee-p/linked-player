@@ -71,6 +71,9 @@ export global Ui {
     /// mouse has moved them.
     in-out property <int> drag-count: 1;
     in-out property <length> drag-dy;
+    /// Where the mouse was pressed (window position): the drag is measured from there, so it
+    /// doesn't matter which row the handle belongs to by now.
+    in-out property <length> drag-start-y;
     /// A drag starts on a row: Rust answers how many rows its block has.
     callback drag-block(int) -> int;
     /// How many rows the block has passed, moved this many rows (whole groups are jumped over).

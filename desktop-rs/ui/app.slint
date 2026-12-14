@@ -13,7 +13,13 @@ export { Ui, Settings, Theme, Item, Tile, MenuEntry, Action, SideItem, Bar, Habi
 
 component ListPage inherits Rectangle {
     list := ListView {
-        for item[i] in Ui.page: ItemRow { item: item; row-index: i; list-top: list.absolute-position.y; }
+        // Each row sits in a Rectangle so the rows being dragged can be drawn over the rest (the
+        // list draws later rows on top, and a layout has no z of its own).
+        for item[i] in Ui.page: Rectangle {
+            height: row.preferred-height;
+            z: Ui.drag-list == "page" && Ui.drag-from >= 0 && item.index >= Ui.drag-from && item.index < Ui.drag-from + Ui.drag-count ? 10 : 0;
+            row := ItemRow { width: parent.width; item: item; row-index: i; list-top: list.absolute-position.y; }
+        }
     }
     // The section letter stays at the top while its songs scroll under it (like the phones).
     if Ui.sticky-letter != "": Rectangle {
