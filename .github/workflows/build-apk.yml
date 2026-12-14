@@ -144,14 +144,30 @@ jobs:
             desktop-rs/target
           key: rust-win-${{ hashFiles('desktop-rs/Cargo.lock') }}
           restore-keys: rust-win-
-      - name: Get libmpv
+      - name: Get libmpv (one pinned build, checked by its SHA-256)
+        # To move to a newer libmpv: pick a release on github.com/shinchiro/mpv-winbuild-cmake,
+        # set the three values below (the .7z's SHA-256 is on the release page), and build.
         env:
           GH_TOKEN: ${{ github.token }}
+          MPV_TAG: "20261210"
+          MPV_FILE: mpv-dev-x86_64-20261210-git-afd386480c.7z
+          MPV_SHA256: 9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
         run: |
-          gh release view -R shinchiro/mpv-winbuild-cmake --json tagName,assets -q '"MPVTAG " + .tagName, (.assets[] | select(.name | test("mpv-dev-x86_64-2")) | "MPVASSET " + .name + " " + (.digest // ""))'
-          gh release download -R shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' -D ../mpv
-          sha256sum ../mpv/*.7z | sed 's/^/MPVSHA /'
-          7z x -o../mpv/out ../mpv/*.7z > /dev/null
+          mkdir -p ../mpv
+          # Our own copy first (release "libmpv-<tag>" in this repository): shinchiro's builds
+          # are only kept for a while. The first build after a new pin makes that copy.
+          if ! gh release download "libmpv-$MPV_TAG" -R "$GITHUB_REPOSITORY" -p "$MPV_FILE" -D ../mpv 2>/dev/null; then
+            gh release download "$MPV_TAG" -R shinchiro/mpv-winbuild-cmake -p "$MPV_FILE" -D ../mpv
+            fresh=1
+          fi
+          echo "$MPV_SHA256  ../mpv/$MPV_FILE" | sha256sum -c -
+          if [ -n "${fresh:-}" ] && [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            gh release create "libmpv-$MPV_TAG" -R "$GITHUB_REPOSITORY" --latest=false \
+              --title "libmpv $MPV_TAG (used to build the Windows app)" \
+              --notes "A copy of shinchiro's mpv-winbuild-cmake build $MPV_TAG, kept so Windows builds can always get the same libmpv. Not an app release." \
+              "../mpv/$MPV_FILE" || echo "Couldn't keep a copy of libmpv (the build goes on)."
+          fi
+          7z x -o../mpv/out "../mpv/$MPV_FILE" > /dev/null
           mkdir -p pkg
           cp ../mpv/out/libmpv-2.dll pkg/
       - name: Test
