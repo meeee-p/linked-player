@@ -2,6 +2,13 @@ import Foundation
 import Observation
 import LinkedCore
 
+/// An error answer from Last.fm, with its code (see `ScrobbleRules`).
+struct LastFmError: LocalizedError {
+    let code: Int
+    let message: String
+    var errorDescription: String? { message }
+}
+
 /// A Last.fm scrobble from the whole history (any app), for combined Listening Stats.
 struct Scrobble: Codable, Hashable {
     var time: Int64
@@ -89,7 +96,7 @@ final class LastFmClient {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw SubsonicError(message: "Last.fm sent something unexpected.") }
         if let code = json["error"] as? Int {
             if code == 9 { signOut() }
-            throw SubsonicError(message: (json["message"] as? String) ?? "Last.fm error \(code)")
+            throw LastFmError(code: code, message: (json["message"] as? String) ?? "Last.fm error \(code)")
         }
         return json
     }
@@ -168,10 +175,13 @@ final class LastFmClient {
     }
 
     /// Sends waiting scrobbles, 50 at a time.
+    /// Sends the queue, 50 at a time. What happens on a Last.fm error is the shared rule
+    /// (`ScrobbleRules` in :core, the same on Android and Windows).
     func flush() async {
         guard isSignedIn else { return }
+        var singles = 0 // after a batch with a bad scrobble in it: sent one at a time, to find it
         while !queue.isEmpty {
-            let batch = Array(queue.prefix(50))
+            let batch = Array(queue.prefix(singles > 0 ? 1 : 50))
             var p: [String: String] = [:]
             for (i, s) in batch.enumerated() {
                 p["artist[\(i)]"] = s.artist
@@ -181,13 +191,44 @@ final class LastFmClient {
                 if s.duration > 0 { p["duration[\(i)]"] = "\(s.duration)" }
             }
             do {
-                _ = try await post("track.scrobble", p)
+                let answer = try await post("track.scrobble", p)
+                logIgnored(answer, batch)
                 DebugLog.info("lastfm", "Sent \(batch.count) scrobbles")
-                queue.removeFirst(batch.count)
+                queue.removeFirst(min(batch.count, queue.count))
                 Files.save(queue, "scrobble_queue.json")
+            } catch let e as LastFmError {
+                DebugLog.warn("lastfm", "Scrobbling failed (Last.fm error \(e.code): \(e.message))")
+                let rules = ScrobbleRules.shared
+                let step = rules.step(code: Int32(e.code), batchSize: Int32(batch.count)).name
+                if step == "ONE_BY_ONE" {
+                    singles = batch.count
+                    continue
+                } else if step == "DROP" {
+                    DebugLog.warn("lastfm", "Dropped the scrobble of \"\(batch[0].track)\" by \(batch[0].artist) (Last.fm error \(e.code))")
+                    queue.removeFirst()
+                    Files.save(queue, "scrobble_queue.json")
+                    status = rules.message(code: Int32(e.code))
+                } else { // WAIT or SIGN_OUT (signed out already by send)
+                    status = rules.message(code: Int32(e.code))
+                    return
+                }
             } catch {
                 DebugLog.info("lastfm", "Scrobbles wait: \(error.localizedDescription)")
                 return // offline: try again later
+            }
+            if singles > 0 { singles -= 1 }
+        }
+    }
+
+    /// Logs the scrobbles Last.fm accepted but ignored (`scrobbles.scrobble[].ignoredMessage`).
+    private func logIgnored(_ answer: [String: Any], _ batch: [Pending]) {
+        guard let scrobbles = answer["scrobbles"] as? [String: Any] else { return }
+        let items = (scrobbles["scrobble"] as? [[String: Any]]) ?? ((scrobbles["scrobble"] as? [String: Any]).map { [$0] } ?? [])
+        for (i, item) in items.enumerated() where i < batch.count {
+            let raw = (item["ignoredMessage"] as? [String: Any])?["code"]
+            let code = (raw as? Int) ?? Int((raw as? String) ?? "") ?? 0
+            if code != 0 {
+                DebugLog.warn("lastfm", "Last.fm ignored \"\(batch[i].track)\" by \(batch[i].artist): \(ScrobbleRules.shared.ignoredReason(code: Int32(code)))")
             }
         }
     }

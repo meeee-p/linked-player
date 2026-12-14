@@ -5,6 +5,7 @@ pub mod duplicates;
 pub mod history_share;
 pub mod linked;
 pub mod mirror;
+pub mod scrobble_rules;
 pub mod shuffle;
 pub mod stats;
 pub mod sync;

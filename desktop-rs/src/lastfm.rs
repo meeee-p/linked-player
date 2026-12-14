@@ -105,34 +105,43 @@ fn sign(p: &BTreeMap<String, String>) -> String {
     subsonic::md5_hex(&s)
 }
 
-fn read(res: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
-    let mut res = res.map_err(|_| "Couldn't reach Last.fm.".to_string())?;
-    let body = res.body_mut().with_config().limit(32 * 1024 * 1024).read_to_vec().map_err(|_| "Couldn't reach Last.fm.".to_string())?;
-    let json: Value = serde_json::from_slice(&body).map_err(|_| "Last.fm sent something unexpected.".to_string())?;
+/// Last.fm's answer, or its error: (Last.fm error code, words); code 0 = no answer (offline).
+fn read_coded(res: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, (i64, String)> {
+    let mut res = res.map_err(|_| (0, "Couldn't reach Last.fm.".to_string()))?;
+    let body = res.body_mut().with_config().limit(32 * 1024 * 1024).read_to_vec().map_err(|_| (0, "Couldn't reach Last.fm.".to_string()))?;
+    let json: Value = serde_json::from_slice(&body).map_err(|_| (0, "Last.fm sent something unexpected.".to_string()))?;
     let code = subsonic::i(&json, "error");
     if code != 0 {
         if code == 9 {
             sign_out();
         }
         let m = subsonic::s(&json, "message");
-        return Err(if m.is_empty() { format!("Last.fm error {code}") } else { m });
+        return Err((code, if m.is_empty() { format!("Last.fm error {code}") } else { m }));
     }
     Ok(json)
 }
 
+fn read(res: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
+    read_coded(res).map_err(|(_, m)| m)
+}
+
 fn post(method: &str, params: &[(&str, String)], with_session: bool) -> Result<Value, String> {
+    post_coded(method, params, with_session).map_err(|(_, m)| m)
+}
+
+fn post_coded(method: &str, params: &[(&str, String)], with_session: bool) -> Result<Value, (i64, String)> {
     let mut p: BTreeMap<String, String> = params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
     p.insert("method".into(), method.into());
     p.insert("api_key".into(), KEY.into());
     if with_session {
-        let sk = STATE.lock().unwrap().session.clone().ok_or("Not signed in to Last.fm.")?;
+        let sk = STATE.lock().unwrap().session.clone().ok_or((9, "Not signed in to Last.fm.".to_string()))?;
         p.insert("sk".into(), sk);
     }
     let sig = sign(&p);
     p.insert("api_sig".into(), sig);
     p.insert("format".into(), "json".into());
     let body: Vec<String> = p.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect();
-    read(agent().post(API).header("Content-Type", "application/x-www-form-urlencoded").send(body.join("&")))
+    read_coded(agent().post(API).header("Content-Type", "application/x-www-form-urlencoded").send(body.join("&")))
 }
 
 fn get(method: &str, params: &[(&str, String)]) -> Result<Value, String> {
@@ -251,9 +260,14 @@ pub fn flush() {
     bg("lastfm-scrobble", flush_now);
 }
 
+/// Sends the queue in batches; what happens on an error is the shared rule (`core::scrobble_rules`).
 fn flush_now() {
+    use crate::core::scrobble_rules::{self as rules, Step};
+    // After a batch with a bad scrobble in it: this many are sent one at a time, to find it.
+    let mut singles = 0usize;
     loop {
-        let batch: Vec<Pending> = STATE.lock().unwrap().queue.iter().take(50).cloned().collect();
+        let size = if singles > 0 { 1 } else { rules::BATCH };
+        let batch: Vec<Pending> = STATE.lock().unwrap().queue.iter().take(size).cloned().collect();
         if batch.is_empty() {
             break;
         }
@@ -270,18 +284,67 @@ fn flush_now() {
             }
         }
         let params: Vec<(&str, String)> = p.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
-        if let Err(e) = post("track.scrobble", &params, true) {
-            debug_log::info("lastfm", &format!("Scrobbles wait: {e}"));
-            break;
+        match post_coded("track.scrobble", &params, true) {
+            Ok(answer) => {
+                log_ignored(&answer, &batch);
+                debug_log::info("lastfm", &format!("Sent {} scrobbles", batch.len()));
+                drop_first(batch.len(), None);
+            }
+            Err((0, e)) => {
+                debug_log::info("lastfm", &format!("Scrobbles wait: {e}"));
+                break;
+            }
+            Err((code, e)) => {
+                debug_log::warn("lastfm", &format!("Scrobbling failed (Last.fm error {code}: {e})"));
+                match rules::step(code, batch.len()) {
+                    Step::Wait | Step::SignOut => {
+                        update(|s| s.status = Some(rules::message(code)));
+                        break;
+                    }
+                    Step::OneByOne => {
+                        singles = batch.len();
+                        continue;
+                    }
+                    Step::Drop => {
+                        let s = &batch[0];
+                        debug_log::warn("lastfm", &format!("Dropped the scrobble of \"{}\" by {} (Last.fm error {code})", s.track, s.artist));
+                        drop_first(1, Some(rules::message(code)));
+                    }
+                }
+            }
         }
-        debug_log::info("lastfm", "Sent scrobbles");
-        update(|st| {
-            let n = batch.len().min(st.queue.len());
-            st.queue.drain(..n);
-            store::save(&st.queue, "scrobble_queue.json");
-        });
+        singles = singles.saturating_sub(1);
     }
     STATE.lock().unwrap().flushing = false;
+}
+
+fn drop_first(n: usize, status: Option<String>) {
+    update(|st| {
+        let n = n.min(st.queue.len());
+        st.queue.drain(..n);
+        store::save(&st.queue, "scrobble_queue.json");
+        if status.is_some() {
+            st.status = status;
+        }
+    });
+}
+
+/// Logs the scrobbles Last.fm accepted but ignored (`scrobbles.scrobble[].ignoredMessage`).
+fn log_ignored(answer: &Value, batch: &[Pending]) {
+    let list = &answer["scrobbles"]["scrobble"];
+    let items: Vec<&Value> = match list {
+        Value::Array(a) => a.iter().collect(),
+        Value::Object(_) => vec![list],
+        _ => return,
+    };
+    for (i, item) in items.iter().enumerate() {
+        let code = subsonic::i(&item["ignoredMessage"], "code");
+        if code != 0 {
+            if let Some(s) = batch.get(i) {
+                debug_log::warn("lastfm", &format!("Last.fm ignored \"{}\" by {}: {}", s.track, s.artist, crate::core::scrobble_rules::ignored_reason(code)));
+            }
+        }
+    }
 }
 
 pub fn love_if_wanted(s: &Song, loved: bool) {

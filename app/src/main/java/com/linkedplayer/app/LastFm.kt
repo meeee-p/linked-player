@@ -7,6 +7,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import com.linkedplayer.shared.DebugLog
+import com.linkedplayer.shared.ScrobbleRules
 import java.security.MessageDigest
 import java.util.TreeMap
 
@@ -116,14 +118,19 @@ class LastFm(context: Context) {
 
     fun pendingCount(): Int = synchronized(LOCK) { readQueue().length() }
 
-    /** Sends queued scrobbles in batches of up to 50. Returns an error message, or null if all went well. */
+    /**
+     * Sends queued scrobbles in batches of up to 50. Returns an error message, or null if all went
+     * well. What happens on a Last.fm error is the shared rule ([ScrobbleRules], same in every app).
+     */
     fun flush(): String? {
         if (!isLoggedIn) return null
         synchronized(LOCK) {
+            var singles = 0 // after a batch with a bad scrobble in it: sent one at a time, to find it
+            var dropped: String? = null
             while (true) {
                 val queue = readQueue()
-                if (queue.length() == 0) return null
-                val batchSize = minOf(50, queue.length())
+                if (queue.length() == 0) return dropped
+                val batchSize = minOf(if (singles > 0) 1 else ScrobbleRules.BATCH, queue.length())
                 val params = mutableMapOf<String, String>()
                 for (i in 0 until batchSize) {
                     val o = queue.getJSONObject(i)
@@ -136,24 +143,41 @@ class LastFm(context: Context) {
                     if (dur > 0) params["duration[$i]"] = dur.toString()
                 }
                 try {
-                    call("track.scrobble", params)
+                    val answer = call("track.scrobble", params)
+                    logIgnored(answer, queue)
                     dropFirst(queue, batchSize)
-                    com.linkedplayer.shared.DebugLog.info("lastfm", "Sent $batchSize scrobbles")
+                    DebugLog.info("lastfm", "Sent $batchSize scrobbles")
                 } catch (e: LastFmException) {
-                    com.linkedplayer.shared.DebugLog.warn("lastfm", "Scrobbling failed (Last.fm error ${e.code}: ${e.message})")
-                    when (e.code) {
-                        9 -> { logout(); return "Last.fm session expired. Please log in again." }
-                        11, 16, 29 -> return "Last.fm is busy, will retry later."
-                        else -> {
-                            // Bad data that would fail forever: drop it so the queue doesn't get stuck.
-                            dropFirst(queue, batchSize)
+                    DebugLog.warn("lastfm", "Scrobbling failed (Last.fm error ${e.code}: ${e.message})")
+                    when (ScrobbleRules.step(e.code, batchSize)) {
+                        ScrobbleRules.Step.SIGN_OUT -> { logout(); return ScrobbleRules.message(e.code) }
+                        ScrobbleRules.Step.WAIT -> return ScrobbleRules.message(e.code)
+                        ScrobbleRules.Step.ONE_BY_ONE -> { singles = batchSize; continue }
+                        ScrobbleRules.Step.DROP -> {
+                            val o = queue.getJSONObject(0)
+                            DebugLog.warn("lastfm", "Dropped the scrobble of \"${o.optString("track")}\" by ${o.optString("artist")} (Last.fm error ${e.code})")
+                            dropFirst(queue, 1)
+                            dropped = ScrobbleRules.message(e.code)
                         }
                     }
                 } catch (e: Exception) {
-                    com.linkedplayer.shared.DebugLog.info("lastfm", "Scrobbles wait: no connection (${e.javaClass.simpleName})")
+                    DebugLog.info("lastfm", "Scrobbles wait: no connection (${e.javaClass.simpleName})")
                     return "Offline, will retry later."
                 }
+                if (singles > 0) singles--
             }
+        }
+    }
+
+    /** Logs the scrobbles Last.fm accepted but ignored (`scrobbles.scrobble[].ignoredMessage`). */
+    private fun logIgnored(answer: JSONObject, queue: JSONArray) {
+        val scrobbles = answer.optJSONObject("scrobbles") ?: return
+        val items = scrobbles.optJSONArray("scrobble") ?: scrobbles.optJSONObject("scrobble")?.let { JSONArray().put(it) } ?: return
+        for (i in 0 until items.length()) {
+            val code = items.optJSONObject(i)?.optJSONObject("ignoredMessage")?.optString("code")?.toIntOrNull() ?: 0
+            if (code == 0 || i >= queue.length()) continue
+            val o = queue.getJSONObject(i)
+            DebugLog.warn("lastfm", "Last.fm ignored \"${o.optString("track")}\" by ${o.optString("artist")}: ${ScrobbleRules.ignoredReason(code)}")
         }
     }
 
