@@ -462,13 +462,15 @@ impl App {
         }
         self.save_scheduled = true;
         later(1500, || {
+            // The ticket is taken with the snapshot, so a newer save (closing the app) wins even
+            // if this one reaches the disk later.
             let bytes = with_mut(|a| {
                 a.save_scheduled = false;
-                serde_json::to_vec(&a.state).ok()
+                serde_json::to_vec(&a.state).ok().map(|b| (b, store::ticket()))
             });
-            if let Some(bytes) = bytes {
+            if let Some((bytes, ticket)) = bytes {
                 bg("save-library", move || {
-                    if let Err(e) = store::write_atomic(&store::file("library.json"), &bytes) {
+                    if let Err(e) = store::write_in_order(&store::file("library.json"), &bytes, ticket) {
                         debug_log::warn("library", &format!("Couldn't save the library: {e}"));
                     }
                 });

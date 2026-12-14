@@ -149,6 +149,18 @@ reason, so it can be revisited.
     saved state changes. Now the drag lives in `Ui` (which row, how far, measured from where the
     mouse was pressed), so whichever slot shows that song draws it lifted, and the page and Up
     Next aren't rebuilt while a drag is on (held until the drop, `HELD` / `drag_ended`).
+    A later Windows report that pressing near the top of Up Next lifted the song pressed before
+    turned out to be the test tool: its cursor moves didn't reach the app, so each press landed
+    where the last button event was. With a real mouse the owner found every drag right.
+18. **Two saves of one file at once could delete it** (seen as "Couldn't save queue.json" on
+    Windows). Both used the same temporary file; the loser's rename failed and its fallback
+    removed the real file. Now each save has its own temporary file, saves of a file go one at a
+    time, a failed rename never removes the file (it retries a few times, for a virus scanner
+    holding it), and a snapshot that reaches the disk after a newer one is skipped
+    (`store::ticket`, used by the queue and the library). Tested.
+19. **Up Next was rebuilt for every cover color** that came in (about 55 times in one second at
+    startup on the owner's PC). A color now only repaints the rows whose bar changed
+    (`upnext::recolor`).
 
 ## Not ported yet (or different)
 

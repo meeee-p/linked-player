@@ -41,20 +41,62 @@ pub fn file(name: &str) -> PathBuf {
     dir().join(name)
 }
 
+/// Saves of the same file from different threads, one at a time, and the newest snapshot of each
+/// file written so far (see [save_in_order]).
+static WRITING: LazyLock<Mutex<std::collections::HashMap<PathBuf, u64>>> = LazyLock::new(Default::default);
+static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// A number taken when a snapshot is made, so a save that reaches the disk late doesn't replace
+/// a newer one ([save_in_order]).
+pub fn ticket() -> u64 {
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Writes through a temporary file, so a crash mid-write never leaves half a file.
 pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    let tmp = path.with_file_name(format!("{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
-    std::fs::write(&tmp, bytes)?;
-    if std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(path);
-        std::fs::rename(&tmp, path)?;
+    write_in_order(path, bytes, ticket()).map(|_| ())
+}
+
+/// [write_atomic], unless a snapshot newer than [ticket] was already written (then it returns
+/// false). Each write has its own temporary file, and a failed rename never removes the file
+/// that's there: two saves at once used to share one temporary name, and the loser deleted the
+/// good file (Dec 2026, "Couldn't save queue.json").
+pub fn write_in_order(path: &std::path::Path, bytes: &[u8], ticket: u64) -> std::io::Result<bool> {
+    let mut written = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    if written.get(path).is_some_and(|&t| t > ticket) {
+        return Ok(false);
     }
-    Ok(())
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let tmp = path.with_file_name(format!("{name}.{}-{ticket}.tmp", std::process::id()));
+    std::fs::write(&tmp, bytes)?;
+    // Replacing can fail for a moment on Windows while something else has the file open (a virus
+    // scanner, the other app reading it): try again shortly.
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, path) {
+            Ok(()) => break,
+            Err(_) if tries < 5 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(40 * tries));
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+        }
+    }
+    written.insert(path.to_path_buf(), ticket);
+    Ok(true)
 }
 
 pub fn save<T: Serialize + ?Sized>(value: &T, name: &str) {
+    save_in_order(value, name, ticket());
+}
+
+/// [save] of a snapshot taken at [ticket]: skipped if a newer snapshot of the file got there first.
+pub fn save_in_order<T: Serialize + ?Sized>(value: &T, name: &str, ticket: u64) {
     if let Ok(text) = serde_json::to_vec(value) {
-        if let Err(e) = write_atomic(&file(name), &text) {
+        if let Err(e) = write_in_order(&file(name), &text, ticket) {
             crate::debug_log::warn("app", &format!("Couldn't save {name}: {e}"));
         }
     }
@@ -149,5 +191,34 @@ pub mod prefs {
     }
     pub fn remove(key: &str) {
         put(key, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saves_at_once_keep_the_newest() {
+        let dir = std::env::temp_dir().join(format!("lp-store-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("queue.json");
+        let tickets: Vec<u64> = (0..16).map(|_| ticket()).collect();
+        let newest = *tickets.last().unwrap();
+        let handles: Vec<_> = tickets
+            .into_iter()
+            .rev() // newest first, so older ones arrive late
+            .map(|t| {
+                let path = path.clone();
+                std::thread::spawn(move || write_in_order(&path, t.to_string().as_bytes(), t).unwrap())
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newest.to_string());
+        let leftovers = std::fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "tmp")).count();
+        assert_eq!(leftovers, 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

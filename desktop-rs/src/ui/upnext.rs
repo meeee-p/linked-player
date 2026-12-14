@@ -141,17 +141,6 @@ pub fn start(w: &AppWindow) {
             }
         }
     });
-    // Temporary (Dec 2026): which row a press in Up Next reached, to find why a press near the
-    // top of the queue lifted another song on Windows.
-    ui.on_drag_note(|what, i, y| {
-        let name = match row(i) {
-            Some(Up::Queue(s, off)) => format!("queue #{} \"{}\"", off + 1, s.title),
-            Some(Up::History(s, _)) => format!("history \"{}\"", s.title),
-            Some(_) => "a header row".to_string(),
-            None => "no row".to_string(),
-        };
-        crate::debug_log::info("app", &format!("Up Next {what}: row {i}, {name}, at y {y:.0}"));
-    });
     ui.on_upnext_menu(|i, x, y| {
         let s = match row(i) {
             Some(Up::Queue(s, _)) | Some(Up::History(s, _)) => s,
@@ -247,6 +236,26 @@ pub fn rebuild() {
     refresh(false);
 }
 
+/// A link color changed (a cover's color came in, the accent, the setting): repaints the queue
+/// rows whose bar changed, without building the list again (that happened dozens of times a
+/// second at startup, as covers loaded).
+pub fn recolor() {
+    let m = model();
+    let gid = player::with(|p| p.playlist_id.clone()).filter(|p| p != FAVORITES);
+    let queue: Vec<(usize, SongRef)> =
+        m.rows.borrow().iter().enumerate().filter_map(|(i, r)| if let Up::Queue(s, _) = r { Some((i, s.clone())) } else { None }).collect();
+    let groups: HashMap<String, Color> = app::with(|a| {
+        queue.iter().filter_map(|(_, s)| a.group(&s.id, gid.as_deref()).map(|g| (s.id.clone(), super::pages::group_color(a, g)))).collect()
+    });
+    let old = std::mem::replace(&mut *m.groups.borrow_mut(), groups);
+    let now = m.groups.borrow();
+    for (i, s) in &queue {
+        if old.get(&s.id) != now.get(&s.id) {
+            m.notify.row_changed(*i);
+        }
+    }
+}
+
 pub fn refresh(song_changed: bool) {
     let Some(w) = win() else { return };
     let ui = w.global::<Ui>();
@@ -300,7 +309,7 @@ pub fn refresh(song_changed: bool) {
         m.picked.borrow_mut().retain(|x| *x < n);
     }
     m.notify.reset();
-    crate::debug_log::info("app", &format!("Up Next rebuilt: {} rows, {} in the queue, {} in History", m.rows.borrow().len(), up_next.len(), history.len()));
+    eprintln!("TMPREBUILD");
     ui.set_upnext_anchor(anchor);
     let from = pid.and_then(|id| if id == FAVORITES { Some("Favorite Songs".to_string()) } else { app::with(|a| a.playlist(&id).map(|p| p.name.clone())) });
     ui.set_upnext_from(from.map(|f| ss(&format!("From {f}"))).unwrap_or_default());

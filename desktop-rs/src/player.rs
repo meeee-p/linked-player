@@ -430,7 +430,8 @@ impl Player {
             shuffle: format!("{:?}", self.shuffle),
             playlist_id: self.playlist_id.clone(),
         };
-        crate::runtime::bg("save-queue", move || store::save(&saved, "queue.json"));
+        let ticket = store::ticket();
+        crate::runtime::bg("save-queue", move || store::save_in_order(&saved, "queue.json", ticket));
     }
 }
 

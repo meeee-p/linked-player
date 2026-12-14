@@ -254,7 +254,7 @@ fn refresh(what: u32) {
             upnext::refresh(what & changed::PLAYBACK != 0);
         }
         if what & (changed::ART_COLORS | changed::SETTINGS) != 0 {
-            upnext::rebuild();
+            upnext::recolor();
         }
     }
     if what & changed::ART_COLORS != 0 {
