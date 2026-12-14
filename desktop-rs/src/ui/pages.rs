@@ -632,7 +632,11 @@ fn search_page(a: &App, query: &str) -> Page {
     }
     let artists: Vec<_> = a.artists.iter().filter(|x| x.name.to_lowercase().contains(&q)).take(8).cloned().collect();
     let albums: Vec<_> = a.albums.iter().filter(|x| x.title.to_lowercase().contains(&q) || x.artist.to_lowercase().contains(&q)).take(12).cloned().collect();
-    let songs: Vec<SongRef> = a.songs.iter().filter(|s| s.title.to_lowercase().contains(&q) || s.artist.to_lowercase().contains(&q)).take(80).cloned().collect();
+    // By title, then artist ("The" ignored), so the list that plays from a double-click is in order.
+    let mut songs: Vec<SongRef> = a.songs.iter().filter(|s| s.title.to_lowercase().contains(&q) || s.artist.to_lowercase().contains(&q)).cloned().collect();
+    let key = |s: &SongRef| (crate::core::shuffle::name_key(&s.title), crate::core::shuffle::name_key(&s.artist));
+    songs.sort_by_cached_key(key);
+    songs.truncate(80);
     let playlists: Vec<_> = a.state.playlists.iter().filter(|p| p.name.to_lowercase().contains(&q)).collect();
     if !artists.is_empty() {
         rows.push(plain(kind::SECTION, "Artists"));

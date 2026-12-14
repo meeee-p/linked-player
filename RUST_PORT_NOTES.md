@@ -79,6 +79,9 @@ reason, so it can be revisited.
 | Kotlin app (build 72), owner's PC, idle (Dec 14) | 861 MB | 1,327 MB | 0.03% (max 0.39) | 98–101 | 2 processes summed; real library (3,822 songs), sampled 1/s for 20 s, ~10 s after start |
 | Rust 5a085f6, GPU drawing, owner's PC, idle | 324 MB | 345 MB | 0.00% | 29–31 | same library and method; 2.7× less working set, 3.8× less private |
 | Rust 5a085f6, CPU drawing (`winit-software`), owner's PC, idle | 234 MB | 211 MB | 0.01% (max 0.13) | 31–32 | 3.7× less working set, 6.3× less private than Kotlin |
+| Rust afcfc71, CPU drawing (default), owner's PC, 15-min 24-bit FLAC playing | 100 MB | 74 MB | 0.14% (max 0.39) | 32 | after the read-ahead fix (was 250 / 221); ~10× less working set and ~20× less private than Kotlin playing (1,009 / 1,604) |
+| Rust afcfc71, GPU drawing, same FLAC playing | 177 MB | 205 MB | 0.13% (max 0.38) | 34 | |
+| Rust 8cc05f9, scrolling Songs (mouse wheel, 17 s), FLAC playing | ~94 MB (CPU) / ~175 MB (GPU) | ~70 / ~206 MB | 1.09% / 1.26% avg (max 1.93 / 2.29) | | CPU drawing scrolls as cheaply as the graphics card; the pinned letters cost nothing measurable. 12 logical cores, so ~13% of one core |
 | Rust full UI, CPU drawing, **Linux build container** (Dec 14) | 131 MB RSS | 60 MB anonymous | 0 ticks in 10 s | | 30-song test library, after opening Songs, Albums, Stats; RSS counts the shared libmpv/FFmpeg libraries. Not comparable with Windows numbers; only to watch for growth |
 
 ## Problems met
@@ -128,6 +131,8 @@ reason, so it can be revisited.
     opens; dropped when it closes), with the brightness as a dark circle over it, because Slint
     has no sweep gradient. Link colors from album art are worked out as each cover loads, from the
     same 120 px cover the song rows use, so they cost no extra download.
+15. **Search results are sorted by title, then artist** (the Kotlin app kept library order), so
+    double-clicking one plays the results after it in a sensible order.
 
 ## Not ported yet (or different)
 
