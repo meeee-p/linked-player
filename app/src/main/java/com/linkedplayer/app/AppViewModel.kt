@@ -221,6 +221,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return songsFor(group.songIds)
     }
 
+    /** Several songs to queue, each with its whole linked group (a playlist's own links first). */
+    fun withGroups(songs: List<Song>, playlistId: String? = null): List<Song> {
+        val all = (groupsFor(playlistId) + groups).map { it.songIds }
+        return songsFor(com.linkedplayer.shared.LinkedStart.withGroups(songs.map { it.id }, all))
+    }
+
     fun toggleFavorite(song: Song) = setFavorite(listOf(song), song.id !in favoriteIds)
 
     /** Favorites or unfavorites several songs at once (with Undo). */

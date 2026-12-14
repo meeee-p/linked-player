@@ -659,7 +659,7 @@ fn menu_icon(label: &str) -> i32 {
         "Remove from Playlist" => 1,
         l if l.starts_with("Add to") && l.contains("Playlist") => 2,
         "Play Next" => 3,
-        "Add to Queue" => 4,
+        "Add to Queue" | "Add Just This Song to Queue" => 4,
         l if l.starts_with("Favorite") => 5,
         l if l.starts_with("Unfavorite") => 6,
         "Start Radio" => 7,
@@ -718,6 +718,11 @@ pub fn song_menu(s: SongRef, playlist_id: Option<String>, on_album_page: bool) -
     m.push(item("Play Next", move || player::play_next(app::with(|a| a.with_group(&x, g.as_deref())))));
     let (x, g) = (s.clone(), gid.clone());
     m.push(item("Add to Queue", move || player::add_to_queue(app::with(|a| a.with_group(&x, g.as_deref())))));
+    if app::with(|a| a.group(&s.id, gid.as_deref()).is_some()) {
+        // A linked song can also be queued on its own.
+        let x = s.clone();
+        m.push(item("Add Just This Song to Queue", move || player::add_to_queue(vec![x.clone()])));
+    }
     let fav = app::with(|a| a.is_favorite(&s.id));
     let x = s.clone();
     m.push(item(if fav { "Unfavorite" } else { "Favorite" }, move || app::with_mut(|a| a.toggle_favorite(&x))));
@@ -1117,8 +1122,9 @@ fn header_action(id: &str, x: f32, y: f32) {
         "sel-link" => selection_link(),
         "sel-next" => {
             let picked = selected_songs();
+            let pid = st(|s| s.page.playlist_id.clone());
             clear_selection();
-            player::play_next(picked);
+            player::play_next(app::with(|a| a.with_groups(&picked, pid_for_groups(pid.as_deref()).as_deref())));
         }
         "sel-add" => {
             let picked = selected_songs();

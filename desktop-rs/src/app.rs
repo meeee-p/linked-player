@@ -727,6 +727,13 @@ impl App {
         }
     }
 
+    /// Several songs to queue, each with its whole linked group.
+    pub fn with_groups(&self, songs: &[SongRef], playlist_id: Option<&str>) -> Vec<SongRef> {
+        let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
+        let order = crate::core::linked::with_groups(&ids, |id| self.group(id, playlist_id).map(|g| g.song_ids.clone()));
+        self.songs_for(&order)
+    }
+
     /// Shuffles keeping linked songs together; smart also spreads artists out.
     pub fn linked_shuffle(&self, list: &[SongRef], smart: bool, playlist_id: Option<&str>) -> Vec<SongRef> {
         let ids: Vec<String> = list.iter().map(|s| s.id.clone()).collect();

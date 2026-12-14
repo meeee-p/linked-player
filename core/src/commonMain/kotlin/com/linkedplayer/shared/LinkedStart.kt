@@ -30,6 +30,24 @@ object LinkedStart {
         return out to at
     }
 
+    /**
+     * Play next / Add to queue: each song in [ids] brings its whole linked group, in the group's
+     * order, where the song was; a song already brought in by an earlier one isn't added twice.
+     * [group] gives a song's linked group (its songs in order), or null.
+     */
+    fun <T> withGroups(ids: List<T>, group: (T) -> List<T>?): List<T> {
+        val out = LinkedHashSet<T>()
+        for (id in ids) {
+            val g = group(id)
+            if (g == null || id !in g) out.add(id) else out.addAll(g)
+        }
+        return out.toList()
+    }
+
+    /** The same, with the groups given as lists (the first group holding a song wins). */
+    fun <T> withGroups(ids: List<T>, groups: List<List<T>>): List<T> =
+        withGroups(ids) { id -> groups.firstOrNull { id in it } }
+
     /** The same, with the groups given as lists (the first group holding a song wins). */
     fun <T> arrange(ids: List<T>, start: Int, groups: List<List<T>>): Pair<List<T>, Int> =
         arrange(ids, start) { id -> groups.firstOrNull { id in it } }

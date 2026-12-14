@@ -110,6 +110,7 @@ internal fun menuIcon(label: String): ImageVector? = when {
     label.startsWith("Add to") && label.contains("playlist") -> Icons.AutoMirrored.Filled.PlaylistAdd
     label == "Play next" -> Icons.AutoMirrored.Filled.PlaylistPlay
     label == "Add to queue" -> Icons.AutoMirrored.Filled.QueueMusic
+    label == "Add just this song to queue" -> Icons.Filled.MusicNote
     label == "Favorite" -> Icons.Filled.StarOutline
     label.startsWith("Remove from Favorite") -> Icons.Filled.Star
     label == "Start radio" -> Icons.Filled.Radio
@@ -150,6 +151,11 @@ internal fun songActions(
         controller?.addToQueue(songs)
         vm.showSnack(if (songs.size > 1) "Added to queue (with ${songs.size - 1} linked)" else "Added to queue")
     }
+    // A linked song can also be queued on its own.
+    val justThis = if (vm.withGroup(song, playlist).size > 1) listOf("Add just this song to queue" to {
+        controller?.addToQueue(listOf(song))
+        vm.showSnack("Added to queue")
+    }) else emptyList()
     val radio = "Start radio" to { vm.startRadio(controller, song) }
     val addTo = (if (playlist != null) "Add to another playlist…" else "Add to playlist…") to { nav.addToPlaylist(listOf(song), playlist?.id) }
     val favorite = favoriteAction(vm, song)
@@ -157,7 +163,7 @@ internal fun songActions(
     val edit = if (RemoteLibrary.isRemote(song.id)) emptyList() else listOf("Edit info" to { nav.editSong(song) })
     val download = downloadActions(vm, listOf(song))
     // The same order on every page; a page's own actions (Remove from playlist) come first.
-    return extra + listOf(addTo, next, queue, favorite, radio) + download + goTo + edit
+    return extra + listOf(addTo, next, queue) + justThis + listOf(favorite, radio) + download + goTo + edit
 }
 
 /** "Go to album" / "Go to artist", when those pages exist (and you're not on the album already). */

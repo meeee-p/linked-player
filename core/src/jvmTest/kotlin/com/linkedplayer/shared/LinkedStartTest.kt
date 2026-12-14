@@ -21,4 +21,11 @@ class LinkedStartTest {
         val groups = mapOf("b" to listOf("a", "b"), "a" to listOf("a", "b"))
         assertEquals(listOf("x", "a", "b") to 1, LinkedStart.arrange(listOf("x", "b", "a"), 1) { groups[it] })
     }
+
+    @Test fun queuingBringsWholeGroups() {
+        val groups = listOf(listOf("a1", "a2", "a3"), listOf("b1", "b2"))
+        assertEquals(listOf("a1", "a2", "a3"), LinkedStart.withGroups(listOf("a2"), groups))
+        assertEquals(listOf("x", "b1", "b2", "a1", "a2", "a3", "y"), LinkedStart.withGroups(listOf("x", "b2", "a3", "a1", "y"), groups))
+        assertEquals(listOf("x"), LinkedStart.withGroups(listOf("x"), groups))
+    }
 }

@@ -356,8 +356,8 @@ struct SelectionActions: View {
                 Button(role: .destructive) { model.removeFromPlaylist(pid, Set(ids)); done() } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
             }
             Button { ui.addToPlaylistExcept = playlistId; ui.addToPlaylist = songs; done() } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
-            Button { player.playNext(songs); done() } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-            Button { player.addToQueue(songs); done() } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+            Button { player.playNext(model.withGroups(ids, playlistId: playlistId)); done() } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+            Button { player.addToQueue(model.withGroups(ids, playlistId: playlistId)); done() } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
             Button { model.setFavorite(songs, true); done() } label: { Label("Favorite", systemImage: "star") }
         } label: { Image(systemName: "ellipsis.circle") }
             .disabled(ids.isEmpty)

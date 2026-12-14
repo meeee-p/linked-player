@@ -490,6 +490,18 @@ final class AppModel {
         return songs(g.songIds)
     }
 
+    /// Several songs to queue, each with its whole linked group, where it was (as :core's
+    /// `LinkedStart.withGroups`); a song brought in by an earlier one isn't added twice.
+    func withGroups(_ list: [String], playlistId: String? = nil) -> [Song] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for id in list {
+            let ids = group(of: id, playlistId: playlistId)?.songIds ?? [id]
+            for i in ids where seen.insert(i).inserted { out.append(i) }
+        }
+        return songs(out)
+    }
+
     /// Shuffles keeping linked songs together; smart also spreads artists out (shared Kotlin code).
     func linkedShuffle(_ list: [Song], smart: Bool? = nil, playlistId: String? = nil) -> [Song] {
         let useSmart = smart ?? smartShuffle

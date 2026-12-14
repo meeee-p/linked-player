@@ -225,8 +225,8 @@ internal fun selectionActions(
             else { link(); onDone() }
         },
         (if (playlistId != null) "Add to another playlist…" else "Add to playlist…") to { nav.addToPlaylist(picked, playlistId); onDone() },
-        "Play next" to { controller?.playNext(picked); vm.showSnack("Playing next"); onDone() },
-        "Add to queue" to { controller?.addToQueue(picked); vm.showSnack("Added to queue"); onDone() },
+        "Play next" to { controller?.playNext(vm.withGroups(picked, playlistId)); vm.showSnack("Playing next"); onDone() },
+        "Add to queue" to { controller?.addToQueue(vm.withGroups(picked, playlistId)); vm.showSnack("Added to queue"); onDone() },
         (if (allFavorite) "Remove from Favorite Songs" else "Favorite") to { vm.setFavorite(picked, !allFavorite); onDone() },
     ).let { it.take(1) + extra + it.drop(1) } // Link, then the page's own (Remove from playlist), then the rest
 }

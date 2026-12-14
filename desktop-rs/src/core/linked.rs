@@ -31,6 +31,21 @@ pub fn arrange<T: Clone + PartialEq>(ids: &[T], start: usize, group: impl Fn(&T)
     (out, at)
 }
 
+/// Play Next / Add to Queue: each song brings its whole linked group, in the group's order, where
+/// the song was; a song already brought in by an earlier one isn't added twice (`LinkedStart.withGroups`).
+pub fn with_groups<T: Clone + PartialEq>(ids: &[T], group: impl Fn(&T) -> Option<Vec<T>>) -> Vec<T> {
+    let mut out: Vec<T> = Vec::new();
+    for id in ids {
+        let g = group(id).filter(|g| g.contains(id)).unwrap_or_else(|| vec![id.clone()]);
+        for x in g {
+            if !out.contains(&x) {
+                out.push(x);
+            }
+        }
+    }
+    out
+}
+
 /// Positions 0..size with [picked] (in pick order) gathered after the first picked.
 pub fn queue_gather(size: usize, picked: &[usize]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..size).collect();
@@ -158,6 +173,16 @@ pub fn hex_format(argb: i32) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn queuing_brings_whole_groups() {
+        let groups = [vec!["a1", "a2", "a3"], vec!["b1", "b2"]];
+        let g = |x: &&str| groups.iter().find(|g| g.contains(x)).cloned();
+        assert_eq!(with_groups(&["a2"], g), vec!["a1", "a2", "a3"]);
+        assert_eq!(with_groups(&["x", "b2", "a3", "a1", "y"], g), vec!["x", "b1", "b2", "a1", "a2", "a3", "y"]);
+        assert_eq!(with_groups(&["x"], g), vec!["x"]);
+    }
+
     use super::*;
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()

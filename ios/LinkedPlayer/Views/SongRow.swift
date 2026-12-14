@@ -65,9 +65,9 @@ struct SongRow: View {
         .listRowBackground(group.map { LinkBarBackground(color: groupColor($0, model), grouped: grouped) })
         .contextMenu { SongMenu(song: song, playlistId: playlistId, hideAlbumLink: hideAlbumLink) }
         .swipeActions(edge: .leading) {
-            Button { player.playNext([song]) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+            Button { player.playNext(model.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                 .tint(.indigo)
-            Button { player.addToQueue([song]) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+            Button { player.addToQueue(model.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
                 .tint(.orange)
         }
     }
@@ -94,6 +94,10 @@ struct SongMenu: View {
         }
         Button { player.playNext(model.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
         Button { player.addToQueue(model.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+        if model.group(of: song.id, playlistId: playlistId) != nil {
+            // A linked song can also be queued on its own.
+            Button { player.addToQueue([song]) } label: { Label("Add Just This Song to Queue", systemImage: "music.note") }
+        }
         Button { model.toggleFavorite(song) } label: {
             Label(model.isFavorite(song) ? "Unfavorite" : "Favorite", systemImage: model.isFavorite(song) ? "star.slash" : "star")
         }
