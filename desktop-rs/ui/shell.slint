@@ -251,8 +251,15 @@ component QueueRow inherits Rectangle {
     property <bool> dragging;
     height: 52px;
     z: dragging ? 10 : 0;
+    // While another row in this list is dragged past this one, it slides over to make room.
+    property <bool> shifting: Ui.drag-list == "queue" && Ui.drag-from >= 0 && !dragging;
+    property <length> gap: !shifting ? 0px
+        : Ui.drag-delta > 0 && item.index > Ui.drag-from && item.index <= Ui.drag-from + Ui.drag-delta ? -Ui.drag-h
+        : Ui.drag-delta < 0 && item.index < Ui.drag-from && item.index >= Ui.drag-from + Ui.drag-delta ? Ui.drag-h
+        : 0px;
     content := Rectangle {
-        y: root.drag-dy;
+        y: root.drag-dy + root.gap;
+        animate y { duration: root.shifting ? 120ms : 0ms; easing: ease-out; }
         height: root.height;
         background: dragging ? fg.with-alpha(0.12) : item.order > 0 ? fg.with-alpha(0.08) : ta.has-hover ? fg.with-alpha(0.05) : transparent;
         ta := TouchArea {
@@ -294,14 +301,29 @@ component QueueRow inherits Rectangle {
                 TouchArea {
                     mouse-cursor: move;
                     pointer-event(e) => {
-                        if (e.kind == PointerEventKind.down) { root.dragging = true; }
+                        if (e.kind == PointerEventKind.down) {
+                            root.dragging = true;
+                            Ui.drag-list = "queue";
+                            Ui.drag-from = item.index;
+                            Ui.drag-delta = 0;
+                            Ui.drag-h = root.height;
+                        }
                         if (e.kind == PointerEventKind.up && root.dragging) {
                             root.dragging = false;
+                            Ui.drag-from = -1;
+                            Ui.drag-delta = 0;
                             Ui.upnext-moved(item.index, round(root.drag-dy / root.height));
                             root.drag-dy = 0;
                         }
                     }
-                    moved => { if (self.pressed) { root.drag-dy = self.mouse-y - self.pressed-y; } }
+                    moved => {
+                        if (self.pressed) {
+                            // The handle moves with the row, so its mouse position is measured from
+                            // where the row is now: add the change up.
+                            root.drag-dy += self.mouse-y - self.pressed-y;
+                            Ui.drag-delta = round(root.drag-dy / root.height);
+                        }
+                    }
                 }
             }
             Rectangle { width: 8px; }

@@ -61,6 +61,12 @@ export global Ui {
     callback page-width-changed(length);
     /// The letter (or year) of the section at the top of the list, pinned there; "" for none.
     in property <string> sticky-letter;
+    /// A song being dragged to a new place: which list ("page" or "queue"), its row, how many rows
+    /// it has moved so far, and its height. The rows in between slide over to make room.
+    in-out property <string> drag-list;
+    in-out property <int> drag-from: -1;
+    in-out property <int> drag-delta;
+    in-out property <length> drag-h;
     /// How far the next letter row has pushed the pinned one up (0 or negative).
     in-out property <length> sticky-push;
     /// A row reached the top of the list (Rust works out its section's letter).

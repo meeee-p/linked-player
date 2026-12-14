@@ -120,14 +120,18 @@ reason, so it can be revisited.
     each drawn row notices when it reaches the top of the list and says so once (`page-top-row`);
     Rust finds that row's letter, and the next letter row pushes the pinned one up as it arrives
     (`sticky-push`), like the phones.
+13. **Dragging moved songs half as far as the mouse** (and dropped them one row short). The drag
+    handle moves with its row, so the mouse position it reports is measured from where the row is
+    now; the drag added that up wrongly. Fixed, and the rows in between now slide over while you
+    drag (playlists, Favorite Songs and Up Next).
 
 ## Not ported yet (or different)
 
 - **Color wheel** in the group color dialog: it has the cover swatches, presets and hex, but no
   wheel. (Link colors from album art are in since Dec 14: each cover's color is worked out when it
   loads, from the same 120 px cover the song rows use, so it costs no extra download.)
-- **Dragging** in playlists and Up Next moves one step per row dragged, without the live gap the
-  Kotlin app shows.
+- **Dragging a linked song:** the whole group moves when you let go, but while dragging only the
+  song under the mouse moves and the gap is one row tall.
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from
   Java's for a few rare letters. Plain Latin, accents and CJK match.
 - "Match Windows" theme: follows Windows' setting when the app starts (not yet tested on Windows).

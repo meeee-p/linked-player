@@ -115,7 +115,6 @@ Ideas that fit how you use the app. Say which ones you want.
 ## Windows Rust preview (`desktop-rs/`)
 Not ported yet (details in RUST_PORT_NOTES.md):
 - [ ] The color wheel in the group color dialog (cover swatches, presets and hex are there).
-- [ ] The live gap while dragging in playlists and Up Next.
 - [ ] Windows media overlay (SMTC), like the Kotlin app's list above.
 
 ## iPhone app
