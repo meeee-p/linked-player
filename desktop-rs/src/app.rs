@@ -3,7 +3,6 @@
 //! (kept the same on every device through server sync), and settings. Lives on the window's thread.
 
 use crate::core::audio_format;
-use crate::core::linked;
 use crate::core::shuffle::{linked_shuffle_ids, name_key, song_count};
 use crate::debug_log;
 use crate::model::*;
@@ -81,13 +80,6 @@ pub enum ThemeMode {
 }
 impl ThemeMode {
     pub const ALL: [ThemeMode; 3] = [Self::System, Self::Light, Self::Dark];
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::System => "Match Windows",
-            Self::Light => "Light",
-            Self::Dark => "Dark",
-        }
-    }
     pub fn name(self) -> &'static str {
         match self {
             Self::System => "System",
@@ -735,24 +727,6 @@ impl App {
         order.iter().filter_map(|id| by_id.get(id.as_str()).map(|s| (*s).clone())).collect()
     }
 
-    /// After a song was dragged in a playlist (or Favorite Songs): its linked songs come along.
-    pub fn gather_linked(&mut self, playlist_id: &str, moved_id: &str) {
-        let gid = if playlist_id == FAVORITES { None } else { Some(playlist_id) };
-        let Some(g) = self.group(moved_id, gid).map(|g| g.song_ids.clone()) else { return };
-        let shown: Vec<String> = if playlist_id == FAVORITES {
-            self.favorite_songs().iter().map(|s| s.id.clone()).collect()
-        } else {
-            match self.playlist(playlist_id) {
-                Some(p) => self.songs_for(&p.song_ids).iter().map(|s| s.id.clone()).collect(),
-                None => return,
-            }
-        };
-        let order = linked::gather_group(&shown, moved_id, &g);
-        if order != shown {
-            self.set_list_order(playlist_id, order);
-        }
-    }
-
     // ---------------- Playlists ----------------
 
     pub fn sorted_playlists(&self) -> Vec<&Playlist> {
@@ -1001,7 +975,7 @@ pub fn sync_library(quiet: bool) {
             let t0 = std::time::Instant::now();
             let r = subsonic::all_songs(&c);
             if let Ok(found) = &r {
-                debug_log::info("server", &format!("Library synced: {} songs in {} s", found.len(), t0.elapsed().as_secs()));
+                debug_log::info("server", &format!("Song list read from the server: {} songs in {} s", found.len(), t0.elapsed().as_secs()));
                 store::save(found, "server_library.json");
             }
             r
@@ -1014,6 +988,8 @@ pub fn sync_library(quiet: bool) {
                         let n = found.len();
                         a.server_songs = found.into_iter().map(Arc::new).collect();
                         a.rebuild_library();
+                        // Covers that weren't there before (no server yet, or offline) get another try.
+                        crate::artwork::retry_missing();
                         if !quiet {
                             a.library_status = Some(format!("Up to date: {}.", song_count(n)));
                         }

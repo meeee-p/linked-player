@@ -106,15 +106,6 @@ pub fn playlist_key(p: &Playlist, size: u32) -> Option<String> {
     Some(format!("playlist:{}:{}@{size}", p.id, art.len() ^ art.bytes().take(64).fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize))))
 }
 
-/// A playlist's cover: its own image, or the first song's cover.
-pub fn playlist_cover(p: &Playlist, size: u32) -> Option<Image> {
-    if p.art.is_some() {
-        return playlist_image(p, size);
-    }
-    let first = app::with(|a| p.song_ids.iter().find_map(|id| a.song(id)))?;
-    cover(&first, size)
-}
-
 fn cached(key: &str) -> Option<Image> {
     CACHE.with(|c| c.borrow().images.get(key).map(|(i, _)| i.clone()))
 }

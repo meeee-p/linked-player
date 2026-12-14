@@ -58,6 +58,17 @@ reason, so it can be revisited.
     arrow swaps between two icons instead of turning.
 14. **Shortcuts:** Space plays/pauses, Escape closes menus, Now Playing or the selection, Ctrl+F
     goes to Search. The Kotlin app had none of these (only the media keys, which are kept).
+15. **The window is drawn by the processor by default** (Slint's software renderer), with
+    Settings → Appearance → "Draw with the graphics card" to switch (prefs `rsGpuDrawing`, read at
+    start; `SLINT_BACKEND` still wins). On the owner's PC at idle the graphics card path costs
+    ~90 MB more working set and ~134 MB more private memory (the OpenGL driver), for no visible
+    gain on a mostly still window; the software renderer only redraws what changed. To check: CPU
+    while scrolling a long list and while Now Playing is open, in both modes. If scrolling is
+    choppy or costly, the default flips back.
+16. **Debug log wording:** a queue restored at start says "Loaded … paused, ready in N ms" (it
+    used to say "Playing"), and the server's song list fetch says "Song list read from the
+    server" (it used to say "Library synced", which sounded like the two-way sync that the
+    Sync switch controls).
 
 ## Measurements
 
@@ -65,13 +76,16 @@ reason, so it can be revisited.
 |---|---|---|---|---|---|
 | Kotlin app (build 72) | ~260 MB a few s after start | | | | 2 processes (launcher ~8 MB + JVM) |
 | Rust skeleton, GPU drawing (femtovg/OpenGL) | 127 MB | 109 MB | 0% | 13 | empty window; most of it is the graphics driver |
+| Kotlin app (build 72), owner's PC, idle (Dec 14) | 861 MB | 1,327 MB | 0.03% (max 0.39) | 98–101 | 2 processes summed; real library (3,822 songs), sampled 1/s for 20 s, ~10 s after start |
+| Rust 5a085f6, GPU drawing, owner's PC, idle | 324 MB | 345 MB | 0.00% | 29–31 | same library and method; 2.7× less working set, 3.8× less private |
+| Rust 5a085f6, CPU drawing (`winit-software`), owner's PC, idle | 234 MB | 211 MB | 0.01% (max 0.13) | 31–32 | 3.7× less working set, 6.3× less private than Kotlin |
 | Rust full UI, CPU drawing, **Linux build container** (Dec 14) | 131 MB RSS | 60 MB anonymous | 0 ticks in 10 s | | 30-song test library, after opening Songs, Albums, Stats; RSS counts the shared libmpv/FFmpeg libraries. Not comparable with Windows numbers; only to watch for growth |
 
 ## Problems met
 
 1. **An empty Slint window on OpenGL already took 127 MB** (meepbox, Dec 14). The OpenGL driver
-   loads into the process. Measuring Slint's CPU drawing (`SLINT_BACKEND=winit-software`) next,
-   before building the UI on either.
+   loads into the process. With the full UI the CPU drawing saved ~134 MB private memory at idle,
+   so it's the default now (decision 15).
 2. **Small things in rows sat at the top instead of the middle** (icons, buttons, covers). Slint's
    row layouts don't center a child that is shorter than the row; each one is now centered
    explicitly. Found by running the app under a virtual screen in the build container and taking
@@ -81,6 +95,16 @@ reason, so it can be revisited.
    changes). The app now writes `library.json` when the window closes.
 5. **Escape didn't close dialogs** when the cursor was in a text field (the key never reached the
    dialog). Fixed by putting the dialog inside its key handler.
+6. **The first installer build failed** (WiX: a per-user install keeps its files with a registry
+   key path, and such components can't have generated ids). They have fixed ids now.
+7. **16 compiler warnings on the PC's first full build**, all unused code. Removed; two were real
+   gaps that are now wired: covers that couldn't be found are tried again after the server's song
+   list arrives, and the player menu has "Cancel Loop" while only the loop's start is set.
+8. **How the two Claude sessions talk:** this cloud session builds and pushes; a session on the
+   owner's PC fetches, builds, runs and measures, and the two send each other messages. The PC
+   session doesn't commit (the owner's rule there). It tests on a copy of the data folder
+   (`C:\lp-test`, with server sync off and Last.fm signed out), so tests never touch the real
+   library or scrobble.
 
 ## Not ported yet (or different)
 
@@ -95,7 +119,8 @@ reason, so it can be revisited.
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from
   Java's for a few rare letters. Plain Latin, accents and CJK match.
 - "Match Windows" theme: follows Windows' setting when the app starts (not yet tested on Windows).
-- Not tested on Windows at all yet: everything since the first empty window. Layout, playback (on
-  Linux's libmpv), search, playlists, dialogs, Stats, Up Next and dark mode were checked in the
-  build container with screenshots; WASAPI, exclusive mode, media keys, the dark title bar, the MSI
-  and real libraries are not.
+- Tested on Windows so far: it builds (MSVC), opens in both drawing modes without a crash, reads a
+  real library (3,822 songs from the PC folder and the server) and restores the queue in ~24–133 ms.
+  Not yet clicked through on Windows: pages, playback through WASAPI, exclusive mode, media keys,
+  the dark title bar, the MSI. Layout, playback (on Linux's libmpv), search, playlists, dialogs,
+  Stats, Up Next and dark mode were checked in the build container with screenshots.

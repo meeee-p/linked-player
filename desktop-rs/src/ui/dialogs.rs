@@ -1,7 +1,7 @@
 //! Dialogs: names, confirmations, Add to Playlist, Add Music, the artist filter, playlist editing,
 //! group colors, audio quality, the crash report, Earlier Versions and EQ profiles.
 
-use super::{open, pages, rebuild_page, root, ss, st, win, Route};
+use super::{pages, rebuild_page, root, ss, st, win, Route};
 use crate::app::{self, FAVORITES};
 use crate::core::sync::SyncData;
 use crate::model::{match_key, SongRef};
@@ -13,7 +13,6 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 
 const PICK: i32 = 40;
-const LABEL: i32 = 41;
 const NEW: i32 = 42;
 
 const PRESETS: [u32; 12] = [
@@ -791,8 +790,3 @@ fn dialog_action(id: &str) {
     }
 }
 
-/// Opens a page after a dialog (used by stats).
-pub fn go(r: Route) {
-    close();
-    open(r);
-}

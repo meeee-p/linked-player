@@ -1,7 +1,8 @@
 <!--
   The installer of the Rust preview of the Windows app ("Linked Player (Rust preview)"). Installs for
   the current user only (no admin prompt) into %LOCALAPPDATA%\Programs, next to the Kotlin app,
-  not over it. Keep UpgradeCode: it is what lets a new preview MSI replace the old one.
+  not over it. Keep UpgradeCode: it is what lets a new preview MSI replace the old one. The
+  components have fixed Guids (files kept with a registry key path, as a per-user install needs).
   Built by CI with WiX 5: wix build -arch x64 -d Version=2.0.N -d Src=<folder> preview.wxs
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -19,14 +20,14 @@
     </StandardDirectory>
 
     <Feature Id="Main">
-      <Component Id="App" Directory="INSTALLFOLDER">
+      <Component Id="App" Directory="INSTALLFOLDER" Guid="9B71F444-58BE-4F52-A6B8-4416B829F0E3">
         <File Id="Exe" Source="$(var.Src)\linked-player.exe" Name="Linked Player Preview.exe" />
         <File Id="Mpv" Source="$(var.Src)\libmpv-2.dll" />
         <RegistryValue Root="HKCU" Key="Software\Linked Player\Rust preview" Name="installed" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
         <RemoveFolder Id="RemovePrograms" Directory="ProgramsDir" On="uninstall" />
       </Component>
-      <Component Id="StartMenu" Directory="ProgramMenuFolder">
+      <Component Id="StartMenu" Directory="ProgramMenuFolder" Guid="968290D6-3322-44E3-8CAD-6B9E81CCC999">
         <Shortcut Id="StartMenuShortcut" Name="Linked Player (Rust preview)" Target="[INSTALLFOLDER]Linked Player Preview.exe"
                   WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
         <RegistryValue Root="HKCU" Key="Software\Linked Player\Rust preview" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />

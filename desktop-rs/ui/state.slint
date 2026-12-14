@@ -267,6 +267,8 @@ export global Settings {
     in property <[string]> accent-names;
     callback change-theme(int);
     callback change-accent(int);
+    in-out property <bool> gpu-drawing;
+    callback change-gpu-drawing(bool);
     // Library
     in property <[string]> folders;
     in property <string> scan-text;

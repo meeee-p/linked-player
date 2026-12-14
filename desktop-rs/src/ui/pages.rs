@@ -53,7 +53,6 @@ pub enum Cover {
     None,
     Song(SongRef, u32),
     Playlist(String, u32),
-    Favorites,
 }
 
 #[derive(Clone)]
@@ -512,7 +511,7 @@ fn smart(a: &App, k: &str) -> Page {
     }
 }
 
-fn duplicates(a: &App, f: &mut Filters) -> Page {
+fn duplicates(_a: &App, f: &mut Filters) -> Page {
     let mut rows = vec![plain(kind::HEADER, "")];
     rows.push(Row::Plain {
         kind: kind::NOTE,
@@ -572,7 +571,7 @@ fn linked_page(a: &App, f: &Filters) -> Page {
     if groups.is_empty() && with_groups.is_empty() {
         rows.push(note("Link songs that belong together (an intro and the next track, a suite): click them in order on Songs or in a playlist, then Link in the bar at the bottom."));
     }
-    let mut section = |key: &str, title: String, list: &[crate::model::LinkGroup], pid: Option<&str>, place: &str, rows: &mut Vec<Row>| {
+    let section = |key: &str, title: String, list: &[crate::model::LinkGroup], pid: Option<&str>, place: &str, rows: &mut Vec<Row>| {
         let expanded = !f.linked_collapsed.contains(key);
         rows.push(Row::Heading {
             key: key.to_string(),
@@ -747,7 +746,7 @@ impl PageModel {
 /// The cover (if loaded) and the key it arrives under (if it's coming).
 pub fn image_of(cover: &Cover) -> (Option<Image>, Option<String>) {
     match cover {
-        Cover::None | Cover::Favorites => (None, None),
+        Cover::None => (None, None),
         Cover::Song(s, size) => (artwork::cover(s, *size), Some(artwork::key_of(s, *size))),
         Cover::Playlist(id, size) => {
             let p = app::with(|a| a.playlist(id).cloned());

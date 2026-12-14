@@ -80,6 +80,12 @@ export component SettingsPage inherits Page {
                     TouchArea { mouse-cursor: pointer; clicked => { Settings.change-accent(i); } }
                 }
             }
+            SwitchRow {
+                title: "Draw with the graphics card";
+                detail: "Off uses about 130 MB less memory. Takes effect the next time Linked Player starts.";
+                checked: Settings.gpu-drawing;
+                toggled(on) => { Settings.change-gpu-drawing(on); }
+            }
         }
         Card {
             title: "Linked Songs";

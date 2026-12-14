@@ -13,7 +13,7 @@ use crate::app::{self, AlbumSort, SongSort, FAVORITES};
 use crate::model::{format_time, SongRef};
 use crate::player::{self, QueueShuffle, Repeat};
 use crate::runtime::{self, changed};
-use crate::{artwork, debug_log, downloads, offline, store};
+use crate::{artwork, downloads, offline, store};
 use crate::{Action, AppWindow, MenuEntry, SideItem, Theme, Ui};
 use pages::{Context, Filters, Page, PageModel, Row};
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
@@ -764,6 +764,9 @@ fn player_tools() -> Vec<MenuItem> {
         _ => "Turn Off Loop",
     };
     m.push(item(label, player::set_loop_point));
+    if loop_a.is_some() && loop_b.is_none() {
+        m.push(item("Cancel Loop", player::clear_loop));
+    }
     m
 }
 

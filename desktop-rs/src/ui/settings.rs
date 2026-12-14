@@ -53,6 +53,14 @@ pub fn start(w: &AppWindow) {
 
     s.on_change_theme(|i| app::with_mut(|a| a.change_theme(ThemeMode::ALL[(i.max(0) as usize).min(2)])));
     s.on_change_accent(|i| app::with_mut(|a| a.change_accent(i.max(0) as usize)));
+    s.set_gpu_drawing(store::prefs::bool(crate::GPU_DRAWING, false));
+    s.on_change_gpu_drawing(|on| {
+        store::prefs::set_bool(crate::GPU_DRAWING, on);
+        if let Some(w) = win() {
+            w.global::<Settings>().set_gpu_drawing(on);
+        }
+        runtime::snack("Restart Linked Player to switch");
+    });
     s.on_change_art_colors(|on| app::with_mut(|a| a.change_art_colors(on)));
     s.on_change_smart_shuffle(|on| app::with_mut(|a| a.change_smart_shuffle(on)));
     s.on_add_folder(|| {

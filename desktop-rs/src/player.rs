@@ -968,7 +968,12 @@ fn started_entry(entry: i64) {
 fn file_loaded() {
     let seek = with_mut(|p| {
         if let Some(s) = p.starting_song.take() {
-            debug_log::info("player", &format!("Playing {s}, started in {} ms", p.starting_at.elapsed().as_millis()));
+            let ms = p.starting_at.elapsed().as_millis();
+            if p.playing {
+                debug_log::info("player", &format!("Playing {s}, started in {ms} ms"));
+            } else {
+                debug_log::info("player", &format!("Loaded {s} paused, ready in {ms} ms"));
+            }
         }
         p.pending_seek.take()
     });
