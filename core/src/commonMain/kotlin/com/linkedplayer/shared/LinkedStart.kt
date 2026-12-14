@@ -48,6 +48,14 @@ object LinkedStart {
     fun <T> withGroups(ids: List<T>, groups: List<List<T>>): List<T> =
         withGroups(ids) { id -> groups.firstOrNull { id in it } }
 
+    /**
+     * The "End of linked group" sleep timer: stop after [current] when it's the group's last song
+     * in the queue, that is when [next] (null at the end of the queue) isn't in [group] too. A
+     * song outside the group (you skipped away from it) stops at its own end.
+     */
+    fun <T> stopsAfter(current: T, next: T?, group: List<T>): Boolean =
+        current !in group || next == null || next !in group || next == current
+
     /** The same, with the groups given as lists (the first group holding a song wins). */
     fun <T> arrange(ids: List<T>, start: Int, groups: List<List<T>>): Pair<List<T>, Int> =
         arrange(ids, start) { id -> groups.firstOrNull { id in it } }

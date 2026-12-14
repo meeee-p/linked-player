@@ -28,4 +28,13 @@ class LinkedStartTest {
         assertEquals(listOf("x", "b1", "b2", "a1", "a2", "a3", "y"), LinkedStart.withGroups(listOf("x", "b2", "a3", "a1", "y"), groups))
         assertEquals(listOf("x"), LinkedStart.withGroups(listOf("x"), groups))
     }
+
+    @Test fun sleepTimerStopsAtTheGroupsEnd() {
+        val g = listOf("a1", "a2", "a3")
+        assertEquals(false, LinkedStart.stopsAfter("a1", "a2", g))
+        assertEquals(true, LinkedStart.stopsAfter("a3", "x", g))
+        assertEquals(true, LinkedStart.stopsAfter("a2", "x", g)) // a3 isn't next: the group ends here
+        assertEquals(true, LinkedStart.stopsAfter("a3", null, g))
+        assertEquals(true, LinkedStart.stopsAfter("x", "a1", g))
+    }
 }

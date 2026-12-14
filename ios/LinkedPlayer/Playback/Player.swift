@@ -49,6 +49,8 @@ final class Player {
     // Sleep timer
     private(set) var sleepAt: Date? = nil
     private(set) var sleepAtEndOfSong = false
+    /// "End of linked group": the group's song ids; stops after its last song in the queue.
+    private(set) var sleepAtEndOfGroup: [String]? = nil
     // A–B loop
     private(set) var loopA: Double? = nil
     private(set) var loopB: Double? = nil
@@ -438,16 +440,26 @@ final class Player {
     func sleep(minutes: Int) {
         sleepAt = Date().addingTimeInterval(Double(minutes) * 60)
         sleepAtEndOfSong = false
+        sleepAtEndOfGroup = nil
     }
 
     func sleepAtEndOfThisSong() {
         sleepAt = nil
+        sleepAtEndOfGroup = nil
         sleepAtEndOfSong = true
+    }
+
+    /// Stops after the playing song's linked group (as :core's `LinkedStart.stopsAfter`).
+    func sleepAtEndOfThisGroup(_ songIds: [String]) {
+        sleepAt = nil
+        sleepAtEndOfSong = false
+        sleepAtEndOfGroup = songIds
     }
 
     func cancelSleep() {
         sleepAt = nil
         sleepAtEndOfSong = false
+        sleepAtEndOfGroup = nil
         av.volume = 1
     }
 
@@ -461,7 +473,16 @@ final class Player {
         loopB = nil
     }
 
-    var anyToolOn: Bool { sleepAt != nil || sleepAtEndOfSong || loopA != nil }
+    var anyToolOn: Bool { sleepAt != nil || sleepAtEndOfSong || sleepAtEndOfGroup != nil || loopA != nil }
+
+    /// Whether "End of linked group" stops after the playing song: it's the group's last in the
+    /// queue (the next one isn't in the group), or not in the group at all.
+    private func groupEndsHere(_ group: [String]) -> Bool {
+        guard let id = current?.id, group.contains(id) else { return true }
+        guard queue.indices.contains(index + 1) else { return true }
+        let next = queue[index + 1].id
+        return !group.contains(next) || next == id
+    }
 
     // MARK: Loading songs into AVQueuePlayer
 
@@ -614,8 +635,9 @@ final class Player {
                 return
             }
         }
-        if sleepAtEndOfSong {
+        if sleepAtEndOfSong || (sleepAtEndOfGroup.map(groupEndsHere) ?? false) {
             sleepAtEndOfSong = false
+            sleepAtEndOfGroup = nil
             av.pause()
             isPlaying = false
             updateNowPlaying()

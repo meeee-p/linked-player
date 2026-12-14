@@ -664,20 +664,27 @@ struct SourcePill: View {
 
 struct SleepMenu: View {
     @Environment(Player.self) private var player
+    @Environment(AppModel.self) private var model
     var body: some View {
         Menu {
-            if player.sleepAt != nil || player.sleepAtEndOfSong {
+            if player.sleepAt != nil || player.sleepAtEndOfSong || player.sleepAtEndOfGroup != nil {
                 Button("Turn Off Sleep Timer", role: .destructive) { player.cancelSleep() }
             }
             ForEach([15, 30, 45, 60, 90], id: \.self) { m in
                 Button(m < 60 ? "\(m) minutes" : (m == 60 ? "1 hour" : "1½ hours")) { player.sleep(minutes: m) }
             }
             Button("End of Song") { player.sleepAtEndOfThisSong() }
+            // A linked song: stop when its group is over.
+            if let song = player.current, let group = model.group(of: song.id, playlistId: player.playlistId), group.songIds.count > 1 {
+                Button("End of Linked Group") { player.sleepAtEndOfThisGroup(group.songIds) }
+            }
         } label: {
             if let at = player.sleepAt {
                 Label("Sleep Timer: \(formatTime(max(0, at.timeIntervalSinceNow)))", systemImage: "moon.fill")
             } else if player.sleepAtEndOfSong {
                 Label("Sleep Timer: End of Song", systemImage: "moon.fill")
+            } else if player.sleepAtEndOfGroup != nil {
+                Label("Sleep Timer: End of Linked Group", systemImage: "moon.fill")
             } else {
                 Label("Sleep Timer", systemImage: "moon")
             }

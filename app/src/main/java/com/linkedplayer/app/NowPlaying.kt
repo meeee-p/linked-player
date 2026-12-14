@@ -439,6 +439,16 @@ internal fun NowPlayingScreen(
                             SleepTimer.startEndOfSong()
                             vm.showSnack("Music will stop after this song")
                         })
+                        // A linked song: stop when its group is over.
+                        val playing = ui.mediaId?.let { id -> vm.songById(id) }
+                        val group = playing?.let { song -> vm.withGroup(song, vm.playlists.firstOrNull { it.id == QueueShuffle.playlistId }) }.orEmpty()
+                        if (group.size > 1) {
+                            DropdownMenuItem(text = { Text("End of linked group") }, onClick = {
+                                sleepMenu = false
+                                SleepTimer.startEndOfGroup(group.map { it.id })
+                                vm.showSnack("Music will stop after this linked group")
+                            })
+                        }
                     }
                 }
             }
@@ -729,7 +739,9 @@ internal fun NowPlayingScreen(
         if (SleepTimer.active) {
             val left = SleepTimer.endAt?.let { (it - now).coerceAtLeast(0) }
             Text(
-                if (left != null) "Sleep timer: ${formatTime(left)} left" else "Sleep timer: stops after this song",
+                if (left != null) "Sleep timer: ${formatTime(left)} left"
+                else if (SleepTimer.endOfGroup != null) "Sleep timer: stops after this linked group"
+                else "Sleep timer: stops after this song",
                 color = AccentColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
             )

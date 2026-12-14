@@ -11,22 +11,41 @@ object SleepTimer {
     var endAt by mutableStateOf<Long?>(null)
     /** Stop when the current song ends. */
     var endOfSong by mutableStateOf(false)
+    /** Stop when this linked group ends (its song ids, in order). */
+    var endOfGroup by mutableStateOf<List<Long>?>(null)
 
-    val active: Boolean get() = endAt != null || endOfSong
+    val active: Boolean get() = endAt != null || endOfSong || endOfGroup != null
 
     fun startMinutes(minutes: Int) {
         endOfSong = false
+        endOfGroup = null
         endAt = SystemClock.elapsedRealtime() + minutes * 60_000L
     }
 
     fun startEndOfSong() {
         endAt = null
+        endOfGroup = null
         endOfSong = true
+    }
+
+    fun startEndOfGroup(songIds: List<Long>) {
+        endAt = null
+        endOfSong = false
+        endOfGroup = songIds
     }
 
     fun cancel() {
         endAt = null
         endOfSong = false
+        endOfGroup = null
+    }
+
+    /** Whether the player should pause when [currentId] ends, [nextId] being the next in the queue. */
+    fun stopsAfter(currentId: Long?, nextId: Long?): Boolean {
+        if (endOfSong) return true
+        val group = endOfGroup ?: return false
+        // Queue ids can be hidden server copies of phone songs: compare as the library shows them.
+        return currentId == null || com.linkedplayer.shared.LinkedStart.stopsAfter(Dedup.canonical(currentId), nextId?.let(Dedup::canonical), group)
     }
 
     fun remainingMs(): Long? = endAt?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0) }

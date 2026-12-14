@@ -46,6 +46,13 @@ pub fn with_groups<T: Clone + PartialEq>(ids: &[T], group: impl Fn(&T) -> Option
     out
 }
 
+/// The "End of linked group" sleep timer: stop after `current` when it's the group's last song in
+/// the queue, i.e. `next` (None at the end) isn't in the group too; a song outside the group stops
+/// at its own end (`LinkedStart.stopsAfter`).
+pub fn stops_after<T: PartialEq>(current: &T, next: Option<&T>, group: &[T]) -> bool {
+    !group.contains(current) || next.is_none_or(|n| !group.contains(n) || n == current)
+}
+
 /// Positions 0..size with [picked] (in pick order) gathered after the first picked.
 pub fn queue_gather(size: usize, picked: &[usize]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..size).collect();
@@ -173,6 +180,16 @@ pub fn hex_format(argb: i32) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn sleep_timer_stops_at_the_groups_end() {
+        let g = ["a1", "a2", "a3"];
+        assert!(!stops_after(&"a1", Some(&"a2"), &g));
+        assert!(stops_after(&"a3", Some(&"x"), &g));
+        assert!(stops_after(&"a2", Some(&"x"), &g));
+        assert!(stops_after(&"a3", None, &g));
+        assert!(stops_after(&"x", Some(&"a1"), &g));
+    }
 
     #[test]
     fn queuing_brings_whole_groups() {

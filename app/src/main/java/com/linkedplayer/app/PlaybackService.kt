@@ -194,7 +194,7 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 // "End of song" sleep timer: the player paused itself at the end of the song.
-                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && SleepTimer.endOfSong) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && (SleepTimer.endOfSong || SleepTimer.endOfGroup != null)) {
                     SleepTimer.cancel()
                     player.pauseAtEndOfMediaItems = false
                 }
@@ -435,7 +435,10 @@ class PlaybackService : MediaLibraryService() {
     private var fading = false
 
     private fun runSleepTimer() {
-        player.pauseAtEndOfMediaItems = SleepTimer.endOfSong
+        player.pauseAtEndOfMediaItems = SleepTimer.endOfSong || (SleepTimer.endOfGroup != null && run {
+            val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { player.getMediaItemAt(it).mediaId.toLongOrNull() }
+            SleepTimer.stopsAfter(player.currentMediaItem?.mediaId?.toLongOrNull(), next)
+        })
         val left = SleepTimer.remainingMs()
         if (left == null || left >= 10_000L) {
             // No timer, or not near the end yet (also undoes a fade if the timer was cancelled).

@@ -101,6 +101,8 @@ pub struct Player {
 
     pub sleep_at: Option<i64>,
     pub sleep_at_end_of_song: bool,
+    /// "End of linked group": the group's song ids; stops after its last song in the queue.
+    pub sleep_at_end_of_group: Option<Vec<String>>,
     pub loop_a: Option<f64>,
     pub loop_b: Option<f64>,
 
@@ -176,6 +178,7 @@ impl Player {
             devices: vec![],
             sleep_at: None,
             sleep_at_end_of_song: false,
+            sleep_at_end_of_group: None,
             loop_a: None,
             loop_b: None,
             started_at: 0,
@@ -209,7 +212,7 @@ impl Player {
     }
 
     pub fn any_tool_on(&self) -> bool {
-        self.sleep_at.is_some() || self.sleep_at_end_of_song || self.loop_a.is_some()
+        self.sleep_at.is_some() || self.sleep_at_end_of_song || self.sleep_at_end_of_group.is_some() || self.loop_a.is_some()
     }
 
     fn queue_changed(&mut self) {
@@ -853,13 +856,23 @@ pub fn sleep(minutes: i64) {
     with_mut(|p| {
         p.sleep_at = Some(now_ms() + minutes * 60_000);
         p.sleep_at_end_of_song = false;
+        p.sleep_at_end_of_group = None;
     });
     notify(changed::PLAYBACK);
 }
 pub fn sleep_at_end_of_song() {
     with_mut(|p| {
         p.sleep_at = None;
+        p.sleep_at_end_of_group = None;
         p.sleep_at_end_of_song = true;
+    });
+    notify(changed::PLAYBACK);
+}
+pub fn sleep_at_end_of_group(song_ids: Vec<String>) {
+    with_mut(|p| {
+        p.sleep_at = None;
+        p.sleep_at_end_of_song = false;
+        p.sleep_at_end_of_group = Some(song_ids);
     });
     notify(changed::PLAYBACK);
 }
@@ -867,6 +880,7 @@ pub fn cancel_sleep() {
     with_mut(|p| {
         p.sleep_at = None;
         p.sleep_at_end_of_song = false;
+        p.sleep_at_end_of_group = None;
         p.set_volume_now();
     });
     notify(changed::PLAYBACK);
@@ -948,8 +962,12 @@ fn started_entry(entry: i64) {
             return;
         }
         p.current_entry = Some(entry);
-        if p.sleep_at_end_of_song {
+        let group_ends = p.sleep_at_end_of_group.as_ref().is_some_and(|g| {
+            p.current().is_none_or(|cur| crate::core::linked::stops_after(&cur.id, p.queue.get(i).map(|s| &s.id), g))
+        });
+        if p.sleep_at_end_of_song || group_ends {
             p.sleep_at_end_of_song = false;
+            p.sleep_at_end_of_group = None;
             if let Some(m) = &p.mpv {
                 m.set("pause", "yes");
             }

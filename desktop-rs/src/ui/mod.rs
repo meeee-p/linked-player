@@ -771,7 +771,10 @@ pub fn list_menu(songs: Vec<SongRef>, except_playlist: Option<String>) -> Vec<Me
 /// Sleep timer and A–B loop, in the player's menu.
 fn player_tools() -> Vec<MenuItem> {
     let mut m = Vec::new();
-    let (on, loop_a, loop_b) = player::with(|p| (p.sleep_at.is_some() || p.sleep_at_end_of_song, p.loop_a, p.loop_b));
+    let (on, loop_a, loop_b) = player::with(|p| (p.sleep_at.is_some() || p.sleep_at_end_of_song || p.sleep_at_end_of_group.is_some(), p.loop_a, p.loop_b));
+    let group: Option<Vec<String>> = player::with(|p| p.current().cloned().map(|s| (s, p.playlist_id.clone())))
+        .and_then(|(s, pid)| app::with(|a| a.group(&s.id, pid_for_groups(pid.as_deref()).as_deref()).map(|g| g.song_ids.clone())))
+        .filter(|g| g.len() > 1);
     if on {
         m.push(item("Turn Off Sleep Timer", || {
             player::cancel_sleep();
@@ -793,6 +796,13 @@ fn player_tools() -> Vec<MenuItem> {
         player::sleep_at_end_of_song();
         runtime::snack("Music will stop after this song");
     }));
+    if let Some(g) = group {
+        // A linked song: stop when its group is over.
+        m.push(item("Sleep at End of Linked Group", move || {
+            player::sleep_at_end_of_group(g.clone());
+            runtime::snack("Music will stop after this linked group");
+        }));
+    }
     let label = match (loop_a, loop_b) {
         (None, _) => "Loop from Here (A–B)",
         (Some(_), None) => "End Loop Here",
