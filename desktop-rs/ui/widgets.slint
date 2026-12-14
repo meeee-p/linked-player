@@ -41,11 +41,22 @@ export struct MenuEntry {
     checked: bool,
 }
 
+/// The hover label shown for an icon button (drawn on top of everything by the window).
+export global Tip {
+    in-out property <bool> on;
+    in-out property <string> text;
+    // Where the button is: its center x, its top and bottom y, in the window.
+    in-out property <length> x;
+    in-out property <length> top;
+    in-out property <length> bottom;
+}
+
 export component IconButton inherits Rectangle {
     in property <image> icon;
     in property <length> icon-size: 20px;
     in property <color> tint: Theme.secondary;
     in property <bool> enabled: true;
+    /// Shown as a label after hovering a moment.
     in property <string> tooltip;
     callback clicked();
     width: 32px;
@@ -61,7 +72,26 @@ export component IconButton inherits Rectangle {
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            Tip.on = false;
+            root.clicked();
+        }
+        changed has-hover => {
+            if (!self.has-hover && Tip.text == root.tooltip) {
+                Tip.on = false;
+            }
+        }
+    }
+    Timer {
+        interval: 550ms;
+        running: touch.has-hover && !touch.pressed && root.tooltip != "" && !(Tip.on && Tip.text == root.tooltip);
+        triggered => {
+            Tip.text = root.tooltip;
+            Tip.x = root.absolute-position.x + root.width / 2;
+            Tip.top = root.absolute-position.y;
+            Tip.bottom = root.absolute-position.y + root.height;
+            Tip.on = true;
+        }
     }
 }
 

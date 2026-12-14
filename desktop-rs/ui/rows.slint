@@ -26,7 +26,7 @@ export component PlayShuffleRow inherits HorizontalLayout {
         y: (parent.height - self.height) / 2;
         icon: root.favorite ? Icons.star : Icons.star-border;
         tint: Theme.accent;
-        tooltip: "Favorite";
+        tooltip: root.favorite ? "Unfavorite" : "Favorite";
         clicked => { Ui.hero-favorite-clicked(); }
     }
     for a in extras: IconButton {
@@ -41,6 +41,7 @@ export component PlayShuffleRow inherits HorizontalLayout {
 
 component BackButton inherits IconButton {
     icon: Icons.back;
+    tooltip: "Back";
     tint: Theme.accent;
     width: 36px;
     height: 36px;
@@ -343,6 +344,7 @@ component ArtistHero inherits Rectangle {
                 IconButton {
                     icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
                     tint: Theme.accent;
+                    tooltip: Ui.hero-favorite ? "Unfavorite" : "Favorite";
                     clicked => { Ui.hero-favorite-clicked(); }
                 }
             }
@@ -372,8 +374,8 @@ component GroupSong inherits Rectangle {
             Text { text: item.track; color: Theme.secondary; width: 20px; vertical-alignment: center; }
             Text { text: item.title; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
             Text { text: item.subtitle; color: Theme.secondary; font-size: 13px; overflow: elide; vertical-alignment: center; max-width: 200px; }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.expand-less; enabled: mod(item.order, 2) == 1; clicked => { Ui.row-button(item.index, "up", 0, 0); } } }
-            IconButton { y: 3px; icon: Icons.expand-more; enabled: item.order >= 2; clicked => { Ui.row-button(item.index, "down", 0, 0); } }
+            VerticalLayout { alignment: center; IconButton { icon: Icons.expand-less; tooltip: "Move Up"; enabled: mod(item.order, 2) == 1; clicked => { Ui.row-button(item.index, "up", 0, 0); } } }
+            IconButton { y: 3px; icon: Icons.expand-more; tooltip: "Move Down"; enabled: item.order >= 2; clicked => { Ui.row-button(item.index, "down", 0, 0); } }
         }
     }
 }

@@ -2,7 +2,7 @@
 // the snack and the "no playback" note.
 import { ScrollView, ListView, LineEdit } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Item, IconButton, FilledButton, TonalButton, TextButton, Artwork, FlatBar, OrderBadge } from "widgets.slint";
+import { Item, IconButton, FilledButton, TonalButton, TextButton, Artwork, FlatBar, OrderBadge, Tip } from "widgets.slint";
 import { Ui, Action } from "state.slint";
 
 component SideRow inherits Rectangle {
@@ -69,7 +69,7 @@ export component Sidebar inherits Rectangle {
                 HorizontalLayout {
                     padding-right: 10px;
                     SideHeader { text: "Playlists"; horizontal-stretch: 1; }
-                    VerticalLayout { alignment: center; IconButton { icon: Icons.add; width: 26px; height: 26px; icon-size: 18px; tint: Theme.accent; clicked => { Ui.new-playlist(); } } }
+                    VerticalLayout { alignment: center; IconButton { icon: Icons.add; width: 26px; height: 26px; icon-size: 18px; tint: Theme.accent; tooltip: "New Playlist"; clicked => { Ui.new-playlist(); } } }
                 }
                 SideRow { label: "Favorite Songs"; icon: Icons.star; key: "favorites"; }
                 SideRow { label: "Most Played"; icon: Icons.whatshot; key: "smart:most"; }
@@ -125,9 +125,9 @@ export component PlayerBar inherits Rectangle {
                 clicked => { Ui.toggle-shuffle(); }
             }
         }
-        IconButton { y: (parent.height - self.height) / 2; icon: Icons.previous; icon-size: 28px; width: 40px; height: 40px; tint: Theme.fg; clicked => { Ui.previous(); } }
-        IconButton { y: (parent.height - self.height) / 2; icon: Ui.np-playing ? Icons.pause : Icons.play; icon-size: 36px; width: 48px; height: 48px; tint: Theme.fg; clicked => { Ui.toggle-play(); } }
-        IconButton { y: (parent.height - self.height) / 2; icon: Icons.next; icon-size: 28px; width: 40px; height: 40px; tint: Theme.fg; clicked => { Ui.next(); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.previous; icon-size: 28px; width: 40px; height: 40px; tint: Theme.fg; tooltip: "Previous"; clicked => { Ui.previous(); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Ui.np-playing ? Icons.pause : Icons.play; icon-size: 36px; width: 48px; height: 48px; tint: Theme.fg; tooltip: Ui.np-playing ? "Pause" : "Play"; clicked => { Ui.toggle-play(); } }
+        IconButton { y: (parent.height - self.height) / 2; icon: Icons.next; icon-size: 28px; width: 40px; height: 40px; tint: Theme.fg; tooltip: "Next"; clicked => { Ui.next(); } }
         IconButton { y: (parent.height - self.height) / 2;
             icon: Ui.np-repeat == 2 ? Icons.repeat-one : Icons.repeat;
             tint: Ui.np-repeat > 0 ? Theme.accent : Theme.secondary;
@@ -174,12 +174,14 @@ export component PlayerBar inherits Rectangle {
                             icon-size: 18px;
                             icon: Ui.np-favorite ? Icons.star : Icons.star-border;
                             tint: Ui.np-favorite ? Theme.accent : Theme.secondary;
+                            tooltip: Ui.np-favorite ? "Unfavorite" : "Favorite";
                             clicked => { Ui.toggle-favorite(); }
                         }
                         IconButton {
                             width: 26px;
                             height: 26px;
                             icon: Icons.more;
+                            tooltip: "Sleep Timer, Loop and More";
                             clicked => { Ui.player-menu(self.absolute-position.x, self.absolute-position.y + self.height); }
                             if Ui.np-tools-on: Rectangle {
                                 x: parent.width - 8px;
@@ -235,12 +237,29 @@ component QueueToggle inherits Rectangle {
     in property <image> icon;
     in property <color> fg;
     in property <color> back;
+    in property <string> tooltip;
     callback clicked();
     height: 34px;
     border-radius: 17px;
     background: on ? fg.with-alpha(0.8) : fg.with-alpha(ta.has-hover ? 0.16 : 0.1);
     Image { source: icon; width: 20px; height: 20px; colorize: on ? back : fg; }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Tip.on = false; root.clicked(); }
+        changed has-hover => { if (!self.has-hover && Tip.text == root.tooltip) { Tip.on = false; } }
+    }
+    // A hover label, as on IconButton.
+    Timer {
+        interval: 550ms;
+        running: ta.has-hover && root.tooltip != "" && !(Tip.on && Tip.text == root.tooltip);
+        triggered => {
+            Tip.text = root.tooltip;
+            Tip.x = root.absolute-position.x + root.width / 2;
+            Tip.top = root.absolute-position.y;
+            Tip.bottom = root.absolute-position.y + root.height;
+            Tip.on = true;
+        }
+    }
 }
 
 component QueueRow inherits Rectangle {
@@ -293,6 +312,7 @@ component QueueRow inherits Rectangle {
                     icon-size: 16px;
                     icon: Icons.close;
                     tint: dim;
+                    tooltip: "Remove from Up Next";
                     clicked => { Ui.upnext-remove(item.index); }
                 }
             }
@@ -382,6 +402,7 @@ export component UpNextPanel inherits Rectangle {
                             icon: Ui.np-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
                             fg: root.fg;
                             back: root.back;
+                            tooltip: Ui.np-shuffle == 2 ? "Smart Shuffle On" : Ui.np-shuffle == 1 ? "Shuffle On" : "Shuffle";
                             clicked => { Ui.toggle-shuffle(); }
                         }
                         QueueToggle {
@@ -390,6 +411,7 @@ export component UpNextPanel inherits Rectangle {
                             icon: Ui.np-repeat == 2 ? Icons.repeat-one : Icons.repeat;
                             fg: root.fg;
                             back: root.back;
+                            tooltip: Ui.np-repeat == 2 ? "Repeat One" : Ui.np-repeat == 1 ? "Repeat All" : "Repeat";
                             clicked => { Ui.cycle-repeat(); }
                         }
                     }
@@ -555,9 +577,9 @@ export component NowPlaying inherits Rectangle {
                         HorizontalLayout {
                             padding-top: 12px;
                             alignment: space-around;
-                            VerticalLayout { alignment: center; IconButton { width: 56px; height: 56px; icon-size: 40px; icon: Icons.previous; tint: white; clicked => { Ui.previous(); } } }
-                            VerticalLayout { alignment: center; IconButton { width: 72px; height: 72px; icon-size: 60px; icon: Ui.np-playing ? Icons.pause : Icons.play; tint: white; clicked => { Ui.toggle-play(); } } }
-                            VerticalLayout { alignment: center; IconButton { width: 56px; height: 56px; icon-size: 40px; icon: Icons.next; tint: white; clicked => { Ui.next(); } } }
+                            VerticalLayout { alignment: center; IconButton { width: 56px; height: 56px; icon-size: 40px; icon: Icons.previous; tint: white; tooltip: "Previous"; clicked => { Ui.previous(); } } }
+                            VerticalLayout { alignment: center; IconButton { width: 72px; height: 72px; icon-size: 60px; icon: Ui.np-playing ? Icons.pause : Icons.play; tint: white; tooltip: Ui.np-playing ? "Pause" : "Play"; clicked => { Ui.toggle-play(); } } }
+                            VerticalLayout { alignment: center; IconButton { width: 56px; height: 56px; icon-size: 40px; icon: Icons.next; tint: white; tooltip: "Next"; clicked => { Ui.next(); } } }
                         }
                     }
                 }
@@ -579,6 +601,7 @@ export component NowPlaying inherits Rectangle {
         icon: Icons.down;
         icon-size: 32px;
         tint: white;
+        tooltip: "Close";
         clicked => { Ui.nowplaying-open = false; }
     }
 }
@@ -610,7 +633,7 @@ export component SelectionBar inherits Rectangle {
                 enabled: a.enabled;
                 clicked => { Ui.action(a.id, self.absolute-position.x, self.absolute-position.y); }
             }
-            IconButton { y: (parent.height - self.height) / 2; icon: Icons.close; clicked => { Ui.selection-cleared(); } }
+            IconButton { y: (parent.height - self.height) / 2; icon: Icons.close; tooltip: "Clear Selection"; clicked => { Ui.selection-cleared(); } }
         }
     }
 }
