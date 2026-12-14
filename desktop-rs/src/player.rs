@@ -294,7 +294,7 @@ impl Player {
         self.next_loaded = None;
         self.pending_seek = start_at;
         m.set("pause", if play { "no" } else { "yes" });
-        m.command(&["loadfile", &r.url, "replace"]);
+        load_file(&m, &r.url, "replace");
         self.current_resolved = Some(r);
         self.current_entry = self.remember_entry(self.index);
         self.append_next();
@@ -318,7 +318,7 @@ impl Player {
         let Some(n) = self.next_index() else { return };
         let Some(s) = self.queue.get(n).cloned() else { return };
         let Some(r) = Self::resolve(&s, self.tried_fallback.contains(&s.id)) else { return };
-        m.command(&["loadfile", &r.url, "append"]);
+        load_file(&m, &r.url, "append");
         self.remember_entry(n);
         self.next_loaded = Some(n);
     }
@@ -468,9 +468,11 @@ pub fn start() {
         ("gapless-audio", "weak"),
         // Network streams only: a song on the PC is read as it plays, not held in memory.
         ("cache", "auto"),
-        // Load well ahead: the network can rest between bursts, and seeking back is instant.
+        // A song on the PC is read 10 s ahead (reading more only held it in memory: ~107 MB for a
+        // 15-minute 24-bit FLAC on the owner's PC). Streams load much further ahead, per file: see
+        // `load_file`.
         ("demuxer-max-bytes", "200MiB"),
-        ("demuxer-readahead-secs", "600"),
+        ("demuxer-readahead-secs", "10"),
         ("ao", if cfg!(windows) { "wasapi" } else { "pulse,alsa,null" }),
         ("volume-max", "100"),
         ("replaygain-clip", "no"),
@@ -963,6 +965,18 @@ fn started_entry(entry: i64) {
         p.append_next();
         p.save_soon();
     });
+}
+
+/// Loads a song into mpv. A stream loads up to 10 minutes ahead (capped at 200 MB), so the network
+/// can rest between bursts and seeking back is instant; a file on the PC uses the 10 s default.
+/// Per-file options need mpv 0.38 (`loadfile <url> <flags> <index> <options>`); an older libmpv
+/// refuses them, and then the song loads without.
+fn load_file(m: &mpv::Mpv, url: &str, flag: &str) {
+    let stream = url.starts_with("http://") || url.starts_with("https://");
+    if stream && m.command(&["loadfile", url, flag, "-1", "demuxer-readahead-secs=600"]) >= 0 {
+        return;
+    }
+    m.command(&["loadfile", url, flag]);
 }
 
 fn file_loaded() {

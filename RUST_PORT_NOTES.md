@@ -105,6 +105,13 @@ reason, so it can be revisited.
    session doesn't commit (the owner's rule there). It tests on a copy of the data folder
    (`C:\lp-test`, with server sync off and Last.fm signed out), so tests never touch the real
    library or scrobble.
+9. **A long song on the PC held ~107 MB** (a 15-minute 24-bit FLAC, found on the owner's PC).
+   mpv was told to read 600 s ahead for every song, which only makes sense for streams. Songs on
+   the PC now read 10 s ahead, streams keep 600 s as a per-file option (`load_file`; mpv 0.38+, an
+   older libmpv loads without it). In the build container the same kind of file went from 146 MB
+   to 5 MB of extra memory.
+10. **Media keys taken at start stayed lost** (the Kotlin app was still open when the preview
+    started). The app now tries again every 10 s until it has them, and logs when it does.
 
 ## Not ported yet (or different)
 

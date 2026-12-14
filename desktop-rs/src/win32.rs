@@ -82,19 +82,34 @@ pub fn media_keys() {
         .stack_size(64 * 1024)
         .spawn(|| unsafe {
             use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_NOREPEAT};
-            use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
+            use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, KillTimer, SetTimer, MSG, WM_HOTKEY, WM_TIMER};
             const KEYS: [(i32, u32); 4] = [(1, 0xB3), (2, 0xB0), (3, 0xB1), (4, 0xB2)];
-            let mut any = false;
-            for (id, vk) in KEYS {
-                any |= RegisterHotKey(std::ptr::null_mut(), id, MOD_NOREPEAT, vk) != 0;
-            }
-            if !any {
-                crate::debug_log::warn("app", "Media keys are taken by another app");
-                return;
+            // Takes the keys it doesn't have yet; true once it has them all.
+            let mut have = [false; 4];
+            let take = |have: &mut [bool; 4]| {
+                for (i, (id, vk)) in KEYS.iter().enumerate() {
+                    if !have[i] {
+                        have[i] = RegisterHotKey(std::ptr::null_mut(), *id, MOD_NOREPEAT, *vk) != 0;
+                    }
+                }
+                have.iter().all(|h| *h)
+            };
+            // Another app (the Kotlin Linked Player, a browser…) may hold them: try again every 10 s
+            // until it lets go.
+            let mut timer = 0;
+            if !take(&mut have) {
+                crate::debug_log::warn("app", "Media keys are taken by another app; trying again every 10 s");
+                timer = SetTimer(std::ptr::null_mut(), 0, 10_000, None);
             }
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-                if msg.message == WM_HOTKEY {
+                if msg.message == WM_TIMER && timer != 0 {
+                    if take(&mut have) {
+                        KillTimer(std::ptr::null_mut(), timer);
+                        timer = 0;
+                        crate::debug_log::info("app", "Media keys are ours again");
+                    }
+                } else if msg.message == WM_HOTKEY {
                     let id = msg.wParam as i32;
                     crate::runtime::ui(move || match id {
                         1 => crate::player::toggle(),
