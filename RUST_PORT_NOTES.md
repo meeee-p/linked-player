@@ -112,6 +112,9 @@ reason, so it can be revisited.
    to 5 MB of extra memory.
 10. **Media keys taken at start stayed lost** (the Kotlin app was still open when the preview
     started). The app now tries again every 10 s until it has them, and logs when it does.
+11. **A restore from sync history was lost when that sync failed** (no network, say). The failed
+    sync now hands it back and the next sync applies it (debug log: "The restore wasn't applied;
+    it will be with the next sync").
 
 ## Not ported yet (or different)
 
@@ -121,8 +124,6 @@ reason, so it can be revisited.
 - **Sticky letter headers** on Songs/Artists/Albums: the letters are there, but they scroll away.
 - **Dragging** in playlists and Up Next moves one step per row dragged, without the live gap the
   Kotlin app shows.
-- **Restoring an earlier sync version** is applied with the next sync; if that sync fails, the
-  restore is dropped instead of retried.
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from
   Java's for a few rare letters. Plain Latin, accents and CJK match.
 - "Match Windows" theme: follows Windows' setting when the app starts (not yet tested on Windows).

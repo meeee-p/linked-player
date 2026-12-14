@@ -148,11 +148,20 @@ pub fn sync() {
     });
     notify(changed::SYNC);
     let t0 = std::time::Instant::now();
-    bg_then("sync", move || run(job), move |r| finish(r, rev, t0));
+    bg_then("sync", move || run(job), move |(r, back)| finish(r, back, rev, t0));
 }
 
-fn run(job: Job) -> Res<(SyncData, bool)> {
-    let Job { c, mine, current, device, copy, restore } = job;
+/// The sync, and the restore it was given back when it failed (so the next sync applies it: a
+/// restore is never lost to a dropped connection).
+fn run(mut job: Job) -> (Res<(SyncData, bool)>, Option<Restore>) {
+    let restore = job.restore.take();
+    let r = run_with(job, restore.as_deref());
+    let back = if r.is_err() { restore } else { None };
+    (r, back)
+}
+
+fn run_with(job: Job, restore: Option<&(dyn Fn(&SyncData) -> SyncData + Send)>) -> Res<(SyncData, bool)> {
+    let Job { c, mine, current, device, copy, .. } = job;
     let restored = restore.is_some();
     let base = read_base(&c);
     let mut merged: Option<SyncData> = None;
@@ -165,7 +174,7 @@ fn run(job: Job) -> Res<(SyncData, bool)> {
         // Songs the server now knows by a new id are found again by their file path.
         let merged0 = core_sync::merge_keeping_paths(&base, &mine, &remote_env.data, &current);
         // Restoring from sync history: that day's playlist or favorites go into this sync.
-        let result = match &restore {
+        let result = match restore {
             Some(f) => f(&merged0),
             None => merged0,
         };
@@ -204,7 +213,15 @@ fn run(job: Job) -> Res<(SyncData, bool)> {
     Ok((result, restored))
 }
 
-fn finish(r: Res<(SyncData, bool)>, rev: u64, t0: std::time::Instant) {
+fn finish(r: Res<(SyncData, bool)>, back: Option<Restore>, rev: u64, t0: std::time::Instant) {
+    if let Some(f) = back {
+        debug_log::warn("sync", "The restore wasn't applied; it will be with the next sync");
+        with_mut(|s| {
+            if s.pending_restore.is_none() {
+                s.pending_restore = Some(f);
+            }
+        });
+    }
     match r {
         Ok((data, _)) => {
             // Changed here while syncing? Leave it; the next sync brings both together.

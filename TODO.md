@@ -116,7 +116,6 @@ Ideas that fit how you use the app. Say which ones you want.
 Not ported yet (details in RUST_PORT_NOTES.md):
 - [ ] The color wheel in the group color dialog (cover swatches, presets and hex are there).
 - [ ] Sticky letter headers; the live gap while dragging in playlists and Up Next.
-- [ ] A restore of an earlier sync version is dropped if that sync fails (should retry).
 - [ ] Windows media overlay (SMTC), like the Kotlin app's list above.
 
 ## iPhone app
