@@ -1,0 +1,188 @@
+//! Linked songs in lists: playing from a group's top (LinkedStart), linking from Up Next
+//! (QueueLink), moving linked blocks (LinkedBlocks), gathering a dragged song's group, hex colors.
+
+use std::ops::RangeInclusive;
+
+/// Returns the list to play and where to start, so a linked group plays from its first song.
+pub fn arrange<T: Clone + PartialEq>(ids: &[T], start: usize, group: impl Fn(&T) -> Option<Vec<T>>) -> (Vec<T>, usize) {
+    let Some(id) = ids.get(start) else { return (ids.to_vec(), start) };
+    let Some(g) = group(id) else { return (ids.to_vec(), start) };
+    let pos = g.iter().position(|x| x == id).unwrap_or(0);
+    let before: Vec<T> = g[..pos].iter().filter(|x| ids.contains(x)).cloned().collect();
+    if before.is_empty() {
+        return (ids.to_vec(), start);
+    }
+    if start >= before.len() && ids[start - before.len()..start] == before[..] {
+        return (ids.to_vec(), start - before.len());
+    }
+    let mut out = ids.to_vec();
+    let mut at = start;
+    for b in &before {
+        if let Some(i) = out.iter().position(|x| x == b) {
+            out.remove(i);
+            if i < at {
+                at -= 1;
+            }
+        }
+    }
+    for (k, b) in before.iter().enumerate() {
+        out.insert(at + k, b.clone());
+    }
+    (out, at)
+}
+
+/// Positions 0..size with [picked] (in pick order) gathered after the first picked.
+pub fn queue_gather(size: usize, picked: &[usize]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..size).collect();
+    let mut keep: Vec<usize> = Vec::new();
+    for &p in picked {
+        if p < size && !keep.contains(&p) {
+            keep.push(p);
+        }
+    }
+    for k in 1..keep.len() {
+        let prev = order.iter().position(|&x| x == keep[k - 1]).unwrap();
+        let from = order.iter().position(|&x| x == keep[k]).unwrap();
+        let to = if from > prev { prev + 1 } else { prev };
+        if from != to {
+            let v = order.remove(from);
+            order.insert(to, v);
+        }
+    }
+    order
+}
+
+pub fn queue_gather_items<T: Clone>(items: &[T], picked: &[usize]) -> Vec<T> {
+    queue_gather(items.len(), picked).into_iter().map(|i| items[i].clone()).collect()
+}
+
+/// The block (index range) holding [index]: neighbours in the same group.
+pub fn block_at(ids: &[String], index: usize, group_of: &dyn Fn(&str) -> Option<String>) -> RangeInclusive<usize> {
+    let Some(g) = group_of(&ids[index]) else { return index..=index };
+    let mut s = index;
+    while s > 0 && group_of(&ids[s - 1]).as_ref() == Some(&g) {
+        s -= 1;
+    }
+    let mut e = index;
+    while e + 1 < ids.len() && group_of(&ids[e + 1]).as_ref() == Some(&g) {
+        e += 1;
+    }
+    s..=e
+}
+
+pub fn blocks(ids: &[String], group_of: &dyn Fn(&str) -> Option<String>) -> Vec<RangeInclusive<usize>> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < ids.len() {
+        let b = block_at(ids, i, group_of);
+        i = b.end() + 1;
+        out.push(b);
+    }
+    out
+}
+
+/// Moves [song_id]'s block past [target_id]'s block, toward it.
+pub fn move_block(ids: &[String], song_id: &str, target_id: &str, group_of: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let from = ids.iter().position(|x| x == song_id);
+    let to = ids.iter().position(|x| x == target_id);
+    let (Some(from), Some(to)) = (from, to) else { return ids.to_vec() };
+    if from == to {
+        return ids.to_vec();
+    }
+    let own = block_at(ids, from, group_of);
+    let target = block_at(ids, to, group_of);
+    if own == target || own.contains(&to) {
+        return ids.to_vec();
+    }
+    let moving: Vec<String> = ids[*own.start()..=*own.end()].to_vec();
+    let mut rest: Vec<String> = ids.iter().enumerate().filter(|(i, _)| !own.contains(i)).map(|(_, x)| x.clone()).collect();
+    let insert_at = if *target.start() > *own.end() { target.end() + 1 - moving.len() } else { *target.start() };
+    for (k, m) in moving.into_iter().enumerate() {
+        rest.insert(insert_at + k, m);
+    }
+    rest
+}
+
+/// [order] with the rest of [moved]'s linked [group] brought next to it, in the group's order.
+pub fn gather_group(order: &[String], moved: &str, group: &[String]) -> Vec<String> {
+    if !group.iter().any(|x| x == moved) || !order.iter().any(|x| x == moved) {
+        return order.to_vec();
+    }
+    let members: Vec<String> = group.iter().filter(|x| order.contains(x)).cloned().collect();
+    if members.len() < 2 {
+        return order.to_vec();
+    }
+    let rest: Vec<String> = order.iter().filter(|x| !members.contains(x) || x.as_str() == moved).cloned().collect();
+    let at = rest.iter().position(|x| x == moved).unwrap();
+    let mut out = rest[..at].to_vec();
+    out.extend(members);
+    out.extend(rest[at + 1..].iter().cloned());
+    out
+}
+
+/// "#RRGGBB" text to ARGB (signed, like Kotlin's Int) and back.
+pub fn hex_parse(text: &str) -> Option<i32> {
+    let mut t: String = text.trim().trim_start_matches('#').to_string();
+    if t.len() == 3 {
+        t = t.chars().flat_map(|c| [c, c]).collect();
+    }
+    if t.len() == 8 {
+        t = t[2..].to_string();
+    }
+    if t.len() != 6 || !t.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some((0xFF00_0000u32 | u32::from_str_radix(&t, 16).ok()?) as i32)
+}
+
+pub fn hex_format(argb: i32) -> String {
+    format!("#{:06X}", (argb as u32) & 0xFFFFFF)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+    #[test]
+    fn linked_groups_start_from_the_top() {
+        let g = |x: &i64| if [2, 3, 4].contains(x) { Some(vec![2, 3, 4]) } else { None };
+        assert_eq!(arrange(&[1, 2, 3, 4, 5], 3, g), (vec![1, 2, 3, 4, 5], 1));
+        assert_eq!(arrange(&[3, 1, 4, 5, 2], 2, g), (vec![1, 2, 3, 4, 5], 1));
+        assert_eq!(arrange(&[3, 5, 1, 2], 0, g), (vec![2, 3, 5, 1], 0));
+        assert_eq!(arrange(&[1, 2, 3], 1, g), (vec![1, 2, 3], 1));
+        assert_eq!(arrange(&[1, 5], 1, g), (vec![1, 5], 1));
+        assert_eq!(arrange(&[4, 9], 0, g), (vec![4, 9], 0));
+    }
+    #[test]
+    fn queue_link() {
+        assert_eq!(queue_gather_items(&s(&["a", "b", "c", "d", "e"]), &[1, 4, 3]), s(&["a", "b", "e", "d", "c"]));
+        assert_eq!(queue_gather_items(&s(&["a", "b", "c", "d", "e"]), &[3, 0]), s(&["b", "c", "d", "a", "e"]));
+        assert_eq!(queue_gather(3, &[0, 2, 2, 9]), vec![0, 2, 1]);
+        assert_eq!(queue_gather(3, &[1]), vec![0, 1, 2]);
+    }
+    #[test]
+    fn dragged_song_brings_its_linked_songs() {
+        assert_eq!(gather_group(&s(&["c", "a", "b", "d"]), "c", &s(&["b", "c"])), s(&["b", "c", "a", "d"]));
+        assert_eq!(gather_group(&s(&["a", "c", "d", "b"]), "b", &s(&["b", "c"])), s(&["a", "d", "b", "c"]));
+        let order = s(&["a", "b", "c"]);
+        assert_eq!(gather_group(&order, "a", &s(&["x", "y"])), order);
+        assert_eq!(gather_group(&order, "b", &s(&["b", "z"])), order);
+    }
+    #[test]
+    fn linked_blocks_move_whole() {
+        let f = |id: &str| match id {
+            "2" | "3" | "4" => Some("a".to_string()),
+            "6" | "7" => Some("b".to_string()),
+            _ => None,
+        };
+        let ids = s(&["1", "2", "3", "4", "5", "6", "7", "8"]);
+        assert_eq!(blocks(&ids, &f), vec![0..=0, 1..=3, 4..=4, 5..=6, 7..=7]);
+        assert_eq!(move_block(&ids, "2", "5", &f), s(&["1", "5", "2", "3", "4", "6", "7", "8"]));
+        assert_eq!(move_block(&ids, "6", "2", &f), s(&["1", "6", "7", "2", "3", "4", "5", "8"]));
+        assert_eq!(hex_parse("#ff9500"), Some(0xFFFF9500u32 as i32));
+        assert_eq!(hex_parse("nope"), None);
+        assert_eq!(hex_format(0xFFFF9500u32 as i32), "#FF9500");
+    }
+}

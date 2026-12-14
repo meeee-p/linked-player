@@ -1,0 +1,14 @@
+//! A port of the shared Kotlin `:core` module (the same rules as the phones), pure and tested.
+pub mod audio_format;
+pub mod debug_text;
+pub mod duplicates;
+pub mod history_share;
+pub mod linked;
+pub mod mirror;
+pub mod shuffle;
+pub mod stats;
+pub mod sync;
+pub mod sync_history;
+
+#[cfg(test)]
+mod sync_tests;
