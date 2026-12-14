@@ -1,4 +1,77 @@
+// The Linked Player window: sidebar, player bar on top, the page, Up Next on the right, and the
+// layers above (Now Playing, menus, dialogs, the snack).
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Item, Tile, MenuEntry } from "widgets.slint";
+import { Ui, Settings, Action, SideItem, Bar, Habit, Swatch, Choice } from "state.slint";
+import { ItemRow } from "rows.slint";
+import { Sidebar, PlayerBar, UpNextPanel, NowPlaying, SelectionBar, MenuLayer, Snack, MissingPlayerNote } from "shell.slint";
+import { DialogLayer } from "dialogs.slint";
+import { SettingsPage, ServerPage } from "settings.slint";
+
+export { Ui, Settings, Theme, Item, Tile, MenuEntry, Action, SideItem, Bar, Habit, Swatch, Choice }
+
+component ListPage inherits Rectangle {
+    list := ListView {
+        for item in Ui.page: ItemRow { item: item; }
+    }
+    property <int> serial: Ui.page-serial;
+    changed serial => { list.content-y = 0; }
+    changed width => { Ui.page-width-changed(self.width); }
+    init => { Ui.page-width-changed(self.width); }
+}
+
 export component AppWindow inherits Window {
     title: "Linked Player";
-    Text { text: "hello"; }
+    icon: @image-url("icon.png");
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 900px;
+    min-height: 560px;
+    background: Theme.bg;
+    default-font-size: 14px;
+    callback key(string, bool, bool) -> bool;
+
+    FocusScope {
+        key-pressed(e) => {
+            if (Ui.dialog != "") { return reject; }
+            if (root.key(e.text, e.modifiers.control, e.modifiers.shift)) { return accept; }
+            reject
+        }
+        HorizontalLayout {
+            Sidebar { }
+            Rectangle { width: 1px; background: Theme.outline; }
+            VerticalLayout {
+                PlayerBar { }
+                Rectangle { height: 1px; background: Theme.outline; }
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        if Ui.page-kind == 0: ListPage { vertical-stretch: 1; }
+                        if Ui.page-kind == 1: SettingsPage { vertical-stretch: 1; }
+                        if Ui.page-kind == 2: ServerPage { vertical-stretch: 1; }
+                        SelectionBar { }
+                    }
+                    // Up Next slides in from the right; the page narrows with it.
+                    panel := Rectangle {
+                        width: Ui.upnext-open ? 341px : 0px;
+                        animate width { duration: 220ms; easing: ease-out; }
+                        clip: true;
+                        if self.width > 0: HorizontalLayout {
+                            width: 341px;
+                            Rectangle { width: 1px; background: Theme.outline; }
+                            UpNextPanel { width: 340px; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if Ui.nowplaying-open: NowPlaying { }
+    if !Ui.player-available: MissingPlayerNote { x: 16px; y: root.height - self.height - 16px; }
+    if Ui.snack-shown: Snack { x: (root.width - self.width) / 2; y: root.height - self.height - 24px; }
+    if Ui.menu-open: MenuLayer { }
+    if Ui.dialog != "": DialogLayer { }
 }

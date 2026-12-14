@@ -1,0 +1,164 @@
+// Every dialog: one card over a dimmed window; `Ui.dialog` says which.
+import { ListView, LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { Item, IconButton, FilledButton, TextButton, Artwork } from "widgets.slint";
+import { Ui, Action, Swatch } from "state.slint";
+
+component Buttons inherits HorizontalLayout {
+    alignment: end;
+    spacing: 8px;
+    for a in Ui.dialog-actions: TextButton { text: a.label; enabled: a.enabled; clicked => { Ui.dialog-action(a.id); } }
+    Rectangle { horizontal-stretch: 1; }
+    if Ui.dialog-cancel != "": TextButton { text: Ui.dialog-cancel; tint: Theme.secondary; clicked => { Ui.dialog-done(false); } }
+    if Ui.dialog-ok != "": TextButton {
+        text: Ui.dialog-ok;
+        enabled: Ui.dialog-ok-enabled;
+        tint: Ui.dialog-danger ? #ff3b30 : Theme.accent;
+        clicked => { Ui.dialog-done(true); }
+    }
+}
+
+component PickRow inherits Rectangle {
+    in property <Item> item;
+    height: item.kind == 41 ? 30px : 52px;
+    background: item.kind != 41 && ta.has-hover && item.mark != 3 ? Theme.hover : transparent;
+    border-radius: 6px;
+    ta := TouchArea {
+        enabled: item.kind != 41 && item.mark != 3;
+        mouse-cursor: pointer;
+        clicked => { Ui.dialog-row(item.index); }
+    }
+    if item.kind == 41: Text { x: 4px; text: item.title; font-size: 12px; color: Theme.secondary; vertical-alignment: bottom; }
+    if item.kind != 41: HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 10px;
+        if item.kind == 42: Rectangle {
+            width: 40px;
+            Rectangle { width: 40px; height: 40px; border-radius: 6px; background: Theme.surface-variant; }
+            Image { source: Icons.add; width: 22px; height: 22px; colorize: Theme.accent; }
+        }
+        if item.kind == 40: Artwork { width: 40px; height: 40px; image: item.image; has-image: item.has-image; round: item.handle; corner: 6px; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text { text: item.title; color: item.kind == 42 ? Theme.accent : Theme.fg; overflow: elide; }
+            if item.subtitle != "": Text { text: item.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
+        }
+        if item.detail != "": TextButton { text: item.detail; enabled: !item.dimmed; clicked => { Ui.dialog-row-button(item.index, "button"); } }
+        if item.mark == 1: Image { source: Icons.add-circle-outline; width: 22px; height: 22px; colorize: Theme.accent; }
+        if item.mark == 2: Image { source: Icons.check-circle; width: 22px; height: 22px; colorize: Theme.accent; }
+        if item.mark == 3: Image { source: Icons.check-circle; width: 22px; height: 22px; colorize: Theme.secondary; }
+        if item.mark == 4: Image { source: Icons.chevron; width: 20px; height: 20px; colorize: Theme.secondary; }
+    }
+}
+
+component Swatches inherits HorizontalLayout {
+    in property <[Swatch]> colors;
+    in property <int> offset;
+    spacing: 8px;
+    alignment: start;
+    for c[i] in colors: Rectangle {
+        width: 30px;
+        height: 30px;
+        border-radius: 15px;
+        background: c.color;
+        border-width: c.color == Ui.dialog-color ? 3px : 1px;
+        border-color: c.color == Ui.dialog-color ? Theme.fg : #80808060;
+        TouchArea { mouse-cursor: pointer; clicked => { Ui.dialog-swatch(root.offset + i); } }
+    }
+}
+
+export component DialogLayer inherits Rectangle {
+    background: Theme.scrim;
+    TouchArea { clicked => { if (Ui.dialog != "text" && Ui.dialog != "list") { } } }
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { Ui.dialog-done(false); return accept; }
+            reject
+        }
+    }
+    card := Rectangle {
+        width: Ui.dialog == "list" ? min(root.width - 80px, Ui.dialog-has-search ? 560px : 420px)
+             : Ui.dialog == "text" ? min(root.width - 80px, 560px)
+             : min(root.width - 80px, 440px);
+        height: Ui.dialog == "list" ? min(root.height - 80px, Ui.dialog-has-search ? 620px : 520px)
+             : Ui.dialog == "text" ? min(root.height - 80px, 480px)
+             : lay.preferred-height;
+        border-radius: 14px;
+        background: Theme.container;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000050;
+        TouchArea { }
+        lay := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text { text: Ui.dialog-title; font-size: 18px; font-weight: 600; color: Theme.fg; wrap: word-wrap; }
+
+            if Ui.dialog == "name": LineEdit {
+                text <=> Ui.dialog-input;
+                placeholder-text: Ui.dialog-placeholder;
+                accepted => { Ui.dialog-done(true); }
+                init => { self.focus(); self.select-all(); }
+            }
+
+            if Ui.dialog == "confirm": Text { text: Ui.dialog-text; color: Theme.secondary; wrap: word-wrap; }
+
+            if Ui.dialog == "text": ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    Text { text: Ui.dialog-text; font-size: 13px; color: Theme.fg; wrap: word-wrap; }
+                }
+            }
+
+            if Ui.dialog == "list" && Ui.dialog-has-search: LineEdit {
+                text <=> Ui.dialog-input;
+                placeholder-text: Ui.dialog-placeholder;
+                edited(t) => { Ui.dialog-search(t); }
+                init => { self.focus(); }
+            }
+            if Ui.dialog == "list" && Ui.dialog-text != "": Text { text: Ui.dialog-text; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
+            if Ui.dialog == "list" && Ui.dialog-list-label != "": Text { text: Ui.dialog-list-label; font-size: 12px; color: Theme.secondary; }
+            if Ui.dialog == "list": ListView {
+                vertical-stretch: 1;
+                for item in Ui.dialog-list: PickRow { item: item; }
+            }
+
+            if Ui.dialog == "edit-playlist": HorizontalLayout {
+                spacing: 14px;
+                Artwork { width: 96px; height: 96px; image: Ui.dialog-image; has-image: Ui.dialog-has-image; corner: 8px; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    TextButton { text: "Choose Image…"; clicked => { Ui.dialog-action("choose"); } }
+                    if Ui.dialog-has-image: TextButton { text: "Use First Song's Cover"; clicked => { Ui.dialog-action("first"); } }
+                }
+            }
+            if Ui.dialog == "edit-playlist": Text { text: "Name"; font-size: 12px; color: Theme.secondary; }
+            if Ui.dialog == "edit-playlist": LineEdit { text <=> Ui.dialog-input; }
+            if Ui.dialog == "edit-playlist": Text { text: "Description"; font-size: 12px; color: Theme.secondary; }
+            if Ui.dialog == "edit-playlist": TextEdit { text <=> Ui.dialog-input2; height: 80px; wrap: word-wrap; }
+
+            if Ui.dialog == "color" && Ui.dialog-swatches.length > 0: Text { text: "From the album art"; font-size: 12px; color: Theme.secondary; }
+            if Ui.dialog == "color" && Ui.dialog-swatches.length > 0: Swatches { colors: Ui.dialog-swatches; offset: 0; }
+            if Ui.dialog == "color": Text { text: "Colors"; font-size: 12px; color: Theme.secondary; }
+            if Ui.dialog == "color": Swatches { colors: Ui.dialog-presets; offset: 1000; }
+            if Ui.dialog == "color": HorizontalLayout {
+                spacing: 10px;
+                Rectangle { width: 34px; height: 34px; border-radius: 17px; background: Ui.dialog-color; }
+                LineEdit {
+                    text <=> Ui.dialog-input;
+                    placeholder-text: "#RRGGBB";
+                    edited(t) => { Ui.dialog-hex(t); }
+                }
+            }
+
+            if Ui.dialog == "eq-import": Text { text: Ui.dialog-text; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
+            if Ui.dialog == "eq-import": TextEdit { text <=> Ui.dialog-input2; height: 200px; font-size: 12px; }
+            if Ui.dialog == "eq-import": Text { text: "Name"; font-size: 12px; color: Theme.secondary; }
+            if Ui.dialog == "eq-import": LineEdit { text <=> Ui.dialog-input; placeholder-text: "e.g. HD 600 (AutoEq)"; }
+
+            Buttons { }
+        }
+    }
+}
