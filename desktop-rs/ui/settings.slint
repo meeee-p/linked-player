@@ -245,7 +245,19 @@ export component SettingsPage inherits Page {
 }
 
 export component ServerPage inherits Page {
+    // One part at a time, so the page isn't one long list (like the phones' Server pages).
+    property <string> tab: "overview";
     PageTitle { text: "Server"; }
+    if Settings.connected: HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 8px;
+        alignment: start;
+        Chip { text: "Overview"; on: root.tab == "overview"; clicked => { root.tab = "overview"; } }
+        Chip { text: "Sync"; on: root.tab == "sync"; clicked => { root.tab = "sync"; } }
+        Chip { text: "Streaming"; on: root.tab == "streaming"; clicked => { root.tab = "streaming"; } }
+        Chip { text: "Downloads"; on: root.tab == "downloads"; clicked => { root.tab = "downloads"; } }
+    }
     Column {
         if !Settings.connected: Card {
             footer: "Your password isn't saved; the app keeps a secure token instead.";
@@ -267,7 +279,7 @@ export component ServerPage inherits Page {
             }
             if Settings.connect-error != "": Note { text: Settings.connect-error; }
         }
-        if Settings.connected: Card {
+        if Settings.connected && root.tab == "overview": Card {
             Text { text: "Connected as " + Settings.server-user; font-weight: 600; color: Theme.fg; }
             Note { text: Settings.server-name; }
             Note { text: Settings.server-songs; }
@@ -279,7 +291,7 @@ export component ServerPage inherits Page {
             }
             if Settings.library-status != "": Note { text: Settings.library-status; }
         }
-        if Settings.connected: Card {
+        if Settings.connected && root.tab == "overview": Card {
             title: "Server Status";
             footer: "Scan for New Music asks the server to look for songs you've uploaded (admin users only). Then Sync Now brings them in.";
             HorizontalLayout {
@@ -297,7 +309,7 @@ export component ServerPage inherits Page {
             }
             if Settings.status-note != "": Note { text: Settings.status-note; }
         }
-        if Settings.connected: Card {
+        if Settings.connected && root.tab == "sync": Card {
             title: "Sync";
             footer: "Favorites, playlists, links, play counts and History stay the same as on your phones. They're kept on your server in a hidden playlist called “Linked Player sync data”, with a copy each day for a week (Earlier Versions) to bring back a playlist or favorites that lost songs.";
             SwitchRow { title: "Keep in sync through the server"; checked: Settings.sync-enabled; toggled(on) => { Settings.change-sync(on); } }
@@ -314,23 +326,23 @@ export component ServerPage inherits Page {
                 toggled(on) => { Settings.change-copy-to-navidrome(on); }
             }
         }
-        if Settings.connected: Card {
+        if Settings.connected && root.tab == "overview": Card {
             title: "Offline Mode";
             footer: "Only shows and plays songs on this PC (your folders and downloads). Turns on by itself while the server can't be reached.";
             SwitchRow { title: "Offline mode"; detail: Settings.offline-note; checked: Settings.offline-on; toggled(on) => { Settings.change-offline(on); } }
         }
-        if Settings.connected: Card {
+        if Settings.connected && root.tab == "streaming": Card {
             title: "Streaming Quality";
             footer: "Original sends each file as it is (FLAC stays FLAC). The others ask the server to convert to MP3, which uses less data.";
             for q in Settings.qualities: RadioRow { text: q.label; selected: Settings.stream-quality == q.id; clicked => { Settings.change-stream-quality(q.id); } }
         }
-        if Settings.connected: Card {
-            title: "Library";
+        if Settings.connected && root.tab == "streaming": Card {
+            title: "Songs on This PC";
             footer: "Play the better copy: when this PC's file is compressed (AAC or MP3) and your server has the song lossless, the server's copy plays instead, while streaming quality is Original.";
             SwitchRow { title: "Hide server copies of songs on this PC"; detail: Settings.hidden-note; checked: Settings.hide-copies; toggled(on) => { Settings.change-hide-copies(on); } }
             SwitchRow { title: "Play the better copy"; checked: Settings.better-copy; toggled(on) => { Settings.change-better-copy(on); } }
         }
-        if Settings.connected: Card {
+        if Settings.connected && root.tab == "downloads": Card {
             title: "Downloads";
             footer: "Downloaded songs play from this PC, without the server. Right-click a song or use the download button on an album.";
             Text { text: "Save to: " + Settings.download-folder; font-size: 13px; color: Theme.fg; wrap: word-wrap; }
