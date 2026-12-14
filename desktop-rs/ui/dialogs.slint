@@ -72,12 +72,13 @@ component Swatches inherits HorizontalLayout {
 export component DialogLayer inherits Rectangle {
     background: Theme.scrim;
     TouchArea { clicked => { if (Ui.dialog != "text" && Ui.dialog != "list") { } } }
+    // Wraps the card, so Escape typed in a text field reaches it too.
     FocusScope {
+        init => { if (Ui.dialog != "name" && !(Ui.dialog == "list" && Ui.dialog-has-search)) { self.focus(); } }
         key-pressed(e) => {
             if (e.text == Key.Escape) { Ui.dialog-done(false); return accept; }
             reject
         }
-    }
     card := Rectangle {
         width: Ui.dialog == "list" ? min(root.width - 80px, Ui.dialog-has-search ? 560px : 420px)
              : Ui.dialog == "text" ? min(root.width - 80px, 560px)
@@ -160,5 +161,6 @@ export component DialogLayer inherits Rectangle {
 
             Buttons { }
         }
+    }
     }
 }

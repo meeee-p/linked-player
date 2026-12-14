@@ -335,7 +335,7 @@ fn set_header(ui: &Ui, h: &pages::Header, songs_empty: bool) {
     ui.set_header_title(ss(&h.title));
     ui.set_header_subtitle(ss(&h.subtitle));
     ui.set_header_play(h.play);
-    ui.set_header_play_enabled(!songs_empty || h.hero_cover.is_some() || h.hero_art == 1);
+    ui.set_header_play_enabled(!songs_empty);
     let actions: Vec<Action> = h.actions.iter().map(|(id, label, icon, on, drop, en)| action(id, label, *icon, *on, *drop, *en)).collect();
     ui.set_header_actions(ModelRc::new(VecModel::from(actions.clone())));
     ui.set_hero_actions(ModelRc::new(VecModel::from(actions)));
@@ -1117,6 +1117,10 @@ fn key(text: &str, ctrl: bool, _shift: bool) -> bool {
     match text {
         " " if !ctrl => {
             player::toggle();
+            true
+        }
+        "f" | "F" if ctrl => {
+            ui.set_search_focus_serial(ui.get_search_focus_serial() + 1);
             true
         }
         "\u{1b}" => {

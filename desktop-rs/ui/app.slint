@@ -38,7 +38,12 @@ export component AppWindow inherits Window {
         Palette.color-scheme = theme-mode == 1 ? ColorScheme.light : theme-mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
     }
 
-    FocusScope {
+    // Keys go to the window (Space, Escape, Ctrl+F…) unless a text field has them.
+    forward-focus: keys;
+    property <string> dialog-open: Ui.dialog;
+    changed dialog-open => { if (dialog-open == "") { keys.focus(); } }
+    keys := FocusScope {
+        init => { self.focus(); }
         key-pressed(e) => {
             if (Ui.dialog != "") { return reject; }
             if (root.key(e.text, e.modifiers.control, e.modifiers.shift)) { return accept; }

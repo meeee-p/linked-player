@@ -42,6 +42,9 @@ component SideHeader inherits HorizontalLayout {
 export component Sidebar inherits Rectangle {
     width: 230px;
     background: Theme.container;
+    // Ctrl+F (Rust bumps the serial).
+    property <int> find: Ui.search-focus-serial;
+    changed find => { search.focus(); search.select-all(); }
     VerticalLayout {
         HorizontalLayout {
             padding: 12px;

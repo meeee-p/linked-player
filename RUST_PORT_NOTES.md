@@ -37,6 +37,27 @@ reason, so it can be revisited.
    system's trust store.
 6. **Tags: `lofty`** (pure Rust) instead of jaudiotagger. Files it can't read are still listed by
    file name, as before.
+7. **Lists are lazy.** Every page is a Slint `Model` written in Rust (`ui/pages.rs`): only the rows
+   on screen exist as UI items, and a cover is asked for only when its row is drawn. A 20,000-song
+   library costs what one screenful costs. Album grids are regrouped into rows by the window's width.
+8. **Covers:** loaded on a few worker threads, newest request first (the rows you're looking at
+   win over the ones you scrolled past), kept in a cache capped by bytes, not by count.
+9. **The player ticks only while playing** (twice a second, every 2 s while minimized), and the
+   tick only moves the progress bar: covers and the blurred Now Playing backdrop are redrawn when
+   the song changes, not on every tick.
+10. **mpv's cache is for network streams only** (`cache=auto`; the Kotlin app had `cache=yes`). A
+    song on the PC is read as it plays instead of being held in memory (up to 200 MB with the old
+    setting).
+11. **Up Next rows are all 52 px tall** (History header, Shuffle/Repeat, "Continue Playing", the
+    songs, and blank rows under a short queue). A lazy list only knows where row N is when rows
+    are the same height, and that is what lets Up Next open exactly at the queue with History
+    above it, like the phones.
+12. **Our own switch, not Fluent's.** Slint's Fluent switch is always Windows blue and its accent
+    can't be changed from the app, so the switch is drawn in the app's accent color.
+13. **No rotation in drawings.** Slint's CPU renderer can't rotate, so the Linked page's folding
+    arrow swaps between two icons instead of turning.
+14. **Shortcuts:** Space plays/pauses, Escape closes menus, Now Playing or the selection, Ctrl+F
+    goes to Search. The Kotlin app had none of these (only the media keys, which are kept).
 
 ## Measurements
 
@@ -44,13 +65,37 @@ reason, so it can be revisited.
 |---|---|---|---|---|---|
 | Kotlin app (build 72) | ~260 MB a few s after start | | | | 2 processes (launcher ~8 MB + JVM) |
 | Rust skeleton, GPU drawing (femtovg/OpenGL) | 127 MB | 109 MB | 0% | 13 | empty window; most of it is the graphics driver |
+| Rust full UI, CPU drawing, **Linux build container** (Dec 14) | 131 MB RSS | 60 MB anonymous | 0 ticks in 10 s | | 30-song test library, after opening Songs, Albums, Stats; RSS counts the shared libmpv/FFmpeg libraries. Not comparable with Windows numbers; only to watch for growth |
 
 ## Problems met
 
 1. **An empty Slint window on OpenGL already took 127 MB** (meepbox, Dec 14). The OpenGL driver
    loads into the process. Measuring Slint's CPU drawing (`SLINT_BACKEND=winit-software`) next,
    before building the UI on either.
+2. **Small things in rows sat at the top instead of the middle** (icons, buttons, covers). Slint's
+   row layouts don't center a child that is shorter than the row; each one is now centered
+   explicitly. Found by running the app under a virtual screen in the build container and taking
+   screenshots (no Windows needed for layout checks).
+3. **Up Next opened a few rows into History.** See decision 11.
+4. **Library changes made in the last 1.5 s before closing were lost** (saves wait 1.5 s to group
+   changes). The app now writes `library.json` when the window closes.
+5. **Escape didn't close dialogs** when the cursor was in a text field (the key never reached the
+   dialog). Fixed by putting the dialog inside its key handler.
 
-## Not ported yet
+## Not ported yet (or different)
 
-Everything (the port is starting).
+- **Link colors from album art** (`GroupArtColors`): the switch is there, but groups without a
+  picked color use the accent color for now. The color dialog has presets and hex, but no cover
+  swatches or color wheel yet.
+- **Sticky letter headers** on Songs/Artists/Albums: the letters are there, but they scroll away.
+- **Dragging** in playlists and Up Next moves one step per row dragged, without the live gap the
+  Kotlin app shows.
+- **Restoring an earlier sync version** is applied with the next sync; if that sync fails, the
+  restore is dropped instead of retried.
+- `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from
+  Java's for a few rare letters. Plain Latin, accents and CJK match.
+- "Match Windows" theme: follows Windows' setting when the app starts (not yet tested on Windows).
+- Not tested on Windows at all yet: everything since the first empty window. Layout, playback (on
+  Linux's libmpv), search, playlists, dialogs, Stats, Up Next and dark mode were checked in the
+  build container with screenshots; WASAPI, exclusive mode, media keys, the dark title bar, the MSI
+  and real libraries are not.

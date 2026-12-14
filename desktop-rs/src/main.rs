@@ -77,5 +77,7 @@ fn main() {
         slint::CloseRequestResponse::HideWindow
     });
     w.run().expect("The window stopped unexpectedly");
+    // Anything changed in the last moment (saves normally wait 1.5 s) is written before leaving.
+    app::with_mut(|a| a.save_now());
     player::shutdown();
 }
