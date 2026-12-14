@@ -78,6 +78,8 @@ export global Ui {
     callback drag-block(int) -> int;
     /// How many rows the block has passed, moved this many rows (whole groups are jumped over).
     callback drag-snap(float) -> int;
+    /// For the debug log: a press in Up Next reached row [int] at window height [length].
+    callback drag-note(string, int, length);
     /// How far the next letter row has pushed the pinned one up (0 or negative).
     in-out property <length> sticky-push;
     /// A row reached the top of the list (Rust works out its section's letter).

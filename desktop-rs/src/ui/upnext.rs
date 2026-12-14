@@ -141,6 +141,17 @@ pub fn start(w: &AppWindow) {
             }
         }
     });
+    // Temporary (Dec 2026): which row a press in Up Next reached, to find why a press near the
+    // top of the queue lifted another song on Windows.
+    ui.on_drag_note(|what, i, y| {
+        let name = match row(i) {
+            Some(Up::Queue(s, off)) => format!("queue #{} \"{}\"", off + 1, s.title),
+            Some(Up::History(s, _)) => format!("history \"{}\"", s.title),
+            Some(_) => "a header row".to_string(),
+            None => "no row".to_string(),
+        };
+        crate::debug_log::info("app", &format!("Up Next {what}: row {i}, {name}, at y {y:.0}"));
+    });
     ui.on_upnext_menu(|i, x, y| {
         let s = match row(i) {
             Some(Up::Queue(s, _)) | Some(Up::History(s, _)) => s,
@@ -289,6 +300,7 @@ pub fn refresh(song_changed: bool) {
         m.picked.borrow_mut().retain(|x| *x < n);
     }
     m.notify.reset();
+    crate::debug_log::info("app", &format!("Up Next rebuilt: {} rows, {} in the queue, {} in History", m.rows.borrow().len(), up_next.len(), history.len()));
     ui.set_upnext_anchor(anchor);
     let from = pid.and_then(|id| if id == FAVORITES { Some("Favorite Songs".to_string()) } else { app::with(|a| a.playlist(&id).map(|p| p.name.clone())) });
     ui.set_upnext_from(from.map(|f| ss(&format!("From {f}"))).unwrap_or_default());
