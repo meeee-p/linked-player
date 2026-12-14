@@ -309,7 +309,6 @@ pub fn refresh(song_changed: bool) {
         m.picked.borrow_mut().retain(|x| *x < n);
     }
     m.notify.reset();
-    eprintln!("TMPREBUILD");
     ui.set_upnext_anchor(anchor);
     let from = pid.and_then(|id| if id == FAVORITES { Some("Favorite Songs".to_string()) } else { app::with(|a| a.playlist(&id).map(|p| p.name.clone())) });
     ui.set_upnext_from(from.map(|f| ss(&format!("From {f}"))).unwrap_or_default());

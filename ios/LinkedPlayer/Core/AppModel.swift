@@ -393,6 +393,7 @@ final class AppModel {
         change { s in
             s.favorites = on ? changed.map(\.id) + s.favorites.filter { !ids.contains($0) } : s.favorites.filter { !ids.contains($0) }
         }
+        if !on { HandRemovals.note(HandRemovals.favorites, ids) }
         for song in changed { LastFmClient.shared.loveIfWanted(song, on) }
         Haptics.tap()
         let what = changed.count == 1 ? "" : songCount(changed.count) + " "
@@ -539,6 +540,7 @@ final class AppModel {
 
     func removeFromPlaylist(_ id: String, _ ids: Set<String>) {
         DebugLog.info("library", "Removed \(ids.count) songs from playlist \"\(playlist(id)?.name ?? "?")\"")
+        HandRemovals.note(id, ids)
         change { s in
             guard let i = s.playlists.firstIndex(where: { $0.id == id }) else { return }
             s.playlists[i].songIds.removeAll { ids.contains($0) }

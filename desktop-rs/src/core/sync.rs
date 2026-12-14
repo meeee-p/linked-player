@@ -59,6 +59,18 @@ pub struct SyncHistoryEntry {
 }
 
 pub const HISTORY_MAX: usize = 500;
+/// [SyncRemoval::list] for Favorite Songs.
+pub const FAVORITES_LIST: &str = "favorites";
+pub const REMOVAL_DAYS: i64 = 30;
+
+/// A song taken out of a list by hand (`list`: [FAVORITES_LIST] or a playlist id), at `at` ms.
+/// It lets a big removal through the merge's safety net on every device; kept [REMOVAL_DAYS] days.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SyncRemoval {
+    pub list: String,
+    pub song: String,
+    pub at: i64,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -81,6 +93,8 @@ pub struct SyncData {
     pub history_cleared_at: i64,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub paths: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed: Vec<SyncRemoval>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,23 +153,18 @@ fn keep(x: &str, base: &HashSet<&str>, local: &HashSet<&str>, remote: &HashSet<&
 }
 
 /// A safety net: a side that removed more than [MASS_REMOVAL] songs and more than a quarter of
-/// the list at once gets those removals undone (that's a device that can't see the songs).
-fn guard_removals(base: &[String], local: &[String], remote: &[String]) -> (Vec<String>, Vec<String>) {
+/// the list at once gets those removals undone (that's a device that can't see the songs). Songs
+/// removed by hand (`by_hand`, from [SyncData::removed]) don't count and are never put back.
+fn guard_removals(base: &[String], local: &[String], remote: &[String], by_hand: &HashSet<String>) -> (Vec<String>, Vec<String>) {
     let b: HashSet<&str> = base.iter().map(|s| s.as_str()).collect();
-    let massive = |side: &[String]| -> bool {
-        let s: HashSet<&str> = side.iter().map(|s| s.as_str()).collect();
-        let removed = b.iter().filter(|x| !s.contains(*x)).count();
-        removed > MASS_REMOVAL && removed * 4 > b.len()
-    };
     let fix = |side: &[String]| -> Vec<String> {
-        if massive(side) {
-            let s: HashSet<&str> = side.iter().map(|s| s.as_str()).collect();
-            let mut out = side.to_vec();
-            out.extend(base.iter().filter(|x| !s.contains(x.as_str())).cloned());
-            out
-        } else {
-            side.to_vec()
+        let s: HashSet<&str> = side.iter().map(|s| s.as_str()).collect();
+        let gone: Vec<String> = base.iter().filter(|x| !s.contains(x.as_str()) && !by_hand.contains(*x)).cloned().collect();
+        let mut out = side.to_vec();
+        if gone.len() > MASS_REMOVAL && gone.len() * 4 > b.len() {
+            out.extend(gone);
         }
+        out
     };
     (fix(local), fix(remote))
 }
@@ -172,16 +181,16 @@ fn merge_set(base: &[String], local: &[String], remote: &[String]) -> Vec<String
     all
 }
 
-fn merge_newest_first(base: &[String], local_in: &[String], remote_in: &[String]) -> Vec<String> {
-    let (local, remote) = guard_removals(base, local_in, remote_in);
+fn merge_newest_first(base: &[String], local_in: &[String], remote_in: &[String], by_hand: &HashSet<String>) -> Vec<String> {
+    let (local, remote) = guard_removals(base, local_in, remote_in, by_hand);
     let (b, l, r) = (set_of(base), set_of(&local), set_of(&remote));
     let from_remote = remote.iter().filter(|x| !l.contains(x.as_str()) && keep(x, &b, &l, &r));
     let from_local = local.iter().filter(|x| keep(x, &b, &l, &r));
     distinct(from_remote.chain(from_local).cloned())
 }
 
-fn merge_ordered(base: &[String], local_in: &[String], remote_in: &[String]) -> Vec<String> {
-    let (local, remote) = guard_removals(base, local_in, remote_in);
+fn merge_ordered(base: &[String], local_in: &[String], remote_in: &[String], by_hand: &HashSet<String>) -> Vec<String> {
+    let (local, remote) = guard_removals(base, local_in, remote_in, by_hand);
     let (b, l, r) = (set_of(base), set_of(&local), set_of(&remote));
     let a = local.iter().filter(|x| keep(x, &b, &l, &r));
     let c = remote.iter().filter(|x| !l.contains(x.as_str()) && keep(x, &b, &l, &r));
@@ -227,7 +236,7 @@ fn merge_groups(base: &[SyncGroup], local: &[SyncGroup], remote: &[SyncGroup]) -
     merge_keyed(base, local, remote, |g| g.id.as_str(), |_, l, _| l.clone(), false)
 }
 
-fn merge_playlist(base: Option<&SyncPlaylist>, local: &SyncPlaylist, remote: &SyncPlaylist) -> SyncPlaylist {
+fn merge_playlist(base: Option<&SyncPlaylist>, local: &SyncPlaylist, remote: &SyncPlaylist, by_hand: &HashSet<String>) -> SyncPlaylist {
     fn pick<V: PartialEq + Clone>(base: Option<&SyncPlaylist>, local: &SyncPlaylist, remote: &SyncPlaylist, get: impl Fn(&SyncPlaylist) -> V) -> V {
         match base {
             Some(b) if get(local) == get(b) => get(remote),
@@ -241,7 +250,7 @@ fn merge_playlist(base: Option<&SyncPlaylist>, local: &SyncPlaylist, remote: &Sy
         name: pick(base, local, remote, |p| p.name.clone()),
         summary: pick(base, local, remote, |p| p.summary.clone()),
         favorite: pick(base, local, remote, |p| p.favorite),
-        songs: merge_ordered(base.map(|b| &b.songs).unwrap_or(&empty), &local.songs, &remote.songs),
+        songs: merge_ordered(base.map(|b| &b.songs).unwrap_or(&empty), &local.songs, &remote.songs, by_hand),
         groups: one_group_per_song(merge_groups(base.map(|b| &b.groups).unwrap_or(&empty_g), &local.groups, &remote.groups)),
         art: pick(base, local, remote, |p| p.art.clone()),
     }
@@ -287,17 +296,67 @@ pub fn merge(base: &SyncData, local: &SyncData, remote: &SyncData) -> SyncData {
     if history.len() > HISTORY_MAX {
         history.drain(0..history.len() - HISTORY_MAX);
     }
-    SyncData {
-        favorites: merge_newest_first(&base.favorites, &local.favorites, &remote.favorites),
+    // Removals made by hand on either side: the newest per list and song, in first-seen order.
+    let mut removals: Vec<SyncRemoval> = Vec::new();
+    let mut at: HashMap<(String, String), usize> = HashMap::new();
+    for r in local.removed.iter().chain(remote.removed.iter()) {
+        match at.get(&(r.list.clone(), r.song.clone())) {
+            Some(&i) => {
+                if r.at > removals[i].at {
+                    removals[i] = r.clone();
+                }
+            }
+            None => {
+                at.insert((r.list.clone(), r.song.clone()), removals.len());
+                removals.push(r.clone());
+            }
+        }
+    }
+    let mut by_hand: HashMap<String, HashSet<String>> = HashMap::new();
+    for r in &removals {
+        by_hand.entry(r.list.clone()).or_default().insert(r.song.clone());
+    }
+    let none = HashSet::new();
+    let merged = SyncData {
+        favorites: merge_newest_first(&base.favorites, &local.favorites, &remote.favorites, by_hand.get(FAVORITES_LIST).unwrap_or(&none)),
         favorite_albums: merge_set(&base.favorite_albums, &local.favorite_albums, &remote.favorite_albums),
         favorite_artists: merge_set(&base.favorite_artists, &local.favorite_artists, &remote.favorite_artists),
         groups: one_group_per_song(merge_groups(&base.groups, &local.groups, &remote.groups)),
-        playlists: merge_keyed(&base.playlists, &local.playlists, &remote.playlists, |p| p.id.as_str(), merge_playlist, true),
+        playlists: merge_keyed(
+            &base.playlists,
+            &local.playlists,
+            &remote.playlists,
+            |p| p.id.as_str(),
+            |b, l, r| merge_playlist(b, l, r, by_hand.get(&l.id).unwrap_or(&none)),
+            true,
+        ),
         plays,
         history,
         history_cleared_at: cleared_at,
         paths: BTreeMap::new(),
-    }
+        removed: Vec::new(),
+    };
+    let removed = kept_removals(removals, &merged);
+    SyncData { removed, ..merged }
+}
+
+/// The removals worth keeping after a merge: from the last [REMOVAL_DAYS] days (counted back from
+/// the newest), and only while the song is still out of its list. Sorted (at, list, song).
+fn kept_removals(removals: Vec<SyncRemoval>, merged: &SyncData) -> Vec<SyncRemoval> {
+    let Some(newest) = removals.iter().map(|r| r.at).max() else { return Vec::new() };
+    let keep_from = newest - REMOVAL_DAYS * 24 * 3600 * 1000;
+    let favorites: HashSet<&str> = set_of(&merged.favorites);
+    let lists: HashMap<&str, HashSet<&str>> = merged.playlists.iter().map(|p| (p.id.as_str(), set_of(&p.songs))).collect();
+    let mut out: Vec<SyncRemoval> = removals
+        .into_iter()
+        .filter(|r| r.at >= keep_from)
+        .filter(|r| {
+            let now = if r.list == FAVORITES_LIST { Some(&favorites) } else { lists.get(r.list.as_str()) };
+            now.is_some_and(|n| !n.contains(r.song.as_str()))
+        })
+        .collect();
+    out.sort_by(|a, b| (a.at, &a.list, &a.song).cmp(&(b.at, &b.list, &b.song)));
+    out
 }
 
 /// [merge], but songs the server now knows by a new id are found again by their file path first.
@@ -376,6 +435,7 @@ impl SyncData {
             plays: self.plays.iter().map(|p| SyncPlay { song: r(&p.song), ..p.clone() }).collect(),
             history: self.history.iter().map(|h| SyncHistoryEntry { song: r(&h.song), ..h.clone() }).collect(),
             paths: self.paths.iter().map(|(id, p)| (r(id), p.clone())).collect(),
+            removed: self.removed.iter().map(|x| SyncRemoval { song: r(&x.song), ..x.clone() }).collect(),
             ..self.clone()
         }
     }

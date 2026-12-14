@@ -371,7 +371,7 @@ fn copy_to_server(c: &ServerConfig, data: &SyncData) -> Res<()> {
 
 // ---------------- This PC's data ↔ the shared document ----------------
 
-fn key(a: &App, id: &str) -> Option<String> {
+pub fn key(a: &App, id: &str) -> Option<String> {
     if id.starts_with("file:") { a.server_copy_of_local.get(id).cloned() } else { Some(id.to_string()) }
 }
 
@@ -433,6 +433,16 @@ pub fn to_sync(a: &App, s: &LibraryState) -> SyncData {
         history: s.history.iter().filter(|h| h.at > s.history_cleared_at).filter_map(|h| key(a, &h.song).map(|k| SyncHistoryEntry { song: k, at: h.at })).collect(),
         history_cleared_at: s.history_cleared_at,
         paths: Default::default(),
+        // Hand removals still out of their list (one added back again no longer counts).
+        removed: a
+            .removed
+            .iter()
+            .filter(|r| {
+                let list = if r.list == core_sync::FAVORITES_LIST { Some(&s.favorites) } else { s.playlists.iter().find(|p| p.id == r.list).map(|p| &p.song_ids) };
+                list.is_some_and(|l| !l.iter().any(|id| key(a, id).as_deref() == Some(r.song.as_str())))
+            })
+            .cloned()
+            .collect(),
     }
 }
 

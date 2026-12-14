@@ -39,6 +39,15 @@ data class SyncPlaylist(
 @Serializable
 data class SyncPlay(val song: String, val start: Long, val length: Long = 0)
 
+/**
+ * A song taken out of a list by hand, at [at] milliseconds: [list] is [SyncData.FAVORITES_LIST]
+ * or a playlist id. It lets a big removal through [SyncMerge]'s safety net (which otherwise takes a
+ * removal of many songs at once for a device that can't see them), on every device. Kept
+ * [SyncData.REMOVAL_DAYS] days, so devices that sync rarely see it too.
+ */
+@Serializable
+data class SyncRemoval(val list: String, val song: String, val at: Long)
+
 /** A History entry (a song that played for 10 seconds or more), at [at] milliseconds. */
 @Serializable
 data class SyncHistoryEntry(val song: String, val at: Long)
@@ -65,9 +74,14 @@ data class SyncData(
      * playlists, favorites and links don't lose it ([PathMatch], [SyncMerge.mergeKeepingPaths]).
      */
     val paths: Map<String, String> = emptyMap(),
+    /** Songs taken out of Favorite Songs or a playlist by hand (see [SyncRemoval]). */
+    val removed: List<SyncRemoval> = emptyList(),
 ) {
     companion object {
         const val HISTORY_MAX = 500
+        /** [SyncRemoval.list] for Favorite Songs. */
+        const val FAVORITES_LIST = "favorites"
+        const val REMOVAL_DAYS = 30
     }
 }
 
@@ -118,12 +132,20 @@ object SyncMerge {
      */
     fun merge(base: SyncData, local: SyncData, remote: SyncData): SyncData {
         val clearedAt = maxOf(local.historyClearedAt, remote.historyClearedAt)
-        return SyncData(
-            favorites = mergeNewestFirst(base.favorites, local.favorites, remote.favorites),
+        // Removals made by hand on either side, the newest per list and song.
+        val removals = (local.removed + remote.removed)
+            .groupBy { it.list to it.song }
+            .map { (_, same) -> same.maxBy { it.at } }
+        val byHand: Map<String, Set<String>> = removals.groupBy({ it.list }, { it.song }).mapValues { it.value.toSet() }
+        val merged = SyncData(
+            favorites = mergeNewestFirst(base.favorites, local.favorites, remote.favorites, byHand[SyncData.FAVORITES_LIST].orEmpty()),
             favoriteAlbums = mergeSet(base.favoriteAlbums, local.favoriteAlbums, remote.favoriteAlbums),
             favoriteArtists = mergeSet(base.favoriteArtists, local.favoriteArtists, remote.favoriteArtists),
             groups = oneGroupPerSong(mergeGroups(base.groups, local.groups, remote.groups)),
-            playlists = mergeKeyed(base.playlists, local.playlists, remote.playlists, { it.id }, ::mergePlaylist, alwaysCombine = true),
+            playlists = mergeKeyed(
+                base.playlists, local.playlists, remote.playlists, { it.id },
+                { b, l, r -> mergePlaylist(b, l, r, byHand[l.id].orEmpty()) }, alwaysCombine = true,
+            ),
             plays = (local.plays + remote.plays).distinctBy { it.song to it.start }.sortedBy { it.start },
             history = (local.history + remote.history)
                 .filter { it.at > clearedAt }
@@ -132,6 +154,28 @@ object SyncMerge {
                 .takeLast(SyncData.HISTORY_MAX),
             historyClearedAt = clearedAt,
         )
+        return merged.copy(removed = keptRemovals(removals, merged))
+    }
+
+    /**
+     * The removals worth keeping after a merge: from the last [SyncData.REMOVAL_DAYS] days (counted
+     * back from the newest one, so the merge stays pure), and only while the song is still out of
+     * its list (added back, the removal no longer means anything). Sorted, so an unchanged
+     * document stays the same.
+     */
+    private fun keptRemovals(removals: List<SyncRemoval>, merged: SyncData): List<SyncRemoval> {
+        if (removals.isEmpty()) return emptyList()
+        val newest = removals.maxOf { it.at }
+        val keepFrom = newest - SyncData.REMOVAL_DAYS * 24L * 3600 * 1000
+        val favorites = merged.favorites.toSet()
+        val lists = merged.playlists.associate { it.id to it.songs.toSet() }
+        return removals
+            .filter { it.at >= keepFrom }
+            .filter { r ->
+                val now = if (r.list == SyncData.FAVORITES_LIST) favorites else lists[r.list]
+                now != null && r.song !in now // a deleted playlist needs no removals either
+            }
+            .sortedWith(compareBy<SyncRemoval>({ it.at }, { it.list }, { it.song }))
     }
 
     /** Is [x] in the result? What this device did with it since the base, else what the server has. */
@@ -143,18 +187,23 @@ object SyncMerge {
      * songs and more than a quarter of it) are ignored. That isn't something people do by hand; it's
      * what a device does when it can't see songs (its library not loaded yet, songs whose server ids
      * changed). Better to keep them than to lose a playlist on every device.
-     * Returns (local, remote), with such a side's removals undone.
+     * Songs removed by hand ([byHand], from [SyncData.removed]) don't count and are never put back:
+     * removing many songs at once on purpose (select, Remove from playlist) has to stick.
+     * Returns (local, remote), with such a side's other removals undone.
      */
-    private fun guardRemovals(base: List<String>, local: List<String>, remote: List<String>): Pair<List<String>, List<String>> {
+    private fun guardRemovals(
+        base: List<String>, local: List<String>, remote: List<String>, byHand: Set<String> = emptySet(),
+    ): Pair<List<String>, List<String>> {
         val b = base.toSet()
-        fun massive(side: List<String>): Boolean {
+        fun unexplained(side: List<String>): List<String> {
             val s = side.toSet()
-            val removed = b.count { it !in s }
-            return removed > MASS_REMOVAL && removed * 4 > b.size
+            return base.filter { it !in s && it !in byHand }
         }
-        val keptLocal = if (massive(local)) local + base.filter { it !in local.toSet() } else local
-        val keptRemote = if (massive(remote)) remote + base.filter { it !in remote.toSet() } else remote
-        return keptLocal to keptRemote
+        fun guarded(side: List<String>): List<String> {
+            val gone = unexplained(side)
+            return if (gone.size > MASS_REMOVAL && gone.size * 4 > b.size) side + gone else side
+        }
+        return guarded(local) to guarded(remote)
     }
 
     /** See [guardRemovals]. */
@@ -167,8 +216,8 @@ object SyncMerge {
     }
 
     /** Favorite songs: newly favorited elsewhere go first (they're the newest), then this device's order. */
-    private fun mergeNewestFirst(base: List<String>, localIn: List<String>, remoteIn: List<String>): List<String> {
-        val (local, remote) = guardRemovals(base, localIn, remoteIn)
+    private fun mergeNewestFirst(base: List<String>, localIn: List<String>, remoteIn: List<String>, byHand: Set<String>): List<String> {
+        val (local, remote) = guardRemovals(base, localIn, remoteIn, byHand)
         val b = base.toSet(); val l = local.toSet(); val r = remote.toSet()
         val fromRemote = remote.filter { it !in l && keep(it, b, l, r) }
         val fromLocal = local.filter { keep(it, b, l, r) }
@@ -179,8 +228,8 @@ object SyncMerge {
      * A song list in order (a playlist): membership merged song by song, order from this device,
      * and songs added on the other device at the end (where adding puts them), in its order.
      */
-    private fun mergeOrdered(base: List<String>, localIn: List<String>, remoteIn: List<String>): List<String> {
-        val (local, remote) = guardRemovals(base, localIn, remoteIn)
+    private fun mergeOrdered(base: List<String>, localIn: List<String>, remoteIn: List<String>, byHand: Set<String>): List<String> {
+        val (local, remote) = guardRemovals(base, localIn, remoteIn, byHand)
         val b = base.toSet(); val l = local.toSet(); val r = remote.toSet()
         return (local.filter { keep(it, b, l, r) } + remote.filter { it !in l && keep(it, b, l, r) }).distinct()
     }
@@ -213,7 +262,7 @@ object SyncMerge {
     private fun mergeGroups(base: List<SyncGroup>, local: List<SyncGroup>, remote: List<SyncGroup>): List<SyncGroup> =
         mergeKeyed(base, local, remote, { it.id }, { _, l, _ -> l }) // a group edited on both sides: this device's
 
-    private fun mergePlaylist(base: SyncPlaylist?, local: SyncPlaylist, remote: SyncPlaylist): SyncPlaylist {
+    private fun mergePlaylist(base: SyncPlaylist?, local: SyncPlaylist, remote: SyncPlaylist, byHand: Set<String>): SyncPlaylist {
         fun <V> pick(get: (SyncPlaylist) -> V): V =
             if (base != null && get(local) == get(base)) get(remote) else get(local)
         return SyncPlaylist(
@@ -221,7 +270,7 @@ object SyncMerge {
             name = pick { it.name },
             summary = pick { it.summary },
             favorite = pick { it.favorite },
-            songs = mergeOrdered(base?.songs.orEmpty(), local.songs, remote.songs),
+            songs = mergeOrdered(base?.songs.orEmpty(), local.songs, remote.songs, byHand),
             groups = oneGroupPerSong(mergeGroups(base?.groups.orEmpty(), local.groups, remote.groups)),
             art = pick { it.art },
         )
@@ -287,6 +336,7 @@ fun SyncData.renamedSongs(map: Map<String, String>): SyncData {
         plays = plays.map { it.copy(song = r(it.song)) },
         history = history.map { it.copy(song = r(it.song)) },
         paths = paths.entries.associate { (id, p) -> r(id) to p },
+        removed = removed.map { it.copy(song = r(it.song)) },
     )
 }
 

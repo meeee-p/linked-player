@@ -157,3 +157,61 @@ fn songs_with_new_server_ids_are_found_by_path() {
     let none = path_match::renames(&[("1".to_string(), "a/b.flac".to_string())].into(), &[("8".to_string(), "a/b.flac".to_string()), ("9".to_string(), "A/B.flac".to_string())].into());
     assert!(none.is_empty());
 }
+
+fn rm(list: &str, song: &str, at: i64) -> SyncRemoval {
+    SyncRemoval { list: list.into(), song: song.into(), at }
+}
+
+#[test]
+fn many_songs_removed_by_hand_stay_removed() {
+    let all: Vec<String> = (1..=80).map(|i| format!("s{i}")).collect();
+    let base = SyncPlaylist { id: "p".into(), name: "Road".into(), songs: all.clone(), ..Default::default() };
+    let removals: Vec<SyncRemoval> = all[..30].iter().map(|x| rm("p", x, 1000)).collect();
+    let mine = SyncData { playlists: vec![SyncPlaylist { songs: all[30..].to_vec(), ..base.clone() }], removed: removals, ..d() };
+    let server = SyncData { playlists: vec![base.clone()], ..d() };
+    let b = SyncData { playlists: vec![base.clone()], ..d() };
+    let out = merge(&b, &mine, &server);
+    assert_eq!(out.playlists[0].songs.len(), 50);
+    assert_eq!(out.removed.len(), 30);
+    let there = merge(&b, &server, &out);
+    assert_eq!(there.playlists[0].songs.len(), 50);
+}
+
+#[test]
+fn removals_by_hand_only_explain_their_own_songs() {
+    let all: Vec<String> = (1..=80).map(|i| format!("s{i}")).collect();
+    let base = SyncPlaylist { id: "p".into(), name: "Road".into(), songs: all.clone(), ..Default::default() };
+    let local = SyncPlaylist { songs: all[40..].to_vec(), ..base.clone() };
+    let removals: Vec<SyncRemoval> = all[..10].iter().map(|x| rm("p", x, 5)).collect();
+    let b = SyncData { playlists: vec![base.clone()], ..d() };
+    let out = merge(&b, &SyncData { playlists: vec![local], removed: removals, ..d() }, &b);
+    assert_eq!(out.playlists[0].songs.len(), 70);
+    assert!(out.playlists[0].songs.iter().all(|x| !all[..10].contains(x)));
+}
+
+#[test]
+fn favorites_removed_by_hand_stay_removed() {
+    let all: Vec<String> = (1..=40).map(|i| format!("f{i}")).collect();
+    let local = SyncData { favorites: all[25..].to_vec(), removed: all[..25].iter().map(|x| rm(FAVORITES_LIST, x, 9)).collect(), ..d() };
+    let both = SyncData { favorites: all.clone(), ..d() };
+    assert_eq!(merge(&both, &local, &both).favorites.len(), 15);
+}
+
+#[test]
+fn old_or_undone_removals_are_dropped() {
+    let day = 24 * 3600 * 1000i64;
+    let removals = vec![rm("p", "a", 0), rm("p", "b", 40 * day), rm("p", "c", 40 * day), rm("gone", "d", 40 * day)];
+    let p = pl("p", "Mix", &["c", "x"]);
+    let out = merge(&d(), &SyncData { playlists: vec![p.clone()], removed: removals, ..d() }, &d());
+    assert_eq!(out.removed, vec![rm("p", "b", 40 * day)]);
+    let again = merge(&d(), &SyncData { playlists: vec![p], removed: vec![rm("p", "b", 41 * day)], ..d() }, &out);
+    assert_eq!(again.removed, vec![rm("p", "b", 41 * day)]);
+    let map: HashMap<String, String> = [("b".to_string(), "B".to_string())].into();
+    assert_eq!(out.renamed_songs(&map).removed[0].song, "B");
+}
+
+#[test]
+fn removals_json_matches_kotlin() {
+    let data = SyncData { removed: vec![rm("favorites", "a", 7)], ..d() };
+    assert_eq!(sync_json::encode_data(&data), r#"{"removed":[{"list":"favorites","song":"a","at":7}]}"#);
+}

@@ -253,6 +253,7 @@ object ServerSync {
             history = local.history.mapNotNull { e -> ids.songKey(e.songId)?.let { SyncHistoryEntry(it, e.at) } }
                 .filter { it.at > local.historyClearedAt }.takeLast(SyncData.HISTORY_MAX),
             historyClearedAt = local.historyClearedAt,
+            removed = HandRemovals.forSync(app, c.favorites, c.playlists.associate { it.id to it.songIds }, ids::songKey),
         )
     }
 

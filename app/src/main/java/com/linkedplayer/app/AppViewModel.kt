@@ -229,6 +229,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (changed.isEmpty()) return
         val before = favorites
         val ids = changed.map { it.id }.toSet()
+        if (!favorite) HandRemovals.note(getApplication(), com.linkedplayer.shared.SyncData.FAVORITES_LIST, ids)
         replaceFavorites(if (favorite) changed.map { it.id } + before.filterNot { it in ids } else before.filterNot { it in ids })
         val what = if (changed.size == 1) "" else songCount(changed.size) + " "
         showSnack(if (favorite) "Added ${what}to Favorite Songs" else "Removed ${what}from Favorite Songs", "Undo") {
@@ -793,6 +794,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun removeFromPlaylist(playlistId: String, songIds: Collection<Long>) {
         val before = playlists
         val ids = songIds.toSet()
+        HandRemovals.note(getApplication(), playlistId, ids)
         com.linkedplayer.shared.DebugLog.info("library", "Removed ${ids.size} songs from playlist \"${before.firstOrNull { it.id == playlistId }?.name}\"")
         showSnack(if (ids.size == 1) "Removed from playlist" else "Removed ${ids.size} songs from playlist", "Undo") {
             updatePlaylists(before)

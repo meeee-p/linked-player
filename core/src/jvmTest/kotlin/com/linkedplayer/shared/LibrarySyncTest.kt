@@ -124,6 +124,57 @@ class LibrarySyncTest {
         assertEquals(390, out.playlists.single().songs.size)
     }
 
+    @Test fun manySongsRemovedByHandStayRemoved() {
+        val all = (1..80).map { "s$it" }
+        val base = SyncPlaylist("p", "Road", songs = all)
+        val gone = all.take(30)
+        val removals = gone.map { SyncRemoval("p", it, 1_000L) }
+        val mine = SyncData(playlists = listOf(base.copy(songs = all.drop(30))), removed = removals)
+        val server = SyncData(playlists = listOf(base))
+        // This device removed 30 of 80 by hand: it sticks here...
+        val out = SyncMerge.merge(SyncData(playlists = listOf(base)), mine, server)
+        assertEquals(50, out.playlists.single().songs.size)
+        assertEquals(30, out.removed.size)
+        // ...and on the other device, which still has all 80 as its base.
+        val there = SyncMerge.merge(SyncData(playlists = listOf(base)), server, out)
+        assertEquals(50, there.playlists.single().songs.size)
+    }
+
+    @Test fun removalsByHandOnlyExplainTheirOwnSongs() {
+        val all = (1..80).map { "s$it" }
+        val base = SyncPlaylist("p", "Road", songs = all)
+        // 10 removed by hand, 30 more vanished (a device that can't see them): the 30 come back.
+        val local = base.copy(songs = all.drop(40))
+        val removals = all.take(10).map { SyncRemoval("p", it, 5L) }
+        val out = SyncMerge.merge(SyncData(playlists = listOf(base)), SyncData(playlists = listOf(local), removed = removals), SyncData(playlists = listOf(base)))
+        assertEquals(70, out.playlists.single().songs.size)
+        assertTrue(out.playlists.single().songs.none { it in all.take(10) })
+    }
+
+    @Test fun favoritesRemovedByHandStayRemoved() {
+        val all = (1..40).map { "f$it" }
+        val local = SyncData(favorites = all.drop(25), removed = all.take(25).map { SyncRemoval(SyncData.FAVORITES_LIST, it, 9L) })
+        val out = SyncMerge.merge(SyncData(favorites = all), local, SyncData(favorites = all))
+        assertEquals(15, out.favorites.size)
+    }
+
+    @Test fun oldOrUndoneRemovalsAreDropped() {
+        val day = 24L * 3600 * 1000
+        val removals = listOf(
+            SyncRemoval("p", "a", 0L),          // 40 days older than the newest: dropped
+            SyncRemoval("p", "b", 40 * day),
+            SyncRemoval("p", "c", 40 * day),    // added back: dropped
+            SyncRemoval("gone", "d", 40 * day), // its playlist was deleted: dropped
+        )
+        val pl = SyncPlaylist("p", "Mix", songs = listOf("c", "x"))
+        val out = SyncMerge.merge(SyncData(), SyncData(playlists = listOf(pl), removed = removals), SyncData())
+        assertEquals(listOf(SyncRemoval("p", "b", 40 * day)), out.removed)
+        // A newer removal of the same song wins; renames follow songs.
+        val again = SyncMerge.merge(SyncData(), SyncData(playlists = listOf(pl), removed = listOf(SyncRemoval("p", "b", 41 * day))), out)
+        assertEquals(listOf(SyncRemoval("p", "b", 41 * day)), again.removed)
+        assertEquals("B", out.renamedSongs(mapOf("b" to "B")).removed.single().song)
+    }
+
     @Test fun jsonRoundTrip() {
         val env = SyncEnvelope(rev = 3, writer = "w", data = SyncData(
             favorites = listOf("a"), groups = listOf(SyncGroup("g", listOf("a", "b"), color = -65536)),

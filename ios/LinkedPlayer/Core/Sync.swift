@@ -217,8 +217,23 @@ final class SyncEngine {
             plays: s.plays.compactMap { p in key(p.song, m).map { SyncPlay(song: $0, start: p.start, length: p.length) } },
             history: s.history.filter { $0.at > s.historyClearedAt }.compactMap { h in key(h.song, m).map { SyncHistoryEntry(song: $0, at: h.at) } },
             historyClearedAt: s.historyClearedAt,
-            paths: [:]
+            paths: [:],
+            removed: handRemovals(s, m)
         )
+    }
+
+    /// This iPhone's removals by hand (`HandRemovals`) for the sync data: only songs still out of
+    /// their list (one added back no longer counts), named by server id.
+    private func handRemovals(_ s: LibraryState, _ m: AppModel) -> [SyncRemoval] {
+        let favorites = Set(s.favorites)
+        let lists = Dictionary(s.playlists.map { ($0.id, Set($0.songIds)) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<String>()
+        return HandRemovals.read().compactMap { r in
+            let now: Set<String>
+            if r.list == HandRemovals.favorites { now = favorites } else if let l = lists[r.list] { now = l } else { return nil }
+            guard !now.contains(r.song), let k = key(r.song, m), seen.insert(r.list + "|" + k).inserted else { return nil }
+            return SyncRemoval(list: r.list, song: k, at: r.at)
+        }
     }
 
     /// An album's server id: for an iPhone album, the server album of one of its songs' copies.
@@ -292,7 +307,7 @@ final class SyncEngine {
     }
 
     static func emptyData() -> SyncData {
-        SyncData(favorites: [], favoriteAlbums: [], favoriteArtists: [], groups: [], playlists: [], plays: [], history: [], historyClearedAt: 0, paths: [:])
+        SyncData(favorites: [], favoriteAlbums: [], favoriteArtists: [], groups: [], playlists: [], plays: [], history: [], historyClearedAt: 0, paths: [:], removed: [])
     }
 
     /// [prefix] + base64(raw DEFLATE([text])), as the Android app writes it.
@@ -345,4 +360,29 @@ final class SyncEngine {
         try? SyncJson.shared.encodeData(data: d).data(using: .utf8)?.write(to: Files.url("sync_base.json"), options: .atomic)
         UserDefaults.standard.set(baseOwner(c), forKey: "syncBaseOwner")
     }
+}
+
+/// Songs this iPhone took out of Favorite Songs or a playlist by hand (`SyncData.removed`), so a
+/// sync lets the removal through even when it's many songs at once: the merge's safety net
+/// otherwise takes that for a device that can't see the songs and puts them back. Kept
+/// `SyncData.REMOVAL_DAYS` days in sync_removed.json, like the Android app.
+enum HandRemovals {
+    struct Entry: Codable { var list: String; var song: String; var at: Int64 }
+
+    private static let file = "sync_removed.json"
+    /// `SyncData.FAVORITES_LIST` and `SyncData.REMOVAL_DAYS` (:core).
+    static let favorites = "favorites"
+    static let days = 30
+
+    /// [songs] were taken out of [list] (a playlist id or `SyncData.FAVORITES_LIST`) just now.
+    static func note(_ list: String, _ songs: some Collection<String>) {
+        guard !songs.isEmpty else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let keepFrom = now - Int64(HandRemovals.days) * 24 * 3600 * 1000
+        let ids = Set(songs)
+        let kept = read().filter { $0.at >= keepFrom && !($0.list == list && ids.contains($0.song)) }
+        Files.save(kept + ids.map { Entry(list: list, song: $0, at: now) }, file)
+    }
+
+    static func read() -> [Entry] { Files.load([Entry].self, file) ?? [] }
 }

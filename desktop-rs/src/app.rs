@@ -159,6 +159,9 @@ pub struct App {
     pub last_played: HashMap<String, i64>,
     library_group_of: HashMap<String, usize>,
     playlist_group_of: HashMap<String, HashMap<String, usize>>,
+    /// Songs this PC took out of Favorite Songs or a playlist by hand (server ids), for sync
+    /// (`sync_removed.json`; see `SyncRemoval`).
+    pub removed: Vec<crate::core::sync::SyncRemoval>,
     save_scheduled: bool,
 }
 
@@ -223,6 +226,7 @@ impl App {
             library_group_of: HashMap::new(),
             playlist_group_of: HashMap::new(),
             save_scheduled: false,
+            removed: store::load("sync_removed.json").unwrap_or_default(),
         };
         a.index_state();
         a.rebuild_library();
@@ -546,6 +550,9 @@ impl App {
         }
         let ids: HashSet<String> = changed.iter().map(|s| s.id.clone()).collect();
         let new_first: Vec<String> = changed.iter().map(|s| s.id.clone()).collect();
+        if !on {
+            self.note_removed(crate::core::sync::FAVORITES_LIST, &new_first);
+        }
         self.change(Change::Library, |s| {
             s.favorites.retain(|id| !ids.contains(id));
             if on {
@@ -777,7 +784,22 @@ impl App {
         snack(if n == 1 { format!("Added to {name}") } else { format!("Added {n} songs to {name}") });
     }
 
+    /// Remembers songs taken out of a list by hand, so a sync lets the removal through even when
+    /// it's many songs at once (see `SyncMerge`'s safety net).
+    fn note_removed(&mut self, list: &str, ids: &[String]) {
+        let now = crate::model::now_ms();
+        let keys: Vec<String> = ids.iter().filter_map(|id| crate::sync::key(self, id)).collect();
+        self.removed.retain(|r| !(r.list == list && keys.contains(&r.song)));
+        self.removed.extend(keys.into_iter().map(|song| crate::core::sync::SyncRemoval { list: list.to_string(), song, at: now }));
+        let keep_from = now - crate::core::sync::REMOVAL_DAYS * 24 * 3600 * 1000;
+        self.removed.retain(|r| r.at >= keep_from);
+        let (removed, ticket) = (self.removed.clone(), store::ticket());
+        crate::runtime::bg("save-removed", move || store::save_in_order(&removed, "sync_removed.json", ticket));
+    }
+
     pub fn remove_from_playlist(&mut self, id: &str, ids: &HashSet<String>) {
+        let list: Vec<String> = ids.iter().cloned().collect();
+        self.note_removed(id, &list);
         debug_log::info("library", &format!("Removed {} songs from playlist \"{}\"", ids.len(), self.playlist(id).map(|p| p.name.as_str()).unwrap_or("")));
         self.edit_playlist_with(id, |p| p.song_ids.retain(|s| !ids.contains(s)));
     }
