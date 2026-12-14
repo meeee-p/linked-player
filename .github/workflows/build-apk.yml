@@ -19,9 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       phone: ${{ steps.check.outputs.phone }}
-      watch: ${{ steps.check.outputs.watch }}
       ios: ${{ steps.check.outputs.ios }}
-      windows: ${{ steps.check.outputs.windows }}
       windows_rs: ${{ steps.check.outputs.windows_rs }}
     steps:
       - uses: actions/checkout@v7
@@ -32,7 +30,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          all() { for app in phone watch ios windows windows_rs; do echo "$app=true" >> "$GITHUB_OUTPUT"; done; }
+          all() { for app in phone ios windows_rs; do echo "$app=true" >> "$GITHUB_OUTPUT"; done; }
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then all; exit 0; fi
           from="${BASE:-$BEFORE}"
           # A new branch or an unknown starting point: build everything to be safe.
@@ -43,17 +41,15 @@ jobs:
           setup='^(core/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew|\.github/)'
           has() { echo "$files" | grep -qE "$1"; }
           if has "$setup|^app/|^shared/"; then echo "phone=true"; else echo "phone=false"; fi >> "$GITHUB_OUTPUT"
-          if has "$setup|^wear/|^shared/"; then echo "watch=true"; else echo "watch=false"; fi >> "$GITHUB_OUTPUT"
           if has "$setup|^ios/"; then echo "ios=true"; else echo "ios=false"; fi >> "$GITHUB_OUTPUT"
-          if has "$setup|^desktop/"; then echo "windows=true"; else echo "windows=false"; fi >> "$GITHUB_OUTPUT"
           # The Rust preview of the Windows app uses none of the Kotlin code, only its own folder.
           if has '^desktop-rs/|^\.github/'; then echo "windows_rs=true"; else echo "windows_rs=false"; fi >> "$GITHUB_OUTPUT"
 
-  # The phone and/or watch app (whichever changed): unit tests first (a broken linked shuffle, file
-  # names, stats… stops the release), then the signed release APKs.
+  # The phone app: unit tests first (a broken linked shuffle, file names, stats… stops the release),
+  # then the signed release APK. (The watch app, wear/, is no longer built: see CLAUDE.md.)
   build:
     needs: changes
-    if: needs.changes.outputs.phone == 'true' || needs.changes.outputs.watch == 'true'
+    if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -69,27 +65,18 @@ jobs:
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
-          PHONE: ${{ needs.changes.outputs.phone }}
-          WATCH: ${{ needs.changes.outputs.watch }}
         run: |
           chmod +x gradlew
-          tests=":shared:testDebugUnitTest :core:jvmTest"
-          builds=""
-          if [ "$PHONE" = "true" ]; then tests="$tests :app:testDebugUnitTest"; builds="$builds :app:assembleRelease"; fi
-          if [ "$WATCH" = "true" ]; then tests="$tests :wear:testDebugUnitTest"; builds="$builds :wear:assembleRelease"; fi
-          ./gradlew $tests --stacktrace
-          ./gradlew $builds --stacktrace
-          if [ "$PHONE" = "true" ]; then cp app/build/outputs/apk/release/app-release.apk LinkedPlayer.apk; fi
-          if [ "$WATCH" = "true" ]; then cp wear/build/outputs/apk/release/wear-release.apk LinkedPlayer-Watch.apk; fi
+          ./gradlew :shared:testDebugUnitTest :core:jvmTest :app:testDebugUnitTest --stacktrace
+          ./gradlew :app:assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk LinkedPlayer.apk
 
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           name: android-release
           if-no-files-found: ignore
-          path: |
-            LinkedPlayer.apk
-            LinkedPlayer-Watch.apk
+          path: LinkedPlayer.apk
 
   # The iPhone app (ios/, see PLATFORM_DIFFERENCES.md): the shared Kotlin code as a framework, then the
   # Swift app, packed as an unsigned .ipa that SideStore signs on the phone (see IOS_SETUP.md).
@@ -132,45 +119,6 @@ jobs:
           name: ios-release
           path: LinkedPlayer.ipa
 
-  # The Windows app (desktop/): Kotlin + Compose for Desktop, playing through libmpv. The newest
-  # libmpv-2.dll (shinchiro's mpv builds) goes into the app's resources, then an MSI installer is
-  # made with its own Java runtime.
-  windows:
-    needs: changes
-    if: needs.changes.outputs.windows == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Get libmpv
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download -R shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' -D mpv
-          7z x -ompv/out mpv/*.7z > /dev/null
-          mkdir -p desktop/resources/windows
-          cp mpv/out/libmpv-2.dll desktop/resources/windows/
-          ls -la desktop/resources/windows
-      - name: Test and package
-        shell: bash
-        env:
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
-        run: |
-          ./gradlew :desktop:test :desktop:packageMsi --stacktrace
-          cp desktop/build/compose/binaries/main/msi/*.msi LinkedPlayer-Windows.msi
-          ls -la LinkedPlayer-Windows.msi
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-release
-          path: LinkedPlayer-Windows.msi
-
   # The Rust preview of the Windows app (desktop-rs/, see RUST_PORT_NOTES.md): its tests, the
   # release exe, and a per-user MSI "Linked Player (Rust preview)" that installs beside the Kotlin
   # app (its own folder and upgrade code; both read the same %APPDATA%\Linked Player).
@@ -200,7 +148,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          gh release view -R shinchiro/mpv-winbuild-cmake --json tagName,assets -q '"MPVTAG " + .tagName, (.assets[] | select(.name | test("mpv-dev-x86_64-2")) | "MPVASSET " + .name + " " + (.digest // ""))'
           gh release download -R shinchiro/mpv-winbuild-cmake --pattern 'mpv-dev-x86_64-2*.7z' -D ../mpv
+          sha256sum ../mpv/*.7z | sed 's/^/MPVSHA /'
           7z x -o../mpv/out ../mpv/*.7z > /dev/null
           mkdir -p pkg
           cp ../mpv/out/libmpv-2.dll pkg/
@@ -225,15 +175,16 @@ jobs:
           name: windows-rs-release
           path: LinkedPlayer-Rust-Preview.msi
 
-  # Publishes the release from main with all four apps: the ones built now, and for the others the
-  # newest earlier release's copy (the notes say which). Nothing changed in any app (docs only): no
+  # Publishes the release from main with all three apps: the ones built now, and for the others the
+  # newest earlier release's copy (the notes say which). The watch app and the Kotlin Windows app are
+  # no longer built or attached; the notes link the last release that has each. Nothing changed in any app (docs only): no
   # release. A failed build stops it, except the iPhone app's, which adds a note instead.
   release:
-    needs: [changes, build, ios, windows, windows-rs]
+    needs: [changes, build, ios, windows-rs]
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
-      (needs.build.result == 'success' || needs.ios.result == 'success' || needs.windows.result == 'success' || needs.windows-rs.result == 'success')
+      (needs.build.result == 'success' || needs.ios.result == 'success' || needs.windows-rs.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -250,10 +201,6 @@ jobs:
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
-          name: windows-release
-      - uses: actions/download-artifact@v8
-        continue-on-error: true
-        with:
           name: windows-rs-release
       - name: Release notes
         run: |
@@ -261,10 +208,8 @@ jobs:
           prev=$(git tag --list 'build-*' --sort=-creatordate | head -n 1)
           {
             echo "Download **LinkedPlayer.apk** below on your phone to install or update."
-            echo "**LinkedPlayer-Watch.apk** is the Wear OS app (install it on the watch; see WEAR_SETUP.md)."
             echo "**LinkedPlayer.ipa** is the iPhone app (install it with SideStore; see IOS_SETUP.md)."
-            echo "**LinkedPlayer-Windows.msi** is the Windows app (run it to install or update; see WINDOWS_SETUP.md)."
-            echo "**LinkedPlayer-Rust-Preview.msi** is the faster Windows app being tested: it installs beside the other one and uses the same library (see RUST_PORT_NOTES.md)."
+            echo "**LinkedPlayer-Rust-Preview.msi** is the Windows app (run it to install or update; see WINDOWS_SETUP.md and RUST_PORT_NOTES.md)."
             echo
             echo "### What's new"
             if [ -n "$prev" ]; then
@@ -282,7 +227,7 @@ jobs:
           tags=$(gh release list -R "$GITHUB_REPOSITORY" -L 40 --json tagName -q '.[].tagName')
           carried=""
           declare -A from
-          for file in LinkedPlayer.apk LinkedPlayer-Watch.apk LinkedPlayer.ipa LinkedPlayer-Windows.msi LinkedPlayer-Rust-Preview.msi; do
+          for file in LinkedPlayer.apk LinkedPlayer.ipa LinkedPlayer-Rust-Preview.msi; do
             if [ -f "$file" ]; then from[$file]="build-${GITHUB_RUN_NUMBER}"; continue; fi
             for tag in $tags; do
               if gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$file" 2>/dev/null; then
@@ -294,6 +239,20 @@ jobs:
           done
           if [ -n "$carried" ]; then
             printf "\n### Not rebuilt (no changes)%b\n" "$carried" >> release-notes.md
+          fi
+          # The apps that are no longer updated: a link to the last release that has each.
+          old=""
+          for pair in "LinkedPlayer-Watch.apk|the Wear OS watch app" "LinkedPlayer-Windows.msi|the Kotlin Windows app"; do
+            file="${pair%%|*}"; what="${pair#*|}"
+            for tag in $tags; do
+              if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "$file"; then
+                old="$old\n- $file ($what) is in [$tag](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)."
+                break
+              fi
+            done
+          done
+          if [ -n "$old" ]; then
+            printf "\n### No longer updated%b\n" "$old" >> release-notes.md
           fi
 
           # Each app's version and the build it was made in (what its About screen shows), so
@@ -318,10 +277,8 @@ jobs:
             echo "| App | Version | Build |"
             echo "|---|---|---|"
             row "Android phone" LinkedPlayer.apk app/build.gradle.kts 'versionName = '
-            row "Wear OS watch" LinkedPlayer-Watch.apk wear/build.gradle.kts 'versionName = '
             row "iPhone" LinkedPlayer.ipa ios/project.yml 'MARKETING_VERSION: '
-            row "Windows" LinkedPlayer-Windows.msi desktop/build.gradle.kts 'appVersion = '
-            row "Windows (Rust preview)" LinkedPlayer-Rust-Preview.msi desktop-rs/Cargo.toml 'version = '
+            row "Windows" LinkedPlayer-Rust-Preview.msi desktop-rs/Cargo.toml 'version = '
             echo
           } > versions.md
           # Right below the download lines, above "What's new".
@@ -333,11 +290,6 @@ jobs:
         run: |
           echo "" >> release-notes.md
           echo "(The iPhone app's build failed: LinkedPlayer.ipa is the previous one.)" >> release-notes.md
-      - name: Note a failed Windows build
-        if: needs.windows.result == 'failure' || needs.windows.result == 'cancelled'
-        run: |
-          echo "" >> release-notes.md
-          echo "(The Windows app's build failed: LinkedPlayer-Windows.msi is the previous one, if there is one.)" >> release-notes.md
       - name: Note a failed Rust preview build
         if: needs.windows-rs.result == 'failure' || needs.windows-rs.result == 'cancelled'
         run: |
@@ -351,17 +303,14 @@ jobs:
           body_path: release-notes.md
           files: |
             LinkedPlayer.apk
-            LinkedPlayer-Watch.apk
             LinkedPlayer.ipa
-            LinkedPlayer-Windows.msi
             LinkedPlayer-Rust-Preview.msi
           make_latest: true
 
-  # Android's code checker, as a report (it doesn't stop a release), when the phone or watch app
-  # changed. Download "lint-reports" from the run's page and open the HTML files.
+  # Android's code checker, as a report (it doesn't stop a release), when the phone app changed. Download "lint-reports" from the run's page and open the HTML files.
   lint:
     needs: changes
-    if: needs.changes.outputs.phone == 'true' || needs.changes.outputs.watch == 'true'
+    if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -373,14 +322,13 @@ jobs:
       - name: Lint
         run: |
           chmod +x gradlew
-          ./gradlew :app:lintDebug :wear:lintDebug :shared:lintDebug --stacktrace
+          ./gradlew :app:lintDebug :shared:lintDebug --stacktrace
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lint-reports
           path: |
             app/build/reports/lint-results-debug.html
-            wear/build/reports/lint-results-debug.html
             shared/build/reports/lint-results-debug.html
 
   # Starts the phone app on an Android emulator and fails if it crashes on launch (when the phone

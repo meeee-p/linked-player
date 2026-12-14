@@ -16,7 +16,9 @@ dependencyResolutionManagement {
 
 rootProject.name = "LinkedPlayer"
 include(":app")
-include(":wear")
 include(":shared")
 include(":core")
-include(":desktop")
+// No longer built (Dec 2026): the Wear OS app (wear/) and the Kotlin Windows app (desktop/), replaced
+// by the Rust Windows app (desktop-rs/). Their code stays in the repo; add them back here to build them.
+// include(":wear")
+// include(":desktop")
