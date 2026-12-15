@@ -45,7 +45,8 @@ component PickRow inherits Rectangle {
             Text { text: item.title; color: item.kind == 42 ? Theme.accent : Theme.fg; overflow: elide; }
             if item.subtitle != "": Text { text: item.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
         }
-        if item.detail != "": TextButton { text: item.detail; enabled: !item.dimmed; clicked => { Ui.dialog-row-button(item.index, "button"); } }
+        if item.track != "" && item.kind == 40: VerticalLayout { alignment: center; TextButton { text: item.track; clicked => { Ui.dialog-row-button(item.index, "button2"); } } }
+        if item.detail != "": VerticalLayout { alignment: center; TextButton { text: item.detail; enabled: !item.dimmed; clicked => { Ui.dialog-row-button(item.index, "button"); } } }
         if item.mark == 1: Image { y: (parent.height - self.height) / 2; source: Icons.add-circle-outline; width: 22px; height: 22px; colorize: Theme.accent; }
         if item.mark == 2: Image { y: (parent.height - self.height) / 2; source: Icons.check-circle; width: 22px; height: 22px; colorize: Theme.accent; }
         if item.mark == 3: Image { y: (parent.height - self.height) / 2; source: Icons.check-circle; width: 22px; height: 22px; colorize: Theme.secondary; }
@@ -71,6 +72,11 @@ component Swatches inherits HorizontalLayout {
 
 export component DialogLayer inherits Rectangle {
     background: Theme.scrim;
+    // Fades in (a property changed in `init` doesn't animate, so a timer flips it a frame later).
+    property <bool> shown;
+    opacity: shown ? 1 : 0;
+    animate opacity { duration: 140ms; easing: ease-out; }
+    Timer { interval: 1ms; running: !root.shown; triggered => { root.shown = true; } }
     TouchArea { clicked => { if (Ui.dialog != "text" && Ui.dialog != "list") { } } }
     // Wraps the card, so Escape typed in a text field reaches it too.
     FocusScope {
@@ -80,7 +86,7 @@ export component DialogLayer inherits Rectangle {
             reject
         }
     card := Rectangle {
-        width: Ui.dialog == "list" ? min(root.width - 80px, Ui.dialog-has-search ? 560px : 420px)
+        width: Ui.dialog == "list" ? min(root.width - 80px, Ui.dialog-has-search ? 560px : 500px)
              : Ui.dialog == "text" ? min(root.width - 80px, 560px)
              : min(root.width - 80px, 440px);
         height: Ui.dialog == "list" ? min(root.height - 80px, Ui.dialog-has-search ? 620px : 520px)

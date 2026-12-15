@@ -1,8 +1,8 @@
 // The Linked Player window: sidebar, player bar on top, the page, Up Next on the right, and the
 // layers above (Now Playing, menus, dialogs, the snack).
-import { ListView, Palette } from "std-widgets.slint";
+import { ListView, LineEdit, Palette } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Item, Tile, MenuEntry, Tip } from "widgets.slint";
+import { Item, Tile, MenuEntry, Tip, AppScrollBar } from "widgets.slint";
 import { Ui, Settings, Action, SideItem, Bar, Habit, Swatch, Choice } from "state.slint";
 import { ItemRow } from "rows.slint";
 import { Sidebar, PlayerBar, UpNextPanel, NowPlaying, SelectionBar, MenuLayer, Snack, MissingPlayerNote } from "shell.slint";
@@ -11,39 +11,75 @@ import { SettingsPage, ServerPage } from "settings.slint";
 
 export { Ui, Settings, Theme, Item, Tile, MenuEntry, Action, SideItem, Bar, Habit, Swatch, Choice }
 
-component ListPage inherits Rectangle {
-    list := ListView {
-        // Each row sits in a Rectangle so the rows being dragged can be drawn over the rest (the
-        // list draws later rows on top, and a layout has no z of its own).
-        for item[i] in Ui.page: Rectangle {
-            height: row.preferred-height;
-            z: Ui.drag-list == "page" && Ui.drag-from >= 0 && item.index >= Ui.drag-from && item.index < Ui.drag-from + Ui.drag-count ? 10 : 0;
-            row := ItemRow { width: parent.width; item: item; row-index: i; list-top: list.absolute-position.y; }
+/// The search box over a playlist's songs (and Favorite Songs').
+component FilterBar inherits Rectangle {
+    height: 46px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 8px;
+        padding-bottom: 4px;
+        alignment: end;
+        LineEdit {
+            width: min(320px, root.width - 40px);
+            placeholder-text: "Search this playlist";
+            text <=> Ui.page-filter;
+            edited(t) => { Ui.page-filter-edited(t); }
         }
     }
-    // The section letter stays at the top while its songs scroll under it (like the phones).
-    if Ui.sticky-letter != "": Rectangle {
-        x: 0;
-        y: 0;
-        width: parent.width - 16px;
-        height: 34px;
-        clip: true;
+}
+
+component ListPage inherits Rectangle {
+    VerticalLayout {
+        if Ui.page-filter-shown: FilterBar { }
         Rectangle {
-            y: Ui.sticky-push;
-            height: 34px;
-            background: Theme.bg;
-            Text {
-                x: 20px;
-                y: 12px;
-                text: Ui.sticky-letter;
-                font-size: 13px;
-                font-weight: 600;
-                color: Theme.secondary;
+            vertical-stretch: 1;
+            list := ListView {
+                width: parent.width;
+                height: parent.height;
+                vertical-scrollbar-policy: always-off;
+                // Each row sits in a Rectangle so the rows being dragged can be drawn over the rest
+                // (the list draws later rows on top, and a layout has no z of its own).
+                for item[i] in Ui.page: Rectangle {
+                    height: row.preferred-height;
+                    z: Ui.drag-list == "page" && Ui.drag-from >= 0 && item.index >= Ui.drag-from && item.index < Ui.drag-from + Ui.drag-count ? 10 : 0;
+                    row := ItemRow { width: parent.width; item: item; row-index: i; list-top: list.absolute-position.y; }
+                }
+            }
+            // The section letter stays at the top while its songs scroll under it (like the phones).
+            if Ui.sticky-letter != "": Rectangle {
+                x: 0;
+                y: 0;
+                width: parent.width - 16px;
+                height: 34px;
+                clip: true;
+                Rectangle {
+                    y: Ui.sticky-push;
+                    height: 34px;
+                    background: Theme.bg;
+                    Text {
+                        x: 20px;
+                        y: 12px;
+                        text: Ui.sticky-letter;
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: Theme.secondary;
+                    }
+                }
+            }
+            AppScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                content-height: list.content-height;
+                visible-height: list.visible-height;
+                content-y: list.content-y;
+                scroll-to(y) => { list.content-y = y; }
             }
         }
     }
     property <int> serial: Ui.page-serial;
-    changed serial => { list.content-y = 0; }
+    // A new page starts at the top, or at the song it points out.
+    changed serial => { list.content-y = -max(0px, min(Ui.page-start-y, Ui.page-start-total - list.visible-height)); }
     changed width => { Ui.page-width-changed(self.width); }
     init => { Ui.page-width-changed(self.width); }
 }
@@ -64,6 +100,37 @@ export component AppWindow inherits Window {
     changed theme-mode => {
         Palette.color-scheme = theme-mode == 1 ? ColorScheme.light : theme-mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
     }
+
+    // ----- Motion -----
+    // Pages: on a new page, jump to the starting offset, then glide to rest the next frame.
+    property <int> page-serial: Ui.page-serial;
+    property <bool> page-resting: true;
+    property <length> page-shift: page-resting ? 0px : Ui.page-motion == 1 ? 28px : Ui.page-motion == 2 ? -28px : 0px;
+    property <float> page-fade: page-resting ? 1 : Ui.page-motion == 0 ? 0.55 : 0.4;
+    animate page-shift { duration: page-resting ? 230ms : 0ms; easing: ease-out-quart; }
+    animate page-fade { duration: page-resting ? 190ms : 0ms; easing: ease-out; }
+    changed page-serial => { page-resting = false; page-rest.running = true; }
+    page-rest := Timer { interval: 16ms; running: false; triggered => { self.running = false; root.page-resting = true; } }
+    // Up Next: the room for the panel and where the panel is in it (0 = all the way in).
+    property <bool> upnext-open: Ui.upnext-open;
+    property <bool> panel-room;
+    property <length> panel-slide: Ui.upnext-open ? 0px : 341px;
+    animate panel-slide { duration: Ui.upnext-open ? 190ms : 160ms; easing: Ui.upnext-open ? ease-out-quart : ease-in-quad; }
+    init => { panel-room = Ui.upnext-open; }
+    changed upnext-open => {
+        if (upnext-open) { panel-room = true; } else { panel-close.running = true; }
+    }
+    panel-close := Timer { interval: 170ms; running: false; triggered => { self.running = false; if (!Ui.upnext-open) { root.panel-room = false; } } }
+    // Now Playing stays drawn while it slides away.
+    property <bool> np-open: Ui.nowplaying-open;
+    property <bool> np-shown;
+    changed np-open => { if (np-open) { np-shown = true; } else { np-close.running = true; } }
+    np-close := Timer { interval: 260ms; running: false; triggered => { self.running = false; if (!Ui.nowplaying-open) { root.np-shown = false; } } }
+    // The snack stays while it fades out.
+    property <bool> snack-on: Ui.snack-shown;
+    property <bool> snack-alive;
+    changed snack-on => { if (snack-on) { snack-alive = true; } else { snack-close.running = true; } }
+    snack-close := Timer { interval: 200ms; running: false; triggered => { self.running = false; if (!Ui.snack-shown) { root.snack-alive = false; } } }
 
     // Keys go to the window (Space, Escape, Ctrl+F…) unless a text field has them.
     forward-focus: keys;
@@ -86,17 +153,34 @@ export component AppWindow inherits Window {
                     vertical-stretch: 1;
                     VerticalLayout {
                         horizontal-stretch: 1;
-                        if Ui.page-kind == 0: ListPage { vertical-stretch: 1; }
-                        if Ui.page-kind == 1: SettingsPage { vertical-stretch: 1; }
-                        if Ui.page-kind == 2: ServerPage { vertical-stretch: 1; }
+                        // A new page comes in: from the right when opened from the page before,
+                        // from the left on Back, a quick fade from the sidebar.
+                        Rectangle {
+                            vertical-stretch: 1;
+                            clip: true;
+                            Rectangle {
+                                x: root.page-shift;
+                                width: parent.width;
+                                height: parent.height;
+                                opacity: root.page-fade;
+                                VerticalLayout {
+                                    if Ui.page-kind == 0: ListPage { vertical-stretch: 1; }
+                                    if Ui.page-kind == 1: SettingsPage { vertical-stretch: 1; }
+                                    if Ui.page-kind == 2: ServerPage { vertical-stretch: 1; }
+                                }
+                            }
+                        }
                         SelectionBar { }
                     }
-                    // Up Next slides in from the right; the page narrows with it.
+                    // Up Next: the page makes room at once and the panel slides into it (sliding
+                    // one panel is much lighter than squeezing the whole page frame by frame);
+                    // closing, the panel slides out first and the page takes the room back after.
                     panel := Rectangle {
-                        width: Ui.upnext-open ? 341px : 0px;
-                        animate width { duration: 220ms; easing: ease-out; }
+                        width: root.panel-room ? 341px : 0px;
                         clip: true;
+                        background: Theme.bg;
                         if self.width > 0: HorizontalLayout {
+                            x: root.panel-slide;
                             width: 341px;
                             Rectangle { width: 1px; background: Theme.outline; }
                             UpNextPanel { width: 340px; }
@@ -107,13 +191,25 @@ export component AppWindow inherits Window {
         }
     }
 
-    if Ui.nowplaying-open: NowPlaying { }
+    // Now Playing slides up over the window, and back down when closed.
+    if root.np-shown: NowPlaying {
+        property <bool> entered;
+        Timer { interval: 1ms; running: !parent.entered; triggered => { parent.entered = true; } }
+        y: self.entered && Ui.nowplaying-open ? 0px : root.height;
+        animate y { duration: Ui.nowplaying-open ? 320ms : 240ms; easing: Ui.nowplaying-open ? ease-out-quart : ease-in-quad; }
+        width: root.width;
+        height: root.height;
+    }
     if !Ui.player-available: MissingPlayerNote { x: 16px; y: root.height - self.height - 16px; }
-    if Ui.snack-shown: Snack { x: (root.width - self.width) / 2; y: root.height - self.height - 24px; }
+    if root.snack-alive: Snack { shown: Ui.snack-shown; x: (root.width - self.width) / 2; y: root.height - self.height - 24px + self.lift; }
     if Ui.menu-open: MenuLayer { }
     if Ui.dialog != "": DialogLayer { }
     // An icon button's hover label: below the button, or above it near the bottom of the window.
-    if Tip.on: Rectangle {
+    if Tip.on: tip-box := Rectangle {
+        property <bool> entered;
+        Timer { interval: 1ms; running: !tip-box.entered; triggered => { tip-box.entered = true; } }
+        opacity: self.entered ? 1 : 0;
+        animate opacity { duration: 120ms; }
         width: tip.preferred-width + 16px;
         height: tip.preferred-height + 8px;
         x: max(4px, min(Tip.x - self.width / 2, root.width - self.width - 4px));

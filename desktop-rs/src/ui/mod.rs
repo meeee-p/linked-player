@@ -117,6 +117,11 @@ struct State {
     np_title: String,
     snack_timer: slint::Timer,
     page_rev: u64,
+    /// A song to point out on the next page that opens (Now Playing's title, Go to Album).
+    flash_song: Option<String>,
+    flash_timer: slint::Timer,
+    /// The playlist search box's text.
+    filter: String,
 }
 
 thread_local! {
@@ -171,6 +176,9 @@ pub fn start(w: &AppWindow) {
             np_title: String::new(),
             snack_timer: slint::Timer::default(),
             page_rev: 0,
+            flash_song: None,
+            flash_timer: slint::Timer::default(),
+            filter: String::new(),
         })
     });
     upnext::start(w);
@@ -318,7 +326,11 @@ fn rebuild_page(fresh: bool) {
         st(|s| {
             s.selection.clear();
             s.anchor = None;
+            s.filter.clear();
         });
+        ui.set_page_filter(SharedString::default());
+        ui.set_flash_row(-1);
+        ui.set_page_start_y(0.0);
         ui.set_page_serial(ui.get_page_serial() + 1);
         ui.set_sticky_letter(SharedString::default());
         ui.set_sticky_push(0.0);
@@ -342,9 +354,10 @@ fn rebuild_page(fresh: bool) {
         Route::Duplicates => ensure_duplicates(),
         _ => {}
     }
-    let (columns, search) = st(|s| (s.columns, s.search.clone()));
+    let (columns, search, filter) = st(|s| (s.columns, s.search.clone(), s.filter.clone()));
     let mut filters = st(|s| std::mem::take(&mut s.filters));
-    let page = pages::build(&route, &mut filters, columns, &search);
+    let page = pages::build(&route, &mut filters, columns, &search, &filter);
+    ui.set_page_filter_shown(matches!(route, Route::Playlist(_) | Route::Favorites));
     st(|s| s.filters = filters);
     set_header(&ui, &page.header, page.songs.is_empty());
     // Selected songs that left the page leave the selection.
@@ -359,6 +372,70 @@ fn rebuild_page(fresh: bool) {
     let ctx = context();
     model.set(rows, ctx);
     refresh_selection_bar();
+    if let Some(id) = st(|s| s.flash_song.take()) {
+        flash(&ui, &model, &id);
+    }
+}
+
+/// Points out song [id] on the page that just opened: scrolls to it and lights its row up for a
+/// moment (Now Playing's title, Go to Album).
+fn flash(ui: &Ui, model: &PageModel, id: &str) {
+    let canonical = app::with(|a| a.canonical(id).to_string());
+    // Where the row is, from the row heights in rows.slint (the album header is about 260 px).
+    let mut y = 0.0f32;
+    let mut at = None;
+    for i in 0..model.len() {
+        let h = match model.row(i) {
+            Some(Row::Song { song, track, sub, .. }) => {
+                if song.id == id || song.id == canonical {
+                    at = Some((i, y));
+                }
+                if track && sub.is_empty() {
+                    44.0
+                } else {
+                    54.0
+                }
+            }
+            Some(Row::Plain { kind: pages::kind::HERO, .. }) => 260.0,
+            Some(Row::Plain { kind: pages::kind::HEADER, .. }) => 90.0,
+            _ => 48.0,
+        };
+        y += h;
+    }
+    let Some((i, row_y)) = at else { return };
+    ui.set_page_start_total(y);
+    ui.set_page_start_y((row_y - 160.0).max(0.0));
+    ui.set_flash_row(i as i32);
+    let weak = win().map(|w| w.as_weak());
+    st(|s| {
+        s.flash_timer.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(1600), move || {
+            if let Some(w) = weak.as_ref().and_then(|w| w.upgrade()) {
+                w.global::<Ui>().set_flash_row(-1);
+            }
+        })
+    });
+}
+
+/// Opens an album with one of its songs pointed out.
+pub fn open_album_at(album_id: &str, song_id: &str) {
+    st(|s| s.flash_song = Some(song_id.to_string()));
+    let same = st(|s| s.stack.last() == Some(&Route::Album(album_id.to_string())));
+    if same {
+        // Already there: build it again so the song is pointed out.
+        set_motion(0);
+        rebuild_page(true);
+    } else {
+        open(Route::Album(album_id.to_string()));
+    }
+    st(|s| s.flash_song = None);
+}
+
+/// How the next page comes in: 0 fades (sidebar), 1 slides in from the right (a page opened
+/// from this one), 2 slides in from the left (Back).
+fn set_motion(m: i32) {
+    if let Some(w) = win() {
+        w.global::<Ui>().set_page_motion(m);
+    }
 }
 
 fn set_header(ui: &Ui, h: &pages::Header, songs_empty: bool) {
@@ -373,6 +450,7 @@ fn set_header(ui: &Ui, h: &pages::Header, songs_empty: bool) {
     ui.set_hero_subtitle(ss(&h.subtitle));
     ui.set_hero_subtitle_link(h.hero_subtitle_link);
     ui.set_hero_detail(ss(&h.hero_detail));
+    ui.set_hero_missing(ss(&h.hero_missing));
     ui.set_hero_description(ss(&h.hero_description));
     ui.set_hero_art(h.hero_art);
     ui.set_hero_favorite_shown(h.hero_favorite.is_some() && h.hero_art == 0 && !matches!(h.hero_cover, None));
@@ -432,11 +510,13 @@ pub fn open(r: Route) {
     let same = st(|s| s.stack.last() == Some(&r));
     if !same {
         st(|s| s.stack.push(r));
+        set_motion(1);
         rebuild_page(true);
     }
 }
 
 pub fn root(r: Route) {
+    set_motion(0);
     st(|s| {
         s.stack.clear();
         s.stack.push(r);
@@ -454,6 +534,7 @@ fn back() {
         }
     });
     if moved {
+        set_motion(2);
         rebuild_page(true);
     }
 }
@@ -613,13 +694,29 @@ pub fn quality_pill(from: &crate::model::Song, quality: Option<crate::model::Str
     (text, Color::from_argb_encoded(color))
 }
 
-/// A soft, blurred copy of a cover for Now Playing's background (tiny, scaled up smoothly).
+/// A soft, blurred copy of a cover for Now Playing's background. It used to be 32 px stretched
+/// over the window, which showed as squares: now it's blurred twice up to 256 px (a 256 KB
+/// picture), with a little noise so the dark gradients don't band.
 fn blurred(img: &Image) -> Image {
+    use image::imageops::{self, FilterType};
     let Some(px) = img.to_rgba8() else { return Image::default() };
     let Some(buf) = image::RgbaImage::from_raw(px.width(), px.height(), px.as_bytes().to_vec()) else { return Image::default() };
-    let small = image::imageops::resize(&buf, 32, 32, image::imageops::FilterType::Triangle);
-    let small = image::imageops::blur(&small, 2.5);
-    Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(small.as_raw(), small.width(), small.height()))
+    let small = imageops::resize(&buf, 64, 64, FilterType::Triangle);
+    let small = imageops::fast_blur(&small, 5.0);
+    let big = imageops::resize(&small, 256, 256, FilterType::CatmullRom);
+    let mut big = imageops::fast_blur(&big, 14.0);
+    let mut seed: u32 = 0x9e37_79b9;
+    for p in big.pixels_mut() {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        let n = (seed % 5) as i16 - 2;
+        for c in 0..3 {
+            p.0[c] = (p.0[c] as i16 + n).clamp(0, 255) as u8;
+        }
+        p.0[3] = 255;
+    }
+    Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(big.as_raw(), big.width(), big.height()))
 }
 
 fn show_snack(w: &AppWindow) {
@@ -739,8 +836,8 @@ pub fn song_menu(s: SongRef, playlist_id: Option<String>, on_album_page: bool) -
         }
     }
     if !on_album_page {
-        let id = s.album_id.clone();
-        m.push(item("Go to Album", move || open(Route::Album(id.clone()))));
+        let (id, song) = (s.album_id.clone(), s.id.clone());
+        m.push(item("Go to Album", move || open_album_at(&id, &song)));
     }
     let name = s.library_artist().to_string();
     m.push(item("Go to Artist", move || open(Route::Artist(name.clone()))));
@@ -1337,16 +1434,14 @@ fn wire(w: &AppWindow) {
     ui.on_volume(|v| player::change_volume(v as f64 * 100.0));
     ui.on_volume_done(player::save_volume);
     ui.on_toggle_shuffle(|| {
-        let (now, smart) = (player::with(|p| p.shuffle), app::with(|a| a.smart_shuffle));
-        player::change_shuffle(if now == QueueShuffle::Off {
-            if smart {
-                QueueShuffle::Smart
-            } else {
-                QueueShuffle::Shuffle
-            }
-        } else {
-            QueueShuffle::Off
-        });
+        // One button, three steps: Shuffle, then Smart Shuffle, then off.
+        let (next, text) = match player::with(|p| p.shuffle) {
+            QueueShuffle::Off => (QueueShuffle::Shuffle, "Shuffle on"),
+            QueueShuffle::Shuffle => (QueueShuffle::Smart, "Smart shuffle on: artists spread out"),
+            QueueShuffle::Smart => (QueueShuffle::Off, "Shuffle off"),
+        };
+        player::change_shuffle(next);
+        runtime::snack(text);
     });
     ui.on_cycle_repeat(player::cycle_repeat);
     ui.on_toggle_favorite(|| {
@@ -1364,6 +1459,28 @@ fn wire(w: &AppWindow) {
     ui.on_open_album(|| {
         if let Some(s) = player::with(|p| p.current().cloned()) {
             open(Route::Album(s.album_id.clone()));
+        }
+    });
+    // Now Playing: the cover opens the album, the title the album with the song pointed out,
+    // the artist the artist's page. Now Playing slides away first.
+    ui.on_np_go(|what| {
+        let Some(s) = player::with(|p| p.current().cloned()) else { return };
+        if let Some(w) = win() {
+            w.global::<Ui>().set_nowplaying_open(false);
+        }
+        match what.as_str() {
+            "song" => open_album_at(&s.album_id, &s.id),
+            "artist" => open(Route::Artist(s.library_artist().to_string())),
+            _ => open(Route::Album(s.album_id.clone())),
+        }
+    });
+    ui.on_page_filter_edited(|t| {
+        st(|s| s.filter = t.to_string());
+        rebuild_page(false);
+    });
+    ui.on_hero_missing_clicked(|| {
+        if let Some(Route::Playlist(id)) = st(|s| s.stack.last().cloned()) {
+            dialogs::missing_songs(id);
         }
     });
     ui.on_toggle_upnext(|| {

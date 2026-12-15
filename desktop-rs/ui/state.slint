@@ -51,6 +51,17 @@ export global Ui {
     in property <[Item]> page;
     /// Bumped when a new page opens, so the list goes back to the top.
     in property <int> page-serial;
+    /// Where the new page starts scrolled to (a song pointed out), and about how tall it is.
+    in property <length> page-start-y;
+    in property <length> page-start-total;
+    /// How the new page comes in: 0 fades, 1 slides in from the right, 2 from the left (Back).
+    in property <int> page-motion;
+    /// The row lit up for a moment (Now Playing's title, Go to Album); -1 for none.
+    in property <int> flash-row: -1;
+    /// The search box on playlists and Favorite Songs.
+    in property <bool> page-filter-shown;
+    in-out property <string> page-filter;
+    callback page-filter-edited(string);
     /// Album grids: how many tiles per row (Rust regroups the rows when this changes).
     in property <int> tile-columns: 5;
     in-out property <string> search-text;
@@ -105,6 +116,9 @@ export global Ui {
     in property <bool> hero-subtitle-link;
     in property <string> hero-detail;
     in property <string> hero-description;
+    /// "3 songs can't be found" (click for the list).
+    in property <string> hero-missing;
+    callback hero-missing-clicked();
     in property <[Action]> hero-actions;
     in property <bool> hero-favorite;
     in property <bool> hero-favorite-shown;
@@ -173,6 +187,8 @@ export global Ui {
     callback toggle-favorite();
     callback player-menu(length, length);
     callback open-album();
+    /// Now Playing's cover ("album"), title ("song") or artist ("artist") was clicked.
+    callback np-go(string);
     callback toggle-upnext();
     callback quality-details();
     callback open-now-playing();

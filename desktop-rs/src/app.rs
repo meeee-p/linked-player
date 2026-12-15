@@ -811,6 +811,27 @@ impl App {
         self.edit_playlist_with(id, |p| p.song_ids.retain(|s| !ids.contains(s)));
     }
 
+    /// Puts song [new] where [old] was in a playlist (a song that can't be found any more, swapped
+    /// for the library's copy). If [new] is already in it, [old] just goes.
+    pub fn replace_in_playlist(&mut self, id: &str, old: &str, new: &str) {
+        self.note_removed(id, &[old.to_string()]);
+        debug_log::info("library", &format!("Replaced a missing song in playlist \"{}\"", self.playlist(id).map(|p| p.name.as_str()).unwrap_or("")));
+        let (old, new) = (old.to_string(), new.to_string());
+        self.edit_playlist_with(id, |p| {
+            let has_new = p.song_ids.contains(&new);
+            if has_new {
+                p.song_ids.retain(|s| *s != old);
+            } else {
+                for s in p.song_ids.iter_mut() {
+                    if *s == old {
+                        *s = new.clone();
+                    }
+                }
+                p.song_ids = crate::core::sync::distinct(std::mem::take(&mut p.song_ids));
+            }
+        });
+    }
+
     pub fn edit_playlist(&mut self, id: &str, name: &str, description: &str, art: Option<String>, remove_art: bool) {
         self.edit_playlist_with(id, |p| {
             if !name.trim().is_empty() {

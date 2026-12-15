@@ -126,6 +126,15 @@ pub fn post(c: &ServerConfig, method: &str, params: &[(&str, &str)]) -> Res<Valu
     call_with(c, method, params, true, &[])
 }
 
+/// What the server still knows about a song id (Navidrome keeps a song whose file went missing
+/// until the missing files are purged): title, artist, album.
+pub fn song_name(c: &ServerConfig, id: &str) -> Option<(String, String, String)> {
+    let root = call(c, "getSong", &[("id", id)]).ok()?;
+    let song = root.get("song")?;
+    let title = s(song, "title");
+    (!title.is_empty()).then(|| (title, s(song, "artist"), s(song, "album")))
+}
+
 // ---------------- Server status ----------------
 
 #[derive(Clone, Debug, Default)]

@@ -31,6 +31,21 @@ enum Dialog {
     Color { group: String, playlist: Option<String>, chosen: Option<i32> },
     EqImport,
     History(History),
+    Missing { playlist: String, songs: Vec<Missing> },
+}
+
+/// A playlist song that can't be found, with what's still known about it.
+#[derive(Clone, Default)]
+struct Missing {
+    id: String,
+    /// Title, artist and album, from the Last.fm history (a play of it matched to a scrobble).
+    name: Option<(String, String, String)>,
+    /// Its file path, for a song that was on this PC.
+    path: Option<String>,
+    plays: usize,
+    last_play: i64,
+    /// A library song with the same title and artist, to put in its place.
+    replace: Option<SongRef>,
 }
 
 #[derive(Default)]
@@ -581,6 +596,186 @@ fn history_rows() {
     set_list(items);
 }
 
+// ---------------- Songs that can't be found ----------------
+
+/// What a playlist's missing songs were (as far as anything still says), each with Remove, and
+/// Replace when the library has a song by that name (a file that was retagged or moved).
+pub fn missing_songs(playlist: String) {
+    let Some((name, ids)) = app::with(|a| a.playlist(&playlist).map(|p| (p.name.clone(), pages::missing_ids(a, &p.song_ids)))) else { return };
+    let songs: Vec<Missing> = app::with(|a| {
+        ids.iter()
+            .map(|id| {
+                let plays: Vec<i64> = a.state.plays.iter().filter(|p| p.song == *id).map(|p| p.start).collect();
+                Missing {
+                    id: id.clone(),
+                    path: id.strip_prefix("file:").map(str::to_string),
+                    plays: plays.len(),
+                    last_play: plays.iter().copied().max().unwrap_or(0),
+                    ..Default::default()
+                }
+            })
+            .collect()
+    });
+    show(
+        Dialog::Missing { playlist: playlist.clone(), songs },
+        Look {
+            kind: "list",
+            title: format!("Can't Be Found in “{name}”"),
+            ok: "Done".into(),
+            cancel: String::new(),
+            actions: vec![act("remove-missing", "Remove All")],
+            ..Default::default()
+        },
+    );
+    missing_rows();
+    ui_list_label("Looking up names…");
+    // Names come from the Last.fm history: the scrobble sent when the song was played here.
+    let ids2 = ids.clone();
+    let starts: Vec<(String, Vec<i64>)> = app::with(|a| ids2.iter().map(|id| (id.clone(), a.state.plays.iter().filter(|p| p.song == *id).map(|p| p.start).collect())).collect());
+    let server = app::with(|a| a.server.clone());
+    runtime::bg_then(
+        "missing-names",
+        move || {
+            let mut history = crate::lastfm::read_history();
+            history.sort_by_key(|h| h.time);
+            let mut out = std::collections::HashMap::new();
+            for (id, times) in starts {
+                for t in times {
+                    let at = history.partition_point(|h| h.time < t - 5);
+                    if let Some(h) = history.get(at).filter(|h| (h.time - t).abs() <= 5) {
+                        out.insert(id.clone(), (h.title.clone(), h.artist.clone(), h.album.clone()));
+                        break;
+                    }
+                }
+            }
+            // Then the server, which may still know a song whose file went missing.
+            if let Some(c) = server {
+                let ask: Vec<String> = ids.iter().filter(|id| !id.starts_with("file:") && !out.contains_key(*id)).take(200).cloned().collect();
+                for id in ask {
+                    if let Some(n) = crate::subsonic::song_name(&c, &id) {
+                        out.insert(id, n);
+                    }
+                }
+            }
+            out
+        },
+        move |names| {
+            let found = with(|d| {
+                let Dialog::Missing { playlist: p, songs } = d else { return false };
+                if *p != playlist {
+                    return false;
+                }
+                for m in songs.iter_mut() {
+                    if let Some(n) = names.get(&m.id) {
+                        m.name = Some(n.clone());
+                    }
+                }
+                true
+            });
+            if found {
+                ui_list_label("");
+                find_replacements();
+                missing_rows();
+            }
+        },
+    );
+}
+
+fn ui_list_label(text: &str) {
+    if let Some(w) = win() {
+        w.global::<Ui>().set_dialog_list_label(ss(text));
+    }
+}
+
+/// Library songs with a missing song's title and artist.
+fn find_replacements() {
+    let wanted: Vec<(usize, String, String)> = with(|d| match d {
+        Dialog::Missing { songs, .. } => songs.iter().enumerate().filter_map(|(i, m)| m.name.as_ref().map(|(t, ar, _)| (i, match_key(t), match_key(ar)))).collect(),
+        _ => Vec::new(),
+    });
+    let found: Vec<(usize, SongRef)> = app::with(|a| {
+        wanted
+            .iter()
+            .filter_map(|(i, t, ar)| {
+                a.songs.iter().find(|s| match_key(&s.title) == *t && (match_key(&s.artist) == *ar || match_key(s.library_artist()) == *ar)).map(|s| (*i, s.clone()))
+            })
+            .collect()
+    });
+    with(|d| {
+        if let Dialog::Missing { songs, .. } = d {
+            for (i, s) in found {
+                if let Some(m) = songs.get_mut(i) {
+                    m.replace = Some(s);
+                }
+            }
+        }
+    });
+}
+
+fn missing_rows() {
+    let Some(w) = win() else { return };
+    let ui = w.global::<Ui>();
+    let songs = with(|d| match d {
+        Dialog::Missing { songs, .. } => songs.clone(),
+        _ => Vec::new(),
+    });
+    let items: Vec<Item> = songs
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let (title, mut sub) = match (&m.name, &m.path) {
+                (Some((t, ar, al)), _) => (t.clone(), [ar.clone(), al.clone()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ")),
+                (None, Some(path)) => {
+                    let p = std::path::Path::new(path);
+                    let stem = p.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| path.clone());
+                    (stem, format!("Was on this PC: {}", p.parent().map(|x| x.display().to_string()).unwrap_or_default()))
+                }
+                (None, None) => ("Unknown song".to_string(), "No longer on your server".to_string()),
+            };
+            if m.plays > 0 {
+                let played = if m.plays == 1 { "played once".to_string() } else { format!("played {} times", m.plays) };
+                sub = format!("{sub}{}{played}, last {}", if sub.is_empty() { "" } else { " · " }, crate::core::stats::short_date(m.last_play));
+            }
+            if let Some(r) = &m.replace {
+                sub = format!("In your library: {} · {}", r.album, sub);
+            }
+            let mut it = pick_row(i, PICK, &title, &sub, 0);
+            it.detail = ss("Remove");
+            if m.replace.is_some() {
+                it.track = ss("Replace");
+            }
+            it
+        })
+        .collect();
+    let n = items.len();
+    ui.set_dialog_text(ss(if n == 0 {
+        "Every song in this playlist can be found now."
+    } else {
+        "Songs that were deleted, moved or retagged on your server or this PC. Their names come from the server (if it still remembers them) or your Last.fm history. Replace swaps in the library's copy; Remove takes them out of the playlist on every device."
+    }));
+    ui.set_dialog_actions(ModelRc::new(VecModel::from(if n > 1 { vec![act("remove-missing", "Remove All")] } else { Vec::new() })));
+    set_list(items);
+}
+
+/// Remove or Replace on a missing song.
+fn missing_button(i: usize, replace: bool) {
+    let picked = with(|d| match d {
+        Dialog::Missing { playlist, songs } if i < songs.len() => {
+            if replace && songs[i].replace.is_none() {
+                return None;
+            }
+            Some((playlist.clone(), songs.remove(i)))
+        }
+        _ => None,
+    });
+    let Some((playlist, m)) = picked else { return };
+    match (replace, &m.replace) {
+        (true, Some(s)) => app::with_mut(|a| a.replace_in_playlist(&playlist, &m.id, &s.id)),
+        _ => app::with_mut(|a| a.remove_from_playlist(&playlist, &HashSet::from([m.id.clone()]))),
+    }
+    missing_rows();
+}
+
 // ---------------- EQ profile ----------------
 
 pub fn eq_import() {
@@ -602,7 +797,13 @@ pub fn start(w: &AppWindow) {
     let ui = w.global::<Ui>();
     ui.on_dialog_done(done);
     ui.on_dialog_row(row);
-    ui.on_dialog_row_button(|i, _| row_button(i));
+    ui.on_dialog_row_button(|i, which| {
+        if with(|d| matches!(d, Dialog::Missing { .. })) {
+            missing_button(i.max(0) as usize, which == "button2");
+        } else {
+            row_button(i)
+        }
+    });
     ui.on_dialog_search(|t| {
         let is_music = with(|d| matches!(d, Dialog::AddMusic { .. }));
         if is_music {
@@ -841,6 +1042,18 @@ fn dialog_action(id: &str) {
             if let Dialog::Color { group, playlist, .. } = d {
                 app::with_mut(|a| a.set_group_color(&group, None, playlist.as_deref()));
             }
+        }
+        "remove-missing" => {
+            let picked = with(|d| match d {
+                Dialog::Missing { playlist, songs } => Some((playlist.clone(), std::mem::take(songs))),
+                _ => None,
+            });
+            let Some((playlist, songs)) = picked else { return };
+            let ids: HashSet<String> = songs.iter().map(|m| m.id.clone()).collect();
+            let n = ids.len();
+            app::with_mut(|a| a.remove_from_playlist(&playlist, &ids));
+            close();
+            snack(format!("Removed {}", song_count(n)));
         }
         "days" => {
             with(|d| {

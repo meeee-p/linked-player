@@ -37,7 +37,8 @@ enum Up {
 struct UpModel {
     rows: RefCell<Vec<Up>>,
     picked: RefCell<Vec<usize>>,
-    groups: RefCell<HashMap<String, Color>>,
+    /// Each queued song's linked group (its id and bar color).
+    groups: RefCell<HashMap<String, (String, Color)>>,
     waiting: RefCell<HashMap<String, Vec<usize>>>,
     notify: ModelNotify,
 }
@@ -93,8 +94,16 @@ impl Model for UpModel {
                 it.kind = QUEUE;
                 it.subtitle = ss(&s.artist);
                 it.order = self.picked.borrow().iter().position(|x| x == offset).map(|p| p as i32 + 1).unwrap_or(0);
-                if let Some(c) = self.groups.borrow().get(&s.id) {
+                let groups = self.groups.borrow();
+                if let Some((g, c)) = groups.get(&s.id) {
                     it.bar = *c;
+                    // The bar's ends (see the pages' rows): two groups in a row read as two.
+                    let rows = self.rows.borrow();
+                    let same = |k: Option<usize>| match k.and_then(|k| rows.get(k)) {
+                        Some(Up::Queue(o, _)) => groups.get(&o.id).is_some_and(|(x, _)| x == g),
+                        _ => false,
+                    };
+                    it.cap = i32::from(!same(i.checked_sub(1))) | if same(Some(i + 1)) { 0 } else { 2 };
                 }
                 s.clone()
             }
@@ -244,8 +253,8 @@ pub fn recolor() {
     let gid = player::with(|p| p.playlist_id.clone()).filter(|p| p != FAVORITES);
     let queue: Vec<(usize, SongRef)> =
         m.rows.borrow().iter().enumerate().filter_map(|(i, r)| if let Up::Queue(s, _) = r { Some((i, s.clone())) } else { None }).collect();
-    let groups: HashMap<String, Color> = app::with(|a| {
-        queue.iter().filter_map(|(_, s)| a.group(&s.id, gid.as_deref()).map(|g| (s.id.clone(), super::pages::group_color(a, g)))).collect()
+    let groups: HashMap<String, (String, Color)> = app::with(|a| {
+        queue.iter().filter_map(|(_, s)| a.group(&s.id, gid.as_deref()).map(|g| (s.id.clone(), (g.id.clone(), super::pages::group_color(a, g))))).collect()
     });
     let old = std::mem::replace(&mut *m.groups.borrow_mut(), groups);
     let now = m.groups.borrow();
@@ -276,8 +285,8 @@ pub fn refresh(song_changed: bool) {
     });
     let (up_next, pid, repeat) = player::with(|p| (p.up_next().to_vec(), p.playlist_id.clone(), p.repeat));
     let gid = pid.clone().filter(|p| p != FAVORITES);
-    let groups: HashMap<String, Color> = app::with(|a| {
-        up_next.iter().filter_map(|s| a.group(&s.id, gid.as_deref()).map(|g| (s.id.clone(), super::pages::group_color(a, g)))).collect()
+    let groups: HashMap<String, (String, Color)> = app::with(|a| {
+        up_next.iter().filter_map(|s| a.group(&s.id, gid.as_deref()).map(|g| (s.id.clone(), (g.id.clone(), super::pages::group_color(a, g))))).collect()
     });
     let mut rows = Vec::with_capacity(history.len() + up_next.len() + 2);
     if !history.is_empty() {

@@ -32,6 +32,8 @@ export struct Item {
     handle: bool,
     tiles: [Tile],
     expanded: bool,
+    /// Where a song sits in its linked run: 1 = first, 2 = last (3 = both, alone).
+    cap: int,
 }
 
 export struct MenuEntry {
@@ -63,6 +65,7 @@ export component IconButton inherits Rectangle {
     height: 32px;
     border-radius: self.width / 2;
     background: touch.pressed ? Theme.hover.with-alpha(0.12) : touch.has-hover && enabled ? Theme.hover : transparent;
+    animate background { duration: 120ms; }
     Image {
         source: icon;
         width: icon-size;
@@ -106,6 +109,7 @@ export component FilledButton inherits Rectangle {
     min-width: lay.preferred-width;
     border-radius: 8px;
     background: !enabled ? Theme.accent.with-alpha(0.35) : touch.pressed ? Theme.accent.darker(0.15) : touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+    animate background { duration: 120ms; }
     lay := HorizontalLayout {
         padding-left: 14px;
         padding-right: 16px;
@@ -130,6 +134,7 @@ export component TonalButton inherits Rectangle {
     min-width: lay.preferred-width;
     border-radius: 8px;
     background: touch.pressed ? Theme.accent.with-alpha(0.3) : touch.has-hover ? Theme.accent.with-alpha(0.22) : Theme.accent.with-alpha(0.15);
+    animate background { duration: 120ms; }
     opacity: enabled ? 1 : 0.5;
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
     lay := HorizontalLayout {
@@ -156,6 +161,7 @@ export component TextButton inherits Rectangle {
     min-width: t.preferred-width + 20px;
     border-radius: 6px;
     background: touch.has-hover && enabled ? Theme.hover : transparent;
+    animate background { duration: 120ms; }
     t := Text { text: root.text; color: enabled ? root.tint : root.tint.with-alpha(0.4); font-size: 14px; font-weight: 500; }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -174,6 +180,7 @@ export component Chip inherits Rectangle {
     horizontal-stretch: 0;
     border-radius: 8px;
     background: on ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: 120ms; }
     border-width: on ? 0 : 1px;
     border-color: Theme.outline;
     lay := HorizontalLayout {
@@ -255,6 +262,53 @@ export component FlatBar inherits Rectangle {
                 root.changed(root.drag-value);
             }
         }
+    }
+}
+
+/// A scroll bar drawn over a list (the Fluent one is 2 px wide and easy to miss): a 6 px thumb,
+/// 10 px under the mouse, dragged or clicked to jump. The list's own bar is turned off.
+export component AppScrollBar inherits Rectangle {
+    in property <length> content-height;
+    in property <length> visible-height;
+    in property <length> content-y;
+    in property <color> base: Theme.fg;
+    /// The list should scroll to this content-y.
+    callback scroll-to(length);
+    callback released();
+    width: 14px;
+    property <length> max-scroll: max(0px, content-height - visible-height);
+    visible: max-scroll > 1px;
+    property <length> thumb-h: min(self.height, max(40px, self.height * visible-height / max(1px, content-height)));
+    property <length> track: max(1px, self.height - thumb-h);
+    property <length> thumb-y: max-scroll <= 0 ? 0 : max(0px, min(track, track * (-content-y / max-scroll)));
+    property <bool> active: ta.has-hover || ta.pressed;
+    property <length> grab;
+    thumb := Rectangle {
+        x: parent.width - self.width - 3px;
+        y: thumb-y;
+        width: active ? 10px : 6px;
+        height: thumb-h;
+        border-radius: self.width / 2;
+        background: base.with-alpha(ta.pressed ? 0.55 : active ? 0.45 : 0.3);
+        animate width, background { duration: 120ms; easing: ease-out; }
+    }
+    function go(top: length) {
+        root.scroll-to(-max(0px, min(max-scroll, max-scroll * max(0px, min(track, top)) / track)));
+    }
+    ta := TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                if (self.mouse-y >= thumb-y && self.mouse-y <= thumb-y + thumb-h) {
+                    root.grab = self.mouse-y - thumb-y;
+                } else {
+                    // A click beside the thumb jumps there.
+                    root.grab = thumb-h / 2;
+                    go(self.mouse-y - root.grab);
+                }
+            }
+            if (e.kind == PointerEventKind.up) { root.released(); }
+        }
+        moved => { if (self.pressed) { go(self.mouse-y - root.grab); } }
     }
 }
 

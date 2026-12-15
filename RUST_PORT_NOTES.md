@@ -82,6 +82,26 @@ reason, so it can be revisited.
 20. **Server page in tabs** (2.1.0) instead of the phones' sub-pages: Overview, Sync, Streaming,
     Downloads, as chips under the title; a wide window has room for a tab row, and it keeps one
     level of navigation.
+21. **Motion (2.2.0).** Slint only animates a property that changes after it was first drawn, so
+    things that should animate as they appear (menus, dialogs, the snack, hover labels, Now
+    Playing) flip a `shown`/`entered` flag from a 1 ms `Timer`, and things that should animate as
+    they go (Now Playing, the snack, Up Next) stay drawn a moment longer behind a second flag and
+    timer in `AppWindow`. Pages jump to a start offset and glide back the next frame
+    (`page-resting`). Up Next no longer animates its width (that re-laid the whole page every frame
+    on the software renderer and felt sluggish): the page makes room at once and the panel slides.
+22. **Our own scroll bar** (`AppScrollBar`, 2.2.0): Fluent's is 2 px until hovered. Lists turn
+    theirs off (`vertical-scrollbar-policy: always-off`) and draw a 6/10 px thumb over the right
+    edge, bound to the list's `content-y`.
+23. **Up Next's History snap is a spring** (2.2.0): a 16 ms `Timer` moves `content-y` toward the
+    target (v = 0.45 v + 0.2 d, about 4 % past it, ~220 ms). Wheel scrolling has no "let go", so
+    it still waits for 260 ms of stillness.
+24. **Linked bars have ends** (2.2.0): `Item.cap` (1 first, 2 last) is worked out from the rows
+    next to it, so two linked groups side by side (same color, often) don't read as one.
+25. **Missing playlist songs are named from Last.fm, then the server** (2.2.0): playlists only
+    keep ids, so a song that left the library has no name; its plays here (`PlayRecord.start`) are
+    matched to the Last.fm history within 5 s (as `CombinedStats.join`), and ids still unnamed ask
+    the server (`getSong`, up to 200; Navidrome often still knows an id that left its song list).
+    Replace swaps in a library song with the same title and artist.
 
 ## Measurements
 

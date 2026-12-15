@@ -4,10 +4,25 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.16 · iPhone 2.15 · Windows (Rust) 2.1.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.16 · iPhone 2.15 · Windows (Rust) 2.2.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.2.0
+- [ ] Up Next opens and closes quicker and smoother: the page makes room at once and the panel slides in (no more squeezing).
+- [ ] Pages slide in when you open an album, artist or playlist, slide the other way on Back, and fade when you pick something in the sidebar. Menus, dialogs, the bottom message and hover labels fade in; buttons and rows fade their hover color.
+- [ ] Now Playing slides up when opened and back down when closed (✕, Escape).
+- [ ] Shuffle button (player bar and Up Next): click once for Shuffle, again for Smart Shuffle (sparkle icon, artists spread out), again to turn it off. A message at the bottom says which.
+- [ ] Linked groups in a playlist (and Up Next): each group's bar is rounded off with a small gap at its ends, so two groups next to each other read as two.
+- [ ] The scroll bar on pages and Up Next is wider and easier to see; it widens under the mouse, drag it or click beside it to jump.
+- [ ] Select songs in a playlist: the bar at the bottom slides up, and its buttons line up with the text and the ✕.
+- [ ] A playlist with songs that can't be found: click **"N songs can't be found ›"** under its details. The list shows what each was (its name from your server or your Last.fm history, or the file it was on this PC), with **Remove**, **Replace** (when your library has a song by that name, e.g. a retagged file) and **Remove All**.
+- [ ] Search box at the top right of a playlist (and Favorite Songs): only matching songs show (title, artist or album); dragging is off while it has text.
+- [ ] Now Playing's background is a smooth blur (no squares).
+- [ ] Now Playing has a volume bar under the buttons (says "Bit-perfect" instead when that's on).
+- [ ] Now Playing: click the cover → its album; the title → its album with the song lit up for a moment; the artist → the artist's page. Song menus' **Go to Album** lights the song up too.
+- [ ] Up Next: scroll up a little into History and let go: it springs back to the queue. Scroll up past a third of the panel: it glides on to show History. From there, the same back down.
 
 ### 2.1.0
 - [ ] Take more than 20 songs out of a playlist at once (select them, right-click → Remove from Playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).

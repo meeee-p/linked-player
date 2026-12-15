@@ -109,6 +109,8 @@ pub struct Header {
     pub hero_detail: String,
     pub hero_description: String,
     pub hero_favorite: Option<bool>,
+    /// "3 songs can't be found" under a playlist's details (click for the list).
+    pub hero_missing: String,
 }
 
 /// Per-page filter state that survives going back to the page.
@@ -228,7 +230,7 @@ fn album_sections(list: &[Arc<Album>], sort: AlbumSort, a: &App) -> Vec<(String,
 }
 
 /// Builds what [route] shows.
-pub fn build(route: &Route, filters: &mut Filters, columns: usize, search: &str) -> Page {
+pub fn build(route: &Route, filters: &mut Filters, columns: usize, search: &str, filter: &str) -> Page {
     app::with(|a| match route {
         Route::Recent => recent(a, columns),
         Route::Songs => songs(a, filters),
@@ -236,8 +238,8 @@ pub fn build(route: &Route, filters: &mut Filters, columns: usize, search: &str)
         Route::Artists => artists(a, filters),
         Route::Album(id) => album(a, id),
         Route::Artist(name) => artist(a, name, columns),
-        Route::Playlist(id) => playlist(a, id),
-        Route::Favorites => favorites(a),
+        Route::Playlist(id) => playlist(a, id, filter),
+        Route::Favorites => favorites(a, filter),
         Route::Smart(k) => smart(a, k),
         Route::Linked => linked_page(a, filters),
         Route::Duplicates => duplicates(a, filters),
@@ -414,9 +416,34 @@ fn artist(a: &App, name: &str, columns: usize) -> Page {
     }
 }
 
+/// The songs matching the playlist search box: every word in the title, artist or album.
+pub fn filtered(songs: Vec<SongRef>, filter: &str) -> Vec<SongRef> {
+    let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return songs;
+    }
+    songs
+        .into_iter()
+        .filter(|s| {
+            let text = format!("{} {} {} {}", s.title, s.artist, s.album, s.album_artist).to_lowercase();
+            words.iter().all(|w| text.contains(w.as_str()))
+        })
+        .collect()
+}
+
 /// A playlist or Favorite Songs: songs with one drag handle per linked block, then Add Music.
-fn song_list(a: &App, songs: Vec<SongRef>, playlist_id: &str, empty: &str) -> Vec<Row> {
+/// While the search box has text, only the matching songs show, without drag handles.
+fn song_list(a: &App, songs: Vec<SongRef>, playlist_id: &str, empty: &str, filter: &str) -> Vec<Row> {
     let mut rows = vec![plain(kind::HERO, "")];
+    if !filter.trim().is_empty() {
+        if songs.is_empty() {
+            rows.push(note("No songs here match your search."));
+        }
+        for (i, s) in songs.iter().enumerate() {
+            rows.push(Row::Song { song: s.clone(), pos: i, track: false, sub: s.artist.clone(), detail: s.album.clone(), handle: false, spacer: false });
+        }
+        return rows;
+    }
     if songs.is_empty() {
         rows.push(note(empty));
     }
@@ -434,25 +461,23 @@ fn song_list(a: &App, songs: Vec<SongRef>, playlist_id: &str, empty: &str) -> Ve
     rows
 }
 
-fn playlist(a: &App, id: &str) -> Page {
+fn playlist(a: &App, id: &str, filter: &str) -> Page {
     let Some(p) = a.playlist(id) else { return missing("Playlist", "This playlist was deleted.") };
-    let songs = a.songs_for(&p.song_ids);
-    let distinct: HashSet<&String> = p.song_ids.iter().collect();
-    let missing_n = distinct.len().saturating_sub(songs.len());
-    let mut detail = length_text(&songs);
-    if missing_n > 0 {
-        detail += &format!(" · {} can't be found", song_count(missing_n));
-    }
+    let all = a.songs_for(&p.song_ids);
+    let missing_n = missing_ids(a, &p.song_ids).len();
+    let detail = length_text(&all);
+    let songs = filtered(all, filter);
     Page {
-        rows: song_list(a, songs.clone(), id, "This playlist is empty. Use Add Music to fill it."),
+        rows: song_list(a, songs.clone(), id, "This playlist is empty. Use Add Music to fill it.", filter),
         songs,
         playlist_id: Some(id.to_string()),
-        reorder: true,
+        reorder: filter.trim().is_empty(),
         selectable: true,
         header: Header {
             title: p.name.clone(),
             hero_description: p.description.clone(),
             hero_detail: detail,
+            hero_missing: if missing_n > 0 { format!("{} can't be found", song_count(missing_n)) } else { String::new() },
             hero_cover: Some(Cover::Playlist(p.id.clone(), 600)),
             hero_favorite: Some(p.favorite),
             actions: vec![
@@ -466,20 +491,28 @@ fn playlist(a: &App, id: &str) -> Page {
     }
 }
 
-fn favorites(a: &App) -> Page {
-    let songs = a.favorite_songs();
+/// A playlist's song ids that no song in the library answers to (each once).
+pub fn missing_ids(a: &App, ids: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    ids.iter().filter(|id| a.song(id).is_none() && seen.insert(id.as_str())).cloned().collect()
+}
+
+fn favorites(a: &App, filter: &str) -> Page {
+    let all = a.favorite_songs();
+    let detail = length_text(&all);
+    let songs = filtered(all, filter);
     Page {
-        rows: song_list(a, songs.clone(), FAVORITES, "Star songs anywhere (or use Add Music) to keep them here."),
+        rows: song_list(a, songs.clone(), FAVORITES, "Star songs anywhere (or use Add Music) to keep them here.", filter),
         header: Header {
             title: "Favorite Songs".into(),
-            hero_detail: length_text(&songs),
+            hero_detail: detail,
             hero_art: 1,
             actions: vec![("more".into(), "More".into(), 22, false, false, true)],
             ..Default::default()
         },
         songs,
         playlist_id: Some(FAVORITES.into()),
-        reorder: true,
+        reorder: filter.trim().is_empty(),
         selectable: true,
         ..Default::default()
     }
@@ -823,11 +856,28 @@ impl Model for PageModel {
                 it.handle = *handle;
                 it.expanded = *spacer;
                 let pid = ctx.playlist_id.clone();
-                let (fav, bar) = app::with(|a| {
+                let (prev, next) = {
+                    let rows = self.rows.borrow();
+                    let song_at = |k: Option<usize>| match k.and_then(|k| rows.get(k)) {
+                        Some(Row::Song { song, .. }) => Some(song.id.clone()),
+                        _ => None,
+                    };
+                    (song_at(i.checked_sub(1)), song_at(Some(i + 1)))
+                };
+                let (fav, bar, cap) = app::with(|a| {
                     let gid = pid.as_deref().filter(|p| *p != FAVORITES);
-                    (a.is_favorite(&song.id), a.group(&song.id, gid).map(|g| group_color(a, g)))
+                    let g = a.group(&song.id, gid);
+                    // Where this song sits in its linked run: the bar is rounded off and set apart
+                    // at the run's ends, so two groups next to each other read as two.
+                    let same = |other: &Option<String>| match (g, other) {
+                        (Some(g), Some(o)) => a.group(o, gid).is_some_and(|x| x.id == g.id),
+                        _ => false,
+                    };
+                    let cap = if g.is_some() { i32::from(!same(&prev)) | if same(&next) { 0 } else { 2 } } else { 0 };
+                    (a.is_favorite(&song.id), g.map(|g| group_color(a, g)), cap)
                 });
                 it.favorite = fav;
+                it.cap = cap;
                 if let Some(c) = bar {
                     it.bar = c;
                 }
