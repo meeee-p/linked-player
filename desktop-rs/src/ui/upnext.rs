@@ -141,14 +141,16 @@ pub fn start(w: &AppWindow) {
         }
     });
     ui.on_upnext_moved(|i, delta| {
-        super::drag_ended();
+        // Move first, then redraw at once, so the old order doesn't flash up as the drag lets go.
         if let Some(Up::Queue(_, off)) = row(i) {
             let n = player::with(|p| p.up_next().len()) as i64;
             let to = (off as i64 + delta as i64).clamp(0, (n - 1).max(0)) as usize;
             if to != off {
                 player::move_in_up_next(off, to);
+                super::hold_rebuild(false, true);
             }
         }
+        super::drag_ended();
     });
     ui.on_upnext_menu(|i, x, y| {
         let s = match row(i) {

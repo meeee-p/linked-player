@@ -252,7 +252,7 @@ fn refresh(what: u32) {
     };
     if what & (changed::LIBRARY | changed::STATE | changed::DOWNLOADS | changed::SETTINGS | changed::SERVER) != 0 {
         if dragging("page") {
-            HELD.with(|h| h.borrow_mut().0 = true);
+            hold_rebuild(true, false);
         } else {
             rebuild_page(false);
         }
@@ -877,8 +877,9 @@ fn entries(items: &[MenuItem]) -> Vec<MenuEntry> {
 /// The icon beside a menu item, picked by its wording so every menu matches.
 fn menu_icon(label: &str) -> i32 {
     match label {
-        "Remove from Playlist" => 1,
-        l if l.starts_with("Add to") && l.contains("Playlist") => 2,
+        l if l.starts_with("Remove") && l.ends_with("from Playlist") => 1,
+        l if l.starts_with("Add") && l.contains("Playlist") => 2,
+        "Link" | "Link in Playlist" => 15,
         "Play Next" | "Play from Here" => 3,
         "Add to Queue" | "Add Just This Song to Queue" => 4,
         l if l.starts_with("Favorite") => 5,
@@ -1223,6 +1224,8 @@ fn row_go(i: i32, what: &str) {
 fn row_menu(i: i32, x: f32, y: f32) {
     let Some(r) = row(i) else { return };
     let items = match r {
+        // Right-clicking one of several selected songs: the menu is for all of them.
+        Row::Song { song, .. } if st(|s| s.selection.len() > 1 && s.selection.contains(&song.id)) => selection_menu(),
         Row::Song { song, track, pos, .. } => {
             let pid = st(|s| s.page.playlist_id.clone());
             let mut m = song_menu(song.clone(), pid.clone(), track);
@@ -1282,6 +1285,15 @@ fn row_button(i: i32, what: &str, x: f32, y: f32) {
 }
 
 /// After a drag: the rebuilds held back while it was on (page, Up Next).
+/// Asks [drag_ended] to rebuild the page and/or Up Next.
+pub fn hold_rebuild(page: bool, up: bool) {
+    HELD.with(|h| {
+        let mut h = h.borrow_mut();
+        h.0 |= page;
+        h.1 |= up;
+    });
+}
+
 pub fn drag_ended() {
     let (page, up) = HELD.with(|h| std::mem::take(&mut *h.borrow_mut()));
     if page {
@@ -1343,14 +1355,20 @@ fn drag_snap(rows: f32) -> i32 {
 
 /// Row [i]'s block was dropped [delta] rows away (whole blocks, from `drag_snap`).
 fn row_moved(i: i32, delta: i32) {
-    drag_ended();
-    if delta == 0 {
-        return;
+    // The new order is drawn in the same moment the drag lets go (the .slint side clears the drag
+    // after this returns), so the old order never flashes up in between.
+    if delta != 0 && move_row(i, delta) {
+        hold_rebuild(true, false);
     }
-    let Some(Row::Song { song, .. }) = row(i) else { return };
-    let Some((pid, ids, gid)) = reorder_list() else { return };
-    let Some(from) = ids.iter().position(|x| *x == song.id) else { return };
-    let Some(own) = blocks_of(&ids, gid.as_deref()).into_iter().find(|b| b.contains(&from)) else { return };
+    drag_ended();
+}
+
+/// Moves the song at row [i] (and its linked block) [delta] rows; true if the order changed.
+fn move_row(i: i32, delta: i32) -> bool {
+    let Some(Row::Song { song, .. }) = row(i) else { return false };
+    let Some((pid, ids, gid)) = reorder_list() else { return false };
+    let Some(from) = ids.iter().position(|x| *x == song.id) else { return false };
+    let Some(own) = blocks_of(&ids, gid.as_deref()).into_iter().find(|b| b.contains(&from)) else { return false };
     // The last row passed going down, the first going up: its block is the one to move past.
     let to = if delta > 0 { *own.end() as i64 + delta as i64 } else { *own.start() as i64 + delta as i64 };
     let target = ids[to.clamp(0, ids.len() as i64 - 1) as usize].clone();
@@ -1358,9 +1376,11 @@ fn row_moved(i: i32, delta: i32) {
         let group_of = |id: &str| a.group(id, gid.as_deref()).map(|g| g.id.clone());
         crate::core::linked::move_block(&ids, &song.id, &target, &group_of)
     });
-    if order != ids {
-        app::with_mut(|a| a.set_list_order(&pid, order));
+    if order == ids {
+        return false;
     }
+    app::with_mut(|a| a.set_list_order(&pid, order));
+    true
 }
 
 fn tile_clicked(i: i32, t: i32) {
@@ -1563,6 +1583,22 @@ fn refresh_selection_bar() {
         actions.push(action("sel-remove", "Remove", 1, false, false, true));
     }
     ui.set_selection_actions(ModelRc::new(VecModel::from(actions)));
+}
+
+/// The selection bar's actions as a right-click menu, for a selected song.
+fn selection_menu() -> Vec<MenuItem> {
+    let n = st(|s| s.selection.len());
+    let in_playlist = st(|s| s.page.playlist_id.as_deref().is_some_and(|p| p != FAVORITES));
+    let mut m = vec![
+        item(format!("Add {n} Songs to Playlist…"), || header_action("sel-add", 0.0, 0.0)),
+        item("Play Next", || header_action("sel-next", 0.0, 0.0)),
+        item("Favorite", || header_action("sel-fav", 0.0, 0.0)),
+        item(if in_playlist { "Link in Playlist" } else { "Link" }, || header_action("sel-link", 0.0, 0.0)),
+    ];
+    if in_playlist {
+        m.insert(0, item(format!("Remove {n} Songs from Playlist"), || header_action("sel-remove", 0.0, 0.0)));
+    }
+    m
 }
 
 // ---------------- Keys ----------------

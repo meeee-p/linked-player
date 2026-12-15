@@ -798,14 +798,24 @@ impl App {
 
     pub fn add_to_playlist(&mut self, id: &str, ids: &[String]) {
         let Some(name) = self.playlist(id).map(|p| p.name.clone()) else { return };
-        let ids = ids.to_vec();
-        let n = ids.len();
-        self.edit_playlist_with(id, |p| {
-            let mut all = std::mem::take(&mut p.song_ids);
-            all.extend(ids);
-            p.song_ids = crate::core::sync::distinct(all);
+        let had: HashSet<String> = self.playlist(id).map(|p| p.song_ids.iter().cloned().collect()).unwrap_or_default();
+        let new: Vec<String> = crate::core::sync::distinct(ids.iter().filter(|x| !had.contains(*x)).cloned());
+        let (n, already) = (new.len(), ids.len() - new.len());
+        if n > 0 {
+            self.edit_playlist_with(id, |p| p.song_ids.extend(new));
+        }
+        // Songs already in the playlist aren't added twice; say so, so none seem lost.
+        let added = match n {
+            0 => format!("Already in “{name}”"),
+            1 => format!("Added 1 song to “{name}”"),
+            _ => format!("Added {n} songs to “{name}”"),
+        };
+        snack(match already {
+            0 => added,
+            _ if n == 0 => added,
+            1 => format!("{added} (1 was already there)"),
+            _ => format!("{added} ({already} were already there)"),
         });
-        snack(if n == 1 { format!("Added to {name}") } else { format!("Added {n} songs to {name}") });
     }
 
     /// Remembers songs taken out of a list by hand, so a sync lets the removal through even when

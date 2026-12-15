@@ -95,6 +95,17 @@ export global Ui {
     /// Where the mouse was pressed (window position): the drag is measured from there, so it
     /// doesn't matter which row the handle belongs to by now.
     in-out property <length> drag-start-y;
+    /// Where the mouse is now (window position), how far the list has scrolled by itself since
+    /// the drag began (it scrolls when the mouse is near its top or bottom), and where in the row
+    /// the mouse took hold.
+    in-out property <length> drag-pointer-y;
+    in-out property <length> drag-scroll;
+    in-out property <length> drag-grab;
+    /// What the floating card of a dragged playlist song shows.
+    in-out property <string> drag-title;
+    in-out property <string> drag-subtitle;
+    in-out property <image> drag-image;
+    in-out property <bool> drag-has-image;
     /// A drag starts on a row: Rust answers how many rows its block has.
     callback drag-block(int) -> int;
     /// How many rows the block has passed, moved this many rows (whole groups are jumped over).

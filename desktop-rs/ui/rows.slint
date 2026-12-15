@@ -127,7 +127,9 @@ component SongRow inherits Rectangle {
         animate background { duration: 110ms; }
         drop-shadow-blur: dragging ? 12px : 0;
         drop-shadow-color: #00000040;
-        opacity: item.dimmed ? 0.38 : 1;
+        // A dragged song is drawn as a card that follows the mouse (in the list page, so it stays
+        // when the list scrolls its row away); its own place is left empty.
+        opacity: dragging ? 0 : item.dimmed ? 0.38 : 1;
         // Lit up for a moment when the page opened to point this song out; fades away slowly.
         Rectangle {
             background: Theme.accent.with-alpha(0.22);
@@ -259,22 +261,29 @@ component SongRow inherits Rectangle {
                             Ui.drag-count = Ui.drag-block(item.index);
                             Ui.drag-delta = 0;
                             Ui.drag-dy = 0;
+                            Ui.drag-scroll = 0;
                             Ui.drag-h = root.height;
                             Ui.drag-start-y = self.absolute-position.y + self.mouse-y;
+                            Ui.drag-pointer-y = Ui.drag-start-y;
+                            Ui.drag-grab = Ui.drag-start-y - root.absolute-position.y;
+                            Ui.drag-title = item.title;
+                            Ui.drag-subtitle = Ui.drag-count > 1 ? "\{item.subtitle} · and \{Ui.drag-count - 1} linked" : item.subtitle;
+                            Ui.drag-image = item.image;
+                            Ui.drag-has-image = item.has-image;
                             Ui.drag-from = item.index;
                         }
                         if (e.kind == PointerEventKind.up && Ui.drag-list == "page" && Ui.drag-from >= 0) {
-                            let from = Ui.drag-from;
-                            let moved = Ui.drag-delta;
+                            // The move (and the redraw in the new order) first, then the drag lets go.
+                            Ui.row-moved(Ui.drag-from, Ui.drag-delta);
                             Ui.drag-from = -1;
                             Ui.drag-delta = 0;
                             Ui.drag-dy = 0;
-                            Ui.row-moved(from, moved);
                         }
                     }
                     moved => {
                         if (self.pressed && Ui.drag-list == "page" && Ui.drag-from >= 0) {
-                            Ui.drag-dy = self.absolute-position.y + self.mouse-y - Ui.drag-start-y;
+                            Ui.drag-pointer-y = self.absolute-position.y + self.mouse-y;
+                            Ui.drag-dy = Ui.drag-pointer-y - Ui.drag-start-y + Ui.drag-scroll;
                             Ui.drag-delta = Ui.drag-snap(Ui.drag-dy / Ui.drag-h);
                         }
                     }
@@ -394,7 +403,63 @@ component Header inherits VerticalLayout {
     if Ui.header-play: PlayShuffleRow { enabled: Ui.header-play-enabled; }
 }
 
-/// An album or a playlist: big cover, title, artist, details, buttons.
+/// The buttons under an album's or a playlist's title, as in Apple Music: round Shuffle (right-click
+/// for Smart Shuffle), a Play pill and the star, then the page's own buttons on the right.
+component HeroButtons inherits HorizontalLayout {
+    spacing: 12px;
+    IconButton {
+        y: (parent.height - self.height) / 2;
+        width: 38px;
+        height: 38px;
+        fill: Theme.surface-variant;
+        icon: Icons.shuffle;
+        tint: Theme.fg;
+        tooltip: "Shuffle (right-click for Smart Shuffle)";
+        enabled: Ui.header-play-enabled;
+        clicked => { Ui.shuffle-all(); }
+        TouchArea {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                    Ui.shuffle-options(self.absolute-position.x, self.absolute-position.y + self.height + 4px);
+                }
+            }
+        }
+    }
+    FilledButton {
+        y: (parent.height - self.height) / 2;
+        height: 38px;
+        pill: true;
+        text: "Play";
+        icon: Icons.play;
+        has-icon: true;
+        enabled: Ui.header-play-enabled;
+        clicked => { Ui.play-all(); }
+    }
+    if Ui.hero-favorite-shown: IconButton {
+        y: (parent.height - self.height) / 2;
+        width: 38px;
+        height: 38px;
+        fill: Theme.surface-variant;
+        icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
+        tint: Ui.hero-favorite ? Theme.accent : Theme.fg;
+        tooltip: Ui.hero-favorite ? "Unfavorite" : "Favorite";
+        clicked => { Ui.hero-favorite-clicked(); }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    for a in Ui.hero-actions: IconButton {
+        y: (parent.height - self.height) / 2;
+        width: 38px;
+        height: 38px;
+        fill: Theme.surface-variant;
+        icon: Icons.list[a.icon];
+        tint: Theme.fg;
+        enabled: a.enabled;
+        tooltip: a.label;
+        clicked => { Ui.action(a.id, self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
+    }
+}
+
+/// An album: big cover, title, artist, details, buttons.
 component Hero inherits HorizontalLayout {
     padding: 20px;
     spacing: 24px;
@@ -413,6 +478,7 @@ component Hero inherits HorizontalLayout {
     VerticalLayout {
         alignment: end;
         spacing: 2px;
+        horizontal-stretch: 1;
         Text { text: Ui.hero-title; font-size: 28px; font-weight: 700; color: Theme.fg; wrap: word-wrap; }
         if Ui.hero-subtitle != "": Text {
             text: Ui.hero-subtitle;
@@ -443,12 +509,7 @@ component Hero inherits HorizontalLayout {
             }
         }
         VerticalLayout { alignment: center; Rectangle { height: 14px; } }
-        PlayShuffleRow {
-            enabled: Ui.header-play-enabled;
-            extras: Ui.hero-actions;
-            favorite-shown: Ui.hero-favorite-shown;
-            favorite: Ui.hero-favorite;
-        }
+        HeroButtons { }
     }
 }
 
@@ -505,59 +566,7 @@ component PlaylistHero inherits HorizontalLayout {
             }
         }
         Rectangle { vertical-stretch: 1; }
-        HorizontalLayout {
-            spacing: 12px;
-            IconButton {
-                y: (parent.height - self.height) / 2;
-                width: 38px;
-                height: 38px;
-                fill: Theme.surface-variant;
-                icon: Icons.shuffle;
-                tint: Theme.fg;
-                tooltip: "Shuffle (right-click for Smart Shuffle)";
-                enabled: Ui.header-play-enabled;
-                clicked => { Ui.shuffle-all(); }
-                TouchArea {
-                    pointer-event(e) => {
-                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
-                            Ui.shuffle-options(self.absolute-position.x, self.absolute-position.y + self.height + 4px);
-                        }
-                    }
-                }
-            }
-            FilledButton {
-                y: (parent.height - self.height) / 2;
-                height: 38px;
-                pill: true;
-                text: "Play";
-                icon: Icons.play;
-                has-icon: true;
-                enabled: Ui.header-play-enabled;
-                clicked => { Ui.play-all(); }
-            }
-            if Ui.hero-favorite-shown: IconButton {
-                y: (parent.height - self.height) / 2;
-                width: 38px;
-                height: 38px;
-                fill: Theme.surface-variant;
-                icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
-                tint: Ui.hero-favorite ? Theme.accent : Theme.fg;
-                tooltip: Ui.hero-favorite ? "Unfavorite" : "Favorite";
-                clicked => { Ui.hero-favorite-clicked(); }
-            }
-            Rectangle { horizontal-stretch: 1; }
-            for a in Ui.hero-actions: IconButton {
-                y: (parent.height - self.height) / 2;
-                width: 38px;
-                height: 38px;
-                fill: Theme.surface-variant;
-                icon: Icons.list[a.icon];
-                tint: Theme.fg;
-                enabled: a.enabled;
-                tooltip: a.label;
-                clicked => { Ui.action(a.id, self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
-            }
-        }
+        HeroButtons { }
     }
 }
 

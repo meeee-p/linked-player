@@ -1025,10 +1025,11 @@ fn done(ok: bool) {
                     let songs = a.songs_for(&picked);
                     a.set_favorite(&songs, true);
                 });
+                snack(format!("Added {}", song_count(n)));
             } else {
+                // add_to_playlist says how many were added.
                 app::with_mut(|a| a.add_to_playlist(&target, &picked));
             }
-            snack(format!("Added {}", song_count(n)));
         }
         Dialog::Edit { id, art, remove } if ok => {
             app::with_mut(|a| a.edit_playlist(&id, input.trim(), input2.trim(), art, remove));
@@ -1107,9 +1108,8 @@ fn row(i: i32) {
         Then::AddTo(songs, Some(id)) => {
             close();
             let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
-            let name = app::with(|a| a.playlist(&id).map(|p| p.name.clone())).unwrap_or_default();
+            // add_to_playlist says how many were added (and how many were already there).
             app::with_mut(|a| a.add_to_playlist(&id, &ids));
-            snack(format!("Added to “{name}”"));
         }
         Then::Music => music_rows(),
         Then::Artist(n) => {

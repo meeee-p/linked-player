@@ -4,10 +4,18 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.19 · iPhone 2.17 · Windows (Rust) 2.4.1** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.19 · iPhone 2.17 · Windows (Rust) 2.4.2** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.4.2
+- [ ] Back on a very long list (Artists, a big playlist) lands exactly where you were, not a bit short.
+- [ ] Dragging a song in a playlist: when you let go, the list goes straight to the new order (no flash of the old order first). Same in Up Next.
+- [ ] Drag a song from the bottom of a long playlist up to the top edge and hold: the list scrolls by itself (faster nearer the edge) and the song follows the mouse as a card; let go and it lands where the gap was.
+- [ ] Select several songs (e.g. on an album), then right-click one of them: the menu is for all of them ("Add 3 Songs to Playlist…", Play Next, Favorite, Link).
+- [ ] Adding songs to a playlist says how many were added, and how many were already there (those aren't added twice).
+- [ ] Album pages have the same buttons as playlists: round Shuffle (right-click for Smart Shuffle), the Play pill, the star, and ⋯ on the right.
 
 ### 2.4.1
 - [ ] Back returns to where you were: scroll down Artists (or Albums, a playlist…), open something, do things there, press Back: the list is where you left it, and a playlist's search text is still there. Picking a page in the sidebar still starts at the top.
