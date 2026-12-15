@@ -695,9 +695,24 @@ pub fn jump_to_index(i: usize) {
     });
 }
 
-/// Plays a song again from History (it goes in front of the playing one).
+/// Plays a song again from History: it goes right after the playing one and starts, and the
+/// rest of the queue stays (as on the phones).
 pub fn play_from_history(s: SongRef) {
-    play(vec![s], 0, None);
+    if with(|p| p.queue.is_empty()) {
+        play(vec![s], 0, None);
+        return;
+    }
+    with_mut(|p| {
+        let at = p.index + 1;
+        p.queue.insert(at, s.clone());
+        if let Some(u) = &mut p.unshuffled {
+            u.push(s);
+        }
+        p.index = at;
+        p.load(true, None);
+        p.save_soon();
+        p.queue_changed();
+    });
 }
 
 pub fn remove_from_up_next(offset: usize) {

@@ -103,12 +103,22 @@ pub fn save_in_order<T: Serialize + ?Sized>(value: &T, name: &str, ticket: u64) 
 }
 
 pub fn load<T: DeserializeOwned>(name: &str) -> Option<T> {
-    let bytes = std::fs::read(file(name)).ok()?;
+    load_checked(name).ok().flatten()
+}
+
+/// Like [load], but tells a missing file (Ok(None)) from one that couldn't be read (Err). A file
+/// that couldn't be read is kept beside it as `<name>.unreadable-<time>` before anything can be
+/// saved over it, so nothing in it is lost for good.
+pub fn load_checked<T: DeserializeOwned>(name: &str) -> Result<Option<T>, ()> {
+    let path = file(name);
+    let Ok(bytes) = std::fs::read(&path) else { return Ok(None) };
     match serde_json::from_slice(&bytes) {
-        Ok(v) => Some(v),
+        Ok(v) => Ok(Some(v)),
         Err(e) => {
-            crate::debug_log::warn("app", &format!("Couldn't read {name}: {e}"));
-            None
+            let kept = path.with_file_name(format!("{name}.unreadable-{}", crate::model::now_ms()));
+            let _ = std::fs::copy(&path, &kept);
+            crate::debug_log::error("app", &format!("Couldn't read {name} ({e}); a copy was kept as {}", kept.display()));
+            Err(())
         }
     }
 }

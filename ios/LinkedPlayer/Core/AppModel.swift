@@ -57,8 +57,21 @@ enum Files {
     }
 
     static func load<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
+        try? loadChecked(type, name)
+    }
+
+    /// Like `load`, but a file that exists and can't be read throws, after a copy of it is kept as
+    /// `<name>.unreadable-<time>` (so nothing in it is lost for good). A missing file gives nil.
+    static func loadChecked<T: Decodable>(_ type: T.Type, _ name: String) throws -> T? {
         guard let data = try? Data(contentsOf: url(name)) else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            let kept = url("\(name).unreadable-\(Int(Date().timeIntervalSince1970))")
+            try? data.write(to: kept, options: .atomic)
+            DebugLog.error("app", "Couldn't read \(name) (\(error.localizedDescription)); a copy was kept")
+            throw error
+        }
     }
 }
 
@@ -181,7 +194,14 @@ final class AppModel {
         if let data = defaults.data(forKey: "server") { server = try? JSONDecoder().decode(ServerConfig.self, from: data) }
         lastLibrarySync = defaults.object(forKey: "lastLibrarySync") as? Date
         serverSongs = Files.load([Song].self, "server_library.json") ?? []
-        state = Files.load(LibraryState.self, "library.json") ?? LibraryState()
+        do {
+            state = try Files.loadChecked(LibraryState.self, "library.json") ?? LibraryState()
+        } catch {
+            // A damaged library file (a copy is kept) must not look like "everything was removed by
+            // hand" to the next sync: without the last synced state, the sync takes the server's copy.
+            state = LibraryState()
+            try? FileManager.default.removeItem(at: Files.url("sync_base.json"))
+        }
         recountPlays()
         rebuildLibrary()
         refreshOfflineSaved()

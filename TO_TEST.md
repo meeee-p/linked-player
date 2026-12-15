@@ -4,10 +4,14 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.19 · iPhone 2.17 · Windows (Rust) 2.4.2** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.20 · iPhone 2.18 · Windows (Rust) 2.4.3** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.4.3 (audit fixes, see AUDIT.md)
+- [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
+- [ ] Playlists still sync normally (a new file, `sync_keys.json`, appears in the data folder after a sync).
 
 ### 2.4.2
 - [ ] Back on a very long list (Artists, a big playlist) lands exactly where you were, not a bit short.
@@ -159,6 +163,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 2.18 (audit fixes, see AUDIT.md)
+- [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
+
 ### 2.17
 - [ ] Linked groups have names: on the Linked page each group is called after its songs ("Intro → Song", or "First → … → Last" for three or more) unless you give it one.
 - [ ] Rename a group: tap the group's name (or ⋯ → Rename…). Leave the name empty, or pick **Use Automatic Name**, to go back to the automatic one. The name reaches your other devices with the next sync.
@@ -253,6 +260,10 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.20 (audit fixes, see AUDIT.md)
+- [ ] Playlists still sync normally (a new file, `sync_phone_keys.txt`, is kept by the app).
+- [ ] Casting to the HiBy still works.
 
 ### 2.19
 - [ ] Back returns to where you were: in Library (and Stats), scroll down a list, open an artist, album or playlist, add songs to a playlist, go back: the list is where you left it. Tapping the tab again still goes back to the top page.

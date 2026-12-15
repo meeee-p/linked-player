@@ -88,6 +88,8 @@ class LanServer(
                 while (true) {
                     val line = readLine(input) ?: break
                     if (line.isEmpty()) break
+                    // A real player sends a handful of headers; endless ones would only fill memory.
+                    if (headers.size >= 64) return
                     val i = line.indexOf(':')
                     if (i > 0) headers[line.substring(0, i).trim().lowercase()] = line.substring(i + 1).trim()
                 }

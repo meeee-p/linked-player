@@ -382,12 +382,16 @@ class SyncIds(private val context: Context, songs: List<Song>, albums: List<Albu
     private val albumKeys = HashMap<Long, String>()
     private val albumByKey = HashMap<String, Long>()
 
+    private val inLibrary = HashSet<Long>()
+
     init {
         for (s in songs) {
+            inLibrary.add(s.id)
             val key = serverKey(s.id) ?: continue
             songKeys[s.id] = key
             songByKey.putIfAbsent(key, s.id)
         }
+        rememberPhoneKeys(context, songKeys)
         for (a in albums) {
             val key = a.songs.firstNotNullOfOrNull { s -> serverTrack(s.id)?.albumServerId?.takeIf { it.isNotBlank() } } ?: continue
             albumKeys[a.id] = key
@@ -404,8 +408,47 @@ class SyncIds(private val context: Context, songs: List<Song>, albums: List<Albu
     // sync can find it again by its path (instead of treating it as a phone-only song).
     private fun serverKey(id: Long): String? = serverTrack(id)?.serverId ?: RemoteLibrary.serverIdEverSeen(context, id)
 
-    /** The server's id for a song here, or null if it isn't on the server. */
+    /**
+     * The server's id for a song here, or null if it isn't on the server. A phone song that isn't
+     * in the library right now (storage permission taken away, an SD card out) keeps the server id
+     * it last had: otherwise the next sync would read it as taken out of every playlist and pass
+     * that on to the other devices.
+     */
     fun songKey(id: Long): String? = songKeys[id] ?: serverKey(id)
+        ?: if (id > 0 && id !in inLibrary) phoneKeys(context)[id] else null
+
+    companion object {
+        private var known: HashMap<Long, String>? = null
+        private fun file(context: Context) = File(context.filesDir, "sync_phone_keys.txt")
+
+        /** Every phone song's server id seen so far (`filesDir/sync_phone_keys.txt`, "id<TAB>key" lines). */
+        @Synchronized
+        fun phoneKeys(context: Context): HashMap<Long, String> = known ?: HashMap<Long, String>().also { map ->
+            runCatching {
+                file(context).takeIf { it.exists() }?.forEachLine { line ->
+                    val tab = line.indexOf('\t')
+                    if (tab > 0) line.substring(0, tab).toLongOrNull()?.let { map[it] = line.substring(tab + 1) }
+                }
+            }
+            known = map
+        }
+
+        @Synchronized
+        private fun rememberPhoneKeys(context: Context, current: Map<Long, String>) {
+            val map = phoneKeys(context)
+            var changed = false
+            for ((id, key) in current) {
+                if (id > 0 && map[id] != key) { map[id] = key; changed = true }
+            }
+            if (!changed) return
+            runCatching {
+                val f = file(context)
+                val tmp = File(f.path + ".tmp")
+                tmp.writeText(map.entries.joinToString("\n") { "${it.key}\t${it.value}" })
+                tmp.renameTo(f)
+            }
+        }
+    }
 
     /** The song here for a server id: the one in the library (a phone copy wins), else the server song's id. */
     fun songId(key: String): Long = songByKey[key] ?: Dedup.canonical(RemoteLibrary.songIdFor(key))

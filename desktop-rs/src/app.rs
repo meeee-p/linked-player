@@ -185,7 +185,16 @@ fn default_music_folders() -> Vec<String> {
 impl App {
     fn load() -> App {
         let accent_name = prefs::string("accent").unwrap_or_default();
-        let state: LibraryState = store::load("library.json").unwrap_or_default();
+        let state: LibraryState = match store::load_checked("library.json") {
+            Ok(s) => s.unwrap_or_default(),
+            Err(()) => {
+                // The library file was damaged (a copy is kept). Starting empty must not look like
+                // "everything was removed by hand" to the next sync, which would pass that on to
+                // every device: without the last synced state, the sync takes the server's copy.
+                store::delete("sync_base.json");
+                LibraryState::default()
+            }
+        };
         let mut a = App {
             accent: ACCENTS.iter().position(|(n, _)| *n == accent_name).unwrap_or(0),
             theme: ThemeMode::parse(&prefs::string("theme").unwrap_or_default()),

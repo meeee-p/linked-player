@@ -95,6 +95,8 @@ Ideas that fit how you use the app. Say which ones you want.
 - [ ] **Mini player window** (small, always on top) and a tray icon with play/pause/next.
 
 ## Partly done / known limits
+
+- **Keep the server token in the system's safe storage** (from the Dec 2026 audit, AUDIT.md): iPhone Keychain, Windows Credential Manager, Android EncryptedSharedPreferences, instead of plain app settings. Needs a move-over step so nobody has to sign in again; the iPhone part can only be tested on a Mac.
 - [ ] **Windows: one copy at a time.** Nothing stops the app from being opened twice; both would
       play, scrobble and save.
 - [ ] **The sync data keeps every play** (for play counts and Stats), so it grows over the years.

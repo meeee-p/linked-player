@@ -821,6 +821,16 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   saves the page's `page-scroll-y` (kept by `ListPage`) and search text in `State.places`; `back`
   hands it to `rebuild_page` via `returning`. The iPhone's NavigationStack keeps earlier pages alive.
 
+## Audit (Android 2.20 / iPhone 2.18 / Windows 2.4.3, Dec 2026)
+
+`AUDIT.md` lists what was checked, fixed and left. Rules that came out of it:
+- Sync must name a device's own song even while it's missing: Windows `sync_keys.json`, Android
+  `filesDir/sync_phone_keys.txt` remember each local song's last server id.
+- A saved file that can't be read is kept as `<name>.unreadable-<time>` and never silently
+  replaced (Windows `store::load_checked`, iPhone `Files.loadChecked`); a damaged library also
+  drops `sync_base.json` so the next sync takes the server's copy instead of sending an empty one.
+- Tapping History plays the song next and keeps the queue on every app.
+
 ## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
 
 Every app keeps a debug log the owner can paste when something goes wrong (ask for it!): Settings →

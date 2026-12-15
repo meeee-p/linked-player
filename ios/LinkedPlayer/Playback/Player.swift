@@ -227,6 +227,17 @@ final class Player {
         model.showSnack(songs.count == 1 ? "Added to queue" : "Added \(songs.count) songs to queue")
     }
 
+    /// Plays a song again from History: it goes right after the playing one and starts, and the
+    /// rest of the queue stays (as on Android).
+    func playFromHistory(_ s: Song) {
+        if queue.isEmpty { play([s]); return }
+        queue.insert(s, at: index + 1)
+        unshuffled?.append(s)
+        index += 1
+        load(play: true)
+        saveSoon()
+    }
+
     /// Jumps to a song in Up Next (an index in [upNext]).
     func jump(toUpNext offset: Int) {
         let target = index + 1 + offset

@@ -372,7 +372,45 @@ fn copy_to_server(c: &ServerConfig, data: &SyncData) -> Res<()> {
 // ---------------- This PC's data ↔ the shared document ----------------
 
 pub fn key(a: &App, id: &str) -> Option<String> {
-    if id.starts_with("file:") { a.server_copy_of_local.get(id).cloned() } else { Some(id.to_string()) }
+    if !id.starts_with("file:") {
+        return Some(id.to_string());
+    }
+    if let Some(k) = a.server_copy_of_local.get(id) {
+        return Some(k.clone());
+    }
+    // A PC song that isn't here right now (its drive unplugged, its folder renamed) keeps the
+    // server name it last had: otherwise the next sync would read it as taken out of every
+    // playlist and pass that on to the other devices.
+    if a.songs_by_id.contains_key(id) {
+        None
+    } else {
+        KNOWN_KEYS.with(|k| k.borrow().get(id).cloned())
+    }
+}
+
+thread_local! {
+    /// Every PC song's server name seen so far (`sync_keys.json`).
+    static KNOWN_KEYS: RefCell<HashMap<String, String>> =
+        RefCell::new(store::load("sync_keys.json").unwrap_or_default());
+}
+
+/// Remembers the server names of the PC songs that have one now (saved when something is new).
+fn remember_keys(a: &App) {
+    let changed = KNOWN_KEYS.with(|k| {
+        let mut k = k.borrow_mut();
+        let mut changed = false;
+        for (id, key) in &a.server_copy_of_local {
+            if k.get(id) != Some(key) {
+                k.insert(id.clone(), key.clone());
+                changed = true;
+            }
+        }
+        changed.then(|| k.clone())
+    });
+    if let Some(all) = changed {
+        let ticket = store::ticket();
+        crate::runtime::bg("save-sync-keys", move || store::save_in_order(&all, "sync_keys.json", ticket));
+    }
 }
 
 fn keys(a: &App, ids: &[String]) -> Vec<String> {
@@ -408,6 +446,7 @@ fn album_id(a: &App, key: &str) -> String {
 }
 
 pub fn to_sync(a: &App, s: &LibraryState) -> SyncData {
+    remember_keys(a);
     let mut fav_albums: Vec<String> = s.favorite_albums.iter().filter_map(|id| album_key(a, id)).collect();
     fav_albums.sort();
     fav_albums.dedup();

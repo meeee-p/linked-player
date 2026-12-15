@@ -397,7 +397,7 @@ struct QueuePanel: View {
                     Section {
                         ForEach(history) { h in
                             if let s = model.song(h.song) {
-                                QueueRow(song: s, detail: agoText(Date(timeIntervalSince1970: Double(h.at) / 1000)), dimmed: true) { player.play([s]) }
+                                QueueRow(song: s, detail: agoText(Date(timeIntervalSince1970: Double(h.at) / 1000)), dimmed: true) { player.playFromHistory(s) }
                                     .moveDisabled(true)
                                     .deleteDisabled(true)
                             }
