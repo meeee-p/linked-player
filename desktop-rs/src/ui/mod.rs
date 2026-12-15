@@ -363,7 +363,8 @@ fn rebuild_page(fresh: bool) {
     let (columns, search, filter) = st(|s| (s.columns, s.search.clone(), s.filter.clone()));
     let mut filters = st(|s| std::mem::take(&mut s.filters));
     let page = pages::build(&route, &mut filters, columns, &search, &filter);
-    ui.set_page_filter_shown(matches!(route, Route::Playlist(_) | Route::Favorites));
+    ui.set_page_filter_shown(matches!(route, Route::Playlist(_) | Route::Favorites | Route::Linked));
+    ui.set_page_filter_hint(SharedString::from(if matches!(route, Route::Linked) { "Search groups and songs" } else { "Search this playlist" }));
     st(|s| s.filters = filters);
     set_header(&ui, &page.header, page.songs.is_empty());
     // Selected songs that left the page leave the selection.
@@ -1246,6 +1247,7 @@ fn row_button(i: i32, what: &str, x: f32, y: f32) {
     let Some(r) = row(i) else { return };
     match (r, what) {
         (Row::GroupTop { group, playlist, .. }, "color") => dialogs::group_color(group, playlist),
+        (Row::GroupTop { group, playlist, .. }, "rename") => dialogs::rename_group(group, playlist),
         (Row::GroupTop { group, playlist, .. }, "unlink") => app::with_mut(|a| a.unlink(&group, playlist.as_deref())),
         (Row::GroupSong { group, playlist, i, .. }, "up") if i > 0 => app::with_mut(|a| a.move_in_group(&group, i, i - 1, playlist.as_deref())),
         (Row::GroupSong { group, playlist, i, n, .. }, "down") if i + 1 < n => app::with_mut(|a| a.move_in_group(&group, i, i + 1, playlist.as_deref())),

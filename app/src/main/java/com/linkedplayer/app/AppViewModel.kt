@@ -538,6 +538,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         setGroupsFor(playlistId, groupsFor(playlistId).map { if (it.id == groupId) it.copy(color = color) else it })
     }
 
+    /** Names a linked group by hand; null or blank goes back to the automatic name (from its songs). */
+    fun renameGroup(groupId: String, name: String?, playlistId: String? = null) {
+        val clean = name?.trim()?.takeIf { it.isNotEmpty() }
+        com.linkedplayer.shared.DebugLog.info("library", "Renamed a linked group to ${clean?.let { "\"$it\"" } ?: "its automatic name"}")
+        setGroupsFor(playlistId, groupsFor(playlistId).map { if (it.id == groupId) it.copy(name = clean) else it })
+    }
+
     fun moveInGroup(groupId: String, index: Int, delta: Int, playlistId: String? = null) {
         setGroupsFor(playlistId, groupsFor(playlistId).map { g ->
             if (g.id != groupId) return@map g

@@ -620,7 +620,7 @@ component GroupSong inherits Rectangle {
 
 component GroupTop inherits Rectangle {
     in property <Item> item;
-    height: 50px;
+    height: 58px;
     Rectangle {
         x: 20px;
         y: 8px;
@@ -638,7 +638,13 @@ component GroupTop inherits Rectangle {
                 Rectangle { width: 14px; height: 14px; border-radius: 7px; background: item.bar; }
                 TouchArea { mouse-cursor: pointer; clicked => { Ui.row-button(item.index, "color", self.absolute-position.x, self.absolute-position.y + 20px); } }
             }
-            Text { text: item.title; font-weight: 600; color: Theme.fg; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text { text: item.title; font-weight: 600; color: Theme.fg; overflow: elide; }
+                Text { text: item.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
+            }
+            TextButton { y: (parent.height - self.height) / 2; text: "Rename…"; clicked => { Ui.row-button(item.index, "rename", 0, 0); } }
             TextButton { y: (parent.height - self.height) / 2; text: "Color…"; clicked => { Ui.row-button(item.index, "color", self.absolute-position.x, self.absolute-position.y + self.height); } }
             TextButton { y: (parent.height - self.height) / 2; text: "Unlink"; clicked => { Ui.row-button(item.index, "unlink", 0, 0); } }
         }

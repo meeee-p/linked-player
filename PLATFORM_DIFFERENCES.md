@@ -93,6 +93,9 @@ Windows). Windows also got hover labels on its icon buttons.
 
 ## Same on both
 
+- Linked groups have names (automatic from their songs, or given by hand), shared through sync, and the
+  Linked page has a search box for group names, song titles and artists (Android 2.18 / iPhone 2.17).
+
 Everything else in the Android app's feature list is on the iPhone too (built in 1.0 unless the
 tables above say otherwise): Library pages
 (Playlists, Artists, Albums, Songs, Linked, Recently added, smart playlists,

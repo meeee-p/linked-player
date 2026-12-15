@@ -145,7 +145,7 @@ mod tests {
     #[test]
     fn restoring_a_playlist_adds_back_what_was_lost() {
         let mut p = pl("p", "Road", &["a", "b", "c", "d"]);
-        p.groups = vec![SyncGroup { id: "g".into(), songs: s(&["b", "c"]), color: None }];
+        p.groups = vec![SyncGroup { id: "g".into(), songs: s(&["b", "c"]), color: None, name: None }];
         let then = SyncData { playlists: vec![p], ..Default::default() };
         let now = SyncData { playlists: vec![pl("p", "Road trip", &["a", "e"])], ..Default::default() };
         let r = restore_playlist(&now, &then, "p").playlists[0].clone();

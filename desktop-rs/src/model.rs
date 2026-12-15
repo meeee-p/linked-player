@@ -75,6 +75,9 @@ pub struct LinkGroup {
     pub song_ids: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<i32>,
+    /// A name given by hand; none = the automatic one (`core::linked::auto_name`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

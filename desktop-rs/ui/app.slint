@@ -22,7 +22,7 @@ component FilterBar inherits Rectangle {
         alignment: end;
         LineEdit {
             width: min(320px, root.width - 40px);
-            placeholder-text: "Search this playlist";
+            placeholder-text: Ui.page-filter-hint;
             text <=> Ui.page-filter;
             edited(t) => { Ui.page-filter-edited(t); }
         }

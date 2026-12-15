@@ -68,6 +68,7 @@ export global Ui {
     /// The search box on playlists and Favorite Songs.
     in property <bool> page-filter-shown;
     in-out property <string> page-filter;
+    in property <string> page-filter-hint: "Search this playlist";
     callback page-filter-edited(string);
     /// Album grids: how many tiles per row (Rust regroups the rows when this changes).
     in property <int> tile-columns: 5;

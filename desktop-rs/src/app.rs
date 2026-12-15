@@ -666,7 +666,7 @@ impl App {
             .filter(|g| g.song_ids.len() >= 2)
             .collect();
         let n = unique.len();
-        groups.push(LinkGroup { id: uuid::Uuid::new_v4().to_string(), song_ids: unique, color: None });
+        groups.push(LinkGroup { id: uuid::Uuid::new_v4().to_string(), song_ids: unique, color: None, name: None });
         let where_ = match playlist_id {
             None => " (everywhere)".to_string(),
             Some(id) => format!(" in playlist \"{}\"", self.playlist(id).map(|p| p.name.clone()).unwrap_or_default()),
@@ -691,6 +691,23 @@ impl App {
             g
         });
         let groups = groups.collect();
+        self.set_groups(groups, playlist_id);
+    }
+
+    /// Names a linked group by hand; None (or only spaces) goes back to the automatic name.
+    pub fn rename_group(&mut self, group_id: &str, name: Option<String>, playlist_id: Option<&str>) {
+        let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        crate::debug_log::info("library", &format!("Renamed a linked group to {}", name.as_deref().map(|n| format!("\"{n}\"")).unwrap_or_else(|| "its automatic name".into())));
+        let groups = self
+            .groups_for(playlist_id)
+            .into_iter()
+            .map(|mut g| {
+                if g.id == group_id {
+                    g.name = name.clone();
+                }
+                g
+            })
+            .collect();
         self.set_groups(groups, playlist_id);
     }
 

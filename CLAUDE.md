@@ -801,6 +801,18 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
 - **Now Playing:** "Playing from <playlist>", a play count pill, play/pause the same size as
   previous/next, and `LinkedGroupStrip` (the playing song's group; tap one to jump in the queue).
 
+## Added in Android 2.18 / iPhone 2.17 / Windows (Rust) 2.4.0 (Dec 2026)
+
+- **Linked group names:** `SyncGroup.name` (:core, Rust `SyncGroup.name`; omitted when unset, so older
+  apps just ignore it) and `LinkGroup.name` on every app (Android: Room column `link_groups.name`,
+  database version 2 with `MIGRATION_1_2`; backups write `name`). The merge takes songs from this
+  device and color/name from whichever side changed them. No name = the automatic one,
+  `LinkedNames.auto` ("A → B", "A → … → C"; Rust `core::linked::auto_name`); `LinkedNames.matches` /
+  `group_matches` is the Linked page's search (group name, song titles, artists). Rename: Android
+  `RenameGroupDialog` (Ui.kt, also from a playlist's Linked list), iPhone `LinkedView` alert, Windows
+  `dialogs::rename_group` (the page's filter box is reused, `page-filter-hint`). Tested in
+  `LinkedNamesTest`, `LibrarySyncTest`, `linked.rs` and `sync_tests.rs`.
+
 ## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
 
 Every app keeps a debug log the owner can paste when something goes wrong (ask for it!): Settings →

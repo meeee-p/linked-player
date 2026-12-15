@@ -64,6 +64,8 @@ struct History {
 
 thread_local! {
     static DIALOG: RefCell<Dialog> = const { RefCell::new(Dialog::None) };
+    /// The linked group being renamed (group, playlist), for "Use Automatic Name".
+    static RENAMING: RefCell<Option<(String, Option<String>)>> = const { RefCell::new(None) };
     /// What's typed in the tag fields (kept here, not in the model, so typing isn't disturbed).
     static TAG_VALUES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
@@ -175,6 +177,30 @@ pub fn text(title: &str, body: &str, copy: bool, on_close: Option<Box<dyn FnOnce
             ok: if copy { "Close".into() } else { "OK".into() },
             cancel: String::new(),
             actions: if copy { vec![act("copy", "Copy details")] } else { Vec::new() },
+            ..Default::default()
+        },
+    );
+}
+
+/// Rename… on a linked group: its own name, or back to the automatic one (made from its songs).
+pub fn rename_group(group: String, playlist: Option<String>) {
+    let Some(g) = app::with(|a| a.groups_for(playlist.as_deref()).into_iter().find(|g| g.id == group)) else { return };
+    let auto = app::with(|a| {
+        let songs = a.songs_for(&g.song_ids);
+        let titles: Vec<&str> = songs.iter().map(|s| s.title.as_str()).collect();
+        crate::core::linked::auto_name(&titles)
+    });
+    RENAMING.with(|r| *r.borrow_mut() = Some((group.clone(), playlist.clone())));
+    let (g2, p2) = (group.clone(), playlist.clone());
+    show(
+        Dialog::Name(Box::new(move |n| app::with_mut(|a| a.rename_group(&g2, Some(n), p2.as_deref())))),
+        Look {
+            kind: "name",
+            title: "Rename Linked Group".into(),
+            input: g.name.clone().unwrap_or_default(),
+            placeholder: auto,
+            ok: "Rename".into(),
+            actions: if g.name.is_some() { vec![act("auto-name", "Use Automatic Name")] } else { Vec::new() },
             ..Default::default()
         },
     );
@@ -1138,6 +1164,13 @@ fn row_button(i: i32) {
 
 fn dialog_action(id: &str) {
     match id {
+        "auto-name" => {
+            let picked = RENAMING.with(|r| r.borrow_mut().take());
+            close();
+            if let Some((group, playlist)) = picked {
+                app::with_mut(|a| a.rename_group(&group, None, playlist.as_deref()));
+            }
+        }
         "copy" => {
             let body = with(|d| match d {
                 Dialog::Text { copy, .. } => copy.clone(),

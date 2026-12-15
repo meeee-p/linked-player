@@ -160,6 +160,37 @@ pub fn gather_group(order: &[String], moved: &str, group: &[String]) -> Vec<Stri
 }
 
 /// "#RRGGBB" text to ARGB (signed, like Kotlin's Int) and back.
+/// A linked group's automatic name, from its song titles in play order: "Intro → Song" for two,
+/// "Intro → … → Finale" for more. Same as `LinkedNames.auto` in :core (Android, iPhone).
+pub fn auto_name(titles: &[&str]) -> String {
+    let t: Vec<&str> = titles.iter().map(|x| x.trim()).filter(|x| !x.is_empty()).collect();
+    match t.len() {
+        0 => "Linked songs".to_string(),
+        1 => t[0].to_string(),
+        2 => format!("{} → {}", t[0], t[1]),
+        _ => format!("{} → … → {}", t[0], t[t.len() - 1]),
+    }
+}
+
+/// The name shown: the one given by hand, else the automatic one.
+pub fn shown_name(name: Option<&str>, titles: &[&str]) -> String {
+    match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => n.to_string(),
+        None => auto_name(titles),
+    }
+}
+
+/// The Linked page's search: every typed word is in the group's name or one of its songs' titles
+/// or artists (any case). Same as `LinkedNames.matches`.
+pub fn group_matches(query: &str, name: Option<&str>, titles: &[&str], artists: &[&str]) -> bool {
+    let words: Vec<String> = query.to_lowercase().split_whitespace().map(str::to_string).collect();
+    if words.is_empty() {
+        return true;
+    }
+    let text = std::iter::once(shown_name(name, titles)).chain(titles.iter().map(|x| x.to_string())).chain(artists.iter().map(|x| x.to_string())).collect::<Vec<_>>().join(" ").to_lowercase();
+    words.iter().all(|w| text.contains(w.as_str()))
+}
+
 pub fn hex_parse(text: &str) -> Option<i32> {
     let mut t: String = text.trim().trim_start_matches('#').to_string();
     if t.len() == 3 {
@@ -259,5 +290,20 @@ mod tests {
         assert_eq!(hex_parse("#ff9500"), Some(0xFFFF9500u32 as i32));
         assert_eq!(hex_parse("nope"), None);
         assert_eq!(hex_format(0xFFFF9500u32 as i32), "#FF9500");
+    }
+
+    #[test]
+    fn group_names_and_search() {
+        assert_eq!(auto_name(&["Intro", "Song"]), "Intro → Song");
+        assert_eq!(auto_name(&["One", "Two", "Three"]), "One → … → Three");
+        assert_eq!(auto_name(&[]), "Linked songs");
+        assert_eq!(shown_name(Some(" Mine "), &["A", "B"]), "Mine");
+        assert_eq!(shown_name(Some(" "), &["A", "B"]), "A → B");
+        let titles = ["Shovel", "None Shall Pass"];
+        let artists = ["Aesop Rock", "Aesop Rock"];
+        assert!(group_matches("none shall", None, &titles, &artists));
+        assert!(group_matches("aesop shovel", None, &titles, &artists));
+        assert!(group_matches("opener", Some("The Opener"), &titles, &artists));
+        assert!(!group_matches("opener", None, &titles, &artists));
     }
 }

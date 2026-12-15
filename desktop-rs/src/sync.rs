@@ -385,7 +385,7 @@ fn sync_groups(a: &App, groups: &[LinkGroup]) -> Vec<SyncGroup> {
         .filter_map(|g| {
             let ks: Vec<String> = g.song_ids.iter().filter_map(|id| key(a, id)).collect();
             // A song not on the server: this PC only.
-            (ks.len() == g.song_ids.len()).then(|| SyncGroup { id: g.id.clone(), songs: ks, color: g.color })
+            (ks.len() == g.song_ids.len()).then(|| SyncGroup { id: g.id.clone(), songs: ks, color: g.color, name: g.name.clone() })
         })
         .collect()
 }
@@ -466,7 +466,7 @@ pub fn from_sync(a: &App, d: &SyncData, before: &LibraryState) -> LibraryState {
         out.extend(
             synced
                 .iter()
-                .map(|g| LinkGroup { id: g.id.clone(), song_ids: ids(&g.songs).into_iter().filter(|x| !taken.contains(x)).collect(), color: g.color })
+                .map(|g| LinkGroup { id: g.id.clone(), song_ids: ids(&g.songs).into_iter().filter(|x| !taken.contains(x)).collect(), color: g.color, name: g.name.clone() })
                 .filter(|g| g.song_ids.len() >= 2),
         );
         out

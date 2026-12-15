@@ -4,10 +4,15 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.17 · iPhone 2.16 · Windows (Rust) 2.3.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.18 · iPhone 2.17 · Windows (Rust) 2.4.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.4.0
+- [ ] Linked groups have names: on the Linked page each group is called after its songs ("Intro → Song", or "First → … → Last" for three or more) unless you give it one.
+- [ ] Rename a group: **Rename…** on the group's bar. Leave the name empty, or pick **Use Automatic Name**, to go back to the automatic one. The name reaches your other devices with the next sync.
+- [ ] The search box on the Linked page finds groups by their name, a song's title or an artist; sections with a match open by themselves while you search.
 
 ### 2.3.0
 - [ ] Playlists (and Favorite Songs) look like Apple Music: a big cover, the title, a round Shuffle button (right-click it for Smart Shuffle), a Play pill, a star, and the pencil and ⋯ on the right (Delete Playlist is now in ⋯). Songs sit in columns (Song, Artist, Album, Time) with thin lines between them.
@@ -143,6 +148,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 2.17
+- [ ] Linked groups have names: on the Linked page each group is called after its songs ("Intro → Song", or "First → … → Last" for three or more) unless you give it one.
+- [ ] Rename a group: tap the group's name (or ⋯ → Rename…). Leave the name empty, or pick **Use Automatic Name**, to go back to the automatic one. The name reaches your other devices with the next sync.
+- [ ] The search box on the Linked page finds groups by their name, a song's title or an artist; sections with a match open by themselves while you search.
+
 ### 2.16
 - [ ] A playlist with songs that can't be found: tap **"N songs can't be found ›"** at the bottom. The list shows what each was (its name from your server or your Last.fm history) with **Remove**, **Replace** (when your library has a song by that name, e.g. a retagged file) and **Remove All**.
 - [ ] Search inside a playlist: pull down for the search box; only matching songs show (title, artist or album) and dragging is off while it has text.
@@ -232,6 +242,12 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.18
+- [ ] Linked groups have names: on the Linked page each group is called after its songs ("Intro → Song", or "First → … → Last" for three or more) unless you give it one.
+- [ ] Rename a group: tap the group's name (also in a playlist's Linked list). Leave the name empty, or pick **Use Automatic Name**, to go back to the automatic one. The name reaches your other devices with the next sync.
+- [ ] The search box on the Linked page finds groups by their name, a song's title or an artist; sections with a match open by themselves while you search.
+- [ ] After updating, all your links are still there (the library database gained a column for the names).
 
 ### 2.17
 - [ ] A playlist with songs that can't be found: tap **"N songs can't be found ›"** at the bottom. The list shows what each was (its name from your server or your Last.fm history) with **Remove**, **Replace** (when your library has a song by that name, e.g. a retagged file) and **Remove All**.

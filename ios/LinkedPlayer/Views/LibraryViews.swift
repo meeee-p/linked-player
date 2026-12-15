@@ -1,4 +1,5 @@
 import SwiftUI
+import LinkedCore
 
 /// The Library tab's pages.
 enum Route: Hashable {
@@ -616,6 +617,23 @@ struct LinkedView: View {
     /// Sections folded away (Everywhere and playlists), remembered between launches.
     @AppStorage("linkedCollapsed") private var collapsedText = ""
     @State private var coloring: (LinkGroup, String?)? = nil
+    @State private var renaming: (LinkGroup, String?)? = nil
+    @State private var newName = ""
+    /// The search box: group names, song titles and artists (every typed word must be there).
+    @State private var query = ""
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private func matching(_ groups: [LinkGroup]) -> [LinkGroup] {
+        guard searching else { return groups }
+        return groups.filter { g in
+            let songs = model.songs(g.songIds)
+            return LinkedNames.shared.matches(query: query, name: g.name, titles: songs.map(\.title), artists: songs.map(\.artist))
+        }
+    }
+    private func name(_ g: LinkGroup) -> String {
+        LinkedNames.shared.shown(name: g.name, titles: model.songs(g.songIds).map(\.title))
+    }
+    private func isOpen(_ key: String) -> Bool { searching || !collapsed.contains(key) }
 
     private var collapsed: Set<String> { Set(collapsedText.split(separator: "\n").map(String.init)) }
     private func toggle(_ key: String) {
@@ -626,31 +644,51 @@ struct LinkedView: View {
     }
 
     var body: some View {
-        let playlistsWithLinks = model.sortedPlaylists.filter { !model.groups(for: $0.id).isEmpty }
+        let library = matching(model.state.groups)
+        let playlistsWithLinks = model.sortedPlaylists.filter { !matching(model.groups(for: $0.id)).isEmpty }
         List {
-            if model.state.groups.isEmpty && playlistsWithLinks.isEmpty {
+            if searching && library.isEmpty && playlistsWithLinks.isEmpty {
+                Text("No linked groups match. The search looks at group names, song titles and artists.")
+                    .foregroundStyle(.secondary)
+            } else if model.state.groups.isEmpty && playlistsWithLinks.isEmpty {
                 Text("Link songs that belong together (an intro and the next track, a suite): on Songs or in a playlist, tap Select, pick them in order, then Link. Shuffle keeps them together and in order.")
                     .foregroundStyle(.secondary)
             }
-            if !model.state.groups.isEmpty {
-                area("Everywhere", key: "everywhere", count: model.state.groups.count)
-                if !collapsed.contains("everywhere") {
-                    ForEach(model.state.groups) { g in groupSection(g, playlistId: nil) }
+            if !library.isEmpty {
+                area("Everywhere", key: "everywhere", count: library.count)
+                if isOpen("everywhere") {
+                    ForEach(library) { g in groupSection(g, playlistId: nil) }
                 }
             }
             ForEach(playlistsWithLinks) { p in
-                let groups = model.groups(for: p.id)
+                let groups = matching(model.groups(for: p.id))
                 area("In \u{201C}\(p.name)\u{201D}", key: p.id, count: groups.count)
-                if !collapsed.contains(p.id) {
+                if isOpen(p.id) {
                     ForEach(groups) { g in groupSection(g, playlistId: p.id) }
                 }
             }
         }
         .navigationTitle("Linked")
+        .searchable(text: $query, prompt: "Search groups and songs")
+        .alert("Rename Linked Group", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField(renaming.map { LinkedNames.shared.auto(titles: model.songs($0.0.songIds).map(\.title)) } ?? "", text: $newName)
+            Button("Rename") { if let r = renaming { model.renameGroup(groupId: r.0.id, name: newName, playlistId: r.1) } }
+            if renaming?.0.name != nil {
+                Button("Use Automatic Name") { if let r = renaming { model.renameGroup(groupId: r.0.id, name: nil, playlistId: r.1) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Leave it empty to name the group after its songs.")
+        }
         .environment(\.editMode, .constant(.active))
         .sheet(isPresented: Binding(get: { coloring != nil }, set: { if !$0 { coloring = nil } })) {
             if let c = coloring { GroupColorSheet(group: c.0, playlistId: c.1) }
         }
+    }
+
+    private func startRename(_ g: LinkGroup, _ playlistId: String?) {
+        newName = g.name ?? ""
+        renaming = (g, playlistId)
     }
 
     /// A section title: tap to show or hide its groups.
@@ -686,9 +724,17 @@ struct LinkedView: View {
                     Circle().fill(groupColor(g, model)).frame(width: 14, height: 14)
                 }
                 .buttonStyle(.plain)
-                Text(songCount(g.songIds.count) + (g.color != nil ? " · custom color" : ""))
+                Button { startRename(g, playlistId) } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(name(g)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                        Text(songCount(g.songIds.count) + (g.color != nil ? " · custom color" : "")).font(.caption)
+                    }
+                    .textCase(nil)
+                }
+                .buttonStyle(.plain)
                 Spacer()
                 Menu {
+                    Button { startRename(g, playlistId) } label: { Label("Rename…", systemImage: "pencil") }
                     Button { coloring = (g, playlistId) } label: { Label("Color…", systemImage: "paintpalette") }
                     Button(role: .destructive) { model.unlink(groupId: g.id, playlistId: playlistId) } label: { Label("Unlink", systemImage: "scissors") }
                 } label: { Image(systemName: "ellipsis.circle") }

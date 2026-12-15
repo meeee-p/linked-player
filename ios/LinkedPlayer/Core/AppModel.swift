@@ -470,6 +470,14 @@ final class AppModel {
         setGroups(groups(for: playlistId).map { g in var g = g; if g.id == groupId { g.color = color }; return g }, for: playlistId)
     }
 
+    /// Names a linked group by hand; nil or blank goes back to the automatic name (from its songs).
+    func renameGroup(groupId: String, name: String?, playlistId: String? = nil) {
+        let clean = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let named = (clean?.isEmpty ?? true) ? nil : clean
+        DebugLog.info("library", "Renamed a linked group to \(named.map { "\"\($0)\"" } ?? "its automatic name")")
+        setGroups(groups(for: playlistId).map { g in var g = g; if g.id == groupId { g.name = named }; return g }, for: playlistId)
+    }
+
     func moveInGroup(groupId: String, from: IndexSet, to: Int, playlistId: String? = nil) {
         setGroups(groups(for: playlistId).map { g in
             var g = g

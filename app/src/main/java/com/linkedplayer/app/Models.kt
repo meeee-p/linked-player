@@ -63,7 +63,8 @@ const val UNKNOWN_ALBUM = "Unknown album"
  * A set of songs that must always play back to back, in this order.
  * [color] is a custom bar color (ARGB); null means automatic (album art or the default set).
  */
-data class LinkGroup(val id: String, val songIds: List<Long>, val color: Int? = null)
+/** A linked group; [name] is one given by hand (null = the automatic one, [com.linkedplayer.shared.LinkedNames]). */
+data class LinkGroup(val id: String, val songIds: List<Long>, val color: Int? = null, val name: String? = null)
 
 /**
  * [groups] are links that only apply inside this playlist (they win over library-wide links).

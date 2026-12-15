@@ -238,7 +238,7 @@ object ServerSync {
         fun groupsOf(groups: List<LinkGroup>) = groups.mapNotNull { g ->
             // A group with a song that isn't on the server stays on this phone only.
             val songs = g.songIds.map { ids.songKey(it) ?: return@mapNotNull null }
-            SyncGroup(g.id, songs, g.color)
+            SyncGroup(g.id, songs, g.color, g.name)
         }
         return SyncData(
             favorites = keys(c.favorites),
@@ -269,7 +269,7 @@ object ServerSync {
         fun groupsFrom(synced: List<SyncGroup>, localGroups: List<LinkGroup>): List<LinkGroup> {
             val keptLocal = localGroups.filter { g -> g.songIds.any { ids.songKey(it) == null } }
             val taken = keptLocal.flatMap { it.songIds }.toSet()
-            return keptLocal + synced.map { LinkGroup(it.id, songIds(it.songs), it.color) }
+            return keptLocal + synced.map { LinkGroup(it.id, songIds(it.songs), it.color, it.name) }
                 .map { g -> g.copy(songIds = g.songIds.filterNot { it in taken }) }.filter { it.songIds.size >= 2 }
         }
 

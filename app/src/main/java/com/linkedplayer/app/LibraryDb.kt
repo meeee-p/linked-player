@@ -52,7 +52,7 @@ data class PlaylistSongRow(val playlistId: String, val position: Int, val songId
 
 /** A linked group. [scope] is "" for library-wide links, or the playlist id for a playlist's own. */
 @Entity(tableName = "link_groups", primaryKeys = ["scope", "id"])
-data class LinkGroupRow(val scope: String, val id: String, val color: Int?, val position: Int)
+data class LinkGroupRow(val scope: String, val id: String, val color: Int?, val position: Int, val name: String? = null)
 
 @Entity(tableName = "link_group_songs", primaryKeys = ["scope", "groupId", "position"])
 data class LinkGroupSongRow(val scope: String, val groupId: String, val position: Int, val songId: Long)
@@ -136,7 +136,7 @@ abstract class LibraryDao {
     open fun readAll(): LibraryContents {
         val groupSongs = groupSongs().groupBy({ it.scope to it.groupId }, { it.songId })
         val groupsByScope = groups().groupBy { it.scope }.mapValues { (_, rows) ->
-            rows.map { LinkGroup(it.id, groupSongs[it.scope to it.id].orEmpty(), it.color) }
+            rows.map { LinkGroup(it.id, groupSongs[it.scope to it.id].orEmpty(), it.color, it.name) }
         }
         val playlistSongs = playlistSongs().groupBy({ it.playlistId }, { it.songId })
         return LibraryContents(
@@ -151,7 +151,7 @@ abstract class LibraryDao {
     }
 
     private fun insertGroupRows(scope: String, groups: List<LinkGroup>) {
-        insertGroups(groups.mapIndexed { i, g -> LinkGroupRow(scope, g.id, g.color, i) })
+        insertGroups(groups.mapIndexed { i, g -> LinkGroupRow(scope, g.id, g.color, i, g.name) })
         insertGroupSongs(groups.flatMap { g -> g.songIds.mapIndexed { i, id -> LinkGroupSongRow(scope, g.id, i, id) } })
     }
 }
@@ -161,11 +161,19 @@ abstract class LibraryDao {
         FavoriteSongRow::class, FavoriteAlbumRow::class, FavoriteArtistRow::class, PlaylistRow::class,
         PlaylistSongRow::class, LinkGroupRow::class, LinkGroupSongRow::class,
     ],
-    version = 1,
+    // 2: link_groups.name (Android 2.18): a group's own name.
+    version = 2,
     exportSchema = false,
 )
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun dao(): LibraryDao
+}
+
+/** 1 → 2: linked groups get a name column (empty = the automatic name). Keeps every link. */
+private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE link_groups ADD COLUMN name TEXT")
+    }
 }
 
 /** Everything the library database holds. */
@@ -195,6 +203,7 @@ object LibraryData {
         val database = Room.databaseBuilder(app, LibraryDatabase::class.java, "library.db")
             // Reads happen once per process start (then from memory); the data is small.
             .allowMainThreadQueries()
+            .addMigrations(MIGRATION_1_2)
             .build()
         db = database
         val legacy = app.getSharedPreferences("library", Context.MODE_PRIVATE)
@@ -280,7 +289,8 @@ object LibraryData {
 
     private fun groupFrom(o: JSONObject) = LinkGroup(
         o.getString("id"), o.getJSONArray("songs").toLongList(),
-        if (o.has("color")) o.getInt("color") else null
+        if (o.has("color")) o.getInt("color") else null,
+        o.optString("name", "").ifBlank { null },
     )
 
     private fun groupsJson(groups: List<LinkGroup>): JSONArray {
@@ -288,6 +298,7 @@ object LibraryData {
         groups.forEach { g ->
             val o = JSONObject().put("id", g.id).put("songs", JSONArray(g.songIds))
             if (g.color != null) o.put("color", g.color)
+            if (g.name != null) o.put("name", g.name)
             arr.put(o)
         }
         return arr

@@ -199,7 +199,7 @@ final class SyncEngine {
         groups.compactMap { g in
             let ks = g.songIds.compactMap { key($0, m) }
             guard ks.count == g.songIds.count else { return nil } // a song not on the server: this iPhone only
-            return SyncGroup(id: g.id, songs: ks, color: g.color.map { KotlinInt(int: Int32(truncatingIfNeeded: $0)) })
+            return SyncGroup(id: g.id, songs: ks, color: g.color.map { KotlinInt(int: Int32(truncatingIfNeeded: $0)) }, name: g.name)
         }
     }
 
@@ -272,7 +272,7 @@ final class SyncEngine {
             let keptLocal = local.filter { g in g.songIds.contains { key($0, m) == nil } }
             let taken = Set(keptLocal.flatMap(\.songIds))
             let fromServer = synced.map { g in
-                LinkGroup(id: g.id, songIds: ids(g.songs).filter { !taken.contains($0) }, color: g.color.map { Int($0.int32Value) })
+                LinkGroup(id: g.id, songIds: ids(g.songs).filter { !taken.contains($0) }, color: g.color.map { Int($0.int32Value) }, name: g.name)
             }.filter { $0.songIds.count >= 2 }
             return keptLocal + fromServer
         }

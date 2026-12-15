@@ -531,6 +531,7 @@ private fun PlaylistGroupsDialog(vm: AppViewModel, playlist: Playlist, onDismiss
     val byId = remember(vm.songs) { vm.songs.associateBy { it.id } }
     val current = vm.playlists.firstOrNull { it.id == playlist.id } ?: playlist
     var picking by remember { mutableStateOf<LinkGroup?>(null) }
+    var renaming by remember { mutableStateOf<LinkGroup?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Linked in \"${current.name}\"") },
@@ -544,12 +545,13 @@ private fun PlaylistGroupsDialog(vm: AppViewModel, playlist: Playlist, onDismiss
                     )
                 }
                 current.groups.forEachIndexed { i, group ->
-                    GroupCard(vm, group, groupColor(vm, vm.groups.size + i, group), "Group ${i + 1}", byId, current.id) { picking = group }
+                    GroupCard(vm, group, groupColor(vm, vm.groups.size + i, group), byId, current.id, { renaming = group }) { picking = group }
                 }
             }
         },
         confirmButton = { RedTextButton("Done", onClick = onDismiss) }
     )
+    renaming?.let { group -> RenameGroupDialog(vm, group, current.id, byId) { renaming = null } }
     picking?.let { group ->
         GroupColorPickerDialog(
             current = group.color,

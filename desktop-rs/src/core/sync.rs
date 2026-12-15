@@ -26,6 +26,9 @@ pub struct SyncGroup {
     pub songs: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<i32>,
+    /// A name given by hand (none = the automatic one, `linked::auto_name`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -233,7 +236,19 @@ fn merge_keyed<T: Clone + PartialEq>(
 }
 
 fn merge_groups(base: &[SyncGroup], local: &[SyncGroup], remote: &[SyncGroup]) -> Vec<SyncGroup> {
-    merge_keyed(base, local, remote, |g| g.id.as_str(), |_, l, _| l.clone(), false)
+    // Edited on both sides: this PC's songs; color and name from whichever side changed them.
+    merge_keyed(
+        base,
+        local,
+        remote,
+        |g| g.id.as_str(),
+        |b, l, r| SyncGroup {
+            color: if b.is_some_and(|b| l.color == b.color) { r.color } else { l.color },
+            name: if b.is_some_and(|b| l.name == b.name) { r.name.clone() } else { l.name.clone() },
+            ..l.clone()
+        },
+        false,
+    )
 }
 
 fn merge_playlist(base: Option<&SyncPlaylist>, local: &SyncPlaylist, remote: &SyncPlaylist, by_hand: &HashSet<String>) -> SyncPlaylist {

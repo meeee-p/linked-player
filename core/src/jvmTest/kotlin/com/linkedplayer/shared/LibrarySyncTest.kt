@@ -1,6 +1,7 @@
 package com.linkedplayer.shared
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,6 +80,17 @@ class LibrarySyncTest {
         val out = SyncMerge.merge(empty, local, remote)
         // g1 keeps "b"; g2 is left with just "c", so it goes.
         assertEquals(listOf(SyncGroup("g1", listOf("a", "b"))), out.groups)
+    }
+
+    @Test fun groupNameAndSongsChangedOnDifferentDevicesBothStay() {
+        val base = SyncData(groups = listOf(SyncGroup("g", listOf("a", "b"))))
+        val local = SyncData(groups = listOf(SyncGroup("g", listOf("a", "b", "c"))))
+        val remote = SyncData(groups = listOf(SyncGroup("g", listOf("a", "b"), name = "Suite")))
+        assertEquals(SyncGroup("g", listOf("a", "b", "c"), name = "Suite"), SyncMerge.merge(base, local, remote).groups.single())
+        // And the name survives the JSON round trip; an unnamed group writes no name at all.
+        val json = SyncJson.encodeData(remote)
+        assertEquals("Suite", SyncJson.decodeData(json).groups.single().name)
+        assertFalse(SyncJson.encodeData(base).contains("name"))
     }
 
     @Test fun playsFromBothDevicesAddUp() {

@@ -36,7 +36,7 @@ fn nothing_changed_stays_the_same() {
     let data = SyncData {
         favorites: s(&["a"]),
         favorite_albums: s(&["al"]),
-        groups: vec![SyncGroup { id: "g".into(), songs: s(&["a", "b"]), color: None }],
+        groups: vec![SyncGroup { id: "g".into(), songs: s(&["a", "b"]), color: None, name: None }],
         playlists: vec![pl("p", "Mix", &["a", "b"])],
         plays: vec![SyncPlay { song: "a".into(), start: 10, length: 0 }],
         history: vec![SyncHistoryEntry { song: "a".into(), at: 1000 }],
@@ -78,9 +78,22 @@ fn song_removed_from_playlist_elsewhere_goes() {
 
 #[test]
 fn a_song_stays_in_one_group() {
-    let local = SyncData { groups: vec![SyncGroup { id: "g1".into(), songs: s(&["a", "b"]), color: None }], ..d() };
-    let remote = SyncData { groups: vec![SyncGroup { id: "g2".into(), songs: s(&["b", "c"]), color: None }], ..d() };
+    let local = SyncData { groups: vec![SyncGroup { id: "g1".into(), songs: s(&["a", "b"]), color: None, name: None }], ..d() };
+    let remote = SyncData { groups: vec![SyncGroup { id: "g2".into(), songs: s(&["b", "c"]), color: None, name: None }], ..d() };
     assert_eq!(merge(&d(), &local, &remote).groups, local.groups);
+}
+
+#[test]
+fn group_name_and_songs_changed_on_different_devices_both_stay() {
+    let g = |songs: &[&str], name: Option<&str>| SyncGroup { id: "g".into(), songs: s(songs), color: None, name: name.map(str::to_string) };
+    let base = SyncData { groups: vec![g(&["a", "b"], None)], ..d() };
+    let local = SyncData { groups: vec![g(&["a", "b", "c"], None)], ..d() };
+    let remote = SyncData { groups: vec![g(&["a", "b"], Some("Suite"))], ..d() };
+    assert_eq!(merge(&base, &local, &remote).groups, vec![g(&["a", "b", "c"], Some("Suite"))]);
+    // The same JSON as the phones: no name written for an unnamed group.
+    assert!(!serde_json::to_string(&base).unwrap().contains("name"));
+    let back: SyncData = serde_json::from_str(&serde_json::to_string(&remote).unwrap()).unwrap();
+    assert_eq!(back.groups[0].name.as_deref(), Some("Suite"));
 }
 
 #[test]
@@ -120,7 +133,7 @@ fn json_matches_kotlin() {
         writer: "w".into(),
         data: SyncData {
             favorites: s(&["a"]),
-            groups: vec![SyncGroup { id: "g".into(), songs: s(&["a", "b"]), color: Some(-65536) }],
+            groups: vec![SyncGroup { id: "g".into(), songs: s(&["a", "b"]), color: Some(-65536), name: None }],
             playlists: vec![SyncPlaylist { id: "p".into(), name: "Mix".into(), summary: "desc".into(), favorite: true, songs: s(&["a"]), groups: vec![], art: Some("AAAA".into()) }],
             plays: vec![SyncPlay { song: "a".into(), start: 5, length: 200 }],
             history: vec![SyncHistoryEntry { song: "a".into(), at: 9 }],
@@ -145,7 +158,7 @@ fn songs_with_new_server_ids_are_found_by_path() {
     let current: HashMap<String, String> = [("9".to_string(), "lossless\\A\\2001 - X\\01 - One.flac".to_string()), ("3".to_string(), paths["3"].clone())].into();
     assert_eq!(path_match::renames(&paths, &current), [("1".to_string(), "9".to_string())].into());
     let mut playlist = pl("p", "Mix", &["1", "2", "3"]);
-    playlist.groups = vec![SyncGroup { id: "g".into(), songs: s(&["1", "3"]), color: None }];
+    playlist.groups = vec![SyncGroup { id: "g".into(), songs: s(&["1", "3"]), color: None, name: None }];
     let base = SyncData { favorites: s(&["1"]), playlists: vec![playlist], paths: paths.clone().into_iter().collect(), ..d() };
     let local = SyncData { paths: BTreeMap::new(), ..base.clone() };
     let merged = merge_keeping_paths(&base, &local, &base, &current);

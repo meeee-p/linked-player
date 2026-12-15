@@ -76,7 +76,7 @@ pub enum Row {
     Artist(Arc<Artist>),
     Link { title: String, subtitle: String, cover: Cover, round: bool, open: Route, songs: Vec<SongRef>, favorite: bool },
     Heading { key: String, title: String, count: String, expanded: bool },
-    GroupTop { group: String, playlist: Option<String>, title: String, color: Color },
+    GroupTop { group: String, playlist: Option<String>, title: String, detail: String, color: Color },
     GroupSong { group: String, playlist: Option<String>, i: usize, n: usize, song: SongRef, songs: Vec<SongRef> },
     StatEntry { rank: usize, title: String, subtitle: String, cover: Cover, round: bool, open: String },
     PlayRow { title: String, subtitle: String, cover: Cover, right: String, from_app: bool, song: Option<SongRef> },
@@ -242,7 +242,7 @@ pub fn build(route: &Route, filters: &mut Filters, columns: usize, search: &str,
         Route::Playlist(id) => playlist(a, id, filter),
         Route::Favorites => favorites(a, filter),
         Route::Smart(k) => smart(a, k),
-        Route::Linked => linked_page(a, filters),
+        Route::Linked => linked_page(a, filters, filter),
         Route::Duplicates => duplicates(a, filters),
         Route::Search => search_page(a, search),
         _ => Page::default(),
@@ -607,15 +607,40 @@ pub fn group_color(a: &App, g: &crate::model::LinkGroup) -> Color {
     accent_color()
 }
 
-fn linked_page(a: &App, f: &Filters) -> Page {
+/// A group's name as shown: its own, else made from its songs' titles.
+pub fn group_name(a: &App, g: &crate::model::LinkGroup) -> String {
+    let songs = a.songs_for(&g.song_ids);
+    let titles: Vec<&str> = songs.iter().map(|s| s.title.as_str()).collect();
+    crate::core::linked::shown_name(g.name.as_deref(), &titles)
+}
+
+fn linked_page(a: &App, f: &Filters, query: &str) -> Page {
     let mut rows = vec![plain(kind::HEADER, "")];
-    let groups = &a.state.groups;
-    let with_groups: Vec<_> = a.state.playlists.iter().filter(|p| !p.groups.is_empty()).collect();
+    let searching = !query.trim().is_empty();
+    // The search box: groups whose name, song titles or artists have every typed word.
+    let matching = |list: &[crate::model::LinkGroup]| -> Vec<crate::model::LinkGroup> {
+        list.iter()
+            .filter(|g| {
+                let songs = a.songs_for(&g.song_ids);
+                let titles: Vec<&str> = songs.iter().map(|s| s.title.as_str()).collect();
+                let artists: Vec<&str> = songs.iter().map(|s| s.artist.as_str()).collect();
+                crate::core::linked::group_matches(query, g.name.as_deref(), &titles, &artists)
+            })
+            .cloned()
+            .collect()
+    };
+    let groups = matching(&a.state.groups);
+    let with_groups: Vec<_> = a.state.playlists.iter().filter(|p| !p.groups.is_empty()).map(|p| (p, matching(&p.groups))).filter(|(_, g)| !g.is_empty()).collect();
     if groups.is_empty() && with_groups.is_empty() {
-        rows.push(note("Link songs that belong together (an intro and the next track, a suite): click them in order on Songs or in a playlist, then Link in the bar at the bottom."));
+        rows.push(note(if searching {
+            "No linked groups match. The search looks at group names, song titles and artists."
+        } else {
+            "Link songs that belong together (an intro and the next track, a suite): click them in order on Songs or in a playlist, then Link in the bar at the bottom."
+        }));
     }
     let section = |key: &str, title: String, list: &[crate::model::LinkGroup], pid: Option<&str>, place: &str, rows: &mut Vec<Row>| {
-        let expanded = !f.linked_collapsed.contains(key);
+        // While searching, every section with a match is open.
+        let expanded = searching || !f.linked_collapsed.contains(key);
         rows.push(Row::Heading {
             key: key.to_string(),
             title,
@@ -631,7 +656,8 @@ fn linked_page(a: &App, f: &Filters) -> Page {
             rows.push(Row::GroupTop {
                 group: g.id.clone(),
                 playlist: pid.map(str::to_string),
-                title: format!("{} · {place}{custom}", song_count(songs.len())),
+                title: group_name(a, g),
+                detail: format!("{} · {place}{custom}", song_count(songs.len())),
                 color: group_color(a, g),
             });
             let n = songs.len();
@@ -642,16 +668,16 @@ fn linked_page(a: &App, f: &Filters) -> Page {
         }
     };
     if !groups.is_empty() {
-        section("everywhere", "Everywhere".into(), groups, None, "Library", &mut rows);
+        section("everywhere", "Everywhere".into(), &groups, None, "Library", &mut rows);
     }
-    for p in with_groups {
-        section(&p.id, format!("In “{}”", p.name), &p.groups, Some(&p.id), &p.name, &mut rows);
+    for (p, list) in with_groups {
+        section(&p.id, format!("In “{}”", p.name), &list, Some(&p.id), &p.name, &mut rows);
     }
     Page {
         rows,
         header: Header {
             title: "Linked".into(),
-            subtitle: "Shuffle keeps these together and in order. Click a heading to show or hide its groups.".into(),
+            subtitle: "Shuffle keeps these together and in order. Click a heading to show or hide its groups; Rename gives a group its own name.".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -945,9 +971,10 @@ impl Model for PageModel {
                 it.subtitle = s(count);
                 it.expanded = *expanded;
             }
-            Row::GroupTop { title, color, .. } => {
+            Row::GroupTop { title, detail, color, .. } => {
                 it.kind = kind::GROUP_TOP;
                 it.title = s(title);
+                it.subtitle = s(detail);
                 it.bar = *color;
             }
             Row::GroupSong { i: pos, n, song, .. } => {

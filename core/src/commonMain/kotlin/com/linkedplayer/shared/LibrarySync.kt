@@ -18,9 +18,13 @@ import kotlinx.serialization.json.Json
  * Pure Kotlin (no Android), so the iPhone app can use exactly the same format and merge.
  */
 
-/** A linked group: songs (server ids) in play order, and an optional custom bar color (ARGB). */
+/**
+ * A linked group: songs (server ids) in play order, an optional custom bar color (ARGB), and an
+ * optional name given by hand (none = the automatic one, [LinkedNames.auto]). Older apps ignore
+ * the name; since Android 2.18 / iPhone 2.17 / Windows 2.4.0 every app keeps it.
+ */
 @Serializable
-data class SyncGroup(val id: String, val songs: List<String>, val color: Int? = null)
+data class SyncGroup(val id: String, val songs: List<String>, val color: Int? = null, val name: String? = null)
 
 /** A playlist with its own links. [art] is a small JPEG as base64, or null for the first song's cover. */
 @Serializable
@@ -260,7 +264,13 @@ object SyncMerge {
     }
 
     private fun mergeGroups(base: List<SyncGroup>, local: List<SyncGroup>, remote: List<SyncGroup>): List<SyncGroup> =
-        mergeKeyed(base, local, remote, { it.id }, { _, l, _ -> l }) // a group edited on both sides: this device's
+        // A group edited on both sides: this device's songs; color and name from whichever side changed them.
+        mergeKeyed(base, local, remote, { it.id }, { b, l, r ->
+            l.copy(
+                color = if (b != null && l.color == b.color) r.color else l.color,
+                name = if (b != null && l.name == b.name) r.name else l.name,
+            )
+        })
 
     private fun mergePlaylist(base: SyncPlaylist?, local: SyncPlaylist, remote: SyncPlaylist, byHand: Set<String>): SyncPlaylist {
         fun <V> pick(get: (SyncPlaylist) -> V): V =

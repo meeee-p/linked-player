@@ -1,5 +1,6 @@
 package com.linkedplayer.app
 
+import com.linkedplayer.shared.songCount
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -707,7 +708,18 @@ internal val MissingColor = Color(0xFFFF9F0A)
 internal fun LinkedScreen(vm: AppViewModel) {
     val byId = remember(vm.songs) { vm.songs.associateBy { it.id } }
     var picking by remember { mutableStateOf<Pair<LinkGroup, String?>?>(null) }
+    var renaming by remember { mutableStateOf<Pair<LinkGroup, String?>?>(null) }
+    // The search box: group names, song titles and artists (every typed word must be there).
+    var query by rememberSaveable { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    fun matches(g: LinkGroup): Boolean {
+        val songs = g.songIds.mapNotNull { byId[it] }
+        return com.linkedplayer.shared.LinkedNames.matches(query, g.name, songs.map { it.title }, songs.map { it.artist })
+    }
+    val libraryGroups = vm.groups.filter { !searching || matches(it) }
     val playlistsWithLinks = vm.playlists.filter { it.groups.isNotEmpty() }
+        .map { p -> p to p.groups.filter { !searching || matches(it) } }
+        .filter { it.second.isNotEmpty() }
     // Sections (Everywhere, each playlist) fold away; which ones stay folded is remembered.
     val prefs = LocalContext.current.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
     var collapsed by remember { mutableStateOf(prefs.getStringSet("linkedCollapsed", emptySet()).orEmpty().toSet()) }
@@ -746,13 +758,26 @@ internal fun LinkedScreen(vm: AppViewModel) {
                     "Linked songs always play back to back, in this order, when you shuffle. " +
                         "Link songs everywhere from Songs, or just inside one playlist from that playlist: " +
                         "long-press a song, tap the others in order, then tap ⋯ → Link (in a playlist: ⋯ → Link in this playlist). " +
-                        "Linked songs also stay together when you drag them in a playlist. Tap a color dot to change a group's color, and a heading to show or hide its groups.",
+                        "Linked songs also stay together when you drag them in a playlist. Tap a group's name to rename it, its color dot to change its color, and a heading to show or hide its groups.",
                     fontSize = 15.sp, color = Secondary,
                     modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)
                 )
+                if (vm.linkedGroupCount > 0) {
+                    SearchField(query, { query = it }, placeholder = "Search groups and songs")
+                    Spacer(Modifier.height(8.dp))
+                }
             }
         }
-        if (vm.groups.isEmpty() && playlistsWithLinks.isEmpty()) {
+        if (searching && libraryGroups.isEmpty() && playlistsWithLinks.isEmpty()) {
+            item {
+                Text(
+                    "No linked groups match. The search looks at group names, song titles and artists.",
+                    fontSize = 15.sp, color = Secondary, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 32.dp)
+                )
+            }
+        }
+        if (!searching && vm.groups.isEmpty() && playlistsWithLinks.isEmpty()) {
             item {
                 Column(
                     Modifier.fillMaxWidth().padding(top = 48.dp),
@@ -769,26 +794,31 @@ internal fun LinkedScreen(vm: AppViewModel) {
                 }
             }
         }
-        if (vm.groups.isNotEmpty()) {
+        // While searching, every section with a match is open.
+        if (libraryGroups.isNotEmpty()) {
+            val open = searching || "everywhere" !in collapsed
             item(key = "header-everywhere") {
-                LinkedSectionHeader("Everywhere", vm.groups.size, "everywhere" !in collapsed) { toggle("everywhere") }
+                LinkedSectionHeader("Everywhere", libraryGroups.size, open) { toggle("everywhere") }
             }
-            if ("everywhere" !in collapsed) {
-                itemsIndexed(vm.groups, key = { _, g -> g.id }) { i, group ->
+            if (open) {
+                itemsIndexed(libraryGroups, key = { _, g -> g.id }) { _, group ->
+                    val i = vm.groups.indexOfFirst { it.id == group.id }
                     Box(Modifier.animateItem()) {
-                        GroupCard(vm, group, groupColor(vm, i, group), "Group ${i + 1}", byId, null) { picking = group to null }
+                        GroupCard(vm, group, groupColor(vm, i, group), byId, null, { renaming = group to null }) { picking = group to null }
                     }
                 }
             }
         }
-        playlistsWithLinks.forEach { p ->
+        playlistsWithLinks.forEach { (p, list) ->
+            val open = searching || p.id !in collapsed
             item(key = "header-" + p.id) {
-                LinkedSectionHeader("In \"${p.name}\"", p.groups.size, p.id !in collapsed) { toggle(p.id) }
+                LinkedSectionHeader("In \"${p.name}\"", list.size, open) { toggle(p.id) }
             }
-            if (p.id !in collapsed) {
-                itemsIndexed(p.groups, key = { _, g -> p.id + g.id }) { i, group ->
+            if (open) {
+                itemsIndexed(list, key = { _, g -> p.id + g.id }) { _, group ->
+                    val i = p.groups.indexOfFirst { it.id == group.id }
                     Box(Modifier.animateItem()) {
-                        GroupCard(vm, group, groupColor(vm, vm.groups.size + i, group), "Group ${i + 1}", byId, p.id) { picking = group to p.id }
+                        GroupCard(vm, group, groupColor(vm, vm.groups.size + i, group), byId, p.id, { renaming = group to p.id }) { picking = group to p.id }
                     }
                 }
             }
@@ -796,6 +826,9 @@ internal fun LinkedScreen(vm: AppViewModel) {
         item { Spacer(Modifier.height(24.dp)) }
     }
 
+    renaming?.let { (group, playlistId) ->
+        RenameGroupDialog(vm, group, playlistId, byId) { renaming = null }
+    }
     picking?.let { (group, playlistId) ->
         GroupColorPickerDialog(
             current = group.color,
@@ -831,17 +864,49 @@ private fun LinkedSectionHeader(text: String, count: Int, expanded: Boolean, onT
     }
 }
 
-/** One linked group: color dot (tap to recolor), its songs in order with move buttons, and Unlink. */
+/** Rename a linked group; an empty name (or Use Automatic Name) goes back to the one made from its songs. */
+@Composable
+internal fun RenameGroupDialog(vm: AppViewModel, group: LinkGroup, playlistId: String?, byId: Map<Long, Song>, onDismiss: () -> Unit) {
+    val automatic = com.linkedplayer.shared.LinkedNames.auto(group.songIds.mapNotNull { byId[it]?.title })
+    var text by remember { mutableStateOf(group.name.orEmpty()) }
+    fun done(name: String?) { vm.renameGroup(group.id, name, playlistId); onDismiss() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename Linked Group") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    text, { text = it }, singleLine = true,
+                    placeholder = { Text(automatic, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("Leave it empty to name the group after its songs.", fontSize = 13.sp, color = Secondary)
+                if (group.name != null) {
+                    Spacer(Modifier.height(4.dp))
+                    RedTextButton("Use Automatic Name", fontSize = 14) { done(null) }
+                }
+            }
+        },
+        confirmButton = { RedTextButton("Rename") { done(text) } },
+        dismissButton = { RedTextButton("Cancel", onClick = onDismiss) },
+    )
+}
+
+/** One linked group: name (tap to rename), color dot (tap to recolor), its songs in order with move buttons, and Unlink. */
 @Composable
 internal fun GroupCard(
     vm: AppViewModel,
     group: LinkGroup,
     color: Color,
-    title: String,
     byId: Map<Long, Song>,
     playlistId: String?,
+    onRename: () -> Unit,
     onPickColor: () -> Unit,
 ) {
+    val name = com.linkedplayer.shared.LinkedNames.shown(group.name, group.songIds.mapNotNull { byId[it]?.title })
+    val place = vm.playlists.firstOrNull { it.id == playlistId }?.name ?: "Library"
+
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp),
@@ -853,10 +918,13 @@ internal fun GroupCard(
             ) {
                 Box(Modifier.size(12.dp).clip(CircleShape).background(color))
             }
-            Text(
-                title + if (group.color != null) " · custom color" else "", Modifier.weight(1f),
-                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Secondary
-            )
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(onClick = onRename).padding(vertical = 2.dp)) {
+                Text(name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    songCount(group.songIds.size) + " · " + place + if (group.color != null) " · custom color" else "",
+                    fontSize = 13.sp, color = Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
             RedTextButton("Unlink", fontSize = 13) { vm.unlinkGroup(group.id, playlistId) }
         }
         group.songIds.forEachIndexed { i, id ->

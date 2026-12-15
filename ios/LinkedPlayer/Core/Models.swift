@@ -61,6 +61,8 @@ struct LinkGroup: Codable, Identifiable, Hashable {
     var songIds: [String]
     /// Custom bar color (ARGB, like the Android app), or nil for automatic.
     var color: Int? = nil
+    /// A name given by hand, or nil for the automatic one (made from its songs, `LinkedNames`).
+    var name: String? = nil
 }
 
 struct Playlist: Codable, Identifiable, Hashable {
