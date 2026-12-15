@@ -32,6 +32,9 @@ enum Dialog {
     EqImport,
     History(History),
     Missing { playlist: String, songs: Vec<Missing> },
+    /// Editing the tags of songs on this PC: each field's key, its value when the dialog opened,
+    /// and whether the songs differed there (then empty means "keep each song's").
+    Tags { songs: Vec<SongRef>, fields: Vec<(&'static str, String, bool)> },
 }
 
 /// A playlist song that can't be found, with what's still known about it.
@@ -61,6 +64,8 @@ struct History {
 
 thread_local! {
     static DIALOG: RefCell<Dialog> = const { RefCell::new(Dialog::None) };
+    /// What's typed in the tag fields (kept here, not in the model, so typing isn't disturbed).
+    static TAG_VALUES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 fn with<R>(f: impl FnOnce(&mut Dialog) -> R) -> R {
@@ -778,6 +783,129 @@ fn missing_button(i: usize, replace: bool) {
 
 // ---------------- EQ profile ----------------
 
+// ---------------- Song info (tags) ----------------
+
+/// Edit Info: the tags of one song on this PC, or the shared ones of several (an album).
+pub fn edit_info(songs: Vec<SongRef>) {
+    let songs: Vec<SongRef> = songs.into_iter().filter(|s| s.is_local() && s.path.is_some()).collect();
+    let Some(first) = songs.first().cloned() else { return };
+    let one = songs.len() == 1;
+    type Get = fn(&crate::model::Song) -> String;
+    let all: [(&'static str, &str, Get); 8] = [
+        ("title", "Title", |s| s.title.clone()),
+        ("artist", "Artist", |s| s.artist.clone()),
+        ("album", "Album", |s| s.album.clone()),
+        ("album_artist", "Album Artist", |s| s.album_artist.clone()),
+        ("track", "Track", |s| if s.track > 0 { s.track.to_string() } else { String::new() }),
+        ("disc", "Disc", |s| if s.disc > 0 { s.disc.to_string() } else { String::new() }),
+        ("year", "Year", |s| if s.year > 0 { s.year.to_string() } else { String::new() }),
+        ("genre", "Genre", |s| s.genre.clone()),
+    ];
+    let mut fields = Vec::new();
+    let mut rows = Vec::new();
+    for (key, label, get) in all {
+        if !one && (key == "title" || key == "track") {
+            continue;
+        }
+        let v = get(&first);
+        let mixed = songs.iter().any(|s| get(s) != v);
+        let value = if mixed { String::new() } else { v };
+        let hint = if mixed {
+            "Different on each song: leave empty to keep".to_string()
+        } else if key == "album_artist" {
+            "Same as the artist".to_string()
+        } else {
+            String::new()
+        };
+        rows.push(crate::Field { label: ss(label), value: ss(&value), hint: ss(&hint) });
+        fields.push((key, value, mixed));
+    }
+    TAG_VALUES.with(|t| *t.borrow_mut() = fields.iter().map(|f| f.1.clone()).collect());
+    let copies = app::with(|a| songs.iter().any(|s| a.server_copy_of_local.contains_key(&s.id)));
+    let mut text = if one {
+        "Saved into the file on this PC.".to_string()
+    } else {
+        format!("Saved into all {} files on this PC. Titles and track numbers stay as they are.", songs.len())
+    };
+    if copies {
+        text.push_str(" Your server keeps its own copy: upload your music again to change it there too.");
+    }
+    let title = if one { format!("Edit “{}”", first.title) } else { format!("Edit “{}”", first.album) };
+    show(Dialog::Tags { songs, fields }, Look { kind: "tags", title, text, ok: "Save".into(), ..Default::default() });
+    if let Some(w) = win() {
+        w.global::<Ui>().set_dialog_fields(ModelRc::new(VecModel::from(rows)));
+    }
+}
+
+fn save_tags(songs: Vec<SongRef>, fields: Vec<(&'static str, String, bool)>) {
+    let typed = TAG_VALUES.with(|t| std::mem::take(&mut *t.borrow_mut()));
+    let mut edit = crate::local_music::TagEdit::default();
+    for ((key, before, mixed), now) in fields.iter().zip(typed) {
+        let now = now.trim().to_string();
+        // Unchanged, or left empty where the songs differ: keep.
+        if now == before.trim() || (*mixed && now.is_empty()) {
+            continue;
+        }
+        let slot = match *key {
+            "title" => &mut edit.title,
+            "artist" => &mut edit.artist,
+            "album" => &mut edit.album,
+            "album_artist" => &mut edit.album_artist,
+            "track" => &mut edit.track,
+            "disc" => &mut edit.disc,
+            "year" => &mut edit.year,
+            _ => &mut edit.genre,
+        };
+        *slot = Some(now);
+    }
+    if edit.is_empty() {
+        return;
+    }
+    let paths: Vec<String> = songs.iter().filter_map(|s| s.path.clone()).collect();
+    let old_album = songs.first().map(|s| s.album_id.clone()).unwrap_or_default();
+    snack("Saving…");
+    runtime::bg_then(
+        "tags",
+        move || crate::local_music::write_tags(&paths, &edit),
+        move |results| {
+            let mut saved = Vec::new();
+            let mut failed = Vec::new();
+            for (s, r) in songs.iter().zip(results) {
+                match r {
+                    Ok(song) => saved.push(song),
+                    Err(e) => {
+                        crate::debug_log::warn("library", &format!("Couldn't save the tags of \"{}\" ({e})", s.title));
+                        failed.push(s.title.clone());
+                    }
+                }
+            }
+            let new_album = saved.first().map(|s| s.album_id.clone());
+            let n = saved.len();
+            if n > 0 {
+                app::with_mut(|a| {
+                    for song in saved {
+                        if let Some(x) = a.local_songs.iter_mut().find(|x| x.id == song.id) {
+                            *x = std::sync::Arc::new(song);
+                        }
+                    }
+                    a.rebuild_library();
+                });
+                runtime::notify(runtime::changed::LIBRARY);
+                crate::debug_log::info("library", &format!("Saved tags into {n} files"));
+            }
+            if let Some(new) = new_album {
+                super::follow_album(&old_album, &new);
+            }
+            snack(match (n, failed.len()) {
+                (_, 0) => "Saved".to_string(),
+                (0, 1) => format!("Couldn't save “{}”. Is it open in another app?", failed[0]),
+                (0, f) => format!("Couldn't save {f} songs. Are they open in another app?"),
+                (_, f) => format!("Saved {n}; {f} couldn't be saved"),
+            });
+        },
+    );
+}
+
 pub fn eq_import() {
     show(
         Dialog::EqImport,
@@ -813,6 +941,13 @@ pub fn start(w: &AppWindow) {
         }
     });
     ui.on_dialog_action(|id| dialog_action(&id));
+    ui.on_dialog_field(|i, t| {
+        TAG_VALUES.with(|v| {
+            if let Some(x) = v.borrow_mut().get_mut(i.max(0) as usize) {
+                *x = t.to_string();
+            }
+        })
+    });
     ui.on_dialog_swatch(|i| {
         let argb = if i >= 1000 {
             PRESETS.get((i - 1000) as usize).copied()
@@ -878,6 +1013,7 @@ fn done(ok: bool) {
                 app::with_mut(|a| a.set_group_color(&group, chosen, playlist.as_deref()));
             }
         }
+        Dialog::Tags { songs, fields } if ok => save_tags(songs, fields),
         Dialog::EqImport if ok => {
             let n = equalizer::import_parametric(&input2, input.trim());
             snack(if n > 0 { format!("Loaded {n} filters") } else { "No filters found".to_string() });

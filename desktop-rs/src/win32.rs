@@ -4,7 +4,9 @@
 
 use crate::AppWindow;
 
-/// Makes the title bar dark or light. `mode` is 0 = follow Windows, 1 = light, 2 = dark.
+/// Makes the title bar dark or light, in the app's own background color (the player bar's) with
+/// a dimmed title, so it runs into the window. `mode` is 0 = follow Windows, 1 = light, 2 = dark.
+/// The colors need Windows 11; Windows 10 keeps its own (dark or light) bar.
 #[cfg(windows)]
 pub fn title_bar(w: &AppWindow, mode: i32) {
     use slint::ComponentHandle;
@@ -25,10 +27,16 @@ pub fn title_bar(w: &AppWindow, mode: i32) {
         });
         return;
     };
+    // COLORREF is 0x00BBGGRR. Theme.bg (#1c1c1e / #ffffff) and Theme.secondary (#98989f / #6e6e73).
+    let (back, text): (u32, u32) = if dark { (0x001E1C1C, 0x009F9898) } else { (0x00FFFFFF, 0x00736E6E) };
     unsafe {
         use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
         let on: i32 = dark as i32;
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE as u32, &on as *const i32 as *const _, 4);
+        // DWMWA_BORDER_COLOR 34, DWMWA_CAPTION_COLOR 35, DWMWA_TEXT_COLOR 36 (Windows 11).
+        for (attr, color) in [(34u32, back), (35, back), (36, text)] {
+            DwmSetWindowAttribute(hwnd, attr, &color as *const u32 as *const _, 4);
+        }
     }
 }
 

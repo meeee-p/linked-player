@@ -91,6 +91,18 @@ pub fn start(w: &AppWindow) {
     s.on_lastfm_sign_in(lastfm::sign_in);
     s.on_lastfm_sign_out(lastfm::sign_out);
     s.on_change_love_favorites(lastfm::change_love_favorites);
+    s.set_scrobble_percents(choices(["25", "50", "75", "90"].map(|p| (p.to_string(), format!("{p}%")))));
+    s.set_scrobble_minutes(choices([("1", "1 min"), ("2", "2 min"), ("4", "4 min"), ("0", "No limit")].map(|(a, b)| (a.to_string(), b.to_string()))));
+    s.set_scrobble_shortest(choices([("30", "30 s"), ("60", "1 min"), ("120", "2 min")].map(|(a, b)| (a.to_string(), b.to_string()))));
+    s.on_change_scrobble(|what, v| {
+        let key = match what.as_str() {
+            "percent" => "scrobblePercent",
+            "minutes" => "scrobbleMinutes",
+            _ => "scrobbleMinLength",
+        };
+        store::prefs::set_long(key, v.parse().unwrap_or(0));
+        runtime::notify(runtime::changed::LASTFM);
+    });
     s.on_change_download_folder(|| {
         if let Some(p) = rfd::FileDialog::new().set_title("Where should downloads go?").pick_folder() {
             downloads::change_folder(&p.display().to_string());
@@ -306,6 +318,11 @@ pub fn refresh(w: &AppWindow, what: u32) {
         let n = l.pending_count();
         s.set_lastfm_pending(ss(&if n > 0 { format!("{n} scrobbles waiting to be sent") } else { "All scrobbles sent".to_string() }));
     });
+    let (percent, minutes, shortest) = player::scrobble_rule();
+    s.set_scrobble_percent(ss(&percent.to_string()));
+    s.set_scrobble_minute(ss(&minutes.to_string()));
+    s.set_scrobble_short(ss(&shortest.to_string()));
+    s.set_scrobble_note(ss(&scrobble_note(percent, minutes, shortest)));
 
     // Downloads
     s.set_download_folder(ss(&downloads::folder().display().to_string()));
@@ -388,4 +405,15 @@ fn song_count(n: usize) -> String {
     } else {
         format!("{} songs", super::pages::group_digits(n))
     }
+}
+
+/// The scrobble rule in words, under its chips.
+fn scrobble_note(percent: i64, minutes: i64, shortest: i64) -> String {
+    let short = if shortest >= 60 { format!("{} min", shortest / 60) } else { format!("{shortest} s") };
+    let when = if minutes > 0 {
+        format!("A song is scrobbled once you've played {percent}% of it or {minutes} min, whichever comes first")
+    } else {
+        format!("A song is scrobbled once you've played {percent}% of it")
+    };
+    format!("{when}. Songs of {short} or less aren't scrobbled. Play counts in Stats keep the usual rule (half a song or 4 min).")
 }

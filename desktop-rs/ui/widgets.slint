@@ -41,6 +41,8 @@ export struct MenuEntry {
     icon: int,
     action: string,
     checked: bool,
+    /// Opens a submenu (a chevron at its end).
+    sub: bool,
 }
 
 /// The hover label shown for an icon button (drawn on top of everything by the window).
@@ -60,11 +62,15 @@ export component IconButton inherits Rectangle {
     in property <bool> enabled: true;
     /// Shown as a label after hovering a moment.
     in property <string> tooltip;
+    /// A filled circle behind the icon (the playlist page's round buttons); none when transparent.
+    in property <color> fill: transparent;
     callback clicked();
     width: 32px;
     height: 32px;
     border-radius: self.width / 2;
-    background: touch.pressed ? Theme.hover.with-alpha(0.12) : touch.has-hover && enabled ? Theme.hover : transparent;
+    background: fill != transparent
+        ? (touch.pressed ? fill.mix(Theme.fg, 0.8) : touch.has-hover && enabled ? fill.mix(Theme.fg, 0.9) : fill)
+        : touch.pressed ? Theme.hover.with-alpha(0.12) : touch.has-hover && enabled ? Theme.hover : transparent;
     animate background { duration: 120ms; }
     Image {
         source: icon;
@@ -104,10 +110,12 @@ export component FilledButton inherits Rectangle {
     in property <image> icon;
     in property <bool> has-icon: false;
     in property <bool> enabled: true;
+    /// Fully rounded and a little wider (the playlist page's Play).
+    in property <bool> pill: false;
     callback clicked();
     height: 34px;
-    min-width: lay.preferred-width;
-    border-radius: 8px;
+    min-width: max(lay.preferred-width, pill ? 128px : 0px);
+    border-radius: pill ? self.height / 2 : 8px;
     background: !enabled ? Theme.accent.with-alpha(0.35) : touch.pressed ? Theme.accent.darker(0.15) : touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
     animate background { duration: 120ms; }
     lay := HorizontalLayout {

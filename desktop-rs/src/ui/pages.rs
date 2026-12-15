@@ -37,6 +37,7 @@ pub mod kind {
     pub const SPACER: i32 = 17;
     pub const STAT_ENTRY: i32 = 19;
     pub const PLAY_ROW: i32 = 20;
+    pub const COLUMN_HEADS: i32 = 22;
     pub const STATS_HEADER: i32 = 50;
     pub const RECAP: i32 = 51;
     pub const CHART: i32 = 52;
@@ -435,6 +436,9 @@ pub fn filtered(songs: Vec<SongRef>, filter: &str) -> Vec<SongRef> {
 /// While the search box has text, only the matching songs show, without drag handles.
 fn song_list(a: &App, songs: Vec<SongRef>, playlist_id: &str, empty: &str, filter: &str) -> Vec<Row> {
     let mut rows = vec![plain(kind::HERO, "")];
+    if !songs.is_empty() {
+        rows.push(plain(kind::COLUMN_HEADS, ""));
+    }
     if !filter.trim().is_empty() {
         if songs.is_empty() {
             rows.push(note("No songs here match your search."));
@@ -481,9 +485,8 @@ fn playlist(a: &App, id: &str, filter: &str) -> Page {
             hero_cover: Some(Cover::Playlist(p.id.clone(), 600)),
             hero_favorite: Some(p.favorite),
             actions: vec![
-                ("more".into(), "More".into(), 22, false, false, true),
                 ("edit".into(), "Edit".into(), 18, false, false, true),
-                ("delete".into(), "Delete playlist".into(), 19, false, false, true),
+                ("more".into(), "More".into(), 22, false, false, true),
             ],
             ..Default::default()
         },

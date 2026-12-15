@@ -50,12 +50,63 @@ component BackButton inherits IconButton {
 }
 
 /// A song: linked-group bar, cover (or track number), title and artist, album, length, marks.
+/// The playlist page's columns (Song, Artist, Album): the same widths for the heads and the rows.
+global Columns {
+    // Bar 16, cover 40, gaps 12 + 12 + 12, time 56, gap 8, ⋯ 32, handle 28, right padding 12.
+    public pure function rest(w: length) -> length { return max(0px, w - 228px); }
+    public pure function song(w: length) -> length { return self.rest(w) * 0.42; }
+    public pure function other(w: length) -> length { return self.rest(w) * 0.29; }
+}
+
+/// Artist or album in a playlist row: a link on the text itself; the space beside it selects.
+component ColumnLink inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            width: min(t.preferred-width, root.width);
+            t := Text {
+                width: parent.width;
+                text: root.text;
+                font-size: 13px;
+                color: ta.has-hover ? Theme.fg : Theme.secondary;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            // A hairline under the name while the mouse is on it.
+            if ta.has-hover: Rectangle { y: parent.height / 2 + 9px; height: 1px; background: Theme.fg.with-alpha(0.6); }
+            ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+        }
+    }
+}
+
+/// The playlist page's column titles.
+component ColumnHeads inherits Rectangle {
+    height: 30px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 0;
+        Text { width: 40px + 12px + Columns.song(root.width); text: "Song"; font-size: 12px; font-weight: 600; color: Theme.secondary; vertical-alignment: center; }
+        Rectangle { width: 12px; }
+        Text { width: Columns.other(root.width); text: "Artist"; font-size: 12px; font-weight: 600; color: Theme.secondary; vertical-alignment: center; }
+        Rectangle { width: 12px; }
+        Text { width: Columns.other(root.width); text: "Album"; font-size: 12px; font-weight: 600; color: Theme.secondary; vertical-alignment: center; }
+        Text { width: 56px; text: "Time"; font-size: 12px; font-weight: 600; color: Theme.secondary; vertical-alignment: center; horizontal-alignment: right; }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    Rectangle { x: 16px; y: parent.height - 1px; width: parent.width - 28px; height: 1px; background: Theme.outline; }
+}
+
 component SongRow inherits Rectangle {
     in property <Item> item;
     in property <bool> track-mode;
     property <bool> ctrl;
     property <bool> shift;
-    height: track-mode && item.subtitle == "" ? 44px : 54px;
+    // Playlists: Song, Artist and Album in columns, a line between rows.
+    property <bool> columns: Ui.page-columns && !track-mode;
+    height: columns ? 52px : track-mode && item.subtitle == "" ? 44px : 54px;
     // The dragged song and the rest of its linked group follow the mouse together.
     property <bool> dragging: Ui.drag-list == "page" && Ui.drag-from >= 0
         && item.index >= Ui.drag-from && item.index < Ui.drag-from + Ui.drag-count;
@@ -69,7 +120,9 @@ component SongRow inherits Rectangle {
     content := Rectangle {
         y: (root.dragging ? Ui.drag-dy : 0px) + root.gap;
         animate y { duration: root.shifting ? 120ms : 0ms; easing: ease-out; }
-        height: root.height;
+        // 1 px taller than the row: at a scroll offset between two screen pixels the next row is
+        // drawn over it, and no dark seam is left between rows (or in a linked bar).
+        height: root.height + 1px;
         background: item.selected ? Theme.selection : dragging ? Theme.container : touch.has-hover ? Theme.hover : Theme.bg;
         animate background { duration: 110ms; }
         drop-shadow-blur: dragging ? 12px : 0;
@@ -107,7 +160,8 @@ component SongRow inherits Rectangle {
                     x: 4px;
                     width: 4px;
                     y: parent.first ? 7px : 0px;
-                    height: parent.height - self.y - (parent.last ? 7px : 0px);
+                    // Into the next row's first pixel unless the run ends here (see the row's height).
+                    height: parent.height - self.y - (parent.last ? 8px : 0px);
                     background: item.bar;
                     border-top-left-radius: parent.first ? 2px : 0px;
                     border-top-right-radius: parent.first ? 2px : 0px;
@@ -131,7 +185,7 @@ component SongRow inherits Rectangle {
                 if item.order > 0: OrderBadge { order: item.order; }
             }
             Rectangle { width: 12px; }
-            VerticalLayout {
+            if !root.columns: VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
                 HorizontalLayout {
@@ -153,7 +207,7 @@ component SongRow inherits Rectangle {
                 }
                 if item.subtitle != "": Text { text: item.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
             }
-            if item.detail != "": Text {
+            if !root.columns && item.detail != "": Text {
                 horizontal-stretch: 0.7;
                 text: item.detail;
                 font-size: 13px;
@@ -162,8 +216,38 @@ component SongRow inherits Rectangle {
                 vertical-alignment: center;
                 width: max(0px, parent.width * 0.3);
             }
-            Text { text: item.time; font-size: 13px; color: Theme.secondary; width: 48px; vertical-alignment: center; horizontal-alignment: right; }
+            if root.columns: HorizontalLayout {
+                width: Columns.song(root.width);
+                spacing: 4px;
+                Text {
+                    text: item.title;
+                    font-size: 14px;
+                    overflow: elide;
+                    color: item.playing ? Theme.accent : Theme.fg;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                if item.favorite: Image { source: Icons.star; width: 12px; height: 12px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
+                if item.mark > 0: Image {
+                    source: item.mark == 1 ? Icons.cloud : item.mark == 2 ? Icons.download-done : Icons.downloading;
+                    width: 13px; height: 13px; y: (parent.height - self.height) / 2;
+                    colorize: Theme.secondary;
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.columns: Rectangle { width: 12px; }
+            if root.columns: ColumnLink { width: Columns.other(root.width); text: item.subtitle; clicked => { Ui.row-go(item.index, "artist"); } }
+            if root.columns: Rectangle { width: 12px; }
+            if root.columns: ColumnLink { width: Columns.other(root.width); text: item.detail; clicked => { Ui.row-go(item.index, "album"); } }
+            if root.columns: Rectangle { horizontal-stretch: 1; }
+            Text { text: item.time; font-size: 13px; color: Theme.secondary; width: root.columns ? 56px : 48px; vertical-alignment: center; horizontal-alignment: right; }
             Rectangle { width: 8px; }
+            if root.columns: IconButton {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.more;
+                tooltip: "More";
+                clicked => { Ui.row-menu(item.index, self.absolute-position.x, self.absolute-position.y + self.height); }
+            }
             if item.handle: Rectangle {
                 width: 28px;
                 Image { source: Icons.drag; width: 20px; height: 20px; colorize: Theme.secondary; }
@@ -196,8 +280,10 @@ component SongRow inherits Rectangle {
                     }
                 }
             }
-            if !item.handle && item.expanded: Rectangle { width: 28px; }
+            if !item.handle && (item.expanded || root.columns): Rectangle { width: 28px; }
         }
+        // Playlists: a line between rows, from under the cover to the right edge.
+        if root.columns: Rectangle { x: 16px; y: root.height - 1px; width: parent.width - 28px; height: 1px; background: Theme.outline.with-alpha(0.6); }
     }
 }
 
@@ -362,6 +448,115 @@ component Hero inherits HorizontalLayout {
             extras: Ui.hero-actions;
             favorite-shown: Ui.hero-favorite-shown;
             favorite: Ui.hero-favorite;
+        }
+    }
+}
+
+/// A playlist (or Favorite Songs), as in Apple Music: a big cover, the title beside it, round
+/// Shuffle, a Play pill and the star at the bottom, Edit and More on the right.
+component PlaylistHero inherits HorizontalLayout {
+    padding: 20px;
+    padding-bottom: 16px;
+    spacing: 24px;
+    if Ui.can-back: VerticalLayout { BackButton { } Rectangle { } }
+    if Ui.hero-art == 1: Rectangle {
+        width: 240px;
+        height: 240px;
+        border-radius: 12px;
+        background: Theme.accent;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000045;
+        Image { source: Icons.star; width: 110px; height: 110px; colorize: white; }
+    }
+    if Ui.hero-art == 0: Rectangle {
+        width: 240px;
+        height: 240px;
+        border-radius: 12px;
+        background: Theme.surface-variant;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000045;
+        Artwork { width: 240px; height: 240px; image: Ui.hero-image; has-image: Ui.hero-has-image; corner: 12px; }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 4px;
+        Rectangle { vertical-stretch: 1; }
+        Text { text: Ui.hero-title; font-size: 30px; font-weight: 700; color: Theme.fg; wrap: word-wrap; }
+        if Ui.hero-description != "": Text { text: Ui.hero-description; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
+        if Ui.hero-detail != "": Text { text: Ui.hero-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
+        if Ui.hero-missing != "": HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                height: 22px;
+                width: missing-row.preferred-width;
+                missing-row := HorizontalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: Ui.hero-missing;
+                        font-size: 13px;
+                        color: missing-ta.has-hover ? Theme.accent.brighter(0.25) : Theme.accent;
+                        vertical-alignment: center;
+                    }
+                    Image { y: (parent.height - self.height) / 2; source: Icons.chevron; width: 16px; height: 16px; colorize: Theme.accent; }
+                }
+                missing-ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.hero-missing-clicked(); } }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 12px;
+            IconButton {
+                y: (parent.height - self.height) / 2;
+                width: 38px;
+                height: 38px;
+                fill: Theme.surface-variant;
+                icon: Icons.shuffle;
+                tint: Theme.fg;
+                tooltip: "Shuffle (right-click for Smart Shuffle)";
+                enabled: Ui.header-play-enabled;
+                clicked => { Ui.shuffle-all(); }
+                TouchArea {
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                            Ui.shuffle-options(self.absolute-position.x, self.absolute-position.y + self.height + 4px);
+                        }
+                    }
+                }
+            }
+            FilledButton {
+                y: (parent.height - self.height) / 2;
+                height: 38px;
+                pill: true;
+                text: "Play";
+                icon: Icons.play;
+                has-icon: true;
+                enabled: Ui.header-play-enabled;
+                clicked => { Ui.play-all(); }
+            }
+            if Ui.hero-favorite-shown: IconButton {
+                y: (parent.height - self.height) / 2;
+                width: 38px;
+                height: 38px;
+                fill: Theme.surface-variant;
+                icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
+                tint: Ui.hero-favorite ? Theme.accent : Theme.fg;
+                tooltip: Ui.hero-favorite ? "Unfavorite" : "Favorite";
+                clicked => { Ui.hero-favorite-clicked(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            for a in Ui.hero-actions: IconButton {
+                y: (parent.height - self.height) / 2;
+                width: 38px;
+                height: 38px;
+                fill: Theme.surface-variant;
+                icon: Icons.list[a.icon];
+                tint: Theme.fg;
+                enabled: a.enabled;
+                tooltip: a.label;
+                clicked => { Ui.action(a.id, self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
+            }
         }
     }
 }
@@ -833,7 +1028,9 @@ export component ItemRow inherits VerticalLayout {
     if item.kind == 10: GroupSong { item: root.item; }
     if item.kind == 11: GroupTop { item: root.item; }
     if item.kind == 12: Header { }
-    if item.kind == 13: Hero { }
+    if item.kind == 13 && !Ui.page-columns: Hero { }
+    if item.kind == 13 && Ui.page-columns: PlaylistHero { }
+    if item.kind == 22: ColumnHeads { }
     if item.kind == 14: ArtistHero { }
     if item.kind == 15: Rectangle {
         height: 48px;

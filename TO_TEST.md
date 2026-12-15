@@ -4,10 +4,24 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.16 · iPhone 2.15 · Windows (Rust) 2.2.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.16 · iPhone 2.15 · Windows (Rust) 2.3.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.3.0
+- [ ] Playlists (and Favorite Songs) look like Apple Music: a big cover, the title, a round Shuffle button (right-click it for Smart Shuffle), a Play pill, a star, and the pencil and ⋯ on the right (Delete Playlist is now in ⋯). Songs sit in columns (Song, Artist, Album, Time) with thin lines between them.
+- [ ] In a playlist, click a song's artist to open the artist's page, or its album to open the album with that song lit. Clicking anywhere else on the row selects the song; double-click plays it.
+- [ ] Sleep Timer is one row in the ⋯ menus: point at it (or click it) and a second menu opens beside it with 15/30/45 minutes, 1 hour, 1½ hours, End of Song, End of Linked Group (for a linked song) and Turn Off. The row says how long is left.
+- [ ] No more thin dark line across linked groups (and between rows) in Up Next and playlists while scrolling.
+- [ ] The window's title bar is the app's own dark (or light) color instead of the Windows default (Windows 11).
+- [ ] The sidebar is wider, with bigger icons and text; the player bar at the top is taller with a bigger cover. Tell me if anything still feels squished or too small.
+- [ ] Settings → Last.fm (signed in): choose when a song is scrobbled: after 25/50/75/90 % of it, or after 1/2/4 minutes (or no time limit), whichever comes first, and skip songs of 30 s / 1 min / 2 min or less. Play counts in Stats keep the usual rule.
+- [ ] Edit Info… in a song's ⋯ menu (songs on this PC): change title, artist, album, album artist, track, disc, year and genre; Save writes them into the file. On an album from this PC, ⋯ → Edit Album Info… changes album, album artist, disc, year and genre on every song (fields that differ stay as they are unless you type something).
+- [ ] Stats: when you're signed in to Last.fm and this PC doesn't have your Last.fm history yet, it's brought in by itself the first time you open Stats (from your server if a phone already imported it). Until it's in, Everything says so instead of repeating Linked Player's numbers.
+- [ ] Now Playing: play/pause is the same size as previous/next, and the volume bar lines up with its speaker icons.
+- [ ] Now Playing shows more: "Playing from <playlist>" at the top left, and next to the quality badge where it plays from and how many times you've played the song.
+- [ ] Now Playing with a linked song: its group is shown under the volume, one box per song with the playing one lit in the group's color. Click another to play it.
 
 ### 2.2.0
 - [ ] Up Next opens and closes quicker and smoother: the page makes room at once and the panel slides in (no more squeezing).

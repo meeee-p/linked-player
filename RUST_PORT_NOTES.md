@@ -102,6 +102,30 @@ reason, so it can be revisited.
     matched to the Last.fm history within 5 s (as `CombinedStats.join`), and ids still unnamed ask
     the server (`getSong`, up to 200; Navidrome often still knows an id that left its song list).
     Replace swaps in a library song with the same title and artist.
+26. **Submenus** (2.3.0): a `MenuItem` can hold `sub` items; its row shows a chevron and pointing
+    at it for 220 ms (or clicking it) opens a second card beside the menu (flipped left when there's
+    no room). Rows report the hover through `Ui.menu-hover`. Used for the sleep timer.
+27. **The 1 px seam between rows** (2.3.0): at fractional scroll offsets the software renderer left
+    one pixel row uncovered between list items (the page color showed through linked bars). Rows
+    now draw 1 px taller (the next row covers it) and linked bars run 1 px on unless last.
+28. **Title bar colors** (2.3.0): `DWMWA_CAPTION_COLOR`/`BORDER_COLOR`/`TEXT_COLOR` (35/34/36) set
+    to the app's background and secondary text; Windows 10 ignores them (keeps the dark mode bar).
+29. **Scrobble rule apart from the play rule** (2.3.0): `counts_as_scrobble(played, length,
+    percent, minutes, min_length)` with prefs `scrobblePercent` (50), `scrobbleMinutes` (4, 0 = no
+    limit), `scrobbleMinLength` (30 s); the defaults equal `counts_as_play` (tested). Play counts,
+    History and Stats keep `counts_as_play` so every device counts plays the same way. Windows only.
+30. **Playlist columns** (2.3.0): playlists and Favorite Songs set `Ui.page-columns`; `SongRow`
+    then lays out Song / Artist / Album / Time from shared widths (`Columns` global, also used by the
+    `ColumnHeads` row, kind 22) and a `PlaylistHero` replaces the hero. Artist/album texts are
+    `ColumnLink`s (`Ui.row-go`); the rest of the row keeps selecting. The artist link opens the
+    track artist when the library has a page for them, else the album artist.
+31. **Tag writing** (2.3.0): `local_music::write_tags` writes with lofty into the file's own tag
+    type (making one if missing), keeps other frames and art, reads the file back and updates
+    `local_library.json`; the dialog only sends fields that changed (and, for several songs, leaves
+    differing fields alone when empty). Only songs on this PC; server songs are fixed at the source.
+32. **Last.fm history brought in by itself** (2.3.0): opening Stats while signed in with no history
+    on this PC runs `lastfm::update_history()` once per run (server parts first, then Last.fm).
+    Before, Everything showed the same numbers as Linked Player until Import was clicked.
 
 ## Measurements
 

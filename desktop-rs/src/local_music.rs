@@ -180,6 +180,107 @@ fn read(f: &Path, size: i64, modified: i64) -> Song {
     }
 }
 
+/// Changes to a file's tags: None keeps a field, an empty text removes it.
+#[derive(Clone, Default, Debug)]
+pub struct TagEdit {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub album_artist: Option<String>,
+    pub track: Option<String>,
+    pub disc: Option<String>,
+    pub year: Option<String>,
+    pub genre: Option<String>,
+}
+
+impl TagEdit {
+    pub fn is_empty(&self) -> bool {
+        [&self.title, &self.artist, &self.album, &self.album_artist, &self.track, &self.disc, &self.year, &self.genre].iter().all(|f| f.is_none())
+    }
+}
+
+/// A whole number from a tag field ("3", "3/12"), or None for an empty one.
+pub fn number(text: &str) -> Option<u32> {
+    text.trim().split('/').next().and_then(|n| n.trim().parse().ok())
+}
+
+/// Writes [edit] into the file at [path] (in its own tag type: ID3v2, Vorbis comments, MP4…),
+/// then reads it back. Covers and other tags in the file are kept.
+fn write_one(path: &str, edit: &TagEdit) -> Result<Song, String> {
+    use lofty::config::WriteOptions;
+    use lofty::tag::items::Timestamp;
+    use lofty::tag::Tag;
+    let f = Path::new(path);
+    let mut tagged = lofty::read_from_path(f).map_err(|e| e.to_string())?;
+    if tagged.primary_tag().is_none() {
+        let kind = tagged.primary_tag_type();
+        tagged.insert_tag(Tag::new(kind));
+    }
+    let tag = tagged.primary_tag_mut().ok_or_else(|| "this kind of file can't hold tags".to_string())?;
+    let clean = |v: &String| v.trim().to_string();
+    if let Some(v) = &edit.title {
+        if v.trim().is_empty() { tag.remove_title() } else { tag.set_title(clean(v)) }
+    }
+    if let Some(v) = &edit.artist {
+        if v.trim().is_empty() { tag.remove_artist() } else { tag.set_artist(clean(v)) }
+    }
+    if let Some(v) = &edit.album {
+        if v.trim().is_empty() { tag.remove_album() } else { tag.set_album(clean(v)) }
+    }
+    if let Some(v) = &edit.genre {
+        if v.trim().is_empty() { tag.remove_genre() } else { tag.set_genre(clean(v)) }
+    }
+    if let Some(v) = &edit.album_artist {
+        if v.trim().is_empty() {
+            tag.remove_key(ItemKey::AlbumArtist);
+        } else {
+            tag.insert_text(ItemKey::AlbumArtist, clean(v));
+        }
+    }
+    if let Some(v) = &edit.track {
+        match number(v) {
+            Some(n) => tag.set_track(n),
+            None => tag.remove_track(),
+        }
+    }
+    if let Some(v) = &edit.disc {
+        match number(v) {
+            Some(n) => tag.set_disk(n),
+            None => tag.remove_disk(),
+        }
+    }
+    if let Some(v) = &edit.year {
+        match number(v).filter(|y| (1000..=9999).contains(y)) {
+            Some(y) => tag.set_date(Timestamp { year: y as u16, ..Default::default() }),
+            None => tag.remove_date(),
+        }
+    }
+    tagged.save_to_path(f, WriteOptions::default()).map_err(|e| e.to_string())?;
+    let (size, modified) = meta(f);
+    Ok(read(f, size, modified))
+}
+
+/// Writes [edit] into each file (paths) and updates the remembered tags; one result per file.
+pub fn write_tags(paths: &[String], edit: &TagEdit) -> Vec<Result<Song, String>> {
+    let results: Vec<Result<Song, String>> = paths.iter().map(|p| write_one(p, edit)).collect();
+    let mut cache: Vec<Cached> = crate::store::load::<Vec<Cached>>("local_library.json").unwrap_or_default();
+    for (p, r) in paths.iter().zip(&results) {
+        if let Ok(song) = r {
+            let (size, modified) = meta(Path::new(p));
+            match cache.iter_mut().find(|c| c.path == *p) {
+                Some(c) => {
+                    c.song = song.clone();
+                    c.size = size;
+                    c.modified = modified;
+                }
+                None => cache.push(Cached { path: p.clone(), size, modified, song: song.clone() }),
+            }
+        }
+    }
+    crate::store::save(&cache, "local_library.json");
+    results
+}
+
 /// Java's String.hashCode (over UTF-16), so album ids match the ones the Kotlin app saved.
 pub fn java_hash(s: &str) -> i32 {
     s.encode_utf16().fold(0i32, |h, c| h.wrapping_mul(31).wrapping_add(c as i32))
@@ -221,6 +322,59 @@ pub fn artwork(path: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tag_numbers() {
+        assert_eq!(super::number("3"), Some(3));
+        assert_eq!(super::number(" 3/12 "), Some(3));
+        assert_eq!(super::number(""), None);
+        assert_eq!(super::number("x"), None);
+    }
+
+    /// Writes tags into a real (silent) WAV file and reads them back.
+    #[test]
+    fn writes_and_reads_back() {
+        let dir = std::env::temp_dir().join(format!("lp-tags-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("song.wav");
+        // 1 s of 8-bit mono silence at 8 kHz.
+        let data = vec![128u8; 8000];
+        let mut wav = Vec::new();
+        wav.extend(b"RIFF");
+        wav.extend(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(&16u32.to_le_bytes());
+        wav.extend(&1u16.to_le_bytes());
+        wav.extend(&1u16.to_le_bytes());
+        wav.extend(&8000u32.to_le_bytes());
+        wav.extend(&8000u32.to_le_bytes());
+        wav.extend(&1u16.to_le_bytes());
+        wav.extend(&8u16.to_le_bytes());
+        wav.extend(b"data");
+        wav.extend(&(data.len() as u32).to_le_bytes());
+        wav.extend(&data);
+        std::fs::write(&f, wav).unwrap();
+        let path = f.to_string_lossy().to_string();
+        let edit = super::TagEdit {
+            title: Some("New Title".into()),
+            artist: Some("Someone".into()),
+            album: Some("An Album".into()),
+            track: Some("4".into()),
+            year: Some("2004".into()),
+            ..Default::default()
+        };
+        let song = super::write_one(&path, &edit).unwrap();
+        assert_eq!(song.title, "New Title");
+        assert_eq!(song.artist, "Someone");
+        assert_eq!(song.album, "An Album");
+        assert_eq!(song.track, 4);
+        assert_eq!(song.year, 2004);
+        // An empty field removes the tag; the others stay.
+        let song = super::write_one(&path, &super::TagEdit { track: Some(String::new()), ..Default::default() }).unwrap();
+        assert_eq!(song.track, 0);
+        assert_eq!(song.title, "New Title");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn java_hash_matches() {
         assert_eq!(super::java_hash("hello"), 99162322);

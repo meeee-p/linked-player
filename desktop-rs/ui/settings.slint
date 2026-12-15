@@ -208,6 +208,25 @@ export component SettingsPage inherits Page {
                 checked: Settings.love-favorites;
                 toggled(on) => { Settings.change-love-favorites(on); }
             }
+            if Settings.lastfm-configured && Settings.lastfm-user != "": Text { text: "Scrobble after playing"; color: Theme.fg; }
+            if Settings.lastfm-configured && Settings.lastfm-user != "": ChipRow {
+                options: Settings.scrobble-percents;
+                current: Settings.scrobble-percent;
+                picked(id) => { Settings.change-scrobble("percent", id); }
+            }
+            if Settings.lastfm-configured && Settings.lastfm-user != "": Text { text: "…or after"; color: Theme.fg; }
+            if Settings.lastfm-configured && Settings.lastfm-user != "": ChipRow {
+                options: Settings.scrobble-minutes;
+                current: Settings.scrobble-minute;
+                picked(id) => { Settings.change-scrobble("minutes", id); }
+            }
+            if Settings.lastfm-configured && Settings.lastfm-user != "": Text { text: "Skip songs this short or shorter"; color: Theme.fg; }
+            if Settings.lastfm-configured && Settings.lastfm-user != "": ChipRow {
+                options: Settings.scrobble-shortest;
+                current: Settings.scrobble-short;
+                picked(id) => { Settings.change-scrobble("shortest", id); }
+            }
+            if Settings.lastfm-configured && Settings.lastfm-user != "": Note { text: Settings.scrobble-note; font-size: 12px; }
             if Settings.lastfm-configured && Settings.lastfm-user != "": HorizontalLayout {
                 alignment: start;
                 TextButton { text: "Sign Out"; clicked => { Settings.lastfm-sign-out(); } }

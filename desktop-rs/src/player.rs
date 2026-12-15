@@ -8,7 +8,7 @@
 
 use crate::app::{self, FAVORITES};
 use crate::core::linked;
-use crate::core::shuffle::counts_as_play;
+use crate::core::shuffle::{counts_as_play, counts_as_scrobble};
 use crate::debug_log;
 use crate::model::*;
 use crate::mpv::{self, Event, Mpv};
@@ -110,6 +110,7 @@ pub struct Player {
     played_seconds: f64,
     last_tick: f64,
     counted: bool,
+    scrobbled: bool,
     in_history: bool,
     now_playing_sent: bool,
     tried_fallback: HashSet<String>,
@@ -185,6 +186,7 @@ impl Player {
             played_seconds: 0.0,
             last_tick: 0.0,
             counted: false,
+            scrobbled: false,
             in_history: false,
             now_playing_sent: false,
             tried_fallback: HashSet::new(),
@@ -348,6 +350,7 @@ impl Player {
         self.played_seconds = 0.0;
         self.last_tick = 0.0;
         self.counted = false;
+        self.scrobbled = false;
         self.in_history = false;
         self.now_playing_sent = false;
         self.position = 0.0;
@@ -677,6 +680,16 @@ pub fn jump_to_up_next(offset: usize) {
         let target = p.index + 1 + offset;
         if target < p.queue.len() {
             p.index = target;
+            p.load(true, None);
+        }
+    });
+}
+
+/// Plays the queue's song at [i] (Now Playing's linked group strip).
+pub fn jump_to_index(i: usize) {
+    with_mut(|p| {
+        if i < p.queue.len() && i != p.index {
+            p.index = i;
             p.load(true, None);
         }
     });
@@ -1100,7 +1113,8 @@ fn ended_entry(entry: i64, reason: i32) {
 fn tick() {
     enum After {
         Nothing,
-        Count(SongRef, i64, f64),
+        /// A play to count and/or send to Last.fm.
+        Count { song: SongRef, at: i64, length: f64, count: bool, scrobble: bool },
     }
     let mut history: Option<SongRef> = None;
     let mut now_playing: Option<SongRef> = None;
@@ -1147,9 +1161,14 @@ fn tick() {
             p.save();
         }
         let length = if p.duration > 0.0 { p.duration } else { s.duration };
-        if !p.counted && counts_as_play((p.played_seconds * 1000.0) as i64, (length * 1000.0) as i64) {
-            p.counted = true;
-            return After::Count(s, p.started_at, length);
+        let (played_ms, length_ms) = ((p.played_seconds * 1000.0) as i64, (length * 1000.0) as i64);
+        let count = !p.counted && counts_as_play(played_ms, length_ms);
+        let (percent, minutes, shortest) = scrobble_rule();
+        let scrobble = !p.scrobbled && counts_as_scrobble(played_ms, length_ms, percent, minutes, shortest);
+        if count || scrobble {
+            p.counted |= count;
+            p.scrobbled |= scrobble;
+            return After::Count { song: s, at: p.started_at, length, count, scrobble };
         }
         After::Nothing
     });
@@ -1159,10 +1178,19 @@ fn tick() {
     if let Some(s) = now_playing {
         crate::lastfm::now_playing(&s);
     }
-    if let After::Count(s, at, length) = after {
-        app::with_mut(|a| a.record_play(&s, at, length));
-        crate::lastfm::scrobble(&s, at, length);
+    if let After::Count { song, at, length, count, scrobble } = after {
+        if count {
+            app::with_mut(|a| a.record_play(&song, at, length));
+        }
+        if scrobble {
+            crate::lastfm::scrobble(&song, at, length);
+        }
     }
+}
+
+/// Settings → Last.fm: when a song is scrobbled (percent of the song, minutes, shortest song in seconds).
+pub fn scrobble_rule() -> (i64, i64, i64) {
+    (prefs::long("scrobblePercent", 50), prefs::long("scrobbleMinutes", 4), prefs::long("scrobbleMinLength", 30))
 }
 
 // ---------------- Resume where you left off ----------------

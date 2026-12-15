@@ -26,6 +26,10 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Bring Windows 2.2.0's new bits to the phones?** The "N songs can't be found" list (with
       Remove/Replace), a search box in playlists, and Now Playing's cover/title/artist going to the
       album or artist are Windows only for now. Add them to Android and the iPhone too?
+- [ ] **Scrobble timing and the Apple-style playlist page on the phones?** Windows 2.3.0 lets you
+      choose when a song is scrobbled (% of the song, minutes, shortest song) and shows playlists
+      in columns with artist/album links, plus the linked group strip in Now Playing. Add any of
+      these to Android and the iPhone?
 - [ ] **Rename the Rust Windows app?** The Kotlin Windows app is no longer built (Dec 2026), so the
       Rust one is now the Windows app, but it still installs as "Linked Player (Rust preview)".
       Should it become plain "Linked Player" (an installer that also removes the old Kotlin app)?
@@ -114,7 +118,7 @@ Ideas that fit how you use the app. Say which ones you want.
 ## Windows app (`desktop-rs/`, the Rust one)
 - [ ] **Windows media overlay (SMTC)** and taskbar play/pause/next buttons. The media keys already
       work, but you said you don't need them.
-- [ ] **Tag editor**, Missing Info and Suggest Info, and changing artwork.
+- [ ] Missing Info and Suggest Info, and changing artwork (the tag editor came in 2.3.0).
 - [ ] **Backups to a file.** Server sync covers most of what a backup would.
 - [ ] **Import play counts from Last.fm**, and sync loved tracks to favorites (scrobbling and
       loving already work).

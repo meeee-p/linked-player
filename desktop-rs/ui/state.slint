@@ -2,6 +2,13 @@
 // read and call this one global, so Rust never needs to reach into a component.
 import { Item, Tile, MenuEntry } from "widgets.slint";
 
+/// A text field in a dialog (the tag editor).
+export struct Field {
+    label: string,
+    value: string,
+    hint: string,
+}
+
 /// A button or chip whose look comes from Rust: Play/Shuffle extras, sort chips, filters.
 export struct Action {
     id: string,
@@ -189,6 +196,17 @@ export global Ui {
     callback open-album();
     /// Now Playing's cover ("album"), title ("song") or artist ("artist") was clicked.
     callback np-go(string);
+    // Now Playing's details: the playlist it plays from, this song's plays, its linked group
+    // (label = title, icon = its place in the queue or -1).
+    in property <string> np-from;
+    in property <string> np-plays;
+    in property <[MenuEntry]> np-group;
+    in property <int> np-group-at: -1;
+    in property <color> np-group-color;
+    callback np-group-jump(int);
+    // Playlist pages show Song / Artist / Album columns; a click on an artist or album opens it.
+    in property <bool> page-columns;
+    callback row-go(int, string);
     callback toggle-upnext();
     callback quality-details();
     callback open-now-playing();
@@ -220,6 +238,11 @@ export global Ui {
     in property <length> menu-y;
     in property <[MenuEntry]> menu-entries;
     callback menu-picked(int);
+    // The submenu beside item [submenu-of] (-1 = none).
+    in property <[MenuEntry]> submenu-entries;
+    in property <int> submenu-of: -1;
+    callback submenu-picked(int);
+    callback menu-hover(int);
 
     // ----- Dialogs -----
     /// "" none, name, confirm, list, text, edit-playlist, color, eq-import
@@ -255,6 +278,9 @@ export global Ui {
     callback dialog-row-button(int, string);
     callback dialog-search(string);
     callback dialog-action(string);
+    // The tag editor's fields; typing in one calls dialog-field(index, text).
+    in property <[Field]> dialog-fields;
+    callback dialog-field(int, string);
     callback dialog-swatch(int);
     callback dialog-hex(string);
 
@@ -363,6 +389,15 @@ export global Settings {
     callback lastfm-sign-in();
     callback lastfm-sign-out();
     callback change-love-favorites(bool);
+    // When songs are scrobbled: share of the song, or minutes, and the shortest song.
+    in property <[Choice]> scrobble-percents;
+    in property <[Choice]> scrobble-minutes;
+    in property <[Choice]> scrobble-shortest;
+    in property <string> scrobble-percent;
+    in property <string> scrobble-minute;
+    in property <string> scrobble-short;
+    in property <string> scrobble-note;
+    callback change-scrobble(string, string);
     // Downloads
     in property <string> download-folder;
     in property <[Choice]> qualities;

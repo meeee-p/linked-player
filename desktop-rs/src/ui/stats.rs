@@ -56,6 +56,8 @@ struct State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State { selected: -1, ..Default::default() });
+    /// Whether this run already brought the Last.fm history in by itself (once is enough).
+    static AUTO_IMPORT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
@@ -480,6 +482,13 @@ fn habits(list: Vec<(String, &str, String)>) {
 
 /// The rows of the Stats page or one of its detail pages.
 pub fn page(route: &Route) -> Page {
+    // Signed in but no Last.fm history here yet: bring it in once (from the server when another
+    // device already imported it, else from Last.fm), so Everything has something to show.
+    let (signed, count, busy) = lastfm::with(|l| (l.signed_in(), l.history_count, l.history_busy));
+    if signed && count == 0 && !busy && !AUTO_IMPORT.with(|t| t.replace(true)) {
+        crate::debug_log::info("lastfm", "No Last.fm history on this PC yet: bringing it in for Stats");
+        lastfm::update_history();
+    }
     let everything = with(|s| s.everything) && lastfm::with(|l| l.signed_in());
     if !lastfm::with(|l| l.signed_in()) {
         with(|s| s.everything = false);
@@ -502,6 +511,16 @@ fn loading(title: &str, segments: bool) -> Page {
 
 fn main_page(everything: bool) -> Page {
     let title = "Listening Stats";
+    // Everything without a Last.fm history would only repeat Linked Player's numbers.
+    let (count, busy, status) = lastfm::with(|l| (l.history_count, l.history_busy, l.history_status.clone()));
+    if everything && count == 0 {
+        let text = if busy {
+            format!("Bringing in your Last.fm history… {}", status.unwrap_or_default())
+        } else {
+            "Your Last.fm history isn't on this PC yet. Import it below to see all your listening here.".to_string()
+        };
+        return Page { rows: vec![header(title, true), note(&text), Row::Stats { kind: kind::LASTFM, title: String::new(), expanded: false }], ..Default::default() };
+    }
     let Some(data) = data() else { return loading(title, true) };
     let period = with(|s| s.period);
     let key = format!("main|{everything}|{period}|{}", data.plays.len());
