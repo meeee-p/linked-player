@@ -68,10 +68,14 @@ struct PlaylistDetailView: View {
     @State private var selection = Set<String>()
     @State private var editingInfo = false
     @State private var addingMusic = false
+    @State private var showMissing = false
+    @State private var query = ""
 
     var body: some View {
         if let p = model.playlist(playlistId) {
             let songs = model.songs(p.songIds)
+            // The search box: only matching songs show (title, artist or album); dragging is off meanwhile.
+            let shown = query.isEmpty ? songs : songs.filter { $0.matches(query) }
             List(selection: $selection) {
                 VStack(spacing: 10) {
                     PlaylistArtView(playlist: p, size: 230).shadow(radius: 12, y: 6)
@@ -85,20 +89,30 @@ struct PlaylistDetailView: View {
                 .frame(maxWidth: .infinity)
                 .listRowSeparator(.hidden)
                 .selectionDisabled()
-                ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
-                    SongRow(song: song, playlistId: p.id) { player.play(songs, startAt: i, playlistId: p.id) }
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, song in
+                    SongRow(song: song, playlistId: p.id) { player.play(songs, startAt: songs.firstIndex(of: song) ?? i, playlistId: p.id) }
                         .tag(song.id)
                         // One drag handle per linked group, on its first song: the group moves as one.
-                        .moveDisabled(!LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0, playlistId: p.id)?.id })
+                        .moveDisabled(!query.isEmpty || !LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0, playlistId: p.id)?.id })
                 }
-                .onMove { from, to in model.movePlaylistSongs(p.id, from: from, to: to) }
-                .onDelete { offsets in model.removeFromPlaylist(p.id, Set(offsets.map { songs[$0].id })) }
-                if !editing {
+                .onMove { from, to in if query.isEmpty { model.movePlaylistSongs(p.id, from: from, to: to) } }
+                .onDelete { offsets in model.removeFromPlaylist(p.id, Set(offsets.map { shown[$0].id })) }
+                if !query.isEmpty && shown.isEmpty {
+                    Text("No songs match \"\(query)\"").foregroundStyle(.secondary).selectionDisabled()
+                }
+                if !editing && query.isEmpty {
                     Button { addingMusic = true } label: { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(model.accent.color) }
                         .selectionDisabled()
                     let missing = Set(p.songIds).count - songs.count
-                    Text(lengthText(songs) + (missing > 0 ? "\n\(songCount(missing)) can't be found: not on this iPhone or your server any more" : ""))
-                        .font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden).selectionDisabled()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(lengthText(songs)).font(.footnote).foregroundStyle(.secondary)
+                        // Tap to see what they were, and remove or replace them.
+                        if missing > 0 {
+                            Button("\(songCount(missing)) can't be found ›") { showMissing = true }
+                                .font(.footnote).foregroundStyle(model.accent.color).buttonStyle(.borderless)
+                        }
+                    }
+                    .listRowSeparator(.hidden).selectionDisabled()
                 }
             }
             .listStyle(.plain)
@@ -130,6 +144,8 @@ struct PlaylistDetailView: View {
             }
             .sheet(isPresented: $editingInfo) { PlaylistEditSheet(playlist: p) }
             .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: p.id) }
+            .sheet(isPresented: $showMissing) { MissingSongsView(playlistId: p.id) }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search this playlist")
         } else {
             ContentUnavailableView("Playlist not found", systemImage: "music.note.list")
         }
@@ -323,5 +339,13 @@ struct AddMusicSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+}
+
+extension Song {
+    /// A playlist's search box: every typed word is in the title, artist or album (any case).
+    func matches(_ query: String) -> Bool {
+        let text = "\(title) \(artist) \(album)".lowercased()
+        return query.lowercased().split(separator: " ").allSatisfy { text.contains($0) }
     }
 }

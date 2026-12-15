@@ -521,6 +521,17 @@ internal fun NowPlayingScreen(
                         .background(Color.White.copy(alpha = 0.4f))
                 )
             }
+            // Where the music plays from (a playlist), like the Windows app.
+            val fromName = remember(ui.mediaId, vm.playlists) {
+                QueueShuffle.playlistId?.let { id -> vm.playlists.firstOrNull { it.id == id }?.name }
+            }
+            if (fromName != null && !showQueue) {
+                Text(
+                    "Playing from $fromName", color = dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                )
+            }
             Box(
                 Modifier.weight(1f).fillMaxWidth().graphicsLayer {
                     translationY = pullUp.value
@@ -623,6 +634,15 @@ internal fun NowPlayingScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 audioInfo?.let { info -> QualityBadge(info, Modifier.weight(1f, fill = false)) { showQualityInfo = true } }
+                // How many times you've played it (the usual play rule).
+                if (playingSong != null) {
+                    val n = vm.playCount(playingSong)
+                    Text(
+                        when (n) { 0 -> "First play"; 1 -> "Played once"; else -> "Played $n times" },
+                        color = dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
                 if (playingSong != null && vm.hasStreaming) {
                     val saved = if (streaming) savedFraction ?: 0f else null
                     SourceBadge(playingSource ?: playingSong.source(), saved, Modifier.fillMaxHeight()) { source ->
@@ -659,9 +679,10 @@ internal fun NowPlayingScreen(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     controller?.let { if (it.isPlaying) it.pause() else it.play() }
                 },
-                modifier = Modifier.size(84.dp)
+                modifier = Modifier.size(64.dp)
             ) {
-                PlayPauseIcon(ui.playing, white, 68.dp)
+                // The same size as previous and next (the owner's choice on every app).
+                PlayPauseIcon(ui.playing, white, 48.dp)
             }
             IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); controller?.seekToNext() }, modifier = Modifier.size(64.dp)) {
                 Icon(Icons.Filled.FastForward, contentDescription = "Next", tint = white, modifier = Modifier.size(44.dp))
@@ -696,6 +717,7 @@ internal fun NowPlayingScreen(
             )
             Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = dim.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
         }
+        LinkedGroupStrip(ui, controller, vm)
 
         val loopStart = ABLoop.startMs
         if (ABLoop.mediaId == ui.mediaId?.toString() && loopStart != null) {
@@ -752,6 +774,51 @@ internal fun NowPlayingScreen(
     if (showCast) CastDialog { showCast = false }
     val info = audioInfo
     if (showQualityInfo && info != null) QualityDialog(info) { showQualityInfo = false }
+}
+
+// ---------------- Linked group strip ----------------
+
+/**
+ * A linked song's group under the volume: one box per song, the playing one lit in the group's
+ * color; tap another to play it (when it's in the queue near this one). Same as the Windows app.
+ */
+@Composable
+private fun LinkedGroupStrip(ui: PlayerUi, controller: MediaController?, vm: AppViewModel) {
+    val id = ui.mediaId ?: return
+    val playlist = QueueShuffle.playlistId?.let { pid -> vm.playlists.firstOrNull { it.id == pid } }
+    val found = remember(id, vm.groups, playlist, vm.groupArtColors, vm.artColorsEnabled) {
+        val canonical = Dedup.canonical(id)
+        playlist?.groups?.withIndex()?.firstOrNull { (_, g) -> id in g.songIds || canonical in g.songIds }?.let { (i, g) -> g to groupColor(vm, vm.groups.size + i, g) }
+            ?: vm.groups.withIndex().firstOrNull { (_, g) -> id in g.songIds || canonical in g.songIds }?.let { (i, g) -> g to groupColor(vm, i, g) }
+    } ?: return
+    val (group, color) = found
+    if (group.songIds.size < 2) return
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (songId in group.songIds) {
+            val playing = songId == id || songId == Dedup.canonical(id)
+            val title = vm.songById(songId)?.title ?: "Missing song"
+            Box(
+                Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp))
+                    .background(if (playing) color.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.09f))
+                    .clickable(enabled = !playing) {
+                        val c = controller ?: return@clickable
+                        // The group's songs sit next to the playing one in the queue.
+                        val here = c.currentMediaItemIndex
+                        val near = (maxOf(0, here - group.songIds.size)..minOf(c.mediaItemCount - 1, here + group.songIds.size))
+                            .firstOrNull { c.getMediaItemAt(it).mediaId.toLongOrNull()?.let { m -> m == songId || Dedup.canonical(m) == songId } == true }
+                        if (near != null) c.seekTo(near, 0) else vm.showSnack("That song isn't in the queue")
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    title, color = if (playing) Color.White else Color.White.copy(alpha = 0.7f), fontSize = 12.sp,
+                    fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 // ---------------- Quality badge ----------------

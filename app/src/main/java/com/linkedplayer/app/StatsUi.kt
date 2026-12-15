@@ -129,6 +129,11 @@ internal fun StatsScreen(vm: AppViewModel, controller: MediaController?, reselec
             StatsPlays(plays, StatsEngine.streaks(plays), StatsEngine.yearAgo(plays))
         }
     }
+    LaunchedEffect(signedIn) {
+        // Signed in but no Last.fm history on this phone yet: bring it in by itself (once per run;
+        // from the server when another device already imported it), so Everything has something.
+        if (signedIn) vm.lastFm.importIfMissing()
+    }
     LaunchedEffect(source) {
         // Keep the history fresh: new scrobbles come in when this view opens (at most once an hour).
         if (everything && vm.lastFm.historyCount > 0 && System.currentTimeMillis() - vm.lastFm.historyUpdated > 60 * 60_000L) vm.lastFm.updateHistory()
@@ -207,7 +212,16 @@ private fun StatsHome(
             }
         }
         val st = summary
+        val lf = vm.lastFm
         when {
+            // Everything without the Last.fm history would only repeat Linked Player's numbers.
+            everything && lf.historyCount == 0 -> item {
+                Text(
+                    if (lf.historyBusy) "Bringing in your Last.fm history… ${lf.historyStatus.orEmpty()}"
+                    else "Your Last.fm history isn't on this phone yet. Import it below to see all your listening here.",
+                    color = Secondary, fontSize = 15.sp, modifier = Modifier.padding(20.dp)
+                )
+            }
             data == null || st == null -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) } }
             st.plays == 0 -> item {
                 Text(

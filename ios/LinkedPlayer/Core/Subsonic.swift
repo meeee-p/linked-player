@@ -236,6 +236,13 @@ enum Subsonic {
         return (((root["similarSongs"] as? [String: Any])?["song"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }
     }
 
+    /// A song's title, artist and album, if the server still knows the id.
+    static func songName(_ c: ServerConfig, id: String) async -> (String, String, String)? {
+        guard let root = try? await call(c, "getSong", ["id": id]), let song = root["song"] as? [String: Any],
+              let title = song["title"] as? String, !title.isEmpty else { return nil }
+        return (title, song["artist"] as? String ?? "", song["album"] as? String ?? "")
+    }
+
     // MARK: Hidden playlists (sync data, shared Last.fm history)
 
     /// This user's playlists whose names start with [prefix]: name → id.

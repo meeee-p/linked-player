@@ -23,13 +23,6 @@ Answer any of these whenever you like; nothing below is blocked on them except t
       `music_tags.py` next to `check_music_names.py`.
 - [ ] **Set up the nightly Navidrome backup** (SERVER_SETUP.md → "Backing up Navidrome"): a week of
       daily copies of `navidrome.db`, and a phone warning when a disk is nearly full.
-- [ ] **Bring Windows 2.2.0's new bits to the phones?** The "N songs can't be found" list (with
-      Remove/Replace), a search box in playlists, and Now Playing's cover/title/artist going to the
-      album or artist are Windows only for now. Add them to Android and the iPhone too?
-- [ ] **Scrobble timing and the Apple-style playlist page on the phones?** Windows 2.3.0 lets you
-      choose when a song is scrobbled (% of the song, minutes, shortest song) and shows playlists
-      in columns with artist/album links, plus the linked group strip in Now Playing. Add any of
-      these to Android and the iPhone?
 - [ ] **Rename the Rust Windows app?** The Kotlin Windows app is no longer built (Dec 2026), so the
       Rust one is now the Windows app, but it still installs as "Linked Player (Rust preview)".
       Should it become plain "Linked Player" (an installer that also removes the old Kotlin app)?

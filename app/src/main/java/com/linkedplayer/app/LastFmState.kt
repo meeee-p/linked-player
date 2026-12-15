@@ -33,6 +33,21 @@ class LastFmState(private val vm: AppViewModel) {
     var loveOnLastFm by mutableStateOf(settings.getBoolean("loveOnLastFm", true))
         private set
 
+    // When a song is scrobbled (Settings → Last.fm); the player reads the same prefs (ScrobbleTiming).
+    var scrobblePercent by mutableIntStateOf(ScrobbleTiming.percent(app))
+        private set
+    var scrobbleMinutes by mutableIntStateOf(ScrobbleTiming.minutes(app))
+        private set
+    var scrobbleShortest by mutableIntStateOf(ScrobbleTiming.shortest(app))
+        private set
+
+    fun changeScrobbleTiming(percent: Int = scrobblePercent, minutes: Int = scrobbleMinutes, shortest: Int = scrobbleShortest) {
+        scrobblePercent = percent
+        scrobbleMinutes = minutes
+        scrobbleShortest = shortest
+        ScrobbleTiming.save(app, percent, minutes, shortest)
+    }
+
     // ---- Last.fm listening history, for combined Listening Stats (see ScrobbleHistory) ----
 
     var historyBusy by mutableStateOf(false)
@@ -55,6 +70,16 @@ class LastFmState(private val vm: AppViewModel) {
     fun refreshIfDue() {
         if (!client.isLoggedIn || historyCount == 0) return
         if (System.currentTimeMillis() - historyUpdated < 24 * 60 * 60_000L) return
+        updateHistory()
+    }
+
+    private var autoImportTried = false
+
+    /** Stats opened while signed in with no history here: import it once per run. */
+    fun importIfMissing() {
+        if (autoImportTried || !client.isLoggedIn || historyCount > 0 || historyBusy) return
+        autoImportTried = true
+        com.linkedplayer.shared.DebugLog.info("lastfm", "No Last.fm history on this phone yet: bringing it in for Stats")
         updateHistory()
     }
 

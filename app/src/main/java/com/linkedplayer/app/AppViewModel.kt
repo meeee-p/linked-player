@@ -810,6 +810,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
+    /** Puts [newId] where [oldId] was in a playlist (a song that can't be found, swapped for the library's copy). */
+    fun replaceInPlaylist(playlistId: String, oldId: Long, newId: Long) {
+        val before = playlists
+        com.linkedplayer.shared.DebugLog.info("library", "Replaced a missing song in playlist \"${before.firstOrNull { it.id == playlistId }?.name}\"")
+        showSnack("Replaced", "Undo") { updatePlaylists(before) }
+        updatePlaylists(playlists.map { p ->
+            if (p.id != playlistId) p else p.copy(
+                songIds = p.songIds.map { if (it == oldId) newId else it }.distinct(),
+                groups = p.groups.map { g -> g.copy(songIds = g.songIds.map { if (it == oldId) newId else it }) },
+            )
+        })
+    }
+
     private fun updatePlaylists(newPlaylists: List<Playlist>) {
         playlists = newPlaylists
         store.savePlaylists(newPlaylists)

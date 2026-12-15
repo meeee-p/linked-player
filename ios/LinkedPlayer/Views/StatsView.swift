@@ -144,7 +144,14 @@ struct StatsView: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
 
-            if let st = summary, data.ready {
+            if data.source == .everything && lastfm.historyCount == 0 {
+                // Everything without the Last.fm history would only repeat Linked Player's numbers.
+                Section {
+                    Text(lastfm.historyBusy ? "Bringing in your Last.fm history… \(lastfm.historyStatus ?? "")"
+                         : "Your Last.fm history isn't on this iPhone yet. Import it below to see all your listening here.")
+                        .foregroundStyle(.secondary)
+                }
+            } else if let st = summary, data.ready {
                 if st.count == 0 {
                     Section {
                         Text(data.source == .app ? "No plays counted yet. A song counts once you've played half of it (or 4 minutes)." : "No plays in this period.")
@@ -224,6 +231,16 @@ struct StatsView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Listening Stats")
+        .task(id: lastfm.isSignedIn) {
+            // Signed in but no Last.fm history on this iPhone yet: bring it in by itself, once per
+            // run (from the server when another device already imported it).
+            if lastfm.isSignedIn && lastfm.historyCount == 0 && !lastfm.historyBusy && !LastFmClient.autoImportTried {
+                LastFmClient.autoImportTried = true
+                DebugLog.info("lastfm", "No Last.fm history on this iPhone yet: bringing it in for Stats")
+                await lastfm.updateHistory()
+                if data.source == .everything { await data.loadHistory() }
+            }
+        }
         .task(id: data.source) {
             if data.source == .everything {
                 await data.loadHistory()

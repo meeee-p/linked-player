@@ -60,6 +60,7 @@ final class Player {
     private var playedSeconds: Double = 0
     private var lastTick: Double = 0
     private var counted = false
+    private var scrobbled = false
     private var inHistory = false
     private var nowPlayingSent = false
     private var triedFallback = Set<String>()
@@ -231,6 +232,13 @@ final class Player {
         let target = index + 1 + offset
         guard queue.indices.contains(target) else { return }
         index = target
+        load(play: true)
+    }
+
+    /// Plays the queue's song at [i] (Now Playing's linked group strip).
+    func jump(toIndex i: Int) {
+        guard queue.indices.contains(i), i != index else { return }
+        index = i
         load(play: true)
     }
 
@@ -680,6 +688,7 @@ final class Player {
         playedSeconds = 0
         lastTick = 0
         counted = false
+        scrobbled = false
         inHistory = false
         nowPlayingSent = false
         position = 0
@@ -778,6 +787,10 @@ final class Player {
         if !counted && LinkedShuffleCoreKt.countsAsPlay(playedMs: Int64(playedSeconds * 1000), lengthMs: Int64(duration * 1000)) {
             counted = true
             model.recordPlay(song, startedAt: startedAt, length: duration)
+        }
+        // Scrobbles follow the owner's own rule (Settings → Last.fm); by default the same as a play.
+        if !scrobbled && LastFmClient.shared.scrobbleDue(playedMs: Int64(playedSeconds * 1000), lengthMs: Int64(duration * 1000)) {
+            scrobbled = true
             LastFmClient.shared.scrobble(song, startedAt: startedAt, length: duration)
         }
         // A–B loop

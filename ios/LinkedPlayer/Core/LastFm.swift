@@ -24,6 +24,8 @@ struct Scrobble: Codable, Hashable {
 @MainActor
 final class LastFmClient {
     static let shared = LastFmClient()
+    /// Stats brought the history in by itself this run (once is enough).
+    static var autoImportTried = false
     private static let api = URL(string: "https://ws.audioscrobbler.com/2.0/")!
 
     private let apiKey = (Bundle.main.object(forInfoDictionaryKey: "LastFmApiKey") as? String) ?? ""
@@ -41,6 +43,24 @@ final class LastFmClient {
     var signInURL: URL? = nil
     var loveFavorites: Bool = UserDefaults.standard.object(forKey: "lastfmLove") as? Bool ?? true {
         didSet { defaults.set(loveFavorites, forKey: "lastfmLove") }
+    }
+
+    // When a song is scrobbled (Settings → Last.fm), as on Android and Windows: a share of the song
+    // or a number of minutes (0 = no limit), whichever comes first, and the shortest song scrobbled.
+    // Play counts and Stats keep the usual rule (countsAsPlay).
+    var scrobblePercent: Int = UserDefaults.standard.object(forKey: "scrobblePercent") as? Int ?? 50 {
+        didSet { defaults.set(scrobblePercent, forKey: "scrobblePercent") }
+    }
+    var scrobbleMinutes: Int = UserDefaults.standard.object(forKey: "scrobbleMinutes") as? Int ?? 4 {
+        didSet { defaults.set(scrobbleMinutes, forKey: "scrobbleMinutes") }
+    }
+    var scrobbleShortest: Int = UserDefaults.standard.object(forKey: "scrobbleMinLength") as? Int ?? 30 {
+        didSet { defaults.set(scrobbleShortest, forKey: "scrobbleMinLength") }
+    }
+
+    /** Whether a play has gone on long enough to scrobble, by the rule above. */
+    func scrobbleDue(playedMs: Int64, lengthMs: Int64) -> Bool {
+        LinkedShuffleCoreKt.countsAsScrobble(playedMs: playedMs, lengthMs: lengthMs, percent: Int32(scrobblePercent), minutes: Int32(scrobbleMinutes), minLengthSec: Int32(scrobbleShortest))
     }
 
     private struct Pending: Codable { var artist: String; var track: String; var album: String; var duration: Int; var timestamp: Int64 }

@@ -102,6 +102,14 @@ source pill, buffered progress), Up Next and History, Save Up Next as a playlist
 sleep timer, A–B loop, resume where you left off, streaming qualities per network, hide server
 copies of device songs, Last.fm (scrobbling, now playing, love, combined Listening Stats), accent
 colors and Light/Dark, crash reports, server sync of favorites/playlists/links/plays/History.
+Since Android 2.17 / iPhone 2.16 (from Windows 2.2/2.3): the "N songs can't be found" list with
+Remove/Replace (`MissingSongs.kt` / `MissingSongsView.swift`), a playlist search box, scrobble
+timing (`countsAsScrobble` + `ScrobbleChoices` in :core; prefs `scrobblePercent`,
+`scrobbleMinutes`, `scrobbleMinLength` on every app), the Last.fm history brought in by itself when
+Stats opens, and Now Playing's "Playing from", play count pill, even-sized transport buttons and
+linked group strip. Windows only: the column layout of playlists (a phone is too narrow) and
+editing tags of PC files (Android edits tags its own way; the iPhone can't write the Music
+library's files).
 
 ## Decisions (owner, November 2026)
 

@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import com.linkedplayer.shared.songCount
+import com.linkedplayer.shared.ScrobbleChoices
 import androidx.compose.foundation.clickable
 import kotlin.concurrent.thread
 import androidx.compose.foundation.layout.*
@@ -143,6 +144,21 @@ private fun LastFmPage(vm: AppViewModel) {
                 }
             }
         }
+        if (vm.lastFm.user != null) {
+            SectionHeader("When to scrobble")
+            SettingsCard {
+                val lf = vm.lastFm
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("After playing", fontSize = 15.sp)
+                    ChoiceButtons(ScrobbleChoices.PERCENTS, lf.scrobblePercent, { "$it%" }) { lf.changeScrobbleTiming(percent = it) }
+                    Text("…or after", fontSize = 15.sp)
+                    ChoiceButtons(ScrobbleChoices.MINUTES, lf.scrobbleMinutes, { if (it == 0) "No limit" else "$it min" }) { lf.changeScrobbleTiming(minutes = it) }
+                    Text("Skip songs this short or shorter", fontSize = 15.sp)
+                    ChoiceButtons(ScrobbleChoices.SHORTEST_SEC, lf.scrobbleShortest, { if (it % 60 == 0) "${it / 60} min" else "$it s" }) { lf.changeScrobbleTiming(shortest = it) }
+                    Text(ScrobbleChoices.describe(lf.scrobblePercent, lf.scrobbleMinutes, lf.scrobbleShortest), fontSize = 13.sp, color = Secondary)
+                }
+            }
+        }
         SectionHeader("Favorites")
         SettingsCard {
             SwitchRow(
@@ -155,6 +171,19 @@ private fun LastFmPage(vm: AppViewModel) {
             "Your whole Last.fm history can be brought into the Stats tab, next to your plays in Linked Player.",
             fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp)
         )
+    }
+}
+
+/** One choice out of a few, as a segmented row (Settings → Last.fm's scrobble timing). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChoiceButtons(choices: List<Int>, current: Int, label: (Int) -> String, onPick: (Int) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        choices.forEachIndexed { i, c ->
+            SegmentedButton(selected = current == c, onClick = { onPick(c) }, shape = SegmentedButtonDefaults.itemShape(i, choices.size)) {
+                Text(label(c), fontSize = 13.sp, maxLines = 1)
+            }
+        }
     }
 }
 

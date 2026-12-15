@@ -29,6 +29,11 @@ struct NowPlayingView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { ui.showNowPlaying = false }
                     .gesture(DragGesture(minimumDistance: 10).onEnded { v in if v.translation.height > 60 { ui.showNowPlaying = false } })
+                // Where the music plays from (a playlist), like the Windows app.
+                if !ui.showUpNext, let from = playingFromName {
+                    Text("Playing from \(from)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                        .padding(.horizontal, 28)
+                }
                 if ui.showUpNext {
                     HStack(spacing: 14) {
                         ArtworkView(song: song, size: 64, corner: 8)
@@ -69,10 +74,11 @@ struct NowPlayingView: View {
                     Spacer()
                     Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 32)) }
                     Spacer()
+                    // The same size as previous and next (the owner's choice on every app).
                     Button { player.toggle() } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 46))
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 34))
                             .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 70, height: 60)
+                            .frame(width: 60, height: 50)
                     }
                     Spacer()
                     Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 32)) }
@@ -87,6 +93,10 @@ struct NowPlayingView: View {
                     Image(systemName: "speaker.wave.3.fill").font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 28)
+
+                LinkedGroupStrip()
+                    .padding(.horizontal, 28)
+                    .padding(.top, 10)
 
                 HStack {
                     Color.clear.frame(width: 44, height: 44)
@@ -132,6 +142,12 @@ struct NowPlayingView: View {
             Text("The playing song and everything after it.")
         }
         .onDisappear { ui.showUpNext = false }
+    }
+
+    private var playingFromName: String? {
+        guard let id = player.playlistId else { return nil }
+        if id == FavoritesPlaylist.id { return "Favorite Songs" }
+        return model.playlist(id)?.name
     }
 
     private func titleBlock(_ song: Song?, big: Bool) -> some View {
@@ -291,6 +307,12 @@ struct ProgressBar: View {
                         QualityBadge(song: playing, quality: player.streamQuality, details: model.deviceAudio[playing.id])
                             .onTapGesture { showQuality = true }
                         SourcePill(source: player.source)
+                        // How many times you've played it (the usual play rule).
+                        let n = model.playCount(song)
+                        Text(n == 0 ? "First play" : n == 1 ? "Played once" : "Played \(n) times")
+                            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(.white.opacity(0.1)))
                     }
                 }
             }
@@ -702,3 +724,38 @@ struct AirPlayButton: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
+
+/// A linked song's group under the volume: one box per song, the playing one lit in the group's
+/// color; tap another to play it (when it's in the queue near this one). Same as the Windows app.
+struct LinkedGroupStrip: View {
+    @Environment(Player.self) private var player
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let song = player.current, let group = model.group(of: song.id, playlistId: player.playlistId), group.songIds.count > 1 {
+            let color = groupColor(group, model)
+            HStack(spacing: 4) {
+                ForEach(group.songIds, id: \.self) { id in
+                    let playing = id == song.id || model.song(id)?.id == song.id
+                    Button {
+                        // The group's songs sit next to the playing one in the queue.
+                        let lo = max(0, player.index - group.songIds.count)
+                        let hi = min(player.queue.count - 1, player.index + group.songIds.count)
+                        if lo <= hi, let i = (lo...hi).first(where: { player.queue[$0].id == id || model.song(id)?.id == player.queue[$0].id }) {
+                            player.jump(toIndex: i)
+                        }
+                    } label: {
+                        Text(model.song(id)?.title ?? "Missing song")
+                            .font(.caption.weight(playing ? .semibold : .regular)).lineLimit(1)
+                            .foregroundStyle(playing ? .white : .white.opacity(0.7))
+                            .padding(.horizontal, 6)
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(playing ? color.opacity(0.85) : .white.opacity(0.09)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(playing)
+                }
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.16 · iPhone 2.15 · Windows (Rust) 2.3.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.17 · iPhone 2.16 · Windows (Rust) 2.3.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
@@ -143,6 +143,15 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 2.16
+- [ ] A playlist with songs that can't be found: tap **"N songs can't be found ›"** at the bottom. The list shows what each was (its name from your server or your Last.fm history) with **Remove**, **Replace** (when your library has a song by that name, e.g. a retagged file) and **Remove All**.
+- [ ] Search inside a playlist: pull down for the search box; only matching songs show (title, artist or album) and dragging is off while it has text.
+- [ ] Settings → Last.fm (signed in) → **When to scrobble**: after 25/50/75/90 % of a song, or after 1/2/4 minutes (or no limit), whichever comes first, and skip songs of 30 s / 1 min / 2 min or less. Play counts in Stats keep the usual rule.
+- [ ] Stats: signed in to Last.fm with no history on this iPhone yet, it's brought in by itself the first time you open Stats (from your server if another device already imported it). Until it's in, Everything says so instead of repeating Linked Player's numbers.
+- [ ] Now Playing: play/pause is the same size as previous/next.
+- [ ] Now Playing shows "Playing from <playlist>" above the cover, and a "Played N times" pill next to the quality badge.
+- [ ] Now Playing with a linked song: its group shows under the volume, one box per song with the playing one lit in the group's color. Tap another to play it.
+
 ### 2.15
 - [ ] Take more than 20 songs out of a playlist at once (select them → Remove from playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).
 - [ ] Play Next / Add to Queue on several selected songs (and swiping a linked song): any linked song brings its whole group, in order. A linked song's menu has **Add Just This Song to Queue**, which adds only that one.
@@ -223,6 +232,15 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.17
+- [ ] A playlist with songs that can't be found: tap **"N songs can't be found ›"** at the bottom. The list shows what each was (its name from your server or your Last.fm history) with **Remove**, **Replace** (when your library has a song by that name, e.g. a retagged file) and **Remove All**.
+- [ ] Search inside a playlist: the search box under Play/Shuffle (playlists of 8 songs or more); only matching songs show (title, artist or album) and dragging is off while it has text.
+- [ ] Settings → Last.fm (signed in) → **When to scrobble**: after 25/50/75/90 % of a song, or after 1/2/4 minutes (or no limit), whichever comes first, and skip songs of 30 s / 1 min / 2 min or less. Play counts in Stats keep the usual rule.
+- [ ] Stats: signed in to Last.fm with no history on this phone yet, it's brought in by itself the first time you open Stats (from your server if another device already imported it). Until it's in, Everything says so instead of repeating Linked Player's numbers.
+- [ ] Now Playing: play/pause is the same size as previous/next.
+- [ ] Now Playing shows "Playing from <playlist>" above the cover, and a "Played N times" pill next to the quality badge.
+- [ ] Now Playing with a linked song: its group shows under the volume, one box per song with the playing one lit in the group's color. Tap another to play it.
 
 ### 2.16
 - [ ] Take more than 20 songs out of a playlist at once (select them → Remove from playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).

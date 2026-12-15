@@ -71,6 +71,39 @@ fun countsAsPlay(playedMs: Long, lengthMs: Long): Boolean =
     lengthMs > 30_000L && playedMs >= minOf(lengthMs / 2, 240_000L)
 
 /**
+ * Whether a song is scrobbled, by the owner's own rule (Settings → Last.fm): played for [percent]
+ * of it or [minutes] (0 = no time limit), whichever comes first, and longer than [minLengthSec].
+ * The defaults (50, 4, 30) are [countsAsPlay]; play counts and Stats always use [countsAsPlay].
+ * Same as the Windows app's `counts_as_scrobble`.
+ */
+fun countsAsScrobble(playedMs: Long, lengthMs: Long, percent: Int, minutes: Int, minLengthSec: Int): Boolean {
+    if (lengthMs <= 0L || lengthMs <= minLengthSec.coerceAtLeast(0) * 1000L) return false
+    val byShare = lengthMs * percent.coerceIn(1, 100) / 100
+    val need = if (minutes > 0) minOf(byShare, minutes * 60_000L) else byShare
+    return playedMs >= need
+}
+
+/** The scrobble rule's choices, as Settings → Last.fm offers them on every app. */
+object ScrobbleChoices {
+    val PERCENTS = listOf(25, 50, 75, 90)
+    /** 0 = no time limit. */
+    val MINUTES = listOf(1, 2, 4, 0)
+    val SHORTEST_SEC = listOf(30, 60, 120)
+    const val DEFAULT_PERCENT = 50
+    const val DEFAULT_MINUTES = 4
+    const val DEFAULT_SHORTEST_SEC = 30
+
+    /** "A song is scrobbled once you've played half of it or 4 minutes, whichever comes first." */
+    fun describe(percent: Int, minutes: Int, shortestSec: Int): String {
+        val share = when (percent) { 50 -> "half of it"; 25 -> "a quarter of it"; 75 -> "three quarters of it"; else -> "$percent% of it" }
+        val time = when (minutes) { 0 -> ""; 1 -> " or 1 minute, whichever comes first"; else -> " or $minutes minutes, whichever comes first" }
+        val short = if (shortestSec % 60 == 0) "${shortestSec / 60} min" else "$shortestSec s"
+        return "A song is scrobbled once you've played $share$time. Songs of $short or less aren't scrobbled. " +
+            "Play counts in Stats keep the usual rule (half a song or 4 minutes)."
+    }
+}
+
+/**
  * [linkedShuffle] for songs named by string ids (the iPhone app: generic Kotlin functions don't
  * reach Swift well). [artists] runs alongside [ids]; returns the ids in play order.
  */

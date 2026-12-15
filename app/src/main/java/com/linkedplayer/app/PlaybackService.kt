@@ -385,8 +385,8 @@ class PlaybackService : MediaLibraryService() {
             io.execute { lastFm.updateNowPlaying(track) }
         }
 
-        // Same rule as a play (Last.fm's): see countsAsPlay.
-        if (!scrobbled && qualifies) {
+        // The owner's scrobble rule (Settings → Last.fm); by default the same as a play.
+        if (!scrobbled && total != C.TIME_UNSET && ScrobbleTiming.counts(this, playedMs, total)) {
             scrobbled = true
             io.execute {
                 lastFm.queueScrobble(track)

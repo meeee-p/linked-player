@@ -384,6 +384,21 @@ struct LastFmView: View {
                     Button("Sign Out", role: .destructive) { lastfm.signOut() }
                 }
                 Section {
+                    Picker("After playing", selection: $lastfm.scrobblePercent) {
+                        ForEach([25, 50, 75, 90], id: \.self) { Text("\($0)%").tag($0) }
+                    }
+                    Picker("…or after", selection: $lastfm.scrobbleMinutes) {
+                        ForEach([1, 2, 4, 0], id: \.self) { Text($0 == 0 ? "No limit" : "\($0) min").tag($0) }
+                    }
+                    Picker("Skip songs this short or shorter", selection: $lastfm.scrobbleShortest) {
+                        ForEach([30, 60, 120], id: \.self) { Text($0 % 60 == 0 ? "\($0 / 60) min" : "\($0) s").tag($0) }
+                    }
+                } header: {
+                    Text("When to scrobble")
+                } footer: {
+                    Text(ScrobbleChoices.shared.describe(percent: Int32(lastfm.scrobblePercent), minutes: Int32(lastfm.scrobbleMinutes), shortestSec: Int32(lastfm.scrobbleShortest)))
+                }
+                Section {
                     Toggle("Love favorites on Last.fm", isOn: $lastfm.loveFavorites)
                 } footer: {
                     Text("Favoriting a song also marks it as loved on your Last.fm profile.")

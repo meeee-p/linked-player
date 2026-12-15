@@ -559,6 +559,20 @@ final class AppModel {
         }
     }
 
+    /// Puts [newId] where [oldId] was in a playlist (a song that can't be found, swapped for the library's copy).
+    func replaceInPlaylist(_ id: String, _ oldId: String, with newId: String) {
+        DebugLog.info("library", "Replaced a missing song in playlist \"\(playlist(id)?.name ?? "?")\"")
+        change { s in
+            guard let i = s.playlists.firstIndex(where: { $0.id == id }) else { return }
+            var seen = Set<String>()
+            s.playlists[i].songIds = s.playlists[i].songIds.map { $0 == oldId ? newId : $0 }.filter { seen.insert($0).inserted }
+            for g in s.playlists[i].groups.indices {
+                s.playlists[i].groups[g].songIds = s.playlists[i].groups[g].songIds.map { $0 == oldId ? newId : $0 }
+            }
+        }
+        showSnack("Replaced")
+    }
+
     /// Linked songs move as one block (the drag handle is on the group's first song).
     func movePlaylistSongs(_ id: String, from: IndexSet, to: Int) {
         guard let p = playlist(id) else { return }

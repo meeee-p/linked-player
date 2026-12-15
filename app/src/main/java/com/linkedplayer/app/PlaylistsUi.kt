@@ -183,8 +183,12 @@ internal fun PlaylistPage(
     var showGroups by remember { mutableStateOf(false) }
     var addingMusic by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var showMissing by remember { mutableStateOf(false) }
+    var query by rememberSaveable(playlist.id) { mutableStateOf("") }
     val selected = remember { mutableStateListOf<Long>() }
     val songs = remember(vm.songs, playlist.songIds) { vm.songsFor(playlist.songIds) }
+    // The search box: only matching songs show (title, artist or album); dragging is off meanwhile.
+    val found = remember(songs, query) { if (query.isBlank()) emptyList() else songs.filter { it.matches(query) } }
     val songIds = remember(songs) { songs.map { it.id } }
     // This playlist's own links win over library-wide ones.
     val groupColors = remember(vm.groups, playlist.groups, vm.groupArtColors, vm.artColorsEnabled) { groupTagsFor(vm, playlist) }
@@ -261,6 +265,27 @@ internal fun PlaylistPage(
                         )
                     }
                     PlayShuffleRow(vm, controller, songs, Modifier.padding(16.dp), playlist = playlist)
+                    if (songs.size >= 8) {
+                        SearchField(query, { query = it }, placeholder = "Search this playlist", modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+                    }
+                }
+            }
+            if (query.isNotBlank()) {
+                if (found.isEmpty()) item {
+                    Text("No songs match \"$query\"", color = Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
+                }
+                items(found, key = { "q" + it.id }) { song ->
+                    SongRow(
+                        song = song,
+                        groupColor = groupColors[song.id]?.color,
+                        onClick = {
+                            controller?.playList(songs, songs.indexOf(song), playlist.groups.map { it.songIds } + LinkedStart.libraryGroups)
+                            QueueShuffle.fromPlaylist(playlist.id)
+                        },
+                        trailing = {
+                            SongMenu(songActions(vm, controller, nav, song, extra = listOf("Remove from playlist" to { vm.removeFromPlaylist(playlist.id, song.id) }), playlist = playlist))
+                        },
+                    )
                 }
             }
             if (songs.isEmpty()) {
@@ -272,7 +297,7 @@ internal fun PlaylistPage(
                     )
                 }
             }
-            items(blocks, key = { songIds[it.first] }) { block ->
+            if (query.isBlank()) items(blocks, key = { songIds[it.first] }) { block ->
                 ReorderableItem(reorderState, key = songIds[block.first]) { dragging ->
                     val lift by animateDpAsState(if (dragging) 10.dp else 0.dp, label = "lift")
                     val scale by androidx.compose.animation.core.animateFloatAsState(if (dragging) 1.02f else 1f, label = "scale")
@@ -336,7 +361,7 @@ internal fun PlaylistPage(
                 }
             }
             // Add Music, like Apple Music.
-            if (selected.isEmpty()) {
+            if (selected.isEmpty() && query.isBlank()) {
                 item(key = "addMusic") { AddMusicRow { addingMusic = true } }
             }
             // Song count and total length at the bottom, like Apple Music.
@@ -350,11 +375,16 @@ internal fun PlaylistPage(
                         1 -> "\n1 linked group"
                         else -> "\n${playlist.groups.size} linked groups"
                     }
-                    val gone = if (missing > 0) "\n${songCount(missing)} can't be found: not on this phone or your server any more" else ""
-                    Text(
-                        playlistLengthText(songs) + links + gone, fontSize = 14.sp, color = Secondary,
-                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 32.dp)
-                    )
+                    Column(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 32.dp)) {
+                        Text(playlistLengthText(songs) + links, fontSize = 14.sp, color = Secondary)
+                        // Tap to see what they were, and remove or replace them.
+                        if (missing > 0) {
+                            Text(
+                                "${songCount(missing)} can't be found ›", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 4.dp).clickable { showMissing = true }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -362,6 +392,7 @@ internal fun PlaylistPage(
 
     if (showGroups) PlaylistGroupsDialog(vm, playlist) { showGroups = false }
     if (editing) EditPlaylistDialog(vm, playlist) { editing = false }
+    if (showMissing) MissingSongsDialog(vm, playlist) { showMissing = false }
     if (addingMusic) AddMusicDialog(vm, playlist) { addingMusic = false }
     if (confirmDelete) {
         AlertDialog(
@@ -527,4 +558,10 @@ private fun PlaylistGroupsDialog(vm: AppViewModel, playlist: Playlist, onDismiss
             onDismiss = { picking = null }
         )
     }
+}
+
+/** A playlist's search box: every typed word is in the title, artist or album (any case). */
+internal fun Song.matches(query: String): Boolean {
+    val text = "$title $artist $album".lowercase()
+    return query.lowercase().split(' ').filter { it.isNotBlank() }.all { it in text }
 }

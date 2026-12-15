@@ -584,6 +584,15 @@ object RemoteLibrary {
         return (knownIds ?: loadKnownIds(context))[songId]
     }
 
+    /** A server song's title, artist and album, if the server still knows the id (blocks). */
+    fun songName(context: Context, serverId: String): Triple<String, String, String>? {
+        val c = config(context) ?: return null
+        return runCatching {
+            val song = call(c, "getSong", mapOf("id" to serverId)).getJSONObject("song")
+            Triple(song.optString("title"), song.optString("artist"), song.optString("album"))
+        }.getOrNull()?.takeIf { it.first.isNotBlank() }
+    }
+
     /** The server's songs right now: server id → file path (for server sync's path matching). */
     fun currentPaths(context: Context): Map<String, String> {
         load(context)

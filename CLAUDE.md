@@ -785,6 +785,22 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
 - **Windows hover labels:** `Tip` global (widgets.slint), set by `IconButton`/`QueueToggle` after
   550 ms of hover, drawn last in `AppWindow`; give every icon-only button a `tooltip`.
 
+## Added in Android 2.17 / iPhone 2.16 (Dec 2026, from Windows 2.2/2.3)
+
+- **Scrobble timing** (Settings → Last.fm, all three apps): `countsAsScrobble` and `ScrobbleChoices`
+  (:core, tested in `ScrobbleRulesTest`); Android `ScrobbleTiming.kt` (checked in
+  `PlaybackService`), iPhone `LastFmClient.scrobbleDue`, Windows `counts_as_scrobble`. Play counts
+  and Stats keep `countsAsPlay`.
+- **Songs that can't be found:** tapping "N songs can't be found ›" on a playlist lists them (names
+  from a play matched to its scrobble within 5 s, then `getSong` on the server) with Remove,
+  Replace (same title + artist in the library) and Remove All: Android `MissingSongs.kt`
+  (`vm.replaceInPlaylist`), iPhone `MissingSongsView.swift` (`AppModel.replaceInPlaylist`).
+- **Playlist search box** (Android `Song.matches` in PlaylistsUi.kt, iPhone `.searchable`).
+- **Stats** brings the Last.fm history in by itself once per run when signed in with none
+  (`LastFmState.importIfMissing`, iPhone `LastFmClient.autoImportTried`).
+- **Now Playing:** "Playing from <playlist>", a play count pill, play/pause the same size as
+  previous/next, and `LinkedGroupStrip` (the playing song's group; tap one to jump in the queue).
+
 ## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
 
 Every app keeps a debug log the owner can paste when something goes wrong (ask for it!): Settings →
