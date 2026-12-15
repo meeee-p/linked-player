@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.18 · iPhone 2.17 · Windows (Rust) 2.4.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.19 · iPhone 2.17 · Windows (Rust) 2.4.1** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.4.1
+- [ ] Back returns to where you were: scroll down Artists (or Albums, a playlist…), open something, do things there, press Back: the list is where you left it, and a playlist's search text is still there. Picking a page in the sidebar still starts at the top.
 
 ### 2.4.0
 - [ ] Linked groups have names: on the Linked page each group is called after its songs ("Intro → Song", or "First → … → Last" for three or more) unless you give it one.
@@ -242,6 +245,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.19
+- [ ] Back returns to where you were: in Library (and Stats), scroll down a list, open an artist, album or playlist, add songs to a playlist, go back: the list is where you left it. Tapping the tab again still goes back to the top page.
 
 ### 2.18
 - [ ] Linked groups have names: on the Linked page each group is called after its songs ("Intro → Song", or "First → … → Last" for three or more) unless you give it one.

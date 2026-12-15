@@ -77,8 +77,10 @@ component ListPage inherits Rectangle {
             }
         }
     }
+    property <length> scrolled: -list.content-y;
+    changed scrolled => { Ui.page-scroll-y = self.scrolled; }
     property <int> serial: Ui.page-serial;
-    // A new page starts at the top, or at the song it points out.
+    // A new page starts at the top, or at the song it points out; after Back, where it was left.
     changed serial => { list.content-y = -max(0px, min(Ui.page-start-y, Ui.page-start-total - list.visible-height)); }
     changed width => { Ui.page-width-changed(self.width); }
     init => { Ui.page-width-changed(self.width); }

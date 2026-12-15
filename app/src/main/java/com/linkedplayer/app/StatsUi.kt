@@ -105,8 +105,12 @@ private class StatsPlays(val plays: List<StatsPlay>, val streaks: StatsEngine.St
 internal fun StatsScreen(vm: AppViewModel, controller: MediaController?, reselect: Int, openLibrary: (String) -> Unit) {
     val ctx = LocalContext.current
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
-    OnTabReselect(reselect) { stack = emptyList() }
-    BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
+    // Each page's state (scroll position, search text…) is kept while deeper pages are open, so Back
+    // returns to where you were; a page you leave by going back forgets it.
+    val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    fun goBack() { pageStates.removeState(pageKey(stack)); stack = stack.dropLast(1) }
+    OnTabReselect(reselect) { stack.indices.forEach { pageStates.removeState(pageKey(stack.take(it + 1))) }; stack = emptyList() }
+    BackHandler(enabled = stack.isNotEmpty()) { goBack() }
 
     val signedIn = vm.lastFm.user != null
     var source by rememberSaveable { mutableStateOf(StatsSource.App) }
@@ -141,7 +145,7 @@ internal fun StatsScreen(vm: AppViewModel, controller: MediaController?, reselec
 
     val pages = StatsPages(
         open = { stack = stack + it },
-        back = { stack = stack.dropLast(1) },
+        back = { goBack() },
         openLibrary = openLibrary,
         play = { id -> vm.songById(id)?.let { controller?.playList(listOf(it), 0) } ?: vm.showSnack("That song isn't in your library") },
     )
@@ -156,6 +160,7 @@ internal fun StatsScreen(vm: AppViewModel, controller: MediaController?, reselec
         },
         label = "statsPages"
     ) { s ->
+        pageStates.SaveableStateProvider(pageKey(s)) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             val route = s.lastOrNull()
             val backLabel = if (s.size >= 2) "Back" else "Stats"
@@ -170,6 +175,7 @@ internal fun StatsScreen(vm: AppViewModel, controller: MediaController?, reselec
                     EntityPage(vm, data, StatsEngine.Kind.valueOf(kind), key, everything, backLabel, pages)
                 }
             }
+        }
         }
     }
 }

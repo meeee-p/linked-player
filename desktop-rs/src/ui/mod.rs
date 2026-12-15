@@ -98,6 +98,10 @@ type Act = Rc<dyn Fn(f32, f32)>;
 
 struct State {
     stack: Vec<Route>,
+    /// Where each page below the top one was left (scroll position, search text), for Back.
+    places: Vec<(f32, String)>,
+    /// Set by Back: the place to open the page at.
+    returning: Option<(f32, String)>,
     page: Page,
     model: Rc<PageModel>,
     filters: Filters,
@@ -163,6 +167,8 @@ pub fn start(w: &AppWindow) {
     STATE.with(|s| {
         *s.borrow_mut() = Some(State {
             stack: vec![Route::Recent],
+            places: Vec::new(),
+            returning: None,
             page: Page::default(),
             model,
             filters: Filters { linked_collapsed: collapsed.split('\n').filter(|x| !x.is_empty()).map(str::to_string).collect(), ..Default::default() },
@@ -329,14 +335,21 @@ fn rebuild_page(fresh: bool) {
     ui.set_side_key(ss(&route.side_key()));
     ui.set_can_back(st(|s| s.stack.len() > 1));
     if fresh {
+        // Back: the page opens where it was left, with its search text; anything else starts at the top.
+        let (start_y, filter) = st(|s| s.returning.take()).unwrap_or_default();
         st(|s| {
             s.selection.clear();
             s.anchor = None;
-            s.filter.clear();
+            s.filter = filter.clone();
         });
-        ui.set_page_filter(SharedString::default());
+        ui.set_page_filter(SharedString::from(filter.as_str()));
         ui.set_flash_row(-1);
-        ui.set_page_start_y(0.0);
+        ui.set_page_start_y(start_y);
+        // Until the list scrolls, the page is where it starts (pages that aren't lists stay at 0).
+        ui.set_page_scroll_y(start_y);
+        if start_y > 0.0 {
+            ui.set_page_start_total(1.0e9);
+        }
         ui.set_page_serial(ui.get_page_serial() + 1);
         ui.set_sticky_letter(SharedString::default());
         ui.set_sticky_push(0.0);
@@ -516,7 +529,14 @@ fn ensure_duplicates() {
 pub fn open(r: Route) {
     let same = st(|s| s.stack.last() == Some(&r));
     if !same {
-        st(|s| s.stack.push(r));
+        // Remember where this page was left, so Back returns there.
+        let y = win().map(|w| w.global::<Ui>().get_page_scroll_y()).unwrap_or(0.0);
+        st(|s| {
+            let depth = s.stack.len().saturating_sub(1);
+            s.places.truncate(depth);
+            s.places.push((y.max(0.0), s.filter.clone()));
+            s.stack.push(r)
+        });
         set_motion(1);
         rebuild_page(true);
     }
@@ -546,6 +566,7 @@ pub fn root(r: Route) {
     set_motion(0);
     st(|s| {
         s.stack.clear();
+        s.places.clear();
         s.stack.push(r);
     });
     rebuild_page(true);
@@ -555,6 +576,8 @@ fn back() {
     let moved = st(|s| {
         if s.stack.len() > 1 {
             s.stack.pop();
+            s.places.truncate(s.stack.len());
+            s.returning = s.places.pop();
             true
         } else {
             false

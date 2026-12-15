@@ -130,14 +130,18 @@ private fun routeTitle(vm: AppViewModel, route: String?): String = when {
 @Composable
 internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, groupColors: Map<Long, GroupTag>, reselect: Int = 0) {
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
-    OnTabReselect(reselect) { stack = emptyList() }
+    // Each page's state (scroll position, search text…) is kept while deeper pages are open, so Back
+    // returns to where you were; a page you leave by going back forgets it.
+    val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    fun goBack() { pageStates.removeState(pageKey(stack)); stack = stack.dropLast(1) }
+    OnTabReselect(reselect) { stack.indices.forEach { pageStates.removeState(pageKey(stack.take(it + 1))) }; stack = emptyList() }
     var editingSong by remember { mutableStateOf<Song?>(null) }
     var editingAlbum by remember { mutableStateOf<Album?>(null) }
     var editingArtwork by remember { mutableStateOf<Album?>(null) }
     var addingToPlaylist by remember { mutableStateOf<Pair<List<Song>, String?>?>(null) }
     val saveTags = rememberTagSaver(vm)
 
-    BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
+    BackHandler(enabled = stack.isNotEmpty()) { goBack() }
     // Pages asked for from elsewhere, like tapping the album or artist in Now Playing.
     LaunchedEffect(vm.libraryRequest) {
         val route = vm.libraryRequest ?: return@LaunchedEffect
@@ -147,7 +151,7 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
 
     fun navFor(pages: List<String>) = LibraryNav(
         open = { stack = stack + it },
-        back = { stack = stack.dropLast(1) },
+        back = { goBack() },
         backLabel = routeTitle(vm, pages.getOrNull(pages.size - 2)),
         editSong = { editingSong = it },
         editAlbum = { editingAlbum = it },
@@ -175,6 +179,7 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
         ) { pages ->
             val route = pages.lastOrNull()
             val nav = navFor(pages)
+            pageStates.SaveableStateProvider(pageKey(pages)) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 when {
                     route == null -> LibraryHome(vm, nav)
@@ -216,6 +221,7 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
                         else LaunchedEffect(route) { nav.back() }
                     }
                 }
+            }
             }
         }
     }
@@ -424,3 +430,6 @@ internal fun LibraryRow(label: String, icon: ImageVector, onClick: () -> Unit) {
         }
     }
 }
+
+/** The key a page's saved state is kept under: its whole path, so the same page at two depths stays apart. */
+internal fun pageKey(pages: List<String>): String = pages.joinToString("\n")

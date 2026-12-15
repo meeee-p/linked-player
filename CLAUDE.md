@@ -813,6 +813,14 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   `dialogs::rename_group` (the page's filter box is reused, `page-filter-hint`). Tested in
   `LinkedNamesTest`, `LibrarySyncTest`, `linked.rs` and `sync_tests.rs`.
 
+## Back keeps your place (Android 2.19 / Windows 2.4.1, Dec 2026)
+
+- Android: `LibraryScreen` and `StatsScreen` wrap each page in `SaveableStateProvider(pageKey(path))`
+  (a `rememberSaveableStateHolder`), so `rememberLazyListState` and other `rememberSaveable` state
+  come back on Back; `goBack` / tab reselect `removeState` the pages they leave. Windows: `open`
+  saves the page's `page-scroll-y` (kept by `ListPage`) and search text in `State.places`; `back`
+  hands it to `rebuild_page` via `returning`. The iPhone's NavigationStack keeps earlier pages alive.
+
 ## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
 
 Every app keeps a debug log the owner can paste when something goes wrong (ask for it!): Settings →

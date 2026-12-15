@@ -61,6 +61,8 @@ export global Ui {
     /// Where the new page starts scrolled to (a song pointed out), and about how tall it is.
     in property <length> page-start-y;
     in property <length> page-start-total;
+    /// How far the page is scrolled (kept by the list, read when a page is left).
+    in-out property <length> page-scroll-y;
     /// How the new page comes in: 0 fades, 1 slides in from the right, 2 from the left (Back).
     in property <int> page-motion;
     /// The row lit up for a moment (Now Playing's title, Go to Album); -1 for none.
