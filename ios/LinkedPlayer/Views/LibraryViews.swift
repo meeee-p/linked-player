@@ -213,7 +213,7 @@ struct SongsView: View {
                     ForEach(sections, id: \.letter) { sec in
                         Section {
                             ForEach(sec.items, id: \.element.id) { i, song in
-                                SongRow(song: song) { player.play(list, startAt: i) }
+                                SongRow(song: song, around: neighbors(list, i)) { player.play(list, startAt: i) }
                                     .tag(song.id)
                             }
                         } header: {
@@ -223,7 +223,7 @@ struct SongsView: View {
                     }
                 } else {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, song in
-                        SongRow(song: song) { player.play(list, startAt: i) }
+                        SongRow(song: song, around: neighbors(list, i)) { player.play(list, startAt: i) }
                             .tag(song.id)
                     }
                 }
@@ -467,7 +467,7 @@ struct AlbumDetailView: View {
                 ForEach(Array(album.songs.enumerated()), id: \.element.id) { i, song in
                     // The artist only shows when it isn't the album's (a guest, a compilation).
                     SongRow(song: song, showArt: false, trackNumber: song.track, hideAlbumLink: true,
-                            hideArtist: nameKey(song.artist) == nameKey(album.artist)) { player.play(album.songs, startAt: i) }
+                            hideArtist: nameKey(song.artist) == nameKey(album.artist), around: neighbors(album.songs, i)) { player.play(album.songs, startAt: i) }
                 }
                 Text(lengthText(album.songs)).font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
             }
@@ -598,7 +598,7 @@ struct SmartListView: View {
         List {
             PlayShuffleButtons(songs: songs).listRowSeparator(.hidden)
             ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
-                SongRow(song: song, detail: kind == .mostPlayed ? playCount(model.playCount(song)) : nil) { player.play(songs, startAt: i) }
+                SongRow(song: song, detail: kind == .mostPlayed ? playCount(model.playCount(song)) : nil, around: neighbors(songs, i)) { player.play(songs, startAt: i) }
             }
             if songs.isEmpty {
                 Text("Nothing here yet.").foregroundStyle(.secondary)

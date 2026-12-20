@@ -90,7 +90,7 @@ struct PlaylistDetailView: View {
                 .listRowSeparator(.hidden)
                 .selectionDisabled()
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, song in
-                    SongRow(song: song, playlistId: p.id) { player.play(songs, startAt: songs.firstIndex(of: song) ?? i, playlistId: p.id) }
+                    SongRow(song: song, playlistId: p.id, around: neighbors(shown, i)) { player.play(songs, startAt: songs.firstIndex(of: song) ?? i, playlistId: p.id) }
                         .tag(song.id)
                         // One drag handle per linked group, on its first song: the group moves as one.
                         .moveDisabled(!query.isEmpty || !LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0, playlistId: p.id)?.id })
@@ -191,7 +191,7 @@ struct FavoritesDetailView: View {
             .listRowSeparator(.hidden)
             .selectionDisabled()
             ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
-                SongRow(song: song) { player.play(songs, startAt: i, playlistId: FavoritesPlaylist.id) }
+                SongRow(song: song, around: neighbors(songs, i)) { player.play(songs, startAt: i, playlistId: FavoritesPlaylist.id) }
                     .tag(song.id)
                     .moveDisabled(!LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0)?.id })
             }

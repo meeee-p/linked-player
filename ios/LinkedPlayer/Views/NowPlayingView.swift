@@ -457,7 +457,12 @@ struct QueuePanel: View {
                     .onDisappear { anchorY = nil }
 
                     ForEach(Array(player.upNext.enumerated()), id: \.offset) { i, s in
-                        QueueRow(song: s, bar: model.group(of: s.id, playlistId: player.playlistId).map { groupColor($0, model) }, handle: !picking) {
+                        let g = model.group(of: s.id, playlistId: player.playlistId)
+                        let up = player.upNext
+                        let gid = { (k: Int) in up.indices.contains(k) ? model.group(of: up[k].id, playlistId: player.playlistId)?.id : nil }
+                        QueueRow(song: s, bar: g.map { groupColor($0, model) },
+                                 barFirst: g != nil && gid(i - 1) != g?.id, barLast: g != nil && gid(i + 1) != g?.id,
+                                 handle: !picking) {
                             if picking {
                                 if let k = picked.firstIndex(of: i) { picked.remove(at: k) } else { picked.append(i) }
                                 Haptics.tap()
@@ -594,6 +599,9 @@ struct QueueRow: View {
     let song: Song
     var detail: String? = nil
     var bar: Color? = nil
+    /// The bar stops short at its group's first and last song (see [LinkBar]).
+    var barFirst = false
+    var barLast = false
     var handle = false
     var dimmed = false
     var action: () -> Void
@@ -614,7 +622,7 @@ struct QueueRow: View {
         .buttonStyle(.plain)
         .listRowBackground(
             HStack(spacing: 0) {
-                if let bar { Rectangle().fill(bar).frame(width: 3).padding(.leading, 18) }
+                if let bar { LinkBar(color: bar, width: 3, first: barFirst, last: barLast).padding(.leading, 18) }
                 Spacer()
             }
         )

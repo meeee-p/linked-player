@@ -170,6 +170,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's time played and left. Drag it (or tap it) to move through the whole group; letting go in another song's piece plays that song from that point.
 - [ ] Open Up Next a few times (with History filled): it opens at the queue ("Continue Playing" at the top), with History above it when you scroll up.
 - [ ] Search for something (keyboard up), then tap the mini player: Now Playing fills the whole screen (the cover big, the buttons spread down to the bottom), not squeezed into the top. If it still happens, Copy Debug Log afterwards: it now notes "Now Playing laid out … pt tall".
+- [ ] Two linked groups next to each other (in a playlist, Songs, an album, search, or Up Next) show a small gap between their bars: each group's bar stops a little short at its first and last song, with rounded ends, instead of running into the next group's.
 
 ### 2.18 (audit fixes, see AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).

@@ -13,6 +13,9 @@ struct SongRow: View {
     var hideArtist = false
     /// In an inset grouped list (cards), so the row background matches it.
     var grouped = false
+    /// The songs above and below in the list ([neighbors]), so a linked group's bar stops short at
+    /// the group's first and last song and two groups next to each other don't run together.
+    var around: (String?, String?)? = nil
     var action: () -> Void
 
     @Environment(AppModel.self) private var model
@@ -62,7 +65,12 @@ struct SongRow: View {
         }
         .opacity(model.canPlay(song) ? 1 : 0.4)
         .buttonStyle(.plain)
-        .listRowBackground(group.map { LinkBarBackground(color: groupColor($0, model), grouped: grouped) })
+        .listRowBackground(group.map { g in
+            let same = { (id: String?) in id.map { model.group(of: $0, playlistId: playlistId)?.id == g.id } ?? false }
+            return LinkBarBackground(color: groupColor(g, model), grouped: grouped,
+                                     first: around.map { !same($0.0) } ?? false,
+                                     last: around.map { !same($0.1) } ?? false)
+        })
         .contextMenu {
             SongMenu(song: song, playlistId: playlistId, hideAlbumLink: hideAlbumLink) {
                 player.fromHereOnce = true
@@ -162,16 +170,42 @@ struct AddToPlaylistSheet: View {
     }
 }
 
-/// A linked group's bar down the left edge of a row. It fills the row's whole height (the row's
-/// background, not its content), so linked songs next to each other show one unbroken bar.
+/// The ids of the songs above and below [i] in [songs] (for a row's linked-group bar).
+func neighbors(_ songs: [Song], _ i: Int) -> (String?, String?) {
+    (songs.indices.contains(i - 1) ? songs[i - 1].id : nil, songs.indices.contains(i + 1) ? songs[i + 1].id : nil)
+}
+
+/// A linked group's bar down the left edge of a row. It fills the row's height (the row's
+/// background, not its content), so the songs of one group show one unbroken bar; at the group's
+/// first and last song it stops short with rounded ends, so two groups next to each other show a
+/// gap between them (as on Windows).
 struct LinkBarBackground: View {
     let color: Color
     var grouped = false
+    var first = false
+    var last = false
 
     var body: some View {
         ZStack(alignment: .leading) {
             grouped ? Color(.secondarySystemGroupedBackground) : Color(.systemBackground)
-            Rectangle().fill(color).frame(width: 4).padding(.leading, 6)
+            LinkBar(color: color, width: 4, first: first, last: last).padding(.leading, 6)
         }
+    }
+}
+
+/// The bar itself: inset and rounded at a group's ends.
+struct LinkBar: View {
+    let color: Color
+    var width: CGFloat = 4
+    var first = false
+    var last = false
+
+    var body: some View {
+        UnevenRoundedRectangle(topLeadingRadius: first ? width / 2 : 0, bottomLeadingRadius: last ? width / 2 : 0,
+                               bottomTrailingRadius: last ? width / 2 : 0, topTrailingRadius: first ? width / 2 : 0)
+            .fill(color)
+            .frame(width: width)
+            .padding(.top, first ? 8 : 0)
+            .padding(.bottom, last ? 8 : 0)
     }
 }

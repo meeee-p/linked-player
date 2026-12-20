@@ -50,7 +50,7 @@ struct SearchView: View {
                 if !songs.isEmpty {
                     Section("Songs") {
                         ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                            SongRow(song: s, grouped: true) { player.play(songs, startAt: i) }
+                            SongRow(song: s, grouped: true, around: neighbors(songs, i)) { player.play(songs, startAt: i) }
                         }
                     }
                 }

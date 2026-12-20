@@ -844,6 +844,10 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   screen cover squashed it into the top; the mini player also puts the keyboard away first, and the
   debug log notes a squashed layout), and Up Next keeps asking to scroll to the queue while it slides
   in (one early `scrollTo` was ignored, so it opened at the top of History).
+- iPhone link bars stop short with rounded ends at a group's first and last song (`LinkBar`,
+  `LinkBarBackground(first:last:)`; `SongRow(around: neighbors(list, i))`, `QueueRow(barFirst:barLast:)`),
+  so two groups next to each other don't run together; Android (`GroupBar` joinTop/joinBottom) and
+  Windows (`cap`) already did.
 
 ## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
 
