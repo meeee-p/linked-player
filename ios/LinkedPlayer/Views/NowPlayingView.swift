@@ -118,7 +118,15 @@ struct NowPlayingView: View {
                 .padding(.bottom, max(8, geo.safeAreaInsets.bottom > 0 ? 0 : 12))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
+                // Squashed into the top of the screen (a keyboard's room kept by mistake)?
+                let screen = UIScreen.main.bounds.height
+                if h > 0, h < screen * 0.7 { DebugLog.warn("app", "Now Playing laid out \(Int(h)) of \(Int(screen)) pt tall") }
+            }
         }
+        // Now Playing has no text fields: a keyboard left up behind it (from a search field, or
+        // the Save Up Next name box) must not squash it into the top of the screen.
+        .ignoresSafeArea(.keyboard)
         .foregroundStyle(.primary)
         .background { NowPlayingBackground(song: song) }
         .environment(\.colorScheme, .dark)
@@ -388,6 +396,8 @@ struct QueuePanel: View {
     /// Linking from Up Next: the link button, then tap songs in the order they should play.
     @State private var picking = false
     @State private var picked: [Int] = []
+    /// Set once you scroll yourself, so the opening scroll to the queue stops trying.
+    @State private var touched = false
 
     var body: some View {
         let history = Array(model.state.history.suffix(100))
@@ -505,7 +515,7 @@ struct QueuePanel: View {
             // above it): when you scroll from History towards the queue and let go near it, or
             // pull a little History into view from the queue and let go.
             .onScrollPhaseChange { _, phase in
-                if phase == .interacting { anchorAtStart = anchorY; return }
+                if phase == .interacting { touched = true; anchorAtStart = anchorY; return }
                 guard phase == .idle, let at = anchorY else { return }
                 let y = at - restY
                 let cameFromHistory = ((anchorAtStart ?? restY) - restY) > 2
@@ -518,10 +528,19 @@ struct QueuePanel: View {
             }
             .onChange(of: player.upNext.map(\.id)) { _, _ in picked = [] }
             .task {
-                // Start at the queue; History is above it.
-                try? await Task.sleep(nanoseconds: 30_000_000)
-                proxy.scrollTo("queueTop", anchor: .top)
-                try? await Task.sleep(nanoseconds: 150_000_000)
+                // Start at the queue; History is above it. The panel is still sliding in, and a
+                // List can ignore a scroll asked for that early (it opened at the top of History),
+                // so ask again until the queue's top is at the top, for up to a second or until
+                // you scroll yourself.
+                var t = Transaction()
+                t.disablesAnimations = true
+                for _ in 0..<12 {
+                    try? await Task.sleep(nanoseconds: 60_000_000)
+                    if touched || Task.isCancelled { break }
+                    withTransaction(t) { proxy.scrollTo("queueTop", anchor: .top) }
+                    try? await Task.sleep(nanoseconds: 30_000_000)
+                    if let y = anchorY, y < 40 { break }
+                }
                 restY = anchorY ?? 0
             }
         }
@@ -734,6 +753,7 @@ struct LinkedGroupStrip: View {
     var body: some View {
         if let song = player.current, let group = model.group(of: song.id, playlistId: player.playlistId), group.songIds.count > 1 {
             let color = groupColor(group, model)
+            VStack(spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(group.songIds, id: \.self) { id in
                     let playing = id == song.id || model.song(id)?.id == song.id
@@ -756,6 +776,88 @@ struct LinkedGroupStrip: View {
                     .disabled(playing)
                 }
             }
+            GroupProgressBar(ids: group.songIds, playingId: song.id, color: color)
+            }
+        }
+    }
+}
+
+/// The whole linked group's progress, under its songs: one piece per song (as long as the song),
+/// filled as the group plays, with the group's time played and left. Drag it to move through the
+/// group (to another of its songs when it's in the queue next to this one).
+struct GroupProgressBar: View {
+    let ids: [String]
+    let playingId: String
+    let color: Color
+    @Environment(Player.self) private var player
+    @Environment(AppModel.self) private var model
+    @State private var dragging: Double? = nil
+
+    var body: some View {
+        let at = ids.firstIndex { $0 == playingId || model.song($0)?.id == playingId } ?? 0
+        let lengths: [Int64] = ids.enumerated().map { i, id in
+            let secs = i == at && player.duration > 0 ? player.duration : (model.song(id)?.duration ?? 0)
+            return Int64(secs * 1000)
+        }
+        let boxed = lengths.map { KotlinLong(value: $0) }
+        let total = Double(GroupProgress.shared.totalMs(lengths: boxed)) / 1000
+        let fraction = dragging ?? GroupProgress.shared.fraction(lengths: boxed, playing: Int32(at), positionMs: Int64(player.position * 1000))
+        VStack(spacing: 2) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                let gap: CGFloat = 3
+                let usable = max(1, w - gap * CGFloat(max(0, ids.count - 1)))
+                let pieces = lengths.reduce(into: [(CGFloat, CGFloat)]()) { acc, len in
+                    let x = (acc.last.map { $0.0 + $0.1 + gap }) ?? 0
+                    acc.append((x, total > 0 ? usable * CGFloat(Double(len) / 1000 / total) : usable / CGFloat(ids.count)))
+                }
+                let filled = CGFloat(fraction) * w
+                ZStack(alignment: .leading) {
+                    ForEach(Array(pieces.enumerated()), id: \.offset) { _, p in
+                        Capsule().fill(.white.opacity(0.2)).frame(width: max(2, p.1)).offset(x: p.0)
+                    }
+                    ForEach(Array(pieces.enumerated()), id: \.offset) { _, p in
+                        Capsule().fill(color.opacity(dragging == nil ? 0.9 : 1)).frame(width: max(2, p.1)).offset(x: p.0)
+                    }
+                    .mask(alignment: .leading) { Rectangle().frame(width: max(0, filled)) }
+                }
+                .frame(height: dragging == nil ? 5 : 9)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in dragging = min(max(0, v.location.x / w), 1) }
+                    .onEnded { _ in
+                        if let f = dragging { go(to: f, lengths: boxed, at: at) }
+                        dragging = nil
+                    })
+                .animation(.spring(response: 0.25), value: dragging == nil)
+            }
+            .frame(height: 18)
+            HStack {
+                Text(formatTime(fraction * total))
+                Spacer()
+                Text("Linked group")
+                Spacer()
+                Text("-" + formatTime(max(0, total - fraction * total)))
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func go(to fraction: Double, lengths: [KotlinLong], at: Int) {
+        let spot = GroupProgress.shared.spotAt(lengths: lengths, fraction: fraction)
+        let i = Int(spot.index)
+        let seconds = Double(spot.positionMs) / 1000
+        if i == at { player.seek(to: seconds); return }
+        // The group's songs sit next to the playing one in the queue.
+        let id = ids[i]
+        let lo = max(0, player.index - ids.count)
+        let hi = min(player.queue.count - 1, player.index + ids.count)
+        if lo <= hi, let q = (lo...hi).first(where: { player.queue[$0].id == id || model.song(id)?.id == player.queue[$0].id }) {
+            player.jump(toIndex: q, at: seconds)
+        } else {
+            model.snack = "That song isn't in the queue"
         }
     }
 }

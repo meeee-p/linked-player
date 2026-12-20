@@ -160,6 +160,11 @@ struct MiniPlayer: View {
         }
         .padding(.horizontal, 12)
         .contentShape(Rectangle())
-        .onTapGesture { if player.current != nil { ui.showNowPlaying = true } }
+        .onTapGesture {
+            guard player.current != nil else { return }
+            // Put away a keyboard left up by a search field, so it doesn't sit behind Now Playing.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            ui.showNowPlaying = true
+        }
     }
 }

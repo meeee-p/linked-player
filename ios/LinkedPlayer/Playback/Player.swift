@@ -253,6 +253,15 @@ final class Player {
         load(play: true)
     }
 
+    /// Plays the queue's song at [i] from [seconds] in (dragging Now Playing's linked group bar).
+    func jump(toIndex i: Int, at seconds: Double) {
+        guard queue.indices.contains(i) else { return }
+        if i == index { seek(to: seconds); return }
+        index = i
+        resumeAt = seconds > 1 ? seconds : nil
+        load(play: true)
+    }
+
     func removeFromUpNext(_ offsets: IndexSet) {
         let absolute = IndexSet(offsets.map { $0 + index + 1 })
         let removed = absolute.map { queue[$0].id }

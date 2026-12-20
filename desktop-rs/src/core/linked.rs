@@ -209,8 +209,71 @@ pub fn hex_format(argb: i32) -> String {
     format!("#{:06X}", (argb as u32) & 0xFFFFFF)
 }
 
+/// Now Playing's second bar while a linked group plays (`GroupProgress` in :core): lengths in ms,
+/// one per song of the group in order; an unknown length (0 or less) takes no room.
+pub fn group_total(lengths: &[i64]) -> i64 {
+    lengths.iter().map(|l| (*l).max(0)).sum()
+}
+
+/// Time played in the group: the songs before `playing`, then `position` into it.
+pub fn group_elapsed(lengths: &[i64], playing: usize, position: i64) -> i64 {
+    if playing >= lengths.len() {
+        return 0;
+    }
+    group_total(&lengths[..playing]) + position.clamp(0, lengths[playing].max(0))
+}
+
+/// 0…1 through the group.
+pub fn group_fraction(lengths: &[i64], playing: usize, position: i64) -> f64 {
+    let total = group_total(lengths);
+    if total <= 0 {
+        return 0.0;
+    }
+    (group_elapsed(lengths, playing, position) as f64 / total as f64).clamp(0.0, 1.0)
+}
+
+/// Where `fraction` (0…1) of the group falls: (song in the group, ms into it). The very end lands
+/// just before the last song ends.
+pub fn group_spot(lengths: &[i64], fraction: f64) -> (usize, i64) {
+    let total = group_total(lengths);
+    if lengths.is_empty() || total <= 0 {
+        return (0, 0);
+    }
+    let mut at = (fraction.clamp(0.0, 1.0) * total as f64) as i64;
+    for (i, raw) in lengths.iter().enumerate() {
+        let len = (*raw).max(0);
+        if len <= 0 {
+            continue;
+        }
+        if at < len {
+            return (i, at);
+        }
+        at -= len;
+    }
+    let last = lengths.iter().rposition(|l| *l > 0).unwrap_or(0);
+    (last, (lengths[last] - 1000).max(0))
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn group_progress_counts_earlier_songs() {
+        let l = [60_000, 120_000, 60_000];
+        assert_eq!(group_fraction(&l, 0, 0), 0.0);
+        assert_eq!(group_fraction(&l, 1, 0), 0.25);
+        assert_eq!(group_fraction(&l, 1, 60_000), 0.5);
+        assert_eq!(group_fraction(&l, 2, 60_000), 1.0);
+        assert_eq!(group_fraction(&l, 0, 500_000), 0.25);
+        assert_eq!(group_spot(&l, 0.0), (0, 0));
+        assert_eq!(group_spot(&l, 0.25), (1, 0));
+        assert_eq!(group_spot(&l, 0.5), (1, 60_000));
+        assert_eq!(group_spot(&l, 1.0), (2, 59_000));
+        let gaps = [60_000, 0, 60_000];
+        assert_eq!(group_fraction(&gaps, 2, 0), 0.5);
+        assert_eq!(group_spot(&gaps, 0.5), (2, 0));
+        assert_eq!(group_spot(&[], 0.7), (0, 0));
+    }
 
     #[test]
     fn sleep_timer_stops_at_the_groups_end() {

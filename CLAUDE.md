@@ -831,6 +831,20 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   drops `sync_base.json` so the next sync takes the server's copy instead of sending an empty one.
 - Tapping History plays the song next and keeps the queue on every app.
 
+## Linked group progress bar (Android 2.21 / iPhone 2.19 / Windows 2.5.0, Dec 2026)
+
+- While a linked group plays, Now Playing shows a second bar under the group strip: one piece per
+  song (as long as the song), filled as the group plays, the group's time played and left; dragging
+  it seeks across the group (another song only when it's in the queue next to the playing one).
+  Numbers: `GroupProgress` (:core, tested in `GroupProgressTest`; Rust `core::linked::group_*`).
+  Android `GroupProgressBar` (NowPlaying.kt), iPhone `GroupProgressBar` (NowPlayingView.swift,
+  `Player.jump(toIndex:at:)`), Windows `refresh_group_bar` / `np-group-pieces` (shell.slint,
+  `player::jump_to_index_at`).
+- iPhone fixes: Now Playing ignores the keyboard's safe area (a keyboard left up behind the full
+  screen cover squashed it into the top; the mini player also puts the keyboard away first, and the
+  debug log notes a squashed layout), and Up Next keeps asking to scroll to the queue while it slides
+  in (one early `scrollTo` was ignored, so it opened at the top of History).
+
 ## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
 
 Every app keeps a debug log the owner can paste when something goes wrong (ask for it!): Settings →

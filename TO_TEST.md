@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.20 · iPhone 2.18 · Windows (Rust) 2.4.3** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.21 · iPhone 2.19 · Windows (Rust) 2.5.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.5.0
+- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's time played and left. Drag it (or click it) to move through the whole group; letting go in another song's piece plays that song from that point.
 
 ### 2.4.3 (audit fixes, see AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
@@ -163,6 +166,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 2.19
+- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's time played and left. Drag it (or tap it) to move through the whole group; letting go in another song's piece plays that song from that point.
+- [ ] Open Up Next a few times (with History filled): it opens at the queue ("Continue Playing" at the top), with History above it when you scroll up.
+- [ ] Search for something (keyboard up), then tap the mini player: Now Playing fills the whole screen (the cover big, the buttons spread down to the bottom), not squeezed into the top. If it still happens, Copy Debug Log afterwards: it now notes "Now Playing laid out … pt tall".
+
 ### 2.18 (audit fixes, see AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
 
@@ -260,6 +268,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.21
+- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's time played and left. Drag it (or tap it) to move through the whole group; letting go in another song's piece plays that song from that point.
 
 ### 2.20 (audit fixes, see AUDIT.md)
 - [ ] Playlists still sync normally (a new file, `sync_phone_keys.txt`, is kept by the app).

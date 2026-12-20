@@ -47,6 +47,13 @@ export struct Choice {
     label: string,
 }
 
+/// One song's piece of Now Playing's linked group bar: its share of the group's length (0–1) and
+/// how much of it has played (0–1).
+export struct GroupPiece {
+    len: float,
+    fill: float,
+}
+
 export global Ui {
     // ----- Navigation -----
     /// What the sidebar highlights: recent, artists, albums, songs, linked, duplicates, favorites,
@@ -218,6 +225,13 @@ export global Ui {
     in property <int> np-group-at: -1;
     in property <color> np-group-color;
     callback np-group-jump(int);
+    // The group's progress bar: one piece per song, the time played and left in the group;
+    // dragging shows where it would land (np-group-drag), letting go goes there.
+    in property <[GroupPiece]> np-group-pieces;
+    in property <string> np-group-elapsed;
+    in property <string> np-group-left;
+    callback np-group-drag(float);
+    callback np-group-seek(float);
     // Playlist pages show Song / Artist / Album columns; a click on an artist or album opens it.
     in property <bool> page-columns;
     callback row-go(int, string);

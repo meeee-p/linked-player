@@ -751,6 +751,57 @@ export component NowPlaying inherits Rectangle {
                                 }
                             }
                         }
+                        // The whole group's progress: one piece per song (as long as the song), the
+                        // group's time played and left. Drag it to move through the group.
+                        if Ui.np-group-pieces.length > 1: VerticalLayout {
+                            padding-top: 6px;
+                            spacing: 2px;
+                            Rectangle {
+                                height: 18px;
+                                property <bool> dragging: false;
+                                property <float> drag-value: 0;
+                                HorizontalLayout {
+                                    spacing: 3px;
+                                    for piece in Ui.np-group-pieces: Rectangle {
+                                        horizontal-stretch: piece.len;
+                                        min-width: 2px;
+                                        Rectangle {
+                                            y: (parent.height - self.height) / 2;
+                                            height: gbar-ta.pressed ? 8px : 5px;
+                                            animate height { duration: 120ms; }
+                                            border-radius: self.height / 2;
+                                            background: #ffffff33;
+                                            clip: true;
+                                            Rectangle { x: 0; width: parent.width * piece.fill; background: Ui.np-group-color; }
+                                        }
+                                    }
+                                }
+                                gbar-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    pointer-event(e) => {
+                                        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                                            parent.dragging = true;
+                                            parent.drag-value = max(0, min(1, self.mouse-x / self.width));
+                                            Ui.np-group-drag(parent.drag-value);
+                                        } else if (e.kind == PointerEventKind.up && parent.dragging) {
+                                            parent.dragging = false;
+                                            Ui.np-group-seek(parent.drag-value);
+                                        }
+                                    }
+                                    moved => {
+                                        if (self.pressed) {
+                                            parent.drag-value = max(0, min(1, self.mouse-x / self.width));
+                                            Ui.np-group-drag(parent.drag-value);
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                Text { text: Ui.np-group-elapsed; color: #ffffff99; font-size: 11px; }
+                                Text { horizontal-stretch: 1; text: "Linked group"; color: #ffffff99; font-size: 11px; horizontal-alignment: center; }
+                                Text { text: Ui.np-group-left; color: #ffffff99; font-size: 11px; }
+                            }
+                        }
                     }
                 }
             }

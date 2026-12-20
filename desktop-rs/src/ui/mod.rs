@@ -14,7 +14,7 @@ use crate::model::{format_time, match_key, SongRef};
 use crate::player::{self, QueueShuffle, Repeat};
 use crate::runtime::{self, changed};
 use crate::{artwork, downloads, offline, store};
-use crate::{Action, AppWindow, MenuEntry, SideItem, Theme, Ui};
+use crate::{Action, AppWindow, GroupPiece, MenuEntry, SideItem, Theme, Ui};
 use pages::{Context, Filters, Page, PageModel, Row};
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -122,6 +122,11 @@ struct State {
     np_title: String,
     /// What the Now Playing details and group strip were last built for.
     np_detail_key: String,
+    /// The playing linked group, for its progress bar: each song's length (ms), the playing
+    /// song's place in the group, and each song's place in the queue (-1 when not near).
+    np_group_lengths: Vec<i64>,
+    np_group_at: usize,
+    np_group_queue: Vec<i32>,
     snack_timer: slint::Timer,
     page_rev: u64,
     /// A song to point out on the next page that opens (Now Playing's title, Go to Album).
@@ -183,6 +188,9 @@ pub fn start(w: &AppWindow) {
             np_cover_key: None,
             np_backdrop_key: String::new(),
             np_detail_key: String::new(),
+            np_group_lengths: Vec::new(),
+            np_group_at: 0,
+            np_group_queue: Vec::new(),
             hero_waiting: None,
             np_title: String::new(),
             snack_timer: slint::Timer::default(),
@@ -621,6 +629,40 @@ fn refresh_position() {
     ui.set_np_loaded(if streaming { (buffered / dur) as f32 } else { 0.0 });
     ui.set_np_elapsed(ss(&format_time(position)));
     ui.set_np_remaining(ss(&format!("-{}", format_time((duration - position).max(0.0)))));
+    refresh_group_bar(&ui, position, duration);
+}
+
+/// The linked group's progress bar: each song's piece (its length and how full it is) and the
+/// group's time played and left. Numbers: `core::linked::group_*` (`GroupProgress` on the phones).
+fn refresh_group_bar(ui: &Ui, position: f64, duration: f64) {
+    let (mut lengths, at) = st(|x| (x.np_group_lengths.clone(), x.np_group_at));
+    if lengths.len() < 2 {
+        ui.set_np_group_pieces(ModelRc::default());
+        return;
+    }
+    if duration > 0.0 && at < lengths.len() {
+        lengths[at] = (duration * 1000.0) as i64;
+    }
+    let fraction = crate::core::linked::group_fraction(&lengths, at, (position * 1000.0) as i64);
+    group_bar_at(ui, &lengths, fraction);
+}
+
+fn group_bar_at(ui: &Ui, lengths: &[i64], fraction: f64) {
+    let total = crate::core::linked::group_total(lengths);
+    let played = (fraction * total as f64) as i64;
+    let mut before = 0i64;
+    let pieces: Vec<GroupPiece> = lengths
+        .iter()
+        .map(|l| {
+            let len = (*l).max(0);
+            let fill = if len > 0 { ((played - before) as f64 / len as f64).clamp(0.0, 1.0) } else { 0.0 };
+            before += len;
+            GroupPiece { len: if total > 0 { len as f32 / total as f32 } else { 1.0 }, fill: fill as f32 }
+        })
+        .collect();
+    ui.set_np_group_pieces(ModelRc::new(VecModel::from(pieces)));
+    ui.set_np_group_elapsed(ss(&format_time(played as f64 / 1000.0)));
+    ui.set_np_group_left(ss(&format!("-{}", format_time((total - played).max(0) as f64 / 1000.0))));
 }
 
 fn refresh_player() {
@@ -684,6 +726,8 @@ fn refresh_player() {
     ui.set_np_elapsed(ss(&format_time(p.position)));
     ui.set_np_remaining(ss(&format!("-{}", format_time((p.duration - p.position).max(0.0)))));
     let Some(s) = p.song else {
+        st(|x| x.np_group_lengths.clear());
+        ui.set_np_group_pieces(ModelRc::default());
         ui.set_np_has(false);
         ui.set_np_has_image(false);
         ui.set_np_has_large(false);
@@ -716,6 +760,7 @@ fn refresh_player() {
     ui.set_np_quality_color(color);
     ui.set_np_source(ss(&format!("{}{}", p.source, if p.bit_perfect { " · Bit-perfect" } else { "" })));
     np_details(&ui, &s);
+    refresh_group_bar(&ui, p.position, p.duration);
 }
 
 /// Now Playing's details: where the music plays from, this song's plays, and its linked group
@@ -740,11 +785,12 @@ fn np_details(ui: &Ui, s: &SongRef) {
     let group = app::with(|a| {
         a.group(&s.id, gid.as_deref()).filter(|g| g.song_ids.len() > 1).map(|g| {
             let titles: Vec<String> = g.song_ids.iter().map(|id| a.song(id).map(|x| x.title.clone()).unwrap_or_else(|| "Missing song".into())).collect();
-            (g.song_ids.clone(), titles, pages::group_color(a, g))
+            let lengths: Vec<i64> = g.song_ids.iter().map(|id| a.song(id).map(|x| (x.duration * 1000.0) as i64).unwrap_or(0)).collect();
+            (g.song_ids.clone(), titles, pages::group_color(a, g), lengths)
         })
     });
     match group {
-        Some((ids, titles, color)) => {
+        Some((ids, titles, color, lengths)) => {
             let canonical = app::with(|a| a.canonical(&s.id).to_string());
             let at = ids.iter().position(|id| *id == s.id || *id == canonical).map(|i| i as i32).unwrap_or(-1);
             // Where each of the group's songs is in the queue (near the playing one), to jump to it.
@@ -757,11 +803,18 @@ fn np_details(ui: &Ui, s: &SongRef) {
                 .zip(&titles)
                 .map(|(id, t)| MenuEntry { label: ss(t), icon: near(id), action: SharedString::default(), checked: false, sub: false })
                 .collect();
+            let queue: Vec<i32> = items.iter().map(|m| m.icon).collect();
+            st(|x| {
+                x.np_group_lengths = lengths;
+                x.np_group_at = at.max(0) as usize;
+                x.np_group_queue = queue;
+            });
             ui.set_np_group(ModelRc::new(VecModel::from(items)));
             ui.set_np_group_at(at);
             ui.set_np_group_color(color);
         }
         None => {
+            st(|x| x.np_group_lengths.clear());
             ui.set_np_group(ModelRc::default());
             ui.set_np_group_at(-1);
         }
@@ -1693,6 +1746,29 @@ fn wire(w: &AppWindow) {
     ui.on_np_group_jump(|i| {
         if i >= 0 {
             player::jump_to_index(i as usize);
+        }
+    });
+    // Dragging the group bar: show where it would land, then go there on release.
+    ui.on_np_group_drag(|f| {
+        let Some(w) = win() else { return };
+        let lengths = st(|x| x.np_group_lengths.clone());
+        if lengths.len() > 1 {
+            group_bar_at(&w.global::<Ui>(), &lengths, f as f64);
+        }
+    });
+    ui.on_np_group_seek(|f| {
+        let (lengths, at, queue) = st(|x| (x.np_group_lengths.clone(), x.np_group_at, x.np_group_queue.clone()));
+        if lengths.len() < 2 {
+            return;
+        }
+        let (i, ms) = crate::core::linked::group_spot(&lengths, f as f64);
+        let seconds = ms as f64 / 1000.0;
+        if i == at {
+            player::seek(seconds);
+        } else if let Some(q) = queue.get(i).copied().filter(|q| *q >= 0) {
+            player::jump_to_index_at(q as usize, seconds);
+        } else {
+            runtime::snack("That song isn't in the queue");
         }
     });
     ui.on_row_button(|i, what, x, y| row_button(i, &what, x, y));

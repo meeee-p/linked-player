@@ -695,6 +695,18 @@ pub fn jump_to_index(i: usize) {
     });
 }
 
+/// Plays the queue's song at [i] from `seconds` in (dragging Now Playing's linked group bar).
+pub fn jump_to_index_at(i: usize, seconds: f64) {
+    with_mut(|p| {
+        if i == p.index {
+            p.seek_to(seconds);
+        } else if i < p.queue.len() {
+            p.index = i;
+            p.load(true, if seconds > 1.0 { Some(seconds) } else { None });
+        }
+    });
+}
+
 /// Plays a song again from History: it goes right after the playing one and starts, and the
 /// rest of the queue stays (as on the phones).
 pub fn play_from_history(s: SongRef) {

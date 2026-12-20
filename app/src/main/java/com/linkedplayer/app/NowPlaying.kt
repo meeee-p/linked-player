@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.drawscope.clipRect
+import com.linkedplayer.shared.GroupProgress
 import androidx.core.view.WindowCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -717,7 +719,7 @@ internal fun NowPlayingScreen(
             )
             Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = dim.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
         }
-        LinkedGroupStrip(ui, controller, vm)
+        LinkedGroupStrip(ui, controller, vm, position)
 
         val loopStart = ABLoop.startMs
         if (ABLoop.mediaId == ui.mediaId?.toString() && loopStart != null) {
@@ -783,7 +785,7 @@ internal fun NowPlayingScreen(
  * color; tap another to play it (when it's in the queue near this one). Same as the Windows app.
  */
 @Composable
-private fun LinkedGroupStrip(ui: PlayerUi, controller: MediaController?, vm: AppViewModel) {
+private fun LinkedGroupStrip(ui: PlayerUi, controller: MediaController?, vm: AppViewModel, positionMs: Long) {
     val id = ui.mediaId ?: return
     val playlist = QueueShuffle.playlistId?.let { pid -> vm.playlists.firstOrNull { it.id == pid } }
     val found = remember(id, vm.groups, playlist, vm.groupArtColors, vm.artColorsEnabled) {
@@ -818,6 +820,83 @@ private fun LinkedGroupStrip(ui: PlayerUi, controller: MediaController?, vm: App
                 )
             }
         }
+    }
+    GroupProgressBar(group.songIds, id, color, ui, positionMs, controller, vm)
+}
+
+/** The queue position of the group's song [songId], next to the playing one, or null. */
+private fun nearInQueue(c: MediaController, songId: Long, groupSize: Int): Int? {
+    val here = c.currentMediaItemIndex
+    return (maxOf(0, here - groupSize)..minOf(c.mediaItemCount - 1, here + groupSize))
+        .firstOrNull { c.getMediaItemAt(it).mediaId.toLongOrNull()?.let { m -> m == songId || Dedup.canonical(m) == songId } == true }
+}
+
+/**
+ * The whole linked group's progress, under its songs: one piece per song (as long as the song),
+ * filled as the group plays, with the group's time played and left. Drag it to move through the
+ * group (to another of its songs when it's in the queue next to this one). Numbers: [GroupProgress].
+ */
+@Composable
+private fun GroupProgressBar(
+    ids: List<Long>, playingId: Long, color: Color, ui: PlayerUi, positionMs: Long,
+    controller: MediaController?, vm: AppViewModel,
+) {
+    val at = ids.indexOfFirst { it == playingId || it == Dedup.canonical(playingId) }.coerceAtLeast(0)
+    val lengths = ids.mapIndexed { i, sid -> if (i == at && ui.durationMs > 0) ui.durationMs else (vm.songById(sid)?.durationMs ?: 0L) }
+    val total = GroupProgress.totalMs(lengths)
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val fraction = dragging?.toDouble() ?: GroupProgress.fraction(lengths, at, positionMs)
+    val thickness by animateDpAsState(if (dragging != null) 9.dp else 5.dp, label = "groupBar")
+    val dim = Color.White.copy(alpha = 0.6f)
+    fun go(f: Float) {
+        val c = controller ?: return
+        val spot = GroupProgress.spotAt(lengths, f.toDouble())
+        if (spot.index == at) { c.seekTo(spot.positionMs); return }
+        val q = nearInQueue(c, ids[spot.index], ids.size)
+        if (q != null) c.seekTo(q, spot.positionMs) else vm.showSnack("That song isn't in the queue")
+    }
+    Spacer(Modifier.height(6.dp))
+    Box(
+        Modifier.fillMaxWidth().height(22.dp)
+            .pointerInput(lengths, at) {
+                detectTapGestures(onTap = { o -> go((o.x / size.width).coerceIn(0f, 1f)) })
+            }
+            .pointerInput(lengths, at) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> dragging = (o.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = { dragging?.let { go(it) }; dragging = null },
+                    onDragCancel = { dragging = null },
+                ) { c, _ ->
+                    c.consume()
+                    dragging = (c.position.x / size.width).coerceIn(0f, 1f)
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(thickness)) {
+            val gap = 3.dp.toPx()
+            val usable = (size.width - gap * (ids.size - 1).coerceAtLeast(0)).coerceAtLeast(1f)
+            val filled = (fraction * size.width).toFloat()
+            val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2, size.height / 2)
+            var x = 0f
+            for (len in lengths) {
+                val w = (if (total > 0) usable * len.coerceAtLeast(0) / total.toFloat() else usable / ids.size).coerceAtLeast(2f)
+                drawRoundRect(Color.White.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height), r)
+                val fw = (filled - x).coerceIn(0f, w)
+                if (fw > 0f) {
+                    clipRect(left = x, top = 0f, right = x + fw, bottom = size.height) {
+                        drawRoundRect(color.copy(alpha = if (dragging != null) 1f else 0.9f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height), r)
+                    }
+                }
+                x += w + gap
+            }
+        }
+    }
+    val playedMs = (fraction * total).toLong()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(formatTime(playedMs), color = dim, fontSize = 11.sp)
+        Text("Linked group", color = dim, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text("-" + formatTime((total - playedMs).coerceAtLeast(0)), color = dim, fontSize = 11.sp)
     }
 }
 
