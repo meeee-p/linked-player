@@ -27,10 +27,6 @@ Answer any of these whenever you like; nothing below is blocked on them except t
       Rust one is now the Windows app, but it still installs as "Linked Player (Rust preview)".
       Should it become plain "Linked Player" (an installer that also removes the old Kotlin app)?
       Until then, uninstall the Kotlin app yourself once you're happy with the Rust one.
-- [ ] **Merge the group's song boxes and its bar on Now Playing?** (picture sent Dec 21) Each
-      song's box would be as wide as the song is long and fill in as the group plays, in place of
-      today's two rows (boxes, then the bar). About 24 pt more for the cover on a small iPhone;
-      a very short song gets a narrow box. All three apps, or none?
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
@@ -136,6 +132,8 @@ No longer updated (Dec 2026): it isn't built any more, and its last version stay
 The phone keeps its side of the watch features.
 
 ## Decided against (for now)
+- **One row for a linked group on Now Playing** (song boxes sized by length that fill as the group
+  plays, in place of the boxes plus the group bar): the owner prefers the two rows (Dec 2026).
 - **iPhone: left out by choice.** Downloads, equalizer, volume leveling, smooth volume, tag
   editing, backups, widget, CarPlay, Apple Watch.
 - **iPhone: not possible on iOS.** DLNA (needs an entitlement a free account can't get) and
