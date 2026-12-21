@@ -10,6 +10,7 @@ Current versions: **Android 2.21 · iPhone 2.19 · Windows (Rust) 2.5.0** · no 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
 ### 2.5.0
+- [ ] The round Shuffle button on a playlist (and on an album) shuffles and plays when clicked (it did nothing before); right-click still offers Shuffle / Smart Shuffle, and hovering shows its label.
 - [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's time played and left. Drag it (or click it) to move through the whole group; letting go in another song's piece plays that song from that point.
 
 ### 2.4.3 (audit fixes, see AUDIT.md)

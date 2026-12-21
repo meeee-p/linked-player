@@ -417,13 +417,7 @@ component HeroButtons inherits HorizontalLayout {
         tooltip: "Shuffle (right-click for Smart Shuffle)";
         enabled: Ui.header-play-enabled;
         clicked => { Ui.shuffle-all(); }
-        TouchArea {
-            pointer-event(e) => {
-                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
-                    Ui.shuffle-options(self.absolute-position.x, self.absolute-position.y + self.height + 4px);
-                }
-            }
-        }
+        right-clicked(x, y) => { Ui.shuffle-options(x, y); }
     }
     FilledButton {
         y: (parent.height - self.height) / 2;

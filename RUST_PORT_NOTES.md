@@ -234,3 +234,8 @@ reason, so it can be revisited.
   Kotlin app untouched). Playlists count missing songs the same as the Kotlin app (739 songs, 78
   can't be found, in "work playlist"). Not yet: long-run memory, offline mode, downloads,
   creating/deleting playlists, real server sync and scrobbling.
+
+- **Never lay a TouchArea over a button's own (Dec 2026).** The playlist/album round Shuffle had a
+  second `TouchArea` inside its `IconButton` for the right-click menu; being on top, it took every
+  left-click and the hover too, so Shuffle did nothing. `IconButton` now has `right-clicked(x, y)`,
+  raised from its own touch area's `pointer-event`.

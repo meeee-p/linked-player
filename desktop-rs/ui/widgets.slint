@@ -65,6 +65,8 @@ export component IconButton inherits Rectangle {
     /// A filled circle behind the icon (the playlist page's round buttons); none when transparent.
     in property <color> fill: transparent;
     callback clicked();
+    /// A right-click, with where a menu should open (just below the button).
+    callback right-clicked(length, length);
     width: 32px;
     height: 32px;
     border-radius: self.width / 2;
@@ -84,6 +86,14 @@ export component IconButton inherits Rectangle {
         clicked => {
             Tip.on = false;
             root.clicked();
+        }
+        // Right-clicks go through the button's own touch area: a second TouchArea laid on top of
+        // the button takes its left-clicks and hover too (the playlist's Shuffle did nothing).
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
+                Tip.on = false;
+                root.right-clicked(root.absolute-position.x, root.absolute-position.y + root.height + 4px);
+            }
         }
         changed has-hover => {
             if (!self.has-hover && Tip.text == root.tooltip) {
