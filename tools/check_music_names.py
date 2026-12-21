@@ -735,7 +735,7 @@ async function call(path,body){
     const j=await r.json();
     if(!j.ok){toast(j.message,true);return null}
     return j;
-  }catch(e){toast("The check has stopped. Run “Check music on this PC” again to keep fixing.",true);return null}
+  }catch(e){toast("The check has stopped. Open it again (Music Tools, or “Check music on this PC”) to keep fixing.",true);return null}
   finally{busy=false;document.querySelectorAll(".fix").forEach(b=>b.disabled=false)}
 }
 function applyUpdates(j){

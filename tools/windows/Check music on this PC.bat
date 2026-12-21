@@ -1,4 +1,5 @@
 @echo off
+rem Easier: "Music Tools.bat" does this (and the other music jobs) in one window.
 setlocal
 rem Checks the music on this PC before you upload it: file and folder names, cover art and tags.
 rem Opens the result in your browser, with buttons to rename files and folders and fix tags

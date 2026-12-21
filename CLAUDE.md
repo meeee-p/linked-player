@@ -754,6 +754,16 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   `tools/windows/Upload music.bat` mirrors the PC's Lossless folder to the server with WinSCP
   (`synchronize remote -delete -criteria=time,size`, preview + y/n first; SERVER_SETUP.md →
   Uploading music from Windows).
+  **Music Tools** (Dec 2026, `tools/music_tools.py`, started by `tools/windows/Music Tools.bat` with
+  pythonw, or the desktop shortcut it makes; icon `tools/windows/music-tools.ico`): one window for
+  all of these. A `ThreadingHTTPServer` on 127.0.0.1 (key in the page, Host checked) shown in Edge
+  `--app` mode; pages Check & fix (`music_fix.Library` + the report in an iframe, same `/api/fix`),
+  Upload (rsgain, then a WinSCP `-preview` through a `/script=` file, parsed by `parse_preview`,
+  then the real sync with progress from its `| 100%` lines), Server check (`ssh -o BatchMode=yes`),
+  Settings (`%APPDATA%\Linked Player\Music Tools\settings.json`, first read from the .bat files'
+  `set` lines). One job at a time (`Job`: output lines polled by the page). It stops 8 s after the
+  page's `pagehide` beacon or 3 min without a request, never during a job; `running.json` lets a
+  second start open the running one.
 - **Watch 2.1:** Favorite Songs at the top of Playlists, letter headers on Songs/Artists, Up Next
   with the playing song, Shuffle (rest of the queue, links kept) and Repeat.
 

@@ -1,4 +1,5 @@
 @echo off
+rem Easier: "Music Tools.bat" does this (and the other music jobs) in one window.
 setlocal
 rem Upload music: makes the server's Lossless folder match the one on this PC.
 rem Only new or changed files are sent. Files you deleted or renamed on the PC are removed

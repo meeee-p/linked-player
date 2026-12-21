@@ -176,6 +176,29 @@ sudo tailscale serve --bg 4533    # puts the Tailscale-only https address back
 - **Load ahead:** the next songs in your queue download in the background while you listen, so they start instantly and keep playing through weak signal. "Next 3 songs" is the default.
 - **Song cache:** songs you've played stay on your phone (1 GB by default), so replaying them uses no data.
 
+## Music Tools (the easy way, on Windows)
+
+`tools/windows/Music Tools.bat` opens one window for everything below: no settings to change in
+Notepad, no black windows. Copy the `tools` folder to your PC (keep `windows` inside it) and
+double-click `Music Tools.bat`. The first time:
+
+1. **Settings**: choose your Lossless folder, type the WinSCP site name, the server's music folder
+   and your server login (user@server). They're saved as you type (in
+   `%APPDATA%\Linked Player\Music Tools\settings.json`); values already set in the old .bat files
+   are read in the first time. The page also shows which programs are missing (WinSCP, rsgain,
+   mutagen, ssh) and where to get them, and **Add to desktop** makes a "Music Tools" shortcut.
+2. **Check & fix**: "Check my music", then the same report and Rename / Fix buttons as below.
+3. **Upload**: the Volume leveling tags switch, **Compare** (adds the tags, then lists new, changed
+   and to-be-removed files by album; nothing is sent yet), then **Upload N files** with a progress
+   bar. Details shows WinSCP's own output.
+4. **Server check**: runs the server's check over SSH and shows what it says. It needs an SSH key
+   (the window can't type a password); without one, **Open in a terminal** runs it in a console
+   that asks for the password.
+
+It needs Python (as below). It's a small web page served on 127.0.0.1 only, shown in an Edge
+window, and it stops by itself when you close the window (after an upload that's still running
+finishes). The .bat files below still work the same way.
+
 ## Uploading music from Windows
 
 To keep the server's `Lossless` folder the same as the one on your PC, use

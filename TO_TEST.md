@@ -452,6 +452,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Tile, complication and overnight sync.
 
 ## Server tools (on the server)
+- [ ] **Music Tools** (`tools/windows/Music Tools.bat`, copy the whole `tools` folder): opens its own window. Settings shows your folders (taken from the old .bat files the first time) and which programs are there; **Add to desktop** makes a shortcut that opens it without a black window.
+- [ ] Music Tools → Check & fix: "Check my music" shows progress, then the report; Rename / Fix and Undo work as before; Settings → Changes log → Show opens the log.
+- [ ] Music Tools → Upload: Compare adds the volume tags (switch on), then lists new / changed / removed files by album; Upload sends them with a progress bar, asking first when files would be removed from the server. Stop works, and running it again finishes the rest.
+- [ ] Music Tools → Server check: shows the server's check (needs an SSH key; without one, "Open in a terminal" asks for the password in a console).
+- [ ] Closing the Music Tools window stops it within a few seconds (during an upload: once it's done). Opening it again while it runs brings up the same one.
 - [ ] `Upload music.bat` adds ReplayGain tags first (`REPLAYGAIN=yes` at the top; needs `rsgain.exe` from https://github.com/complexlogic/rsgain/releases next to the file). Songs that already have them are skipped. Songs that got tags count as changed and are uploaded again once. Without rsgain it asks whether to upload without tags.
 - [ ] After the upload and Navidrome's next scan (Server tab → Server status → Scan for new music), leveling works on every app.
 - [ ] The year check reads full dates in the tag (10-18-2023, 2023-10-18, 18/10/2023…) instead of flagging them.
