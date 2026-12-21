@@ -54,7 +54,7 @@ Windows). Windows also got hover labels on its icon buttons.
 |---|---|
 | Downloading server songs for offline listening, the Downloaded page, download file names | Owner's choice. |
 | Equalizer, headphone EQ import (PEQdB / AutoEq / APO) | Owner's choice (would need a custom audio engine). |
-| Volume leveling (ReplayGain / scanned) and the loudness scan | Owner's choice (same reason). |
+| The loudness scan, and leveling of the iPhone's own files without a server copy | Owner's choice. Volume leveling itself is there since 2.21 (Settings → Sound): the server's ReplayGain numbers, turning down only (`AVPlayer.volume`, set as each song starts). |
 | Smooth volume (fine in-app trim) | Owner's choice; iOS apps can't set the system volume directly anyway. |
 | Tag editor, album tag editor, Missing Info, Suggest Info, change artwork | iOS limit: apps can't change songs in the iPhone's music library. Owner's choice for the rest. |
 | Backup / restore / automatic backup to a file | Owner's choice: server sync replaces it. |

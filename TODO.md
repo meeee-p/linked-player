@@ -76,9 +76,9 @@ Ideas that fit how you use the app. Say which ones you want.
       relay; optionally pre-make the 320 kbps copies of favorites/playlists overnight.
 - [ ] **Back up the music itself:** a second disk or an off-site copy (e.g. restic or rsync to a
       USB drive or a cloud bucket), on a schedule.
-- [ ] **ReplayGain tags for the whole library** with `rsgain` (`rsgain easy -S ~/Music/Lossless`),
-      also run after each upload by the watcher. The apps then level volume from the tags, and the
-      phone no longer needs its own loudness scan.
+- [ ] **iPhone: leveling for its own files** that aren't on the server (read ReplayGain from the
+      file's tags; today only server numbers are used). And positive gains (turning quiet songs
+      up) on the phones, which would need a gain stage before the volume (the players only go to 100%).
 - [ ] **Let Navidrome rescan by itself after uploads** (its file watcher, `Scanner.WatcherWait`),
       so new albums show up in the apps without a manual scan.
 - [ ] **Safety on the Funnel address:** the server is reachable from the internet through Tailscale

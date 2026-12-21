@@ -43,6 +43,9 @@ data class RemoteTrack(
     val albumServerId: String = "",
     /** Where the file is on the server ("Lossless/Artist/2001 - Album/01 - Song.flac"), to find it again if its id changes. */
     val path: String = "",
+    /** ReplayGain (dB) Navidrome read from the file's tags; still applies when the stream is converted and loses them. */
+    val trackGain: Double? = null,
+    val albumGain: Double? = null,
 )
 
 /**
@@ -551,12 +554,17 @@ object RemoteLibrary {
                 size = o.optLong("size"),
                 albumServerId = o.optString("albumId"),
                 path = o.optString("path"),
+                trackGain = gainOf(o, "trackGain"),
+                albumGain = gainOf(o, "albumGain"),
             )
         }
         tracks = newTracks
         songs = newSongs
         rememberServerIds(context, newTracks.values.map { it.serverId })
     }
+
+    private fun gainOf(song: JSONObject, key: String): Double? =
+        song.optJSONObject("replayGain")?.takeIf { it.has(key) }?.optDouble(key)?.takeIf { it.isFinite() }
 
     /**
      * Every server id this phone has seen, so a song whose id the server later changed can still be

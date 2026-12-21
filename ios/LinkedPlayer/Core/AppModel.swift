@@ -90,6 +90,8 @@ final class AppModel {
     var accent: AccentChoice = .red { didSet { defaults.set(accent.rawValue, forKey: "accent") } }
     var theme: ThemeMode = .system { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     var smartShuffle = true { didSet { defaults.set(smartShuffle, forKey: "smartShuffle") } }
+    /// Volume leveling: "Off", "Track" (by song) or "Album" (as :core's `VolumeLeveling`).
+    var leveling = "Off" { didSet { defaults.set(leveling, forKey: "leveling"); Player.shared.applyLeveling() } }
     var songSort: SongSort = .artist { didSet { defaults.set(songSort.rawValue, forKey: "songSort") } }
     var albumSort: AlbumSort = .artist { didSet { defaults.set(albumSort.rawValue, forKey: "albumSort") } }
     var wifiQuality: StreamQuality = .original { didSet { defaults.set(wifiQuality.rawValue, forKey: "wifiQuality") } }
@@ -182,6 +184,7 @@ final class AppModel {
         accent = AccentChoice(rawValue: defaults.string(forKey: "accent") ?? "") ?? .red
         theme = ThemeMode(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system
         smartShuffle = defaults.object(forKey: "smartShuffle") as? Bool ?? true
+        leveling = defaults.string(forKey: "leveling") ?? "Off"
         songSort = SongSort(rawValue: defaults.string(forKey: "songSort") ?? "") ?? .artist
         albumSort = AlbumSort(rawValue: defaults.string(forKey: "albumSort") ?? "") ?? .artist
         wifiQuality = StreamQuality(rawValue: defaults.string(forKey: "wifiQuality") ?? "") ?? .original

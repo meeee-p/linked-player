@@ -39,6 +39,8 @@ final class Player {
     private(set) var streamQuality: StreamQuality? = nil
     /// The copy that's playing: the song itself, or its better server copy.
     private(set) var playingFrom: Song? = nil
+    /// The volume leveling gives the playing song (0–1); the sleep timer fades out from here.
+    private var levelVolume: Float = 1
     var repeatMode: RepeatMode = .off { didSet { rebuildNext(); saveSoon() } }
     private(set) var shuffle: QueueShuffle = .off
     /// The queue in its played order, to go back to when shuffle is turned off.
@@ -495,7 +497,7 @@ final class Player {
         sleepAt = nil
         sleepAtEndOfSong = false
         sleepAtEndOfGroup = nil
-        av.volume = 1
+        av.volume = levelVolume
     }
 
     func setLoopPoint() {
@@ -703,6 +705,23 @@ final class Player {
         }
     }
 
+    /// Volume leveling (Settings → Sound): the server's ReplayGain numbers for the playing song
+    /// (or for its server copy, when it's the iPhone's own file), by :core's `VolumeLeveling`. The
+    /// player can only turn a song down, so quiet songs play at full volume; no numbers, full volume.
+    /// Set when a song starts: after a gapless change it lands a moment into the new song.
+    func applyLeveling() {
+        var gain: (track: Double?, album: Double?) = (nil, nil)
+        if let song = current, let server = model.serverSong(playingFrom ?? song) {
+            gain = (server.trackGain, server.albumGain)
+        }
+        levelVolume = Float(VolumeLeveling.shared.volumeFor(
+            mode: model.leveling,
+            trackGain: gain.track.map { KotlinDouble(value: $0) },
+            albumGain: gain.album.map { KotlinDouble(value: $0) }
+        ))
+        if sleepAt == nil || (sleepAt?.timeIntervalSinceNow ?? 0) >= 10 { av.volume = levelVolume }
+    }
+
     private func startedSong(_ song: Song) {
         startedAt = Date()
         playedSeconds = 0
@@ -718,6 +737,7 @@ final class Player {
         source = r?.source ?? (song.isDevice ? .device : .streaming)
         streamQuality = r?.quality
         playingFrom = r?.from ?? song
+        applyLeveling()
         // Logged once it actually plays, with how long that took.
         startingSong = "\"\(song.title)\" (\(source == .streaming ? "streaming" : source == .saved ? "saved copy" : "iPhone file")\(streamQuality.map { ", " + $0.rawValue } ?? ""))"
         startingAt = Date()
@@ -821,9 +841,9 @@ final class Player {
             if left <= 0 {
                 sleepAt = nil
                 pause()
-                av.volume = 1
+                av.volume = levelVolume
             } else if left < 10 {
-                av.volume = Float(left / 10)
+                av.volume = levelVolume * Float(left / 10)
             }
         }
         // Where you are, for resuming: every 30 seconds (and at every pause and song change).

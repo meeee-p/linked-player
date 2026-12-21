@@ -118,7 +118,7 @@ export component SettingsPage inherits Page {
                 enabled: !Settings.bit-perfect;
                 picked(id) => { Settings.change-leveling(id); }
             }
-            Note { text: "Uses ReplayGain tags in your files."; font-size: 12px; }
+            Note { text: "Evens out loud and quiet songs, using the ReplayGain tags in your files. Server songs use the numbers your server read from those tags, so they work at every streaming quality."; font-size: 12px; }
         }
         Card {
             title: "Equalizer";

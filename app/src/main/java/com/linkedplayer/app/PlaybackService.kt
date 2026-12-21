@@ -18,7 +18,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.metadata.id3.InternalFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
-import kotlin.math.pow
+import com.linkedplayer.shared.VolumeLeveling
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
@@ -80,6 +80,8 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         // Smooth volume from the Now Playing bar (called on the main thread).
         FineVolume.onChange = { if (::player.isInitialized && !fading) player.volume = levelVolume * FineVolume.factor }
+        // Volume leveling changed in Settings: the playing song follows at once.
+        getSharedPreferences("settings", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(levelingListener)
         lastFm = LastFm(this)
         io = Executors.newSingleThreadExecutor()
 
@@ -305,6 +307,7 @@ class PlaybackService : MediaLibraryService() {
         saveQueue()
         PlayHistory.leaveCurrent()
         FineVolume.onChange = null
+        getSharedPreferences("settings", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(levelingListener)
         if (Cast.player === sessionPlayer) Cast.player = null
         Cast.active = null
         browseIo.shutdown()
@@ -463,17 +466,24 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * Sets the player volume from the song's ReplayGain tags (read by the player from MP3, FLAC,
-     * Ogg/Opus and M4A metadata). Songs without tags play at full volume.
+     * Ogg/Opus and M4A metadata), else the server's numbers for it (a converted stream loses its
+     * tags, and a phone file may have none while its server copy does), else the app's own loudness
+     * scan. Songs with none of these play at full volume. The rule itself is `VolumeLeveling` (:core).
      */
+    // Kept in a field: SharedPreferences holds its listeners weakly.
+    private val levelingListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "leveling" && ::player.isInitialized && !fading) applyLeveling(player.currentTracks)
+    }
+
     private fun applyLeveling(tracks: Tracks) {
-        val mode = getSharedPreferences("settings", MODE_PRIVATE).getString("leveling", Leveling.Off.name)
+        val mode = getSharedPreferences("settings", MODE_PRIVATE).getString("leveling", Leveling.Off.name) ?: Leveling.Off.name
         if (mode == Leveling.Off.name) {
             levelVolume = 1f
             player.volume = levelVolume * FineVolume.factor
             return
         }
-        var trackGain: Float? = null
-        var albumGain: Float? = null
+        var trackGain: Double? = null
+        var albumGain: Double? = null
         for (group in tracks.groups) {
             for (i in 0 until group.length) {
                 val metadata = group.getTrackFormat(i).metadata ?: continue
@@ -485,24 +495,24 @@ class PlaybackService : MediaLibraryService() {
                         else -> continue
                     }
                     when (key.lowercase()) {
-                        "replaygain_track_gain" -> trackGain = parseGain(value) ?: trackGain
-                        "replaygain_album_gain" -> albumGain = parseGain(value) ?: albumGain
+                        "replaygain_track_gain" -> trackGain = VolumeLeveling.parseGain(value) ?: trackGain
+                        "replaygain_album_gain" -> albumGain = VolumeLeveling.parseGain(value) ?: albumGain
                     }
                 }
             }
         }
-        val tagGain = if (mode == Leveling.Album.name) albumGain ?: trackGain else trackGain ?: albumGain
-        // No ReplayGain tags? Use the app's own loudness scan, if this song has been scanned.
-        val scanned = player.currentMediaItem?.mediaId?.toLongOrNull()?.let { LoudnessStore.get(this, it) }
-        val scannedGain = if (mode == Leveling.Album.name) scanned?.albumGain ?: scanned?.trackGain else scanned?.trackGain
-        val gain = tagGain ?: scannedGain?.toFloat()
-        // The player can only turn down, not up, so positive gains stay at full volume.
-        levelVolume = if (gain == null) 1f else 10f.pow(gain / 20f).coerceIn(0.05f, 1f)
+        val id = player.currentMediaItem?.mediaId?.toLongOrNull()
+        val tagGain = VolumeLeveling.pick(mode, trackGain, albumGain)
+        // The server's numbers: for a server song, or a phone song's server copy.
+        val serverGain = id?.let { if (RemoteLibrary.isRemote(it)) it else Dedup.serverCopyOf(it) }
+            ?.let { RemoteLibrary.track(this, it) }
+            ?.let { VolumeLeveling.pick(mode, it.trackGain, it.albumGain) }
+        // No ReplayGain anywhere? Use the app's own loudness scan, if this song has been scanned.
+        val scanned = id?.let { LoudnessStore.get(this, it) }
+        val scannedGain = VolumeLeveling.pick(mode, scanned?.trackGain, scanned?.albumGain)
+        levelVolume = VolumeLeveling.volume(tagGain ?: serverGain ?: scannedGain).toFloat()
         player.volume = levelVolume * FineVolume.factor
     }
-
-    private fun parseGain(text: String): Float? =
-        Regex("[-+]?\\d+(\\.\\d+)?").find(text)?.value?.toFloatOrNull()
 
     // ---- Picking up where you left off ----
 

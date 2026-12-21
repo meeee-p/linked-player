@@ -27,6 +27,9 @@ struct Song: Codable, Identifiable, Hashable {
     var assetURL: String? = nil
     /// Where a server song's file is on the server, to find it again if the server gives it a new id.
     var serverPath: String? = nil
+    /// ReplayGain (dB) the server read from a server song's tags, for volume leveling.
+    var trackGain: Double? = nil
+    var albumGain: Double? = nil
 
     var isDevice: Bool { id.hasPrefix("device:") }
     /// The artist the library files it under (the album artist when there is one).

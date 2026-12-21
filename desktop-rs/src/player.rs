@@ -231,6 +231,12 @@ impl Player {
         m.set("audio-exclusive", if self.bit_perfect { "yes" } else { "no" });
         m.set("audio-device", &device());
         m.set("replaygain", if self.bit_perfect { "no" } else { &self.leveling });
+        // The playing song's own fallback gain follows a change at once.
+        // (Only with mpv 0.38+, where each song brings its own; else it would stick to later songs.)
+        if PER_FILE_OPTIONS.load(std::sync::atomic::Ordering::Relaxed) {
+            let gain = self.current().map(|s| self.fallback_gain(s)).unwrap_or(0.0);
+            m.set("replaygain-fallback", &format!("{gain:.2}"));
+        }
         let af = if self.bit_perfect { String::new() } else { crate::equalizer::filter_chain() };
         m.set("af", &af);
         if self.bit_perfect {
@@ -303,7 +309,7 @@ impl Player {
         self.next_loaded = None;
         self.pending_seek = start_at;
         m.set("pause", if play { "no" } else { "yes" });
-        load_file(&m, &r.url, "replace");
+        load_file(&m, &r.url, "replace", self.fallback_gain(&song));
         self.current_resolved = Some(r);
         self.current_entry = self.remember_entry(self.index);
         self.append_next();
@@ -311,6 +317,15 @@ impl Player {
         self.save_soon();
         self.playing = play;
         self.update_ticker();
+    }
+
+    /// The server's ReplayGain for a song (dB), handed to mpv as the gain for a file without tags
+    /// (a converted stream loses them). 0 while leveling is off: mpv applies the fallback even then.
+    fn fallback_gain(&self, song: &Song) -> f64 {
+        if self.bit_perfect {
+            return 0.0;
+        }
+        crate::core::leveling::pick(&self.leveling, song.track_gain, song.album_gain).unwrap_or(0.0)
     }
 
     /// The id mpv gave the entry just added (the last in its playlist).
@@ -327,7 +342,7 @@ impl Player {
         let Some(n) = self.next_index() else { return };
         let Some(s) = self.queue.get(n).cloned() else { return };
         let Some(r) = Self::resolve(&s, self.tried_fallback.contains(&s.id)) else { return };
-        load_file(&m, &r.url, "append");
+        load_file(&m, &r.url, "append", self.fallback_gain(&s));
         self.remember_entry(n);
         self.next_loaded = Some(n);
     }
@@ -1049,15 +1064,24 @@ fn started_entry(entry: i64) {
     });
 }
 
+/// Whether this libmpv takes per-file options (0.38+); cleared the first time it refuses them.
+static PER_FILE_OPTIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 /// Loads a song into mpv. A stream loads up to 10 minutes ahead (capped at 200 MB), so the network
 /// can rest between bursts and seeking back is instant; a file on the PC uses the 10 s default.
 /// Per-file options need mpv 0.38 (`loadfile <url> <flags> <index> <options>`); an older libmpv
-/// refuses them, and then the song loads without.
-fn load_file(m: &mpv::Mpv, url: &str, flag: &str) {
+/// refuses them, and then the song loads without. Every song also gets its own
+/// `replaygain-fallback` (see `Player::fallback_gain`), so one song's never carries over.
+fn load_file(m: &mpv::Mpv, url: &str, flag: &str, gain: f64) {
     let stream = url.starts_with("http://") || url.starts_with("https://");
-    if stream && m.command(&["loadfile", url, flag, "-1", "demuxer-readahead-secs=600"]) >= 0 {
+    let mut options = format!("replaygain-fallback={gain:.2}");
+    if stream {
+        options.push_str(",demuxer-readahead-secs=600");
+    }
+    if m.command(&["loadfile", url, flag, "-1", &options]) >= 0 {
         return;
     }
+    PER_FILE_OPTIONS.store(false, std::sync::atomic::Ordering::Relaxed);
     m.command(&["loadfile", url, flag]);
 }
 

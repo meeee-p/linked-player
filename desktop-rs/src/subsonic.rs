@@ -233,6 +233,7 @@ fn song(o: &Value) -> Option<Song> {
     let album = or(s(o, "album"), || "Unknown album".into());
     let cover = s(o, "coverArt");
     let path = s(o, "path");
+    let gain = |key: &str| o.get("replayGain").and_then(|g| g.get(key)).and_then(|v| v.as_f64()).filter(|g| g.is_finite());
     Some(Song {
         title: or(s(o, "title"), || "Unknown title".into()),
         album_id: or(s(o, "albumId"), || format!("album:{album}")),
@@ -253,6 +254,8 @@ fn song(o: &Value) -> Option<Song> {
         size: i(o, "size"),
         path: None,
         server_path: if path.is_empty() { None } else { Some(path) },
+        track_gain: gain("trackGain"),
+        album_gain: gain("albumGain"),
         id,
     })
 }

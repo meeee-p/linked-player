@@ -467,6 +467,17 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
             }
             Section {
+                Picker("Volume leveling", selection: $model.leveling) {
+                    Text("Off").tag("Off")
+                    Text("By song").tag("Track")
+                    Text("By album").tag("Album")
+                }
+            } header: {
+                Text("Sound")
+            } footer: {
+                Text("Evens out loud and quiet songs, using the ReplayGain numbers your server read from your files' tags. It can only turn loud songs down. Songs without those tags play as they are.")
+            }
+            Section {
                 Toggle("Music on this iPhone", isOn: $model.useDeviceLibrary)
                     .onChange(of: model.useDeviceLibrary) { _, on in if on { Task { await model.loadDeviceLibrary() } } }
                 if model.useDeviceLibrary {

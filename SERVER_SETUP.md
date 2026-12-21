@@ -191,6 +191,17 @@ there twice. It shows what would change first and asks before doing anything.
    `/home/you/Music/Lossless`).
 4. Double-click it. It lists what would be uploaded or removed, then asks **y/n**.
 
+**Volume leveling (ReplayGain).** With `REPLAYGAIN=yes` at the top of the file (the default),
+songs without ReplayGain tags get them before anything is compared, using **rsgain** (free:
+download the Windows zip from https://github.com/complexlogic/rsgain/releases and put
+`rsgain.exe` next to `Upload music.bat`). It runs `rsgain easy -S -m 4` on `LOCAL`: track and
+album numbers at -18 LUFS, albums by folder, songs that already have tags skipped. The tags only
+say how loud a song is; the sound isn't changed. Navidrome reads them at its next scan and sends
+them with each song, and every app uses them when Volume leveling is on (Settings → Sound), also
+for songs streamed at 320/192/128 kbps. The tags are added on the PC, not the server, so the two
+copies stay the same; songs that get tags count as changed and are uploaded again once. Set
+`REPLAYGAIN=no` to skip this.
+
 Treat the PC as the master copy: anything in the server's `Lossless` folder that isn't on the PC
 is removed (after the preview). If the server's file name watcher is set up (below), it checks
 the uploaded albums a minute later.

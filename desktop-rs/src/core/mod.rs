@@ -3,6 +3,7 @@ pub mod audio_format;
 pub mod debug_text;
 pub mod duplicates;
 pub mod history_share;
+pub mod leveling;
 pub mod linked;
 pub mod mirror;
 pub mod scrobble_rules;

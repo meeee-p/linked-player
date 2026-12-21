@@ -188,6 +188,8 @@ enum Subsonic {
         var albumArtist = ((o["albumArtists"] as? [[String: Any]])?.first?["name"] as? String) ?? str("displayAlbumArtist")
         if albumArtist == artist { albumArtist = "" }
         let created = str("created")
+        let replayGain = o["replayGain"] as? [String: Any]
+        func gain(_ k: String) -> Double? { (replayGain?[k] as? NSNumber)?.doubleValue.nilIfNotFinite }
         return Song(
             id: id,
             title: str("title").isEmpty ? "Unknown title" : str("title"),
@@ -207,7 +209,9 @@ enum Subsonic {
             sampleRate: int("samplingRate"),
             bitDepth: int("bitDepth"),
             size: Int64(int("size")),
-            serverPath: str("path").isEmpty ? nil : str("path")
+            serverPath: str("path").isEmpty ? nil : str("path"),
+            trackGain: gain("trackGain"),
+            albumGain: gain("albumGain")
         )
     }
 
@@ -324,4 +328,8 @@ enum Subsonic {
         _ = try await call(c, "updatePlaylist", ["playlistId": pid, "comment": text, "public": "false"], post: true)
         return pid
     }
+}
+
+private extension Double {
+    var nilIfNotFinite: Double? { isFinite ? self : nil }
 }

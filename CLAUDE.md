@@ -874,6 +874,25 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   so two groups next to each other don't run together; Android (`GroupBar` joinTop/joinBottom) and
   Windows (`cap`) already did.
 
+## Volume leveling from the server (Android 2.23 / iPhone 2.21 / Windows 2.5.2, Dec 2026)
+
+- Navidrome reports the ReplayGain tags it read with each song (OpenSubsonic `replayGain`:
+  `trackGain`, `albumGain` in dB); it doesn't measure loudness itself. Every app keeps them
+  (Android `RemoteTrack.trackGain/albumGain`, parsed from the raw `server_library.json`; iPhone
+  `Song.trackGain/albumGain`; Windows `Song.track_gain/album_gain`), so converted streams, which
+  lose the file's tags, are still leveled. The rule is `VolumeLeveling` (:core, tested in
+  `VolumeLevelingTest`; Rust `core::leveling::pick`): by album prefers the album's number, by song
+  the song's, each falling back to the other; volume = 10^(dB/20), turn down only, never below 5%.
+- Android `PlaybackService.applyLeveling`: the stream/file tags, else the server's numbers (a phone
+  song uses its server copy's), else the loudness scan; a prefs listener applies a change at once.
+  iPhone (new, Settings → Sound, `AppModel.leveling` "Off"/"Track"/"Album"): `Player.applyLeveling`
+  sets `AVQueuePlayer.volume` as each song starts (after a gapless change it lands a moment late);
+  the sleep timer fades from `levelVolume`. Windows: mpv levels by tags; each `loadfile` also passes
+  `replaygain-fallback=<server gain>` as a per-file option (mpv applies the fallback even with
+  leveling off, so it's 0 then and with bit-perfect; on libmpv < 0.38 nothing is passed).
+- The tags are written on the PC before upload (`tools/windows/Upload music.bat`, `REPLAYGAIN=yes`,
+  `rsgain easy -S -m 4`), not on the server, so the WinSCP mirror and the server stay the same.
+
 ## Debug log (Android 2.10 / watch 2.2 / iPhone 2.5 / Windows 1.4)
 
 Every app keeps a debug log the owner can paste when something goes wrong (ask for it!): Settings →

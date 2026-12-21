@@ -557,7 +557,7 @@ private fun SoundPage(vm: AppViewModel) {
         }
     }
     Text(
-        "Evens out loud and quiet songs. Uses ReplayGain info in your files, or the app's own loudness scan. Gapless playback is always on.",
+        "Evens out loud and quiet songs. Uses ReplayGain info in your files; server songs use the numbers your server read from those tags, so they work at every streaming quality. Songs without any use the app's own loudness scan. Gapless playback is always on.",
         fontSize = 13.sp, color = Secondary,
         modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp)
     )

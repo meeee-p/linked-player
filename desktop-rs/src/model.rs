@@ -36,6 +36,11 @@ pub struct Song {
     pub path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_path: Option<String>,
+    /// ReplayGain from the server (dB), read by Navidrome from the file's tags.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_gain: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_gain: Option<f64>,
 }
 
 impl Song {

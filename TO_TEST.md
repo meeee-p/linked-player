@@ -4,10 +4,14 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.22 · iPhone 2.20 · Windows (Rust) 2.5.1** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.23 · iPhone 2.21 · Windows (Rust) 2.5.2** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.5.2
+- [ ] Settings → Sound → Volume leveling (By song or By album): loud and quiet songs play at about the same volume. Server songs work at every streaming quality (not only Original), once your files have ReplayGain tags and the server has scanned them.
+- [ ] Turning leveling on or off changes the playing song's volume at once. With Bit-perfect on, leveling stays off.
 
 ### 2.5.1
 - [ ] Smart Shuffle on a long playlist, reshuffled every 100–200 songs: you get through the whole playlist in about twice the fewest shuffles possible (1000 songs, 150 at a time: about 12 shuffles instead of 7), and songs from your last shuffle hardly ever come back in the next. Artists stay spread out; an artist with many songs still turns up in each shuffle.
@@ -172,6 +176,10 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 2.21
+- [ ] New: Settings → Sound → Volume leveling (Off / By song / By album). With it on, loud songs are turned down to match the quieter ones, using the ReplayGain numbers your server read from your files. Songs without them (and your iPhone's own files that aren't on the server) play as they are.
+- [ ] Changing the setting changes the playing song's volume at once; the sleep timer still fades out smoothly.
+
 ### 2.20
 - [ ] Smart Shuffle on a long playlist, reshuffled every 100–200 songs: you get through the whole playlist in about twice the fewest shuffles possible (1000 songs, 150 at a time: about 12 shuffles instead of 7), and songs from your last shuffle hardly ever come back in the next. Artists stay spread out; an artist with many songs still turns up in each shuffle.
 
@@ -282,6 +290,10 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.23
+- [ ] Settings → Sound → Volume leveling now works for server songs at 320/192/128 kbps too (the converted MP3 loses the file's tags; the app now uses the numbers your server read from them). Phone songs without tags use their server copy's numbers, then the loudness scan.
+- [ ] Changing Volume leveling changes the playing song's volume at once (it used to wait for the next song).
 
 ### 2.22
 - [ ] Smart Shuffle on a long playlist, reshuffled every 100–200 songs: you get through the whole playlist in about twice the fewest shuffles possible (1000 songs, 150 at a time: about 12 shuffles instead of 7), and songs from your last shuffle hardly ever come back in the next. Artists stay spread out; an artist with many songs still turns up in each shuffle.
@@ -440,6 +452,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Tile, complication and overnight sync.
 
 ## Server tools (on the server)
+- [ ] `Upload music.bat` adds ReplayGain tags first (`REPLAYGAIN=yes` at the top; needs `rsgain.exe` from https://github.com/complexlogic/rsgain/releases next to the file). Songs that already have them are skipped. Songs that got tags count as changed and are uploaded again once. Without rsgain it asks whether to upload without tags.
+- [ ] After the upload and Navidrome's next scan (Server tab → Server status → Scan for new music), leveling works on every app.
 - [ ] The year check reads full dates in the tag (10-18-2023, 2023-10-18, 18/10/2023…) instead of flagging them.
 - [ ] On the PC: the music check page has **Rename / Fix buttons** (copy the new `music_fix.py` next to the script too): rename a file, Rename all, Rename folder, "Use the file name" / "Rename to the tag" for titles, "Fill in from the names" for missing tags, "Set the tags to …" for album artist/album/year. The album is checked again right after; **Undo** takes it back; `Documents\Music check changes.txt` lists every change.
 - [ ] A two-disc album where one track's name has no disc number now suggests adding it (from the disc tag), instead of removing it from the others.
