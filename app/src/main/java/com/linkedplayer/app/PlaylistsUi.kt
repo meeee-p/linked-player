@@ -318,7 +318,9 @@ internal fun PlaylistPage(
                             joinBottom = down,
                             selectionNumber = if (pos >= 0) pos + 1 else null,
                             onClick = {
-                                if (selected.isNotEmpty()) {
+                                if (DragGuard.blocks()) {
+                                    // Just let go of a drag: not a tap.
+                                } else if (selected.isNotEmpty()) {
                                     if (pos >= 0) selected.remove(song.id) else selected.add(song.id)
                                 } else {
                                     controller?.playList(songs, index, playlist.groups.map { it.songIds } + LinkedStart.libraryGroups)
@@ -340,18 +342,14 @@ internal fun PlaylistPage(
                                         )
                                     )
                                     // One handle per linked group, on its first song: the group moves as one.
-                                    if (index == block.first) {
-                                        Icon(
-                                            Icons.Filled.DragHandle,
-                                            contentDescription = if (block.count() > 1) "Drag to reorder the linked songs" else "Drag to reorder",
-                                            tint = Secondary,
-                                            modifier = Modifier.draggableHandle(
-                                                onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                                            ).padding(horizontal = 4.dp)
-                                        )
-                                    } else {
-                                        Spacer(Modifier.width(32.dp))
-                                    }
+                                    // The other songs keep the handle's place, without the icon, so a
+                                    // touch there drags the group too instead of playing the song.
+                                    DragHandle(
+                                        description = if (block.count() > 1) "Drag to reorder the linked songs" else "Drag to reorder",
+                                        tint = Secondary,
+                                        visible = index == block.first,
+                                        onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                                    )
                                 }
                             }
                         )
@@ -496,7 +494,9 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
                             joinBottom = down,
                             selectionNumber = if (pos >= 0) pos + 1 else null,
                             onClick = {
-                                if (selected.isNotEmpty()) {
+                                if (DragGuard.blocks()) {
+                                    // Just let go of a drag: not a tap.
+                                } else if (selected.isNotEmpty()) {
                                     if (pos >= 0) selected.remove(song.id) else selected.add(song.id)
                                 } else controller?.playList(songs, index)
                             },
@@ -504,10 +504,7 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
                             trailing = if (selected.isNotEmpty()) null else {
                                 {
                                     SongMenu(songActions(vm, controller, nav, song, playFromHere = { controller?.playList(songs, index, emptyList()) }))
-                                    Icon(
-                                        Icons.Filled.DragHandle, contentDescription = "Drag to reorder", tint = Secondary,
-                                        modifier = Modifier.draggableHandle().padding(horizontal = 4.dp)
-                                    )
+                                    DragHandle("Drag to reorder", Secondary)
                                 }
                             }
                         )

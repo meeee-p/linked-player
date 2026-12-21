@@ -468,7 +468,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun linkedShuffle(list: List<Song>, smart: Boolean = smartShuffle, playlist: Playlist? = null): List<Song> {
         if (smart != smartShuffle) changeSmartShuffle(smart)
-        return LinkedShuffle.shuffle(list, shuffleGroups(playlist?.id), spreadArtists = smart)
+        // Smart Shuffle leans towards songs and artists you haven't heard in a while.
+        val stats = playStats
+        return LinkedShuffle.shuffle(
+            list, shuffleGroups(playlist?.id), spreadArtists = smart,
+            lastPlayedSec = { s -> stats[s.id]?.lastPlayed ?: stats[Dedup.canonical(s.id)]?.lastPlayed ?: 0L },
+        )
     }
 
     /** The links that apply when shuffling: a playlist's own links first (they win), then library-wide ones. */

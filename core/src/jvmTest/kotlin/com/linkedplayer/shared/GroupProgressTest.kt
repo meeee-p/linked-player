@@ -22,6 +22,29 @@ class GroupProgressTest {
         assertEquals(GroupProgress.Spot(2, 59_000), GroupProgress.spotAt(lengths, 1.0))
     }
 
+    @Test fun queueRunIsTheGroupsSongsTogether() {
+        val g = listOf("a1", "a2", "a3")
+        // The whole group, wherever the playing song is in it.
+        assertEquals(1..3, GroupProgress.queueRun(listOf("x", "a1", "a2", "a3", "y"), 1, g))
+        assertEquals(1..3, GroupProgress.queueRun(listOf("x", "a1", "a2", "a3", "y"), 3, g))
+        // Only some of the group queued together.
+        assertEquals(0..1, GroupProgress.queueRun(listOf("a2", "a3", "y"), 1, g))
+        // Some songs left out, still in order.
+        assertEquals(0..1, GroupProgress.queueRun(listOf("a1", "a3"), 0, g))
+        // Out of the group's order (moved around in Up Next): not played as the group.
+        assertEquals(null, GroupProgress.queueRun(listOf("a2", "a1"), 0, g))
+        // Apart in the queue: no bar.
+        assertEquals(null, GroupProgress.queueRun(listOf("a1", "x", "a2"), 0, g))
+        assertEquals(null, GroupProgress.queueRun(listOf("a1", "x", "a2"), 1, g))
+        // The same song twice in a row counts once.
+        assertEquals(null, GroupProgress.queueRun(listOf("a1", "a1"), 1, g))
+        assertEquals(1..3, GroupProgress.queueRun(listOf("a1", "a1", "a2", "a3"), 2, g))
+        // Two plays of the group back to back are two runs.
+        assertEquals(0..2, GroupProgress.queueRun(listOf("a1", "a2", "a3", "a1", "a2", "a3"), 1, g))
+        assertEquals(3..5, GroupProgress.queueRun(listOf("a1", "a2", "a3", "a1", "a2", "a3"), 4, g))
+        assertEquals(null, GroupProgress.queueRun(listOf("a1"), 5, g))
+    }
+
     @Test fun unknownLengthsTakeNoRoom() {
         val l = listOf(60_000L, 0L, 60_000L)
         assertEquals(0.5, GroupProgress.fraction(l, 2, 0), 1e-9)

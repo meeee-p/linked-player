@@ -844,6 +844,25 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   screen cover squashed it into the top; the mini player also puts the keyboard away first, and the
   debug log notes a squashed layout), and Up Next keeps asking to scroll to the queue while it slides
   in (one early `scrollTo` was ignored, so it opened at the top of History).
+- The bar covers only the group's songs queued one after another around the playing one, in the
+  group's order (all or some): `GroupProgress.queueRun` (:core, tested; Rust `core::linked::queue_run`,
+  iPhone's Swift copy `queueRun` in NowPlayingView.swift), and is labelled with the group's name
+  (`LinkedNames.shown`). The queue keeps played songs, so going back within the group keeps it.
+- **Smart Shuffle leans towards what you haven't heard in a while** (all three apps): `linkedShuffle`
+  takes `lastPlayedSec` + `nowSec`; `ShuffleFreshness.weight` = 1 + months since last play (never =
+  a year, ~13). An artist's blocks are ordered by a weighted draw (u^(1/w)), and each artist's start
+  in its slot is u^(w/mean w), so artists heard less recently lean earlier. Without play times it's
+  the old shuffle exactly. Rust `freshness_weight` / `linked_shuffle_ids(…, last_played, now)`.
+  Android passes `playStats[id].lastPlayed`, iPhone `AppModel.lastPlayed`, Windows `App.last_played`.
+- **Reordering without accidental taps:** Android `DragHandle` (LibraryCommon.kt, 44 dp × row height;
+  invisible on a linked group's other songs) and `DragGuard` (row taps ignored during and 0.5 s after a
+  drag); Up Next rows show `GroupBar`s. iPhone playlists and Favorite Songs move songs only in Edit
+  (`.onMove(editing ? … : nil)`, the toolbar button reads Edit); Up Next rows are keyed by song + copy
+  (`queueEntries`, not by place, which made reordering flicker) and ignore taps 0.6 s after a drop.
+- Windows: the page's round Shuffle (and the Shuffle pill) shows `Ui.hero-shuffle` (0 grey, 1 accent,
+  2 sparkle) when the queue came from this page (`Player.from_page`, set by `mark_page_playing`; a
+  restored queue matches by playlist id) and cycles like the player bar (`cycle_shuffle`); otherwise
+  the first click starts the page shuffled.
 - iPhone link bars stop short with rounded ends at a group's first and last song (`LinkBar`,
   `LinkBarBackground(first:last:)`; `SongRow(around: neighbors(list, i))`, `QueueRow(barFirst:barLast:)`),
   so two groups next to each other don't run together; Android (`GroupBar` joinTop/joinBottom) and

@@ -191,7 +191,7 @@ export component SettingsPage inherits Page {
             }
             SwitchRow {
                 title: "Smart shuffle";
-                detail: "Spreads artists out (linked songs always stay together).";
+                detail: "Spreads artists out and favors songs you haven't heard in a while (linked songs always stay together).";
                 checked: Settings.smart-shuffle;
                 toggled(on) => { Settings.change-smart-shuffle(on); }
             }

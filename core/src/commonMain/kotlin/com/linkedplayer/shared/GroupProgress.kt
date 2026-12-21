@@ -9,6 +9,25 @@ object GroupProgress {
     /** A place in the group: the song's position in the group and how far into it, in ms. */
     data class Spot(val index: Int, val positionMs: Long)
 
+    /**
+     * The group's songs playing together around [current] in [queue]: the longest stretch of
+     * neighbouring queue entries holding [current] that are songs of [group] in the group's order
+     * (all of it, or only some of its songs, e.g. 2 and 3, or 1 and 3). The bar covers just these;
+     * since the queue keeps the songs already played, skipping ahead and going back doesn't change
+     * it. A song repeated, or the group queued twice in a row, starts a new stretch. Null when fewer
+     * than two songs of the group are together.
+     */
+    fun <T> queueRun(queue: List<T>, current: Int, group: List<T>): IntRange? {
+        if (current !in queue.indices) return null
+        val at = { i: Int -> group.indexOf(queue[i]) }
+        if (at(current) < 0) return null
+        var from = current
+        while (from - 1 >= 0 && at(from - 1) in 0 until at(from)) from--
+        var to = current
+        while (to + 1 < queue.size && at(to + 1) > at(to)) to++
+        return if (to > from) from..to else null
+    }
+
     fun totalMs(lengths: List<Long>): Long = lengths.sumOf { it.coerceAtLeast(0) }
 
     /** Time played in the group: the songs before [playing], then [positionMs] into it. */

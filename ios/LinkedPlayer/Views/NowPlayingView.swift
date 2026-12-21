@@ -396,6 +396,8 @@ struct QueuePanel: View {
     /// Linking from Up Next: the link button, then tap songs in the order they should play.
     @State private var picking = false
     @State private var picked: [Int] = []
+    /// When a song was last dropped: a tap just after letting go isn't a tap (it would skip to it).
+    @State private var movedAt = Date.distantPast
     /// Set once you scroll yourself, so the opening scroll to the queue stops trying.
     @State private var touched = false
 
@@ -456,9 +458,14 @@ struct QueuePanel: View {
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("queuePanel")).minY } action: { anchorY = $0 }
                     .onDisappear { anchorY = nil }
 
-                    ForEach(Array(player.upNext.enumerated()), id: \.offset) { i, s in
+                    // Rows keep their identity by song (and which copy of it), not by place: with
+                    // places, every row after a dragged one changed identity and redrew in place,
+                    // which made reordering flicker.
+                    let up = player.upNext
+                    ForEach(queueEntries(up), id: \.key) { entry in
+                        let i = entry.offset
+                        let s = entry.song
                         let g = model.group(of: s.id, playlistId: player.playlistId)
-                        let up = player.upNext
                         let gid = { (k: Int) in up.indices.contains(k) ? model.group(of: up[k].id, playlistId: player.playlistId)?.id : nil }
                         QueueRow(song: s, bar: g.map { groupColor($0, model) },
                                  barFirst: g != nil && gid(i - 1) != g?.id, barLast: g != nil && gid(i + 1) != g?.id,
@@ -466,7 +473,7 @@ struct QueuePanel: View {
                             if picking {
                                 if let k = picked.firstIndex(of: i) { picked.remove(at: k) } else { picked.append(i) }
                                 Haptics.tap()
-                            } else {
+                            } else if Date().timeIntervalSince(movedAt) > 0.6 {
                                 player.jump(toUpNext: i)
                             }
                         }
@@ -478,7 +485,7 @@ struct QueuePanel: View {
                             }
                         }
                     }
-                    .onMove { player.moveInUpNext(from: $0, to: $1) }
+                    .onMove { movedAt = Date(); player.moveInUpNext(from: $0, to: $1) }
                     .onDelete { player.removeFromUpNext($0) }
 
                     if picking {
@@ -784,29 +791,41 @@ struct LinkedGroupStrip: View {
                     .disabled(playing)
                 }
             }
-            GroupProgressBar(ids: group.songIds, playingId: song.id, color: color)
+            GroupProgressBar(group: group, color: color)
             }
         }
     }
 }
 
-/// The whole linked group's progress, under its songs: one piece per song (as long as the song),
-/// filled as the group plays, with the group's time played and left. Drag it to move through the
-/// group (to another of its songs when it's in the queue next to this one).
+/// The linked group's progress, under its songs: one piece per song (as long as the song), filled
+/// as the group plays, with the group's name and its time played and left. It covers only the
+/// group's songs queued together around the playing one, in the group's order ([queueRun], the
+/// same rule as `GroupProgress.queueRun`), and hides when there aren't two; the queue keeps played
+/// songs, so going back doesn't change it. Drag it (or tap it) to move through those songs.
 struct GroupProgressBar: View {
-    let ids: [String]
-    let playingId: String
+    let group: LinkGroup
     let color: Color
     @Environment(Player.self) private var player
     @Environment(AppModel.self) private var model
     @State private var dragging: Double? = nil
 
     var body: some View {
-        let at = ids.firstIndex { $0 == playingId || model.song($0)?.id == playingId } ?? 0
-        let lengths: [Int64] = ids.enumerated().map { i, id in
-            let secs = i == at && player.duration > 0 ? player.duration : (model.song(id)?.duration ?? 0)
+        let ids = group.songIds
+        // The queue's songs named as the group names them (a song can show under another id).
+        let named = player.queue.map { q in ids.contains(q.id) ? q.id : (ids.first { model.song($0)?.id == q.id } ?? q.id) }
+        if let run = queueRun(named, player.index, ids) {
+            bar(run: run, ids: ids)
+        }
+    }
+
+    @ViewBuilder
+    private func bar(run: ClosedRange<Int>, ids: [String]) -> some View {
+        let at = player.index - run.lowerBound
+        let lengths: [Int64] = run.enumerated().map { k, q in
+            let secs = k == at && player.duration > 0 ? player.duration : player.queue[q].duration
             return Int64(secs * 1000)
         }
+        let name = LinkedNames.shared.shown(name: group.name, titles: model.songs(ids).map(\.title))
         let boxed = lengths.map { KotlinLong(value: $0) }
         let total = Double(GroupProgress.shared.totalMs(lengths: boxed)) / 1000
         let fraction = dragging ?? GroupProgress.shared.fraction(lengths: boxed, playing: Int32(at), positionMs: Int64(player.position * 1000))
@@ -814,10 +833,10 @@ struct GroupProgressBar: View {
             GeometryReader { geo in
                 let w = geo.size.width
                 let gap: CGFloat = 3
-                let usable = max(1, w - gap * CGFloat(max(0, ids.count - 1)))
+                let usable = max(1, w - gap * CGFloat(max(0, lengths.count - 1)))
                 let pieces = lengths.reduce(into: [(CGFloat, CGFloat)]()) { acc, len in
                     let x = (acc.last.map { $0.0 + $0.1 + gap }) ?? 0
-                    acc.append((x, total > 0 ? usable * CGFloat(Double(len) / 1000 / total) : usable / CGFloat(ids.count)))
+                    acc.append((x, total > 0 ? usable * CGFloat(Double(len) / 1000 / total) : usable / CGFloat(lengths.count)))
                 }
                 let filled = CGFloat(fraction) * w
                 ZStack(alignment: .leading) {
@@ -835,7 +854,7 @@ struct GroupProgressBar: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in dragging = min(max(0, v.location.x / w), 1) }
                     .onEnded { _ in
-                        if let f = dragging { go(to: f, lengths: boxed, at: at) }
+                        if let f = dragging { go(to: f, lengths: boxed, at: at, run: run) }
                         dragging = nil
                     })
                 .animation(.spring(response: 0.25), value: dragging == nil)
@@ -844,7 +863,7 @@ struct GroupProgressBar: View {
             HStack {
                 Text(formatTime(fraction * total))
                 Spacer()
-                Text("Linked group")
+                Text(name).lineLimit(1).padding(.horizontal, 8)
                 Spacer()
                 Text("-" + formatTime(max(0, total - fraction * total)))
             }
@@ -853,19 +872,40 @@ struct GroupProgressBar: View {
         }
     }
 
-    private func go(to fraction: Double, lengths: [KotlinLong], at: Int) {
+    private func go(to fraction: Double, lengths: [KotlinLong], at: Int, run: ClosedRange<Int>) {
         let spot = GroupProgress.shared.spotAt(lengths: lengths, fraction: fraction)
         let i = Int(spot.index)
         let seconds = Double(spot.positionMs) / 1000
-        if i == at { player.seek(to: seconds); return }
-        // The group's songs sit next to the playing one in the queue.
-        let id = ids[i]
-        let lo = max(0, player.index - ids.count)
-        let hi = min(player.queue.count - 1, player.index + ids.count)
-        if lo <= hi, let q = (lo...hi).first(where: { player.queue[$0].id == id || model.song(id)?.id == player.queue[$0].id }) {
-            player.jump(toIndex: q, at: seconds)
-        } else {
-            model.snack = "That song isn't in the queue"
-        }
+        if i == at { player.seek(to: seconds) } else { player.jump(toIndex: run.lowerBound + i, at: seconds) }
+    }
+}
+
+/// The group's songs queued together around [current], in the group's order: the iPhone's copy of
+/// `GroupProgress.queueRun` (:core). Nil when fewer than two are together.
+func queueRun(_ queue: [String], _ current: Int, _ group: [String]) -> ClosedRange<Int>? {
+    guard queue.indices.contains(current) else { return nil }
+    let at = { (i: Int) in group.firstIndex(of: queue[i]) }
+    guard at(current) != nil else { return nil }
+    var from = current
+    while from > 0, let a = at(from - 1), let b = at(from), a < b { from -= 1 }
+    var to = current
+    while to + 1 < queue.count, let a = at(to), let b = at(to + 1), b > a { to += 1 }
+    return to > from ? from...to : nil
+}
+
+/// One Up Next row: the song, its place, and a key that stays with it when rows move (its id and
+/// which copy of it, for a song queued more than once).
+struct QueueEntry {
+    let key: String
+    let offset: Int
+    let song: Song
+}
+
+func queueEntries(_ songs: [Song]) -> [QueueEntry] {
+    var seen: [String: Int] = [:]
+    return songs.enumerated().map { i, s in
+        let n = seen[s.id, default: 0]
+        seen[s.id] = n + 1
+        return QueueEntry(key: "\(s.id)#\(n)", offset: i, song: s)
     }
 }

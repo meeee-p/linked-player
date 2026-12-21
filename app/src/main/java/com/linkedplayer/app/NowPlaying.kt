@@ -821,39 +821,42 @@ private fun LinkedGroupStrip(ui: PlayerUi, controller: MediaController?, vm: App
             }
         }
     }
-    GroupProgressBar(group.songIds, id, color, ui, positionMs, controller, vm)
-}
-
-/** The queue position of the group's song [songId], next to the playing one, or null. */
-private fun nearInQueue(c: MediaController, songId: Long, groupSize: Int): Int? {
-    val here = c.currentMediaItemIndex
-    return (maxOf(0, here - groupSize)..minOf(c.mediaItemCount - 1, here + groupSize))
-        .firstOrNull { c.getMediaItemAt(it).mediaId.toLongOrNull()?.let { m -> m == songId || Dedup.canonical(m) == songId } == true }
+    GroupProgressBar(group, color, ui, positionMs, controller, vm)
 }
 
 /**
- * The whole linked group's progress, under its songs: one piece per song (as long as the song),
- * filled as the group plays, with the group's time played and left. Drag it to move through the
- * group (to another of its songs when it's in the queue next to this one). Numbers: [GroupProgress].
+ * The linked group's progress, under its songs: one piece per song (as long as the song), filled as
+ * the group plays, with the group's name and its time played and left. It covers only the group's
+ * songs queued together around the playing one, in the group's order ([GroupProgress.queueRun]),
+ * and hides when there aren't two; the queue keeps played songs, so going back doesn't change it.
+ * Drag it (or tap it) to move through those songs.
  */
 @Composable
 private fun GroupProgressBar(
-    ids: List<Long>, playingId: Long, color: Color, ui: PlayerUi, positionMs: Long,
+    group: LinkGroup, color: Color, ui: PlayerUi, positionMs: Long,
     controller: MediaController?, vm: AppViewModel,
 ) {
-    val at = ids.indexOfFirst { it == playingId || it == Dedup.canonical(playingId) }.coerceAtLeast(0)
-    val lengths = ids.mapIndexed { i, sid -> if (i == at && ui.durationMs > 0) ui.durationMs else (vm.songById(sid)?.durationMs ?: 0L) }
-    val total = GroupProgress.totalMs(lengths)
     var dragging by remember { mutableStateOf<Float?>(null) }
+    val c = controller ?: return
+    val ids = group.songIds
+    val here = c.currentMediaItemIndex
+    val lo = maxOf(0, here - ids.size)
+    val hi = minOf(c.mediaItemCount - 1, here + ids.size)
+    if (here !in lo..hi) return
+    val window = (lo..hi).map { i ->
+        c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { m -> if (m in ids) m else Dedup.canonical(m) } ?: Long.MIN_VALUE
+    }
+    val run = GroupProgress.queueRun(window, here - lo, ids) ?: return
+    val at = here - lo - run.first
+    val lengths = run.mapIndexed { k, wi -> if (k == at && ui.durationMs > 0) ui.durationMs else (vm.songById(window[wi])?.durationMs ?: 0L) }
+    val name = com.linkedplayer.shared.LinkedNames.shown(group.name, ids.mapNotNull { vm.songById(it)?.title })
+    val total = GroupProgress.totalMs(lengths)
     val fraction = dragging?.toDouble() ?: GroupProgress.fraction(lengths, at, positionMs)
     val thickness by animateDpAsState(if (dragging != null) 9.dp else 5.dp, label = "groupBar")
     val dim = Color.White.copy(alpha = 0.6f)
     fun go(f: Float) {
-        val c = controller ?: return
         val spot = GroupProgress.spotAt(lengths, f.toDouble())
-        if (spot.index == at) { c.seekTo(spot.positionMs); return }
-        val q = nearInQueue(c, ids[spot.index], ids.size)
-        if (q != null) c.seekTo(q, spot.positionMs) else vm.showSnack("That song isn't in the queue")
+        if (spot.index == at) c.seekTo(spot.positionMs) else c.seekTo(lo + run.first + spot.index, spot.positionMs)
     }
     Spacer(Modifier.height(6.dp))
     Box(
@@ -875,12 +878,12 @@ private fun GroupProgressBar(
     ) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(thickness)) {
             val gap = 3.dp.toPx()
-            val usable = (size.width - gap * (ids.size - 1).coerceAtLeast(0)).coerceAtLeast(1f)
+            val usable = (size.width - gap * (lengths.size - 1).coerceAtLeast(0)).coerceAtLeast(1f)
             val filled = (fraction * size.width).toFloat()
             val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2, size.height / 2)
             var x = 0f
             for (len in lengths) {
-                val w = (if (total > 0) usable * len.coerceAtLeast(0) / total.toFloat() else usable / ids.size).coerceAtLeast(2f)
+                val w = (if (total > 0) usable * len.coerceAtLeast(0) / total.toFloat() else usable / lengths.size).coerceAtLeast(2f)
                 drawRoundRect(Color.White.copy(alpha = 0.2f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height), r)
                 val fw = (filled - x).coerceIn(0f, w)
                 if (fw > 0f) {
@@ -895,7 +898,7 @@ private fun GroupProgressBar(
     val playedMs = (fraction * total).toLong()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(formatTime(playedMs), color = dim, fontSize = 11.sp)
-        Text("Linked group", color = dim, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text(name, color = dim, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
         Text("-" + formatTime((total - playedMs).coerceAtLeast(0)), color = dim, fontSize = 11.sp)
     }
 }
@@ -1145,6 +1148,11 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
         mutableStateOf((start until end).mapIndexed { i, idx -> QueueRow(i, c!!.getMediaItemAt(idx)) })
     }
     val firstIndex = (controller?.currentMediaItemIndex ?: 0) + 1
+    // Link bars, as on the song pages: the queue's playlist links win over library-wide ones.
+    val queuePlaylist = QueueShuffle.playlistId?.let { pid -> vm.playlists.firstOrNull { it.id == pid } }
+    val tags = remember(vm.groups, queuePlaylist, vm.groupArtColors, vm.artColorsEnabled) { groupTagsFor(vm, queuePlaylist) }
+    fun tagOf(row: QueueRow?): GroupTag? =
+        row?.item?.mediaId?.toLongOrNull()?.let { id -> tags[id] ?: tags[Dedup.canonical(id)] }
     // Long-press songs in the queue, tap others in order, then Link: links them everywhere and
     // puts them together in the queue, after the first one picked.
     val picking = remember { mutableStateListOf<Int>() }
@@ -1297,7 +1305,7 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
                                     text = {
                                         Column {
                                             Text("Smart shuffle")
-                                            Text("Also spreads artists out.", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
+                                            Text("Spreads artists out and favors songs you haven't heard in a while.", fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
                                         }
                                     },
                                     leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
@@ -1409,7 +1417,9 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
                             .background(if (dragging) Color.White.copy(alpha = 0.12f) else Color.Transparent, RoundedCornerShape(8.dp))
                             .combinedClickable(
                                 onClick = {
-                                    if (picking.isNotEmpty()) {
+                                    if (DragGuard.blocks()) {
+                                        // Just let go of a drag: not a tap.
+                                    } else if (picking.isNotEmpty()) {
                                         if (row.uid in picking) picking.remove(row.uid) else picking.add(row.uid)
                                     } else {
                                         val i = rows.indexOf(row)
@@ -1423,6 +1433,15 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val i = rows.indexOf(row)
+                        val tag = tagOf(row)
+                        GroupBar(
+                            tag?.color,
+                            joinTop = !dragging && tag != null && tagOf(rows.getOrNull(i - 1))?.groupId == tag.groupId,
+                            joinBottom = !dragging && tag != null && tagOf(rows.getOrNull(i + 1))?.groupId == tag.groupId,
+                            inset = 8.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Box(contentAlignment = Alignment.Center) {
                             Artwork(row.item.mediaId.toLongOrNull(), 44.dp)
                             val n = picking.indexOf(row.uid)
@@ -1454,11 +1473,7 @@ private fun UpNext(ui: PlayerUi, controller: MediaController?, vm: AppViewModel)
                         }) {
                             Icon(Icons.Filled.RemoveCircleOutline, contentDescription = "Remove from queue", tint = Color.White.copy(alpha = 0.6f))
                         }
-                        Icon(
-                            Icons.Filled.DragHandle, contentDescription = "Drag to reorder",
-                            tint = Color.White.copy(alpha = 0.6f),
-                            modifier = Modifier.draggableHandle().padding(horizontal = 4.dp)
-                        )
+                        DragHandle("Drag to reorder", Color.White.copy(alpha = 0.6f))
                     }
                 }
             }

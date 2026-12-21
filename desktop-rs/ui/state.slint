@@ -153,6 +153,7 @@ export global Ui {
     callback hero-subtitle-clicked();
     callback hero-favorite-clicked();
     callback play-all();
+    in property <int> hero-shuffle;   // the page's songs playing: 0 not shuffled, 1 shuffle, 2 smart
     callback shuffle-all();
     callback shuffle-options(length, length);
     /// A header chip or hero button: its id and where it is on screen (for its menu).
@@ -230,6 +231,7 @@ export global Ui {
     in property <[GroupPiece]> np-group-pieces;
     in property <string> np-group-elapsed;
     in property <string> np-group-left;
+    in property <string> np-group-name;
     callback np-group-drag(float);
     callback np-group-seek(float);
     // Playlist pages show Song / Artist / Album columns; a click on an artist or album opens it.

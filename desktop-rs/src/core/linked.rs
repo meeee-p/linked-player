@@ -215,6 +215,32 @@ pub fn group_total(lengths: &[i64]) -> i64 {
     lengths.iter().map(|l| (*l).max(0)).sum()
 }
 
+/// The group's songs playing together around `current` in `queue` (`GroupProgress.queueRun`):
+/// the longest stretch of neighbouring entries holding `current` that are songs of `group` in the
+/// group's order. None when fewer than two are together.
+pub fn queue_run<T: PartialEq>(queue: &[T], current: usize, group: &[T]) -> Option<(usize, usize)> {
+    let at = |i: usize| group.iter().position(|g| *g == queue[i]);
+    if current >= queue.len() {
+        return None;
+    }
+    at(current)?;
+    let mut from = current;
+    while from > 0 {
+        match (at(from - 1), at(from)) {
+            (Some(a), Some(b)) if a < b => from -= 1,
+            _ => break,
+        }
+    }
+    let mut to = current;
+    while to + 1 < queue.len() {
+        match (at(to), at(to + 1)) {
+            (Some(a), Some(b)) if b > a => to += 1,
+            _ => break,
+        }
+    }
+    (to > from).then_some((from, to))
+}
+
 /// Time played in the group: the songs before `playing`, then `position` into it.
 pub fn group_elapsed(lengths: &[i64], playing: usize, position: i64) -> i64 {
     if playing >= lengths.len() {
@@ -269,6 +295,15 @@ mod tests {
         assert_eq!(group_spot(&l, 0.25), (1, 0));
         assert_eq!(group_spot(&l, 0.5), (1, 60_000));
         assert_eq!(group_spot(&l, 1.0), (2, 59_000));
+        let g = ["a1", "a2", "a3"];
+        assert_eq!(queue_run(&["x", "a1", "a2", "a3", "y"], 3, &g), Some((1, 3)));
+        assert_eq!(queue_run(&["a2", "a3", "y"], 1, &g), Some((0, 1)));
+        assert_eq!(queue_run(&["a1", "a3"], 0, &g), Some((0, 1)));
+        assert_eq!(queue_run(&["a2", "a1"], 0, &g), None);
+        assert_eq!(queue_run(&["a1", "x", "a2"], 0, &g), None);
+        assert_eq!(queue_run(&["a1", "a1", "a2", "a3"], 2, &g), Some((1, 3)));
+        assert_eq!(queue_run(&["a1", "a2", "a3", "a1", "a2", "a3"], 4, &g), Some((3, 5)));
+        assert_eq!(queue_run(&["a1"], 5, &g), None);
         let gaps = [60_000, 0, 60_000];
         assert_eq!(group_fraction(&gaps, 2, 0), 0.5);
         assert_eq!(group_spot(&gaps, 0.5), (2, 0));

@@ -27,6 +27,10 @@ Answer any of these whenever you like; nothing below is blocked on them except t
       Rust one is now the Windows app, but it still installs as "Linked Player (Rust preview)".
       Should it become plain "Linked Player" (an installer that also removes the old Kotlin app)?
       Until then, uninstall the Kotlin app yourself once you're happy with the Rust one.
+- [ ] **Merge the group's song boxes and its bar on Now Playing?** (picture sent Dec 21) Each
+      song's box would be as wide as the song is long and fill in as the group plays, in place of
+      today's two rows (boxes, then the bar). About 24 pt more for the cover on a small iPhone;
+      a very short song gets a narrow box. All three apps, or none?
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 

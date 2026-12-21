@@ -14,8 +14,9 @@ export component PlayShuffleRow inherits HorizontalLayout {
     alignment: start;
     FilledButton { text: "Play"; icon: Icons.play; has-icon: true; enabled: root.enabled; clicked => { Ui.play-all(); } }
     shuffle := TonalButton {
-        text: "Shuffle";
-        icon: Icons.shuffle;
+        // Like the round button: shows the shuffle while this page's songs play.
+        text: Ui.hero-shuffle == 2 ? "Smart Shuffle" : Ui.hero-shuffle == 1 ? "Shuffle On" : "Shuffle";
+        icon: Ui.hero-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
         has-icon: true;
         has-drop: true;
         enabled: root.enabled;
@@ -403,8 +404,8 @@ component Header inherits VerticalLayout {
     if Ui.header-play: PlayShuffleRow { enabled: Ui.header-play-enabled; }
 }
 
-/// The buttons under an album's or a playlist's title, as in Apple Music: round Shuffle (right-click
-/// for Smart Shuffle), a Play pill and the star, then the page's own buttons on the right.
+/// The buttons under an album's or a playlist's title, as in Apple Music: round Shuffle (grey, then
+/// accent while the page's songs shuffle, the sparkle for Smart; right-click for options), a Play pill and the star, then the page's own buttons on the right.
 component HeroButtons inherits HorizontalLayout {
     spacing: 12px;
     IconButton {
@@ -412,9 +413,9 @@ component HeroButtons inherits HorizontalLayout {
         width: 38px;
         height: 38px;
         fill: Theme.surface-variant;
-        icon: Icons.shuffle;
-        tint: Theme.fg;
-        tooltip: "Shuffle (right-click for Smart Shuffle)";
+        icon: Ui.hero-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
+        tint: Ui.hero-shuffle > 0 ? Theme.accent : Theme.secondary;
+        tooltip: Ui.hero-shuffle == 2 ? "Smart Shuffle On · Click to Turn Off" : Ui.hero-shuffle == 1 ? "Shuffle On · Click for Smart Shuffle" : "Shuffle (right-click for options)";
         enabled: Ui.header-play-enabled;
         clicked => { Ui.shuffle-all(); }
         right-clicked(x, y) => { Ui.shuffle-options(x, y); }

@@ -90,6 +90,9 @@ pub struct Player {
     unshuffled: Option<Vec<SongRef>>,
     /// The playlist the queue came from (its own links count when shuffling).
     pub playlist_id: Option<String>,
+    /// The page the queue was started from (set by the UI with [mark_from]), so that page's
+    /// Shuffle button can show and change the shuffle; cleared whenever a new queue starts.
+    pub from_page: Option<String>,
     /// Goes up when the queue changes (Up Next rebuilds its list only then).
     pub queue_rev: u64,
 
@@ -172,6 +175,7 @@ impl Player {
             shuffle: QueueShuffle::Off,
             unshuffled: None,
             playlist_id: None,
+            from_page: None,
             queue_rev: 0,
             volume: prefs::double("volume", 80.0),
             bit_perfect: prefs::bool("bitPerfect", false),
@@ -602,9 +606,16 @@ pub fn play_from(all: Vec<SongRef>, start_at: usize, playlist_id: Option<String>
         p.shuffle = QueueShuffle::Off;
         p.unshuffled = None;
         p.playlist_id = playlist_id;
+        p.from_page = None;
         p.queue_changed();
         p.load(true, None);
     });
+}
+
+/// Notes that the queue just started came from the page [key] (see `Player::from_page`).
+pub fn mark_from(key: String) {
+    with_mut(|p| p.from_page = Some(key));
+    notify(changed::PLAYBACK);
 }
 
 /// Shuffles keeping linked songs together (smart: artists spread out) and plays.
@@ -625,6 +636,7 @@ pub fn shuffle_play(all: Vec<SongRef>, smart: Option<bool>, playlist_id: Option<
         p.unshuffled = Some(songs);
         p.shuffle = if smart { QueueShuffle::Smart } else { QueueShuffle::Shuffle };
         p.playlist_id = playlist_id;
+        p.from_page = None;
         p.queue_changed();
         p.load(true, None);
     });

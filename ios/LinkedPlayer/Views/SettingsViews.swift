@@ -473,7 +473,10 @@ struct SettingsView: View {
                     Text(DeviceLibrary.authorized ? "\(songCount(model.deviceSongs.count)) on this iPhone" : "Allow access to your music when asked (or in the iPhone's Settings → Linked).")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Toggle("Smart shuffle (spread artists out)", isOn: $model.smartShuffle)
+                Toggle(isOn: $model.smartShuffle) {
+                    Text("Smart shuffle")
+                    Text("Spreads artists out and favors songs you haven't heard in a while.")
+                }
                 Toggle("Link colors from album art", isOn: $model.artColors)
                 Picker("Sort songs by", selection: $model.songSort) { ForEach(SongSort.allCases) { Text($0.rawValue).tag($0) } }
                 Picker("Sort albums by", selection: $model.albumSort) { ForEach(AlbumSort.allCases) { Text($0.rawValue).tag($0) } }

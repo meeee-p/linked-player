@@ -304,7 +304,7 @@ private fun ShuffleButton(vm: AppViewModel, controller: MediaController?, songs:
             }
             ShuffleChoice(
                 title = "Smart shuffle",
-                detail = "Also spreads artists out, so the same artist doesn't play twice in a row.",
+                detail = "Spreads artists out, so the same artist doesn't play twice in a row, and favors songs you haven't heard in a while.",
                 icon = Icons.Filled.AutoAwesome,
                 checked = vm.smartShuffle,
             ) {
@@ -558,3 +558,34 @@ internal fun ArtistPickerDialog(artists: List<Artist>, onPick: (Artist?) -> Unit
 
 internal fun matchesArtist(song: Song, key: String?) =
     key == null || Sorting.nameKey(song.libraryArtist) == key || Sorting.nameKey(song.artist) == key
+
+/**
+ * Letting go of a dragged song must never play one: taps on list rows are ignored while a drag is
+ * on and for half a second after it ends ([blocks]).
+ */
+object DragGuard {
+    @Volatile private var until = 0L
+    fun started() { until = Long.MAX_VALUE }
+    fun ended() { until = android.os.SystemClock.uptimeMillis() + 500 }
+    fun blocks(): Boolean = android.os.SystemClock.uptimeMillis() < until
+}
+
+/**
+ * A row's drag handle with a finger-sized target (44 dp wide, the row's full height), so a touch
+ * that just misses the icon drags instead of playing the song. [visible] false: the same target
+ * without the icon, for the other songs of a linked group (dragging there moves the group).
+ */
+@Composable
+fun sh.calvin.reorderable.ReorderableCollectionItemScope.DragHandle(
+    description: String, tint: Color, visible: Boolean = true, onDragStarted: () -> Unit = {},
+) {
+    Box(
+        Modifier.width(44.dp).fillMaxHeight().draggableHandle(
+            onDragStarted = { DragGuard.started(); onDragStarted() },
+            onDragStopped = { DragGuard.ended() },
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (visible) Icon(Icons.Filled.DragHandle, contentDescription = description, tint = tint)
+    }
+}

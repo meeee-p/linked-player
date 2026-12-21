@@ -10,8 +10,10 @@ Current versions: **Android 2.21 · iPhone 2.19 · Windows (Rust) 2.5.0** · no 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
 ### 2.5.0
-- [ ] The round Shuffle button on a playlist (and on an album) shuffles and plays when clicked (it did nothing before); right-click still offers Shuffle / Smart Shuffle, and hovering shows its label.
-- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's time played and left. Drag it (or click it) to move through the whole group; letting go in another song's piece plays that song from that point.
+- [ ] The round Shuffle button on a playlist (and on an album) works like the player's: grey when this page isn't shuffling; click to start it shuffled (accent color), click again for Smart Shuffle (sparkle icon), again to turn shuffle off. Playing another playlist, its button is grey and the first click starts it shuffled. Right-click still offers Shuffle / Smart Shuffle.
+- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's **name** and its time played and left. Drag it (or click it) to move through the group; letting go in another song's piece plays that song from that point.
+- [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
+- [ ] Smart Shuffle favors songs and artists you haven't heard in a while (it's still random: press it a few times and the songs you played recently should turn up later, not never).
 
 ### 2.4.3 (audit fixes, see AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
@@ -168,7 +170,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 ## iPhone app
 
 ### 2.19
-- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's time played and left. Drag it (or tap it) to move through the whole group; letting go in another song's piece plays that song from that point.
+- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's **name** and its time played and left. Drag it (or tap it) to move through the group; letting go in another song's piece plays that song from that point.
+- [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
+- [ ] Smart Shuffle favors songs and artists you haven't heard in a while (it's still random: press it a few times and the songs you played recently should turn up later, not never).
+- [ ] Playlists and Favorite Songs: songs move only after tapping **Edit** (top right, was Select), by their handles, like Apple Music. Outside Edit, a long press opens the song's menu and a tap plays, without songs starting to move.
+- [ ] Reorder Up Next by dragging: the rows move smoothly, without flickering. Letting go never skips to the song you dropped.
 - [ ] Open Up Next a few times (with History filled): it opens at the queue ("Continue Playing" at the top), with History above it when you scroll up.
 - [ ] Search for something (keyboard up), then tap the mini player: Now Playing fills the whole screen (the cover big, the buttons spread down to the bottom), not squeezed into the top. If it still happens, Copy Debug Log afterwards: it now notes "Now Playing laid out … pt tall".
 - [ ] Two linked groups next to each other (in a playlist, Songs, an album, search, or Up Next) show a small gap between their bars: each group's bar stops a little short at its first and last song, with rounded ends, instead of running into the next group's.
@@ -272,7 +278,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 ## Android app
 
 ### 2.21
-- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's time played and left. Drag it (or tap it) to move through the whole group; letting go in another song's piece plays that song from that point.
+- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's **name** and its time played and left. Drag it (or tap it) to move through the group; letting go in another song's piece plays that song from that point.
+- [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
+- [ ] Smart Shuffle favors songs and artists you haven't heard in a while (it's still random: press it a few times and the songs you played recently should turn up later, not never).
+- [ ] Up Next shows the link bars beside linked songs (like the song pages), joined between songs of the same group.
+- [ ] Rearranging a playlist, Favorite Songs or Up Next: the drag handle has a bigger target, so a touch that just misses it drags instead of playing the song. The other songs of a linked group have an invisible handle in the same place (dragging there moves the group). Letting go of a drag never plays a song.
 
 ### 2.20 (audit fixes, see AUDIT.md)
 - [ ] Playlists still sync normally (a new file, `sync_phone_keys.txt`, is kept by the app).

@@ -535,9 +535,12 @@ final class AppModel {
         let useSmart = smart ?? smartShuffle
         if smart != nil { smartShuffle = useSmart }
         let ids = list.map(\.id)
+        // When each last played, so Smart Shuffle can lean towards what you haven't heard in a while.
+        let last = list.map { KotlinLong(value: lastPlayed[canonical($0.id)] ?? lastPlayed[$0.id] ?? 0) }
         let order = LinkedShuffleCoreKt.linkedShuffleIds(
             ids: ids, artists: list.map(\.libraryArtist),
-            groups: shuffleGroups(playlistId: playlistId).map(\.songIds), smart: useSmart
+            groups: shuffleGroups(playlistId: playlistId).map(\.songIds), smart: useSmart,
+            lastPlayedSec: last, nowSec: Int64(Date().timeIntervalSince1970)
         )
         let byId = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return order.compactMap { byId[$0] }

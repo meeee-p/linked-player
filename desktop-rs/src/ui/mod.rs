@@ -400,6 +400,7 @@ fn rebuild_page(fresh: bool) {
     let ctx = context();
     model.set(rows, ctx);
     refresh_selection_bar();
+    refresh_hero_shuffle(&ui);
     if let Some(id) = st(|s| s.flash_song.take()) {
         flash(&ui, &model, &id);
     }
@@ -702,6 +703,7 @@ fn refresh_player() {
     });
     ui.set_player_available(p.available);
     ui.set_np_playing(p.playing);
+    refresh_hero_shuffle(&ui);
     ui.set_np_shuffle(match p.shuffle {
         QueueShuffle::Off => 0,
         QueueShuffle::Shuffle => 1,
@@ -785,12 +787,13 @@ fn np_details(ui: &Ui, s: &SongRef) {
     let group = app::with(|a| {
         a.group(&s.id, gid.as_deref()).filter(|g| g.song_ids.len() > 1).map(|g| {
             let titles: Vec<String> = g.song_ids.iter().map(|id| a.song(id).map(|x| x.title.clone()).unwrap_or_else(|| "Missing song".into())).collect();
-            let lengths: Vec<i64> = g.song_ids.iter().map(|id| a.song(id).map(|x| (x.duration * 1000.0) as i64).unwrap_or(0)).collect();
-            (g.song_ids.clone(), titles, pages::group_color(a, g), lengths)
+            let refs: Vec<&str> = titles.iter().map(|t| t.as_str()).collect();
+            let name = crate::core::linked::shown_name(g.name.as_deref(), &refs);
+            (g.song_ids.clone(), titles, pages::group_color(a, g), name)
         })
     });
     match group {
-        Some((ids, titles, color, lengths)) => {
+        Some((ids, titles, color, name)) => {
             let canonical = app::with(|a| a.canonical(&s.id).to_string());
             let at = ids.iter().position(|id| *id == s.id || *id == canonical).map(|i| i as i32).unwrap_or(-1);
             // Where each of the group's songs is in the queue (near the playing one), to jump to it.
@@ -803,12 +806,26 @@ fn np_details(ui: &Ui, s: &SongRef) {
                 .zip(&titles)
                 .map(|(id, t)| MenuEntry { label: ss(t), icon: near(id), action: SharedString::default(), checked: false, sub: false })
                 .collect();
-            let queue: Vec<i32> = items.iter().map(|m| m.icon).collect();
-            st(|x| {
-                x.np_group_lengths = lengths;
-                x.np_group_at = at.max(0) as usize;
-                x.np_group_queue = queue;
+            // The progress bar covers only the group's songs queued together around this one,
+            // in the group's order (`queue_run`), so it matches what will actually play.
+            let (queue_canon, lengths_of): (Vec<String>, Vec<i64>) = app::with(|a| {
+                queue_ids
+                    .iter()
+                    .map(|q| {
+                        let id = if ids.contains(q) { q.clone() } else { a.canonical(q).to_string() };
+                        (id, a.song(q).map(|x| (x.duration * 1000.0) as i64).unwrap_or(0))
+                    })
+                    .unzip()
             });
+            match crate::core::linked::queue_run(&queue_canon, index, &ids) {
+                Some((from, to)) => st(|x| {
+                    x.np_group_lengths = lengths_of[from..=to].to_vec();
+                    x.np_group_at = index - from;
+                    x.np_group_queue = (from..=to).map(|i| i as i32).collect();
+                }),
+                None => st(|x| x.np_group_lengths.clear()),
+            }
+            ui.set_np_group_name(ss(&name));
             ui.set_np_group(ModelRc::new(VecModel::from(items)));
             ui.set_np_group_at(at);
             ui.set_np_group_color(color);
@@ -1172,6 +1189,50 @@ fn sleep_label() -> String {
     }
 }
 
+/// One button, three steps: Shuffle, then Smart Shuffle, then off.
+fn cycle_shuffle() {
+    let (next, text) = match player::with(|p| p.shuffle) {
+        QueueShuffle::Off => (QueueShuffle::Shuffle, "Shuffle on"),
+        QueueShuffle::Shuffle => (QueueShuffle::Smart, "Smart shuffle on: artists spread out, favoring songs not heard lately"),
+        QueueShuffle::Smart => (QueueShuffle::Off, "Shuffle off"),
+    };
+    player::change_shuffle(next);
+    runtime::snack(text);
+}
+
+/// Names the open page, for `Player::from_page`.
+fn page_key() -> String {
+    st(|s| format!("{:?}", s.stack.last()))
+}
+
+/// Notes that the queue just started came from the open page.
+fn mark_page_playing() {
+    player::mark_from(page_key());
+}
+
+/// The shuffle of the queue when it came from the open page (0 off, 1 Shuffle, 2 Smart), else None.
+fn hero_shuffle_mode() -> Option<i32> {
+    let key = page_key();
+    let pid = st(|s| s.page.playlist_id.clone());
+    player::with(|p| {
+        // A queue put back at start has no page, but still knows its playlist.
+        let ours = match &p.from_page {
+            Some(from) => *from == key,
+            None => pid.is_some() && p.playlist_id == pid,
+        };
+        (ours && !p.queue.is_empty()).then_some(match p.shuffle {
+            QueueShuffle::Off => 0,
+            QueueShuffle::Shuffle => 1,
+            QueueShuffle::Smart => 2,
+        })
+    })
+}
+
+/// The page's round Shuffle button: grey when its songs aren't shuffling, accent when they are.
+fn refresh_hero_shuffle(ui: &Ui) {
+    ui.set_hero_shuffle(hero_shuffle_mode().unwrap_or(0));
+}
+
 fn shuffle_menu(x: f32, y: f32) {
     let (songs, pid) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone()));
     let p2 = pid.clone();
@@ -1180,8 +1241,14 @@ fn shuffle_menu(x: f32, y: f32) {
         x,
         y,
         vec![
-            item("Shuffle", move || player::shuffle_play(songs.clone(), Some(false), pid.clone())),
-            item("Smart Shuffle (artists spread out)", move || player::shuffle_play(s2.clone(), Some(true), p2.clone())),
+            item("Shuffle", move || {
+                player::shuffle_play(songs.clone(), Some(false), pid.clone());
+                mark_page_playing();
+            }),
+            item("Smart Shuffle (artists spread out)", move || {
+                player::shuffle_play(s2.clone(), Some(true), p2.clone());
+                mark_page_playing();
+            }),
         ],
     );
 }
@@ -1233,6 +1300,7 @@ fn row_activated(i: i32) {
                 player::play(vec![song], 0, None);
             } else {
                 player::play(songs, pos, pid);
+                mark_page_playing();
             }
             refresh_context();
         }
@@ -1290,6 +1358,7 @@ fn row_menu(i: i32, x: f32, y: f32) {
                 m.insert(at, item("Play from Here", move || {
                     let songs = st(|s| s.page.songs.clone());
                     player::play_from(songs, pos, pid.clone(), false);
+                    mark_page_playing();
                     refresh_context();
                 }));
             }
@@ -1732,10 +1801,18 @@ fn wire(w: &AppWindow) {
     ui.on_play_all(|| {
         let (songs, pid) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone()));
         player::play(songs, 0, pid);
+        mark_page_playing();
     });
+    // The round Shuffle button works like the player's: Shuffle, Smart Shuffle, off. When this
+    // page isn't what's playing, the first click starts it shuffled.
     ui.on_shuffle_all(|| {
-        let (songs, pid) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone()));
-        player::shuffle_play(songs, None, pid);
+        if hero_shuffle_mode().is_some() {
+            cycle_shuffle();
+        } else {
+            let (songs, pid) = st(|s| (s.page.songs.clone(), s.page.playlist_id.clone()));
+            player::shuffle_play(songs, Some(false), pid);
+            mark_page_playing();
+        }
     });
     ui.on_shuffle_options(shuffle_menu);
     ui.on_action(|id, x, y| header_action(&id, x, y));
@@ -1791,16 +1868,7 @@ fn wire(w: &AppWindow) {
     });
     ui.on_volume(|v| player::change_volume(v as f64 * 100.0));
     ui.on_volume_done(player::save_volume);
-    ui.on_toggle_shuffle(|| {
-        // One button, three steps: Shuffle, then Smart Shuffle, then off.
-        let (next, text) = match player::with(|p| p.shuffle) {
-            QueueShuffle::Off => (QueueShuffle::Shuffle, "Shuffle on"),
-            QueueShuffle::Shuffle => (QueueShuffle::Smart, "Smart shuffle on: artists spread out"),
-            QueueShuffle::Smart => (QueueShuffle::Off, "Shuffle off"),
-        };
-        player::change_shuffle(next);
-        runtime::snack(text);
-    });
+    ui.on_toggle_shuffle(cycle_shuffle);
     ui.on_cycle_repeat(player::cycle_repeat);
     ui.on_toggle_favorite(|| {
         if let Some(s) = player::with(|p| p.current().cloned()) {
