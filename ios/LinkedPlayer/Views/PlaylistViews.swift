@@ -97,7 +97,7 @@ struct PlaylistDetailView: View {
                 }
                 // Songs move only in Edit (with the handles), as in Apple Music: a long-press that
                 // also starts a drag turned too many presses into taps that played a song.
-                .onMove(editing && query.isEmpty ? { from, to in model.movePlaylistSongs(p.id, from: from, to: to) } : nil)
+                .onMove(perform: editing && query.isEmpty ? { from, to in model.movePlaylistSongs(p.id, from: from, to: to) } : nil)
                 .onDelete { offsets in model.removeFromPlaylist(p.id, Set(offsets.map { shown[$0].id })) }
                 if !query.isEmpty && shown.isEmpty {
                     Text("No songs match \"\(query)\"").foregroundStyle(.secondary).selectionDisabled()
@@ -198,7 +198,7 @@ struct FavoritesDetailView: View {
                     .moveDisabled(!LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0)?.id })
             }
             // Songs move only in Edit, with the handles (see the playlist page).
-            .onMove(editing ? { from, to in model.moveFavorites(from: from, to: to) } : nil)
+            .onMove(perform: editing ? { from, to in model.moveFavorites(from: from, to: to) } : nil)
             .onDelete { offsets in model.setFavorite(offsets.map { songs[$0] }, false) }
             if !editing {
                 Button { addingMusic = true } label: { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(model.accent.color) }
