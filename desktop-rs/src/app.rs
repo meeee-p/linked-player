@@ -766,8 +766,7 @@ impl App {
         let artists: Vec<String> = list.iter().map(|s| s.library_artist().to_string()).collect();
         // When each last played, so Smart Shuffle can lean towards what you haven't heard in a while.
         let last: Vec<i64> = list.iter().map(|s| self.last_played.get(&s.id).copied().unwrap_or(0)).collect();
-        let now = chrono::Utc::now().timestamp();
-        let order = linked_shuffle_ids(&ids, &artists, &self.shuffle_groups(playlist_id), smart, &last, now);
+        let order = linked_shuffle_ids(&ids, &artists, &self.shuffle_groups(playlist_id), smart, &last);
         let by_id: HashMap<&str, &SongRef> = list.iter().map(|s| (s.id.as_str(), s)).collect();
         order.iter().filter_map(|id| by_id.get(id.as_str()).map(|s| (*s).clone())).collect()
     }

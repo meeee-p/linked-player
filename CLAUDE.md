@@ -848,12 +848,18 @@ A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash 
   group's order (all or some): `GroupProgress.queueRun` (:core, tested; Rust `core::linked::queue_run`,
   iPhone's Swift copy `queueRun` in NowPlayingView.swift), and is labelled with the group's name
   (`LinkedNames.shown`). The queue keeps played songs, so going back within the group keeps it.
-- **Smart Shuffle leans towards what you haven't heard in a while** (all three apps): `linkedShuffle`
-  takes `lastPlayedSec` + `nowSec`; `ShuffleFreshness.weight` = 1 + months since last play (never =
-  a year, ~13). An artist's blocks are ordered by a weighted draw (u^(1/w)), and each artist's start
-  in its slot is u^(w/mean w), so artists heard less recently lean earlier. Without play times it's
-  the old shuffle exactly. Rust `freshness_weight` / `linked_shuffle_ids(…, last_played, now)`.
-  Android passes `playStats[id].lastPlayed`, iPhone `AppModel.lastPlayed`, Windows `App.last_played`.
+- **Smart Shuffle leans towards what you haven't heard in a while** (all three apps; reworked in
+  Android 2.22 / iPhone 2.20 / Windows 2.5.1 for long playlists reshuffled every 100-200 songs):
+  `linkedShuffle(…, lastPlayedSec)` → `ShuffleFreshness.order` (:core, notes there; Rust `fresh_order`
+  in shuffle.rs). Weight = 1 + 1000·r⁶, r = the share of the list heard more recently (rank, not days,
+  so it works at any amount of listening); weighted draw u^(1/w); artists spaced while the list is
+  built (an artist with k of n blocks waits n/(2k) places). Tuned by simulation: 1000 songs, 150 per
+  shuffle → all heard after ~12 shuffles (7 is the minimum; a plain shuffle ~38). Stronger weights
+  went faster but brought the same songs back together. The first version (months since the last
+  play, artists' start pulled forward) barely helped heavy listening and squeezed big artists out
+  of short runs. Without play times Smart Shuffle is the old one exactly (Auto, radio). Tested in
+  `ShuffleFreshnessTest` and shuffle.rs. Android passes `playStats[id].lastPlayed`, iPhone
+  `AppModel.lastPlayed`, Windows `App.last_played`.
 - **Reordering without accidental taps:** Android `DragHandle` (LibraryCommon.kt, 44 dp × row height;
   invisible on a linked group's other songs) and `DragGuard` (row taps ignored during and 0.5 s after a
   drag); Up Next rows show `GroupBar`s. iPhone playlists and Favorite Songs move songs only in Edit

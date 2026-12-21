@@ -202,7 +202,7 @@ class LibrarySyncTest {
 class ShuffleIdsTest {
     @Test fun groupsStayTogetherInOrder() {
         val ids = (1..20).map { "s$it" }
-        val out = linkedShuffleIds(ids, ids.map { "Artist" }, listOf(listOf("s3", "s1", "s2")), smart = false, lastPlayedSec = emptyList(), nowSec = 0)
+        val out = linkedShuffleIds(ids, ids.map { "Artist" }, listOf(listOf("s3", "s1", "s2")), smart = false, lastPlayedSec = emptyList())
         assertEquals(ids.toSet(), out.toSet())
         val at = out.indexOf("s3")
         assertEquals(listOf("s3", "s1", "s2"), out.subList(at, at + 3))

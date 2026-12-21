@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.21 · iPhone 2.19 · Windows (Rust) 2.5.0** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 2.22 · iPhone 2.20 · Windows (Rust) 2.5.1** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 2.5.1
+- [ ] Smart Shuffle on a long playlist, reshuffled every 100–200 songs: you get through the whole playlist in about twice the fewest shuffles possible (1000 songs, 150 at a time: about 12 shuffles instead of 7), and songs from your last shuffle hardly ever come back in the next. Artists stay spread out; an artist with many songs still turns up in each shuffle.
 
 ### 2.5.0
 - [ ] The round Shuffle button on a playlist (and on an album) works like the player's: grey when this page isn't shuffling; click to start it shuffled (accent color), click again for Smart Shuffle (sparkle icon), again to turn shuffle off. Playing another playlist, its button is grey and the first click starts it shuffled. Right-click still offers Shuffle / Smart Shuffle.
@@ -169,6 +172,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 2.20
+- [ ] Smart Shuffle on a long playlist, reshuffled every 100–200 songs: you get through the whole playlist in about twice the fewest shuffles possible (1000 songs, 150 at a time: about 12 shuffles instead of 7), and songs from your last shuffle hardly ever come back in the next. Artists stay spread out; an artist with many songs still turns up in each shuffle.
+
 ### 2.19
 - [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's **name** and its time played and left. Drag it (or tap it) to move through the group; letting go in another song's piece plays that song from that point.
 - [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
@@ -276,6 +282,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 2.22
+- [ ] Smart Shuffle on a long playlist, reshuffled every 100–200 songs: you get through the whole playlist in about twice the fewest shuffles possible (1000 songs, 150 at a time: about 12 shuffles instead of 7), and songs from your last shuffle hardly ever come back in the next. Artists stay spread out; an artist with many songs still turns up in each shuffle.
 
 ### 2.21
 - [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's **name** and its time played and left. Drag it (or tap it) to move through the group; letting go in another song's piece plays that song from that point.

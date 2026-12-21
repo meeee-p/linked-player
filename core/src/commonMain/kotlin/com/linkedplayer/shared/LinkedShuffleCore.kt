@@ -25,9 +25,7 @@ fun playCount(n: Int): String = if (n == 1) "1 play" else "$n plays"
  * - [smart]: each artist's blocks are spaced evenly through the list (random start, a little
  *   jitter), so the same artist rarely plays twice in a row. A block counts as its first song's artist.
  *   With [lastPlayedSec] (when each song last played, epoch seconds, 0 = never), smart also leans
- *   towards what you haven't heard in a while ([ShuffleFreshness]): an artist's songs come in order
- *   of a draw weighted by how long ago each played, and artists heard least recently tend to start
- *   earlier. Still random, so every press gives a new order.
+ *   towards what you haven't heard in a while: see [ShuffleFreshness].
  */
 fun <T> linkedShuffle(
     items: List<T>,
@@ -37,7 +35,6 @@ fun <T> linkedShuffle(
     smart: Boolean,
     random: Random = Random.Default,
     lastPlayedSec: ((T) -> Long)? = null,
-    nowSec: Long = 0,
 ): List<T> {
     val byId = items.associateBy(id)
     val used = HashSet<Long>()
@@ -55,21 +52,17 @@ fun <T> linkedShuffle(
         blocks.shuffle(random)
         return blocks.flatten()
     }
+    if (lastPlayedSec != null) {
+        // A block was last heard when its most recently played song was.
+        val last = blocks.map { b -> b.maxOf(lastPlayedSec) }
+        return ShuffleFreshness.order(blocks, last, { nameKey(artist(it.first())) }, random).flatten()
+    }
     val byArtist = blocks.groupBy { nameKey(artist(it.first())) }
-    // A block was last heard when its most recent song played; an artist, likewise.
-    val blockLast: ((List<T>) -> Long)? = lastPlayedSec?.let { f -> { b -> b.maxOf(f) } }
-    val artistWeight = blockLast?.let { last -> byArtist.mapValues { (_, bs) -> ShuffleFreshness.weight(bs.maxOf(last), nowSec) } }
-    val meanWeight = artistWeight?.values?.average() ?: 1.0
     val placed = ArrayList<Pair<Double, List<T>>>(blocks.size)
-    for ((key, artistBlocks) in byArtist) {
-        val shuffled = if (blockLast == null) artistBlocks.shuffled(random) else ShuffleFreshness.weightedOrder(
-            artistBlocks, { ShuffleFreshness.weight(blockLast(it), nowSec) }, random,
-        )
+    for ((_, artistBlocks) in byArtist) {
+        val shuffled = artistBlocks.shuffled(random)
         val k = shuffled.size
-        // The artist's first song lands somewhere in the first 1/k of the list; artists heard less
-        // recently than the others lean towards its start (the same draw, raised to a power > 1).
-        val draw = random.nextDouble()
-        val offset = (if (artistWeight == null) draw else draw.pow(artistWeight.getValue(key) / meanWeight)) / k
+        val offset = random.nextDouble() / k
         shuffled.forEachIndexed { i, block ->
             val jitter = (random.nextDouble() - 0.5) * 0.2 / k
             placed.add((i.toDouble() / k + offset + jitter) to block)
@@ -79,23 +72,109 @@ fun <T> linkedShuffle(
 }
 
 /**
- * Smart Shuffle's lean towards songs and artists you haven't heard in a while. A song's [weight]
- * grows by one for every month since it last played: 1 if it played today, 2 a month ago, about 13
- * a year ago or never. Weights only shift the odds; any song can still come first.
+ * Smart Shuffle with play times: songs you haven't heard in a while come first more often, artists
+ * stay spread out, and every press still gives a new order. Built for long playlists that get
+ * reshuffled after a hundred or two songs: the whole playlist comes round in about one and a half to
+ * two times the fewest shuffles possible, where a plain shuffle leaves some songs waiting for weeks.
+ *
+ * - **Weight** ([weight]): how long ago a block played *compared to the rest of the list*, not in
+ *   days, so it works the same at 20 songs a day or 200. [rank] r is the share of the list heard
+ *   more recently (1 = never played or heard longest ago, 0 = just played; ties share), and the
+ *   weight is 1 + 1000·r⁶: the least recently heard part of the list is strongly favoured, the rest
+ *   barely differs from a plain shuffle.
+ * - **Order**: each block draws u^(1/weight) (u random in 0..1), highest first (a weighted shuffle).
+ * - **Spacing**: going down that order, an artist with k of the n blocks waits n/(2k) places
+ *   (at least 1) before playing again, so the same artist doesn't play twice in a row and a big
+ *   artist keeps its share of the start of the list; when only one artist is left, it repeats.
+ *
+ * Tuned with a simulation (1000 songs, reshuffled every 100-200; ShuffleFreshnessTest has the
+ * short version): stronger weights got through the list faster but brought the same songs back
+ * together, like a fixed rotation. Same as the Windows app's `shuffle.rs`.
  */
 object ShuffleFreshness {
-    /** Days counted at most; a song never played counts as this long ago. */
-    const val MAX_DAYS = 365.0
+    const val STRENGTH = 1000.0
+    const val POWER = 6
 
-    fun weight(lastPlayedSec: Long, nowSec: Long): Double {
-        val days = if (lastPlayedSec <= 0L) MAX_DAYS else ((nowSec - lastPlayedSec) / 86_400.0).coerceIn(0.0, MAX_DAYS)
-        return 1.0 + days / 30.0
+    fun weight(rank: Double): Double = 1.0 + STRENGTH * rank.coerceIn(0.0, 1.0).pow(POWER)
+
+    /** For each time in [lastPlayed] (0 = never): the share of the others heard more recently. */
+    fun rank(lastPlayed: List<Long>): List<Double> {
+        if (lastPlayed.size < 2) return lastPlayed.map { 1.0 }
+        val sorted = lastPlayed.map { it.coerceAtLeast(0L) }.sorted()
+        return lastPlayed.map { t ->
+            // Songs heard longer ago than this one (never played counts as longest ago).
+            var lo = 0; var hi = sorted.size
+            val key = t.coerceAtLeast(0L)
+            while (lo < hi) { val mid = (lo + hi) / 2; if (sorted[mid] < key) lo = mid + 1 else hi = mid }
+            1.0 - lo.toDouble() / (sorted.size - 1)
+        }
     }
 
-    /** A random order in which heavier items tend to come first (each draw u^(1/weight), highest first). */
-    fun <T> weightedOrder(items: List<T>, weight: (T) -> Double, random: Random): List<T> =
-        items.map { it to random.nextDouble().pow(1.0 / weight(it).coerceAtLeast(1e-9)) }
-            .sortedByDescending { it.second }.map { it.first }
+    /** [items] with their [lastPlayed] times in Smart Shuffle order (see above). */
+    fun <T> order(items: List<T>, lastPlayed: List<Long>, artist: (T) -> String, random: Random): List<T> {
+        val n = items.size
+        val weights = rank(lastPlayed).map(::weight)
+        // Each artist's items, best draw first.
+        val queues = LinkedHashMap<String, ArrayList<Pair<Double, T>>>()
+        items.forEachIndexed { i, item ->
+            queues.getOrPut(artist(item)) { ArrayList() }.add(random.nextDouble().pow(1.0 / weights[i]) to item)
+        }
+        val names = queues.keys.toList()
+        val lists = names.map { name -> queues.getValue(name).sortedByDescending { it.first } }
+        val gaps = lists.map { maxOf(1, n / (2 * it.size)) }
+        val next = IntArray(lists.size)
+        // Artists ready to play, by their best remaining draw; artists waiting, by the place they're free at.
+        val ready = Heap<Int> { a, b -> lists[b][next[b]].first.compareTo(lists[a][next[a]].first) }
+        val freeAt = IntArray(lists.size)
+        val waiting = Heap<Int> { a, b -> freeAt[a].compareTo(freeAt[b]) }
+        lists.indices.forEach(ready::add)
+        val out = ArrayList<T>(n)
+        while (out.size < n) {
+            while (waiting.size > 0 && freeAt[waiting.peek()] <= out.size) ready.add(waiting.poll())
+            // Nothing else to play: the artist that's free soonest plays again early.
+            val a = if (ready.size > 0) ready.poll() else waiting.poll()
+            out.add(lists[a][next[a]].second)
+            next[a]++
+            if (next[a] < lists[a].size) {
+                freeAt[a] = out.size + gaps[a]
+                waiting.add(a)
+            }
+        }
+        return out
+    }
+}
+
+/** A small binary heap (Kotlin's common library has none): [compare] < 0 means a comes out first. */
+internal class Heap<T>(private val compare: (T, T) -> Int) {
+    private val items = ArrayList<T>()
+    val size: Int get() = items.size
+    fun peek(): T = items[0]
+    fun add(x: T) {
+        items.add(x)
+        var i = items.size - 1
+        while (i > 0) {
+            val p = (i - 1) / 2
+            if (compare(items[i], items[p]) >= 0) break
+            val t = items[i]; items[i] = items[p]; items[p] = t; i = p
+        }
+    }
+    fun poll(): T {
+        val top = items[0]
+        val last = items.removeAt(items.size - 1)
+        if (items.isNotEmpty()) {
+            items[0] = last
+            var i = 0
+            while (true) {
+                val l = 2 * i + 1; val r = l + 1
+                var m = i
+                if (l < items.size && compare(items[l], items[m]) < 0) m = l
+                if (r < items.size && compare(items[r], items[m]) < 0) m = r
+                if (m == i) break
+                val t = items[i]; items[i] = items[m]; items[m] = t; i = m
+            }
+        }
+        return top
+    }
 }
 
 /**
@@ -141,18 +220,18 @@ object ScrobbleChoices {
 
 /**
  * [linkedShuffle] for songs named by string ids (the iPhone app: generic Kotlin functions don't
- * reach Swift well). [artists] and [lastPlayedSec] (0 = never; empty = not known) run alongside
- * [ids]; returns the ids in play order.
+ * reach Swift well). [artists] and [lastPlayedSec] (epoch seconds, 0 = never; empty = not known)
+ * run alongside [ids]; returns the ids in play order.
  */
 fun linkedShuffleIds(
     ids: List<String>, artists: List<String>, groups: List<List<String>>, smart: Boolean,
-    lastPlayedSec: List<Long>, nowSec: Long,
+    lastPlayedSec: List<Long>,
 ): List<String> {
     val index = ids.withIndex().associate { (i, id) -> id to i.toLong() }
     val numbered = groups.map { g -> g.mapNotNull { index[it] } }
     val last: ((Int) -> Long)? = if (lastPlayedSec.isEmpty()) null else { i -> lastPlayedSec.getOrElse(i) { 0L } }
     return linkedShuffle(
         ids.indices.toList(), numbered, { it.toLong() }, { artists.getOrElse(it) { "" } }, smart,
-        lastPlayedSec = last, nowSec = nowSec,
+        lastPlayedSec = last,
     ).map { ids[it] }
 }

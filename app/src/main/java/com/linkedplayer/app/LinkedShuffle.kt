@@ -17,6 +17,6 @@ object LinkedShuffle {
         lastPlayedSec: ((Song) -> Long)? = null,
     ): List<Song> = linkedShuffle(
         songs, groups.map { it.songIds }, { it.id }, { it.libraryArtist }, spreadArtists, random,
-        lastPlayedSec = lastPlayedSec, nowSec = System.currentTimeMillis() / 1000,
+        lastPlayedSec = lastPlayedSec,
     )
 }

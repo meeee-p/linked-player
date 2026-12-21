@@ -540,7 +540,7 @@ final class AppModel {
         let order = LinkedShuffleCoreKt.linkedShuffleIds(
             ids: ids, artists: list.map(\.libraryArtist),
             groups: shuffleGroups(playlistId: playlistId).map(\.songIds), smart: useSmart,
-            lastPlayedSec: last, nowSec: Int64(Date().timeIntervalSince1970)
+            lastPlayedSec: last
         )
         let byId = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return order.compactMap { byId[$0] }
