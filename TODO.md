@@ -9,7 +9,7 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
 - [ ] **Add the skills to your Claude account** (claude.ai → Customize → Skills → upload):
-      `how-we-work.zip`, `new-app.zip` and `make-a-skill.zip` from `global-skills/` on main. Then
+      `how-we-work.zip`, `new-app.zip`, `design.zip` and `make-a-skill.zip` from `global-skills/` on main. Then
       start a new session in any project and ask "what skills do you have?" to check they arrived.
 - [ ] **Opus 192 as a streaming quality?** Android, the watch and Windows can play Opus; the iPhone
       can't (Apple's player doesn't play the Ogg Opus files Navidrome makes), so it stays on MP3.
@@ -52,9 +52,9 @@ Each moves to TO_TEST.md as it's released.
 - [ ] **Watch:** send Last.fm "now playing" while the watch plays on its own.
 - [ ] **Server setup guide:** add the curl/createAdmin way of making the first user, and a
       "surviving power cuts" section (start on boot, disk checks).
-- [ ] **A design skill for every app:** the Apple Music-style feel (large titles, grouped cards,
-      accent color, haptics, real transitions, no clutter) as a skill of its own, made with
-      make-a-skill (you chose to keep it out of how-we-work).
+- [ ] **Linked Player in Liquid Glass?** New apps now default to Cupertino with Liquid Glass (the
+      design skill); Linked Player is Cupertino without glass. Moving it over is a big change, so it
+      would start with a mockup.
 
 ## Suggestions from Claude (not asked for yet)
 - [ ] **Shorter Windows builds:** run the Windows app's tests on a separate Linux machine at
