@@ -136,7 +136,7 @@ Dec 2026. What's below was written for the Kotlin app and holds for the Rust one
 `RUST_PORT_NOTES.md` says otherwise.
 
 Built in November 2026 (Windows 1.0) on Kotlin + Compose for Desktop with libmpv for sound; see
-`CLAUDE.md` → "Windows app" and `WINDOWS_SETUP.md`. Same as the phones: library pages with letter
+`ARCHITECTURE.md` → "Windows app, Rust" and `WINDOWS_SETUP.md`. Same as the phones: library pages with letter
 headers, the artist page, Favorite Songs as a playlist, playlists with their own links, linked
 shuffle and smart shuffle, Up Next with History (and the snap), song radio, server sync of
 favorites/playlists/links/plays/History, Last.fm (scrobbling, love, the shared history), the Stats

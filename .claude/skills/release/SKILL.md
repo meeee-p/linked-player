@@ -70,7 +70,9 @@ say so in the report. Where these steps differ from older notes in CLAUDE.md, th
   - remove what's now built;
   - put new questions for the owner under "Waiting on you";
   - move ideas the owner turned down to "Decided against".
-- **CLAUDE.md:** notable features, new rules and gotchas.
+- **CLAUDE.md:** only new rules and gotchas (keep it short). **ARCHITECTURE.md:** new files,
+  features and formats. **HISTORY.md:** a short section at the top for the release: what it
+  added and why it was built that way.
 - **PLATFORM_DIFFERENCES.md:** whenever one app now differs from the others.
 - **RUST_PORT_NOTES.md:** Windows decisions.
 

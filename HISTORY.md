@@ -1,0 +1,293 @@
+# Linked Player: history and design notes
+
+What each release added and why it was built that way, moved out of `CLAUDE.md` in Dec 2026.
+Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
+file name) before changing something that has a story; new notes go at the top, under this line.
+
+## Volume leveling from the server (Android 2.23 / iPhone 2.21 / Windows 2.5.2, Dec 2026)
+
+- Navidrome reports the ReplayGain tags it read with each song (OpenSubsonic `replayGain`:
+  `trackGain`, `albumGain` in dB); it doesn't measure loudness itself. Every app keeps them
+  (Android `RemoteTrack.trackGain/albumGain`, parsed from the raw `server_library.json`; iPhone
+  `Song.trackGain/albumGain`; Windows `Song.track_gain/album_gain`), so converted streams, which
+  lose the file's tags, are still leveled. The rule is `VolumeLeveling` (:core, tested in
+  `VolumeLevelingTest`; Rust `core::leveling::pick`): by album prefers the album's number, by song
+  the song's, each falling back to the other; volume = 10^(dB/20), turn down only, never below 5%.
+- Android `PlaybackService.applyLeveling`: the stream/file tags, else the server's numbers (a phone
+  song uses its server copy's), else the loudness scan; a prefs listener applies a change at once.
+  iPhone (new, Settings → Sound, `AppModel.leveling` "Off"/"Track"/"Album"): `Player.applyLeveling`
+  sets `AVQueuePlayer.volume` as each song starts (after a gapless change it lands a moment late);
+  the sleep timer fades from `levelVolume`. Windows: mpv levels by tags; each `loadfile` also passes
+  `replaygain-fallback=<server gain>` as a per-file option (mpv applies the fallback even with
+  leveling off, so it's 0 then and with bit-perfect; on libmpv < 0.38 nothing is passed).
+- The tags are written on the PC before upload (`tools/windows/Upload music.bat`, `REPLAYGAIN=yes`,
+  `rsgain easy -S -m 4`), not on the server, so the WinSCP mirror and the server stay the same.
+
+## Linked group progress bar (Android 2.21 / iPhone 2.19 / Windows 2.5.0, Dec 2026)
+
+- While a linked group plays, Now Playing shows a second bar under the group strip: one piece per
+  song (as long as the song), filled as the group plays, the group's time played and left; dragging
+  it seeks across the group (another song only when it's in the queue next to the playing one).
+  Numbers: `GroupProgress` (:core, tested in `GroupProgressTest`; Rust `core::linked::group_*`).
+  Android `GroupProgressBar` (NowPlaying.kt), iPhone `GroupProgressBar` (NowPlayingView.swift,
+  `Player.jump(toIndex:at:)`), Windows `refresh_group_bar` / `np-group-pieces` (shell.slint,
+  `player::jump_to_index_at`).
+- iPhone fixes: Now Playing ignores the keyboard's safe area (a keyboard left up behind the full
+  screen cover squashed it into the top; the mini player also puts the keyboard away first, and the
+  debug log notes a squashed layout), and Up Next keeps asking to scroll to the queue while it slides
+  in (one early `scrollTo` was ignored, so it opened at the top of History).
+- The bar covers only the group's songs queued one after another around the playing one, in the
+  group's order (all or some): `GroupProgress.queueRun` (:core, tested; Rust `core::linked::queue_run`,
+  iPhone's Swift copy `queueRun` in NowPlayingView.swift), and is labelled with the group's name
+  (`LinkedNames.shown`). The queue keeps played songs, so going back within the group keeps it.
+- **Smart Shuffle leans towards what you haven't heard in a while** (all three apps; reworked in
+  Android 2.22 / iPhone 2.20 / Windows 2.5.1 for long playlists reshuffled every 100-200 songs):
+  `linkedShuffle(…, lastPlayedSec)` → `ShuffleFreshness.order` (:core, notes there; Rust `fresh_order`
+  in shuffle.rs). Weight = 1 + 1000·r⁶, r = the share of the list heard more recently (rank, not days,
+  so it works at any amount of listening); weighted draw u^(1/w); artists spaced while the list is
+  built (an artist with k of n blocks waits n/(2k) places). Tuned by simulation: 1000 songs, 150 per
+  shuffle → all heard after ~12 shuffles (7 is the minimum; a plain shuffle ~38). Stronger weights
+  went faster but brought the same songs back together. The first version (months since the last
+  play, artists' start pulled forward) barely helped heavy listening and squeezed big artists out
+  of short runs. Without play times Smart Shuffle is the old one exactly (Auto, radio). Tested in
+  `ShuffleFreshnessTest` and shuffle.rs. Android passes `playStats[id].lastPlayed`, iPhone
+  `AppModel.lastPlayed`, Windows `App.last_played`.
+- **Reordering without accidental taps:** Android `DragHandle` (LibraryCommon.kt, 44 dp × row height;
+  invisible on a linked group's other songs) and `DragGuard` (row taps ignored during and 0.5 s after a
+  drag); Up Next rows show `GroupBar`s. iPhone playlists and Favorite Songs move songs only in Edit
+  (`.onMove(editing ? … : nil)`, the toolbar button reads Edit); Up Next rows are keyed by song + copy
+  (`queueEntries`, not by place, which made reordering flicker) and ignore taps 0.6 s after a drop.
+- Windows: the page's round Shuffle (and the Shuffle pill) shows `Ui.hero-shuffle` (0 grey, 1 accent,
+  2 sparkle) when the queue came from this page (`Player.from_page`, set by `mark_page_playing`; a
+  restored queue matches by playlist id) and cycles like the player bar (`cycle_shuffle`); otherwise
+  the first click starts the page shuffled.
+- iPhone link bars stop short with rounded ends at a group's first and last song (`LinkBar`,
+  `LinkBarBackground(first:last:)`; `SongRow(around: neighbors(list, i))`, `QueueRow(barFirst:barLast:)`),
+  so two groups next to each other don't run together; Android (`GroupBar` joinTop/joinBottom) and
+  Windows (`cap`) already did.
+
+## Audit (Android 2.20 / iPhone 2.18 / Windows 2.4.3, Dec 2026)
+
+`AUDIT.md` lists what was checked, fixed and left. Rules that came out of it:
+- Sync must name a device's own song even while it's missing: Windows `sync_keys.json`, Android
+  `filesDir/sync_phone_keys.txt` remember each local song's last server id.
+- A saved file that can't be read is kept as `<name>.unreadable-<time>` and never silently
+  replaced (Windows `store::load_checked`, iPhone `Files.loadChecked`); a damaged library also
+  drops `sync_base.json` so the next sync takes the server's copy instead of sending an empty one.
+- Tapping History plays the song next and keeps the queue on every app.
+
+## Back keeps your place (Android 2.19 / Windows 2.4.1, Dec 2026)
+
+- Android: `LibraryScreen` and `StatsScreen` wrap each page in `SaveableStateProvider(pageKey(path))`
+  (a `rememberSaveableStateHolder`), so `rememberLazyListState` and other `rememberSaveable` state
+  come back on Back; `goBack` / tab reselect `removeState` the pages they leave. Windows: `open`
+  saves the page's `page-scroll-y` (kept by `ListPage`) and search text in `State.places`; `back`
+  hands it to `rebuild_page` via `returning`. The iPhone's NavigationStack keeps earlier pages alive.
+
+## Added in Android 2.18 / iPhone 2.17 / Windows (Rust) 2.4.0 (Dec 2026)
+
+- **Linked group names:** `SyncGroup.name` (:core, Rust `SyncGroup.name`; omitted when unset, so older
+  apps just ignore it) and `LinkGroup.name` on every app (Android: Room column `link_groups.name`,
+  database version 2 with `MIGRATION_1_2`; backups write `name`). The merge takes songs from this
+  device and color/name from whichever side changed them. No name = the automatic one,
+  `LinkedNames.auto` ("A → B", "A → … → C"; Rust `core::linked::auto_name`); `LinkedNames.matches` /
+  `group_matches` is the Linked page's search (group name, song titles, artists). Rename: Android
+  `RenameGroupDialog` (Ui.kt, also from a playlist's Linked list), iPhone `LinkedView` alert, Windows
+  `dialogs::rename_group` (the page's filter box is reused, `page-filter-hint`). Tested in
+  `LinkedNamesTest`, `LibrarySyncTest`, `linked.rs` and `sync_tests.rs`.
+
+## Added in Android 2.17 / iPhone 2.16 (Dec 2026, from Windows 2.2/2.3)
+
+- **Scrobble timing** (Settings → Last.fm, all three apps): `countsAsScrobble` and `ScrobbleChoices`
+  (:core, tested in `ScrobbleRulesTest`); Android `ScrobbleTiming.kt` (checked in
+  `PlaybackService`), iPhone `LastFmClient.scrobbleDue`, Windows `counts_as_scrobble`. Play counts
+  and Stats keep `countsAsPlay`.
+- **Songs that can't be found:** tapping "N songs can't be found ›" on a playlist lists them (names
+  from a play matched to its scrobble within 5 s, then `getSong` on the server) with Remove,
+  Replace (same title + artist in the library) and Remove All: Android `MissingSongs.kt`
+  (`vm.replaceInPlaylist`), iPhone `MissingSongsView.swift` (`AppModel.replaceInPlaylist`).
+- **Playlist search box** (Android `Song.matches` in PlaylistsUi.kt, iPhone `.searchable`).
+- **Stats** brings the Last.fm history in by itself once per run when signed in with none
+  (`LastFmState.importIfMissing`, iPhone `LastFmClient.autoImportTried`).
+- **Now Playing:** "Playing from <playlist>", a play count pill, play/pause the same size as
+  previous/next, and `LinkedGroupStrip` (the playing song's group; tap one to jump in the queue).
+
+## Added in Android 2.16 / iPhone 2.15 / Windows (Rust) 2.1.0 (Dec 2026)
+
+- **Removals by hand survive a sync:** `SyncData.removed` (`SyncRemoval(list, song, at)`, list =
+  playlist id or `SyncData.FAVORITES_LIST`) records songs taken out of a playlist or Favorite Songs
+  by hand, kept 30 days (`REMOVAL_DAYS`) while the song stays out. `SyncMerge.guardRemovals` only
+  puts back removals nobody recorded (the safety net against devices that can't see songs).
+  Recorded by Android `HandRemovals.kt` (`filesDir/sync_removed.json`), iPhone `HandRemovals`
+  (Sync.swift, `sync_removed.json`), Windows `App::note_removed` (`sync_removed.json`). Tested in
+  `LibrarySyncTest` and `sync_tests.rs`.
+- **Last.fm errors, one rule:** `ScrobbleRules` (:core, Rust `core/scrobble_rules.rs`): 9 → sign out,
+  keep the queue; 8/11/16/29 (busy) and 4/10/13/14/15/26 (the app refused) → keep everything, try
+  later; anything else → send the batch again one by one, drop only a single scrobble still refused
+  (logged). Scrobbles Last.fm accepts but ignores are logged with `ignoredReason`. Android
+  `LastFm.flush`, iPhone `LastFmClient.flush` (`LastFmError` carries the code), Windows `flush_now`.
+- **Queuing keeps linked groups:** `LinkedStart.withGroups` (selected songs bring their groups);
+  song menus offer "Add just this song to queue" for a linked song.
+- **Sleep timer "End of linked group":** `LinkedStart.stopsAfter(current, next, group)`; Android
+  `SleepTimer.endOfGroup` (checked in `PlaybackService.runSleepTimer` through
+  `pauseAtEndOfMediaItems`), iPhone `Player.sleepAtEndOfGroup`, Windows `sleep_at_end_of_group`.
+- **Play from here:** a linked song that isn't its group's first gets it in its menu; plays the
+  list from that song without `LinkedStart.arrange` (Android `playList(…, groups = emptyList())`,
+  iPhone `Player.fromHereOnce`, Windows `player::play_from(…, false)`).
+- **Server tab pages:** Android `ServerPage` (Sync, Streaming, Downloads, Song cache, Phone songs,
+  Server status) like `SettingsPage`; iPhone NavigationLinks (`ServerSyncView`, `StreamingView`,
+  `SongCacheView`, `IPhoneSongsView`); Windows tabs on `ServerPage` (settings.slint).
+- **Windows hover labels:** `Tip` global (widgets.slint), set by `IconButton`/`QueueToggle` after
+  550 ms of hover, drawn last in `AppWindow`; give every icon-only button a `tooltip`.
+
+## Added in Android 2.13 / iPhone 2.12 / Windows 1.7 / watch 2.5 (Dec 2026)
+
+- **Sync history:** `SyncHistory` (:core, tested): the first sync of each day saves the merged sync
+  data as a hidden playlist "Linked Player sync history (yyyy-MM-dd)" (same `IPS1:` packing), and
+  deletes copies beyond 7 days (pref `historyDay|server` / `syncHistoryDay|url|user` so it's once a
+  day per server). Server tab → Sync → Earlier versions lists the days and compares each playlist /
+  Favorite Songs with the last synced state; Restore sets `pendingRestore`, applied to the merged
+  data in the next sync (`restorePlaylist` / `restoreFavorites`: a union, so `guardRemovals` on
+  other devices can't undo it). Android `ServerSync`, Windows `Sync.kt`, iPhone `SyncEngine`.
+- **Shared in :core:** `LinkedStart.arrange` (a linked group plays from its top; Android, Windows
+  and the watch call it; the iPhone keeps its Swift copy) and `QueueLink.gather` (linking from Up
+  Next gathers the picked songs after the first; Windows and the iPhone use it).
+- **Offline mode** on Windows (`Offline.kt`: server ping every 60 s, offline after two misses, or by
+  hand) and the iPhone (`AppModel.offline`: no connection or by hand; songs saved in the song cache
+  count, `StreamCache.savedIds`). **Link from Up Next** on both; **EQ per output** on Windows
+  (`Equalizer.perDevice`, `switchDevice` from `Player.changeDevice`). iPhone Songs got the
+  one-artist filter.
+
+- **Copy to Navidrome** (Android 2.14 / Windows 1.8, Sync card switch, off by default): after a sync,
+  `NavidromeMirror.plan` (:core, tested) works out stars to set/remove (only ones this device set
+  itself: `copySongs`/`copyAlbums` prefs on Android, `navidrome_copy.json` on Windows) and ordinary
+  playlists to make/rewrite/rename/delete, found by their description `Linked Player playlist <id>`;
+  rewritten when the song count or this device's last-written hash differs (`createPlaylist` with
+  `playlistId` replaces the songs). Skipped when `dataHash` is unchanged. One way only: nothing is
+  read back, and links never become playlists. Repeated parameters (`id`, `songId`) go as form POSTs
+  (`multi` in the Subsonic call helpers).
+- **Duplicates** page (Android `DuplicatesPage` route `duplicates`, Windows `Route.Duplicates`,
+  iPhone `DuplicatesView`): `Duplicates.find` (:core, tested; same title without remaster notes,
+  same first artist, lengths within 3 s), over the library after hidden server copies are removed.
+
+## Added in Android 2.12 / iPhone 2.11 / Windows 1.6 / watch 2.4 (Dec 2026)
+
+- **Bandwidth:** plays and History alone sync 15 minutes later (`PLAYS_SYNC_DELAY_MS` in
+  `AppViewModel`, `Sync.syncSoon(afterMs)` on Windows, iPhone since 2.10); a sync already due
+  sooner is kept, so library changes still go within 30 s.
+- **Cache "No limit"** (`CacheLimit` in :shared, size 0 = up to the device's free space minus 2 GB,
+  read when the cache opens; phone, watch, iPhone `StreamCache.trim`). Windows has no song cache.
+- **Server status** (Server tab on every app): `ping` (software, version, answer time) +
+  `getScanStatus` (songs, folders, last scan), and **Scan for new music** (`startScan`, admins only).
+  Navidrome doesn't report disk space.
+- **ALAC vs AAC:** `AudioFormat` (:core, tested) names a server file's codec from suffix + bit depth
+  + bit rate (an `.m4a` with a bit depth or > 400 kbps is ALAC) and describes it in plain words for
+  the quality details; used by all three apps.
+- **Server tools:** `tools/music_tags.py` (pure-Python tag/art reader) lets the name check flag
+  missing/small/huge cover art and tags that don't match the names (`--no-art`, `--no-tags`);
+  `tools/backup-navidrome` + `tools/systemd/navidrome-backup.{service,timer}` keep 7 daily copies
+  of `navidrome.db` (sqlite3 `.backup`, integrity check, ntfy warnings, low-disk warning).
+
+## Added in Android 2.8 / iPhone 2.3 / Windows 1.2 / watch 2.1 (Dec 2026)
+
+- **Libraries:** Media3 1.11 (was 1.5.1), AGP 9.5.3, Gradle 9.9.2, org.json 20260814,
+  download-artifact 8 (the Dependabot PRs, tested on the branch first).
+- **Song menus** use one order on every page and app: (Remove from playlist), Add to playlist,
+  Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist (Edit info
+  last on Android). Icons by label: Android `menuIcon` (LibraryCommon.kt), Windows `menuIcon` +
+  `IconContextMenu` (a custom `ContextMenuRepresentation`).
+- **Linked groups play from the top:** `LinkedStart.arrange` (Android, `MediaController.playList`
+  with library groups from `LinkedStart.libraryGroups`, kept by `AppViewModel.groups`), iPhone
+  `LinkedStart` in `Core/LinkedMoves.swift` (`Player.play`), Windows `LinkedBlocks.arrange`
+  (`Player.play`). Tested.
+- **One drag handle per linked group:** playlists render each linked run as one lazy item
+  (`LinkedMove.blocks` Android, `LinkedBlocks` Windows); iPhone uses `.moveDisabled` on all but the
+  first song and `LinkedMove.move` (Swift) moves the whole block.
+- **Group colors:** gray (#8E8E93) for black-and-white covers (`ArtColors.GRAY`,
+  `GroupColors.gray`, `GroupArtColors.GRAY`); color picker with cover colors, presets, wheel and hex
+  (`GroupColorPicker.kt` Android, `GroupColorSheet.swift`, desktop `GroupColors.kt`). Windows got
+  album-art link colors (Settings → Linked Songs). Linked page sections fold (prefs
+  `linkedCollapsed` on each app).
+- **Daily Last.fm history check:** `refreshIfDue` (Android `LastFmState`, called from
+  `MainActivity.onStart`; iPhone `LastFmClient` on launch/foreground; Windows hourly loop in
+  `App.start`), only once the history has been imported.
+- **Android only (asked about the others in TODO.md):** `Offline.kt` (offline mode, Server tab,
+  automatic with no network; `Offline.canPlay` filters pages and `playList`/`playNext`/`addToQueue`,
+  dims rows), EQ per output (`EqSettings.perDevice`, `OutputDevice.kt`, prefs `eq/devices`), linking
+  from Up Next (long-press in `UpNext`, gathers them in the queue).
+- **Path matching:** `SyncData.paths` (server id → path) and `SyncMerge.mergeKeepingPaths` (:core,
+  tested) rename songs whose server id changed by their path before merging; every app passes the
+  server's current id → path map (Android `RemoteLibrary.currentPaths`, iPhone `Song.serverPath`,
+  Windows `Song.serverPath`). Android also keeps `filesDir/server_ids.txt` (every server id seen) so
+  `SyncIds.songKey` still names a song whose id vanished. `tools/check_music_names.py` audits the
+  server's file names (format `Lossless/Artist/YYYY - Album/NN - Title`, multi-disc albums
+  `D-NN - Title` on every track, one-disc albums never; SERVER_SETUP.md → Checking file names);
+  `--changed` checks only albums changed since its last run (state file keeps still-flagged
+  folders), `--notify URL` posts to ntfy. `tools/check-music` (bash wrapper, settings in
+  `~/.config/linked-player/check-music.conf`) runs it; `tools/watch-music` (inotifywait, 60 s quiet
+  debounce) runs it after uploads as the user service `tools/systemd/music-name-watch.service`;
+  `tools/windows/Check music.bat` runs it over SSH from the owner's PC (uploads were FileZilla SFTP);
+  `tools/windows/Check music on this PC.bat` runs it on the PC's own Lossless folder with `--html … --open`
+  (a browser report; `library_root` accepts Lossless itself, its parent, or any folder of Artist folders);
+  since Dec 2026 it runs `--serve`: `tools/music_fix.py` serves the report on 127.0.0.1 (key in the page,
+  Host checked) with Rename/Fix buttons (renames via temp names, no overwrites; tags via mutagen), Undo
+  and a changes log; each fix re-derives the change from a fresh `check_folder` of that album;
+  `tools/windows/Upload music.bat` mirrors the PC's Lossless folder to the server with WinSCP
+  (`synchronize remote -delete -criteria=time,size`, preview + y/n first; SERVER_SETUP.md →
+  Uploading music from Windows).
+  **Music Tools** (Dec 2026, `tools/music_tools.py`, started by `tools/windows/Music Tools.bat` with
+  pythonw, or the desktop shortcut it makes; icon `tools/windows/music-tools.ico`): one window for
+  all of these. A `ThreadingHTTPServer` on 127.0.0.1 (key in the page, Host checked) shown in Edge
+  `--app` mode; pages Check & fix (`music_fix.Library` + the report in an iframe, same `/api/fix`),
+  Upload (rsgain, then a WinSCP `-preview` through a `/script=` file, parsed by `parse_preview`,
+  then the real sync with progress from its `| 100%` lines), Server check (`ssh -o BatchMode=yes`),
+  Settings (`%APPDATA%\Linked Player\Music Tools\settings.json`, first read from the .bat files'
+  `set` lines). One job at a time (`Job`: output lines polled by the page). It stops 8 s after the
+  page's `pagehide` beacon or 3 min without a request, never during a job; `running.json` lets a
+  second start open the running one.
+- **Watch 2.1:** Favorite Songs at the top of Playlists, letter headers on Songs/Artists, Up Next
+  with the playing song, Shuffle (rest of the queue, links kept) and Repeat.
+
+## Not yet verified on a device (old list, Nov 2026; `TO_TEST.md` is the current one)
+
+Recently added and only build-tested: **the whole iPhone app** (iPhone 1.0, never run on an iPhone
+yet), the `:core` module move (1.65), Last.fm combined stats (1.64), server sync (1.63; whether Navidrome keeps a large playlist
+description whole is checked at run time), the 1.62 toolchain and library upgrade (AGP 9, Kotlin 2.4,
+Compose 1.13, Room 2.8, Wear services 20, Browser 1.10, reorderable 3), backup/restore and automatic backup, song radio, the
+home-screen widget, the watch Tile/complication/overnight sync, Listening Stats, Save Up Next,
+the :shared module refactor (1.59), the Room library database and its migration from prefs,
+backup restore onto a different phone, the view-model/LibraryUi split (1.61), standalone watch playback + sync, DLNA casting (HiBy R1), Wear OS remote, Android Auto browsing/voice, MusicBrainz
+suggestions (the build environment couldn't reach musicbrainz.org), Last.fm browser sign-in,
+resume-where-you-left-off, history, Add Music picker, download quality dialog, duplicate hiding,
+A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash dialog's
+"Copy details") or specifics when something misbehaves.
+
+## Ideas the owner has discussed but not asked for yet
+
+- Adding the curl/createAdmin method and a "surviving power cuts" section to `SERVER_SETUP.md`.
+- Watch: Last.fm "now playing" from the watch.
+- Feature suggestions from the earlier list the owner skipped (for now): Apple Music-style lyrics,
+  keeping favorites/playlists on the server too (Subsonic star/playlists), crossfade that respects
+  links. Also not built: gapless DLNA (SetNextAVTransportURI).
+- Engineering suggestions from the 1.59 audit: built in 1.61. See "Audit notes" below.
+
+## Audit notes (1.59, November 2026)
+
+A full pass over the phone, watch and shared code. What was found and what's left:
+
+- **Done:** one copy of shared logic in `:shared` (shuffle, names, wording, play rule, Wear paths,
+  framing, data source); one node lookup per side (`WearNodes`, `PhoneNode`); one song lookup
+  (`vm.songById`); one Last.fm request helper and one love path; one size formatter
+  (`sizeText`) and time formatter (`formatTime`); favorites/links/playlists follow songs when a
+  server copy becomes hidden behind a phone copy; watch plays land in History at the time
+  played; the widget recolors with the accent; the watch Outbox can't double-send.
+- **Done in 1.61** (from the audit's suggestions): version catalog, Dependabot, lint report in
+  CI, emulator smoke test, versionCode from the run number, release notes from commits,
+  portable backups (title/artist/album matching), `AppViewModel` and `LibraryUi.kt` split,
+  Room for library data, more unit tests (`LibraryLogicTest`).
+- **Known limits worth fixing later:**
+  - Album/artist/playlist favorites have no Undo; songs do.
+  - `AppViewModel` could lose downloads and playlists/links into holders the same way.
+  - The smoke test only checks that the app starts and survives random taps; real UI tests
+    (Compose testing) would catch more.
+  - DLNA has no gapless and EQ/leveling don't apply there.
