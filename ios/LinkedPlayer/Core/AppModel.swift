@@ -91,7 +91,10 @@ final class AppModel {
     var theme: ThemeMode = .system { didSet { defaults.set(theme.rawValue, forKey: "theme") } }
     var smartShuffle = true { didSet { defaults.set(smartShuffle, forKey: "smartShuffle") } }
     /// Volume leveling: "Off", "Track" (by song) or "Album" (as :core's `VolumeLeveling`).
-    var leveling = "Off" { didSet { defaults.set(leveling, forKey: "leveling"); Player.shared.applyLeveling() } }
+    /// Changing it applies to the playing song at once, but not while the settings load at start:
+    /// the player reads this model, which isn't made yet then (a loop that crashed iPhone 2.21 at launch).
+    var leveling = "Off" { didSet { defaults.set(leveling, forKey: "leveling"); if loaded { Player.shared.applyLeveling() } } }
+    @ObservationIgnored private var loaded = false
     var songSort: SongSort = .artist { didSet { defaults.set(songSort.rawValue, forKey: "songSort") } }
     var albumSort: AlbumSort = .artist { didSet { defaults.set(albumSort.rawValue, forKey: "albumSort") } }
     var wifiQuality: StreamQuality = .original { didSet { defaults.set(wifiQuality.rawValue, forKey: "wifiQuality") } }
@@ -208,6 +211,7 @@ final class AppModel {
         recountPlays()
         rebuildLibrary()
         refreshOfflineSaved()
+        loaded = true
     }
 
     private func saveServer() {

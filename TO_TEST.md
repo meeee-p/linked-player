@@ -180,7 +180,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 ## iPhone app
 
 ### 3.0.0
+- [ ] **The app opens and stays open** (2.21, in build 107, closed straight away: a loop at start-up added with volume leveling).
 - [ ] Settings shows Version 3.0.0, and SideStore installs it over 2.21 as an update (your library and settings are still there).
+- [ ] Settings → Sound → Volume leveling: changing it while a song plays changes that song's volume at once.
 
 ### 2.21
 - [ ] New: Settings → Sound → Volume leveling (Off / By song / By album). With it on, loud songs are turned down to match the quieter ones, using the ReplayGain numbers your server read from your files. Songs without them (and your iPhone's own files that aren't on the server) play as they are.

@@ -692,6 +692,10 @@ On the watch: prefs `outbox` (favorites/plays waiting for the phone), `library.j
   an old id that now belongs to a different song is parked on an unused id rather than reused.
 - Wear Tiles: a click with `LoadAction` comes back as `requestParams.currentState.lastClickableId`
   in `onTileRequest`; act on it there (on the main thread for the player) before building the layout.
+- iPhone: `AppModel` is `@Observable`, so its `didSet`s also run while `init` loads the settings.
+  One must never reach `Player.shared` (or anything else that reads `AppModel.shared`) during
+  `init`: `AppModel.shared` isn't made yet, Swift's one-time setup is entered twice and iOS closes
+  the app at launch (iPhone 2.21, build 107, via `leveling`). Guard such calls with `loaded`.
 - The widget's buttons are broadcasts to `androidx.media3.session.MediaButtonReceiver` (declared
   in the manifest); that is what lets them start the service and resume when the app is closed.
 
