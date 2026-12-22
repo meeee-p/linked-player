@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 2.23 · iPhone 2.21 · Windows (Rust) 2.5.2** · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.0 · iPhone 3.0.0 · Windows (Rust) 3.0.0** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.0
+- [ ] About shows Version 3.0.0. Installing it over 2.5.2 replaces the old one (no second copy in Start or in Apps), and your library and settings are all still there.
 
 ### 2.5.2
 - [ ] Settings → Sound → Volume leveling (By song or By album): loud and quiet songs play at about the same volume. Server songs work at every streaming quality (not only Original), once your files have ReplayGain tags and the server has scanned them.
@@ -176,6 +179,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.0
+- [ ] Settings shows Version 3.0.0, and SideStore installs it over 2.21 as an update (your library and settings are still there).
+
 ### 2.21
 - [ ] New: Settings → Sound → Volume leveling (Off / By song / By album). With it on, loud songs are turned down to match the quieter ones, using the ReplayGain numbers your server read from your files. Songs without them (and your iPhone's own files that aren't on the server) play as they are.
 - [ ] Changing the setting changes the playing song's volume at once; the sleep timer still fades out smoothly.
@@ -290,6 +296,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.0
+- [ ] Settings → About shows Version 3.0.0, and it installs over 2.23 as an update (your library and settings are still there).
 
 ### 2.23
 - [ ] Settings → Sound → Volume leveling now works for server songs at 320/192/128 kbps too (the converted MP3 loses the file's tags; the app now uses the numbers your server read from them). Phone songs without tags use their server copy's numbers, then the loudness scan.

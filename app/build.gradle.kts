@@ -26,9 +26,10 @@ android {
         minSdk = 26
         targetSdk = 35
         // The build number from GitHub Actions, so every release installs over the last one
-        // without anyone having to remember to raise it. versionName is still set by hand.
+        // without anyone having to remember to raise it. versionName is still set by hand: one
+        // number shared by all three apps (see .claude/skills/release).
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "2.23"
+        versionName = "3.0.0"
 
         buildConfigField("String", "LASTFM_API_KEY", "\"${secret("LASTFM_API_KEY")}\"")
         buildConfigField("String", "LASTFM_API_SECRET", "\"${secret("LASTFM_API_SECRET")}\"")

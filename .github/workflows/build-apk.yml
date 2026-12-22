@@ -10,17 +10,27 @@ on:
 
 permissions:
   contents: write
+  actions: read # to find and download the files a branch build made (see "changes")
 
 jobs:
   # Which apps this push changed, so only those are built again (the others are carried over from
   # the last release). Shared code and the build setup count for every app that uses them.
   # Run workflow builds everything.
+  #
+  # Reusing a branch build: changes are built and tested on a branch first (Run workflow), and main
+  # is then moved up to that exact commit. Building it a second time would only repeat the same
+  # work, so when a successful Run workflow build of this very commit still has its files, main
+  # takes them from there (reuse_id) and skips building, linting and the emulator test (they passed
+  # on the branch). The release is then tagged with that build's number, which is the number
+  # baked into the apps (Android's versionCode, the iPhone's and Windows' build number).
   changes:
     runs-on: ubuntu-latest
     outputs:
       phone: ${{ steps.check.outputs.phone }}
       ios: ${{ steps.check.outputs.ios }}
       windows_rs: ${{ steps.check.outputs.windows_rs }}
+      reuse_id: ${{ steps.reuse.outputs.id }}
+      reuse_number: ${{ steps.reuse.outputs.number }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,12 +54,33 @@ jobs:
           if has "$setup|^ios/"; then echo "ios=true"; else echo "ios=false"; fi >> "$GITHUB_OUTPUT"
           # The Rust preview of the Windows app uses none of the Kotlin code, only its own folder.
           if has '^desktop-rs/|^\.github/'; then echo "windows_rs=true"; else echo "windows_rs=false"; fi >> "$GITHUB_OUTPUT"
+      - id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The newest successful Run workflow build of this exact commit (a branch build).
+          found=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=20" \
+            -q '.workflow_runs | sort_by(.run_number) | reverse | .[0] | select(. != null) | "\(.id) \(.run_number)"' || true)
+          if [ -z "$found" ]; then echo "No branch build of this commit: building it here."; exit 0; fi
+          id=${found% *}; number=${found#* }
+          # Its files must still be there (they're kept 90 days), all three of them.
+          names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" -q '.artifacts[] | select(.expired == false) | .name' || true)
+          for name in android-release ios-release windows-rs-release; do
+            if ! echo "$names" | grep -qx "$name"; then echo "Build $number has no $name: building here."; exit 0; fi
+          done
+          # Android only installs an update with a higher build number than the one installed.
+          last=$(git tag --list 'build-*' | sed 's/^build-//' | sort -n | tail -n 1)
+          if [ -n "$last" ] && [ "$number" -le "$last" ]; then echo "Build $number is older than build-$last: building here."; exit 0; fi
+          echo "Using the files from build $number (run $id), made from this same commit."
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
 
   # The phone app: unit tests first (a broken linked shuffle, file names, stats… stops the release),
   # then the signed release APK. (The watch app, wear/, is no longer built: see CLAUDE.md.)
   build:
     needs: changes
-    if: needs.changes.outputs.phone == 'true'
+    if: needs.changes.outputs.phone == 'true' && needs.changes.outputs.reuse_id == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -72,7 +103,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk LinkedPlayer.apk
 
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request'
         with:
           name: android-release
           if-no-files-found: ignore
@@ -82,7 +113,7 @@ jobs:
   # Swift app, packed as an unsigned .ipa that SideStore signs on the phone (see IOS_SETUP.md).
   ios:
     needs: changes
-    if: needs.changes.outputs.ios == 'true'
+    if: needs.changes.outputs.ios == 'true' && needs.changes.outputs.reuse_id == ''
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -124,7 +155,7 @@ jobs:
   # app (its own folder and upgrade code; both read the same %APPDATA%\Linked Player).
   windows-rs:
     needs: changes
-    if: needs.changes.outputs.windows_rs == 'true'
+    if: needs.changes.outputs.windows_rs == 'true' && needs.changes.outputs.reuse_id == ''
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -142,8 +173,11 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             desktop-rs/target
-          key: rust-win-${{ hashFiles('desktop-rs/Cargo.lock') }}
-          restore-keys: rust-win-
+          # v2: also holds the dev profile the tests now build with.
+          key: rust-win-v2-${{ hashFiles('desktop-rs/Cargo.lock') }}
+          restore-keys: |
+            rust-win-v2-
+            rust-win-
       - name: Get libmpv (one pinned build, checked by its SHA-256)
         # To move to a newer libmpv: pick a release on github.com/shinchiro/mpv-winbuild-cmake,
         # set the three values below (the .7z's SHA-256 is on the release page), and build.
@@ -171,7 +205,11 @@ jobs:
           mkdir -p pkg
           cp ../mpv/out/libmpv-2.dll pkg/
       - name: Test
-        run: cargo test --release
+        # The dev profile: the tests check logic, not speed, and compiling the whole app a second
+        # time with the release profile's link-time optimization took about 3 minutes.
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: cargo test
       - name: Build
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
@@ -200,24 +238,46 @@ jobs:
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped') &&
-      (needs.build.result == 'success' || needs.ios.result == 'success' || needs.windows-rs.result == 'success')
+      (needs.build.result == 'success' || needs.ios.result == 'success' || needs.windows-rs.result == 'success' ||
+       (needs.changes.outputs.reuse_id != '' && (needs.changes.outputs.phone == 'true' ||
+        needs.changes.outputs.ios == 'true' || needs.changes.outputs.windows_rs == 'true')))
     runs-on: ubuntu-latest
+    env:
+      # The build number this release carries: the branch build's when its files are reused.
+      NUM: ${{ needs.changes.outputs.reuse_number || github.run_number }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the whole history, so the release notes can list commits since the last release
       - uses: actions/download-artifact@v8
+        if: needs.changes.outputs.reuse_id == ''
         continue-on-error: true
         with:
           name: android-release
       - uses: actions/download-artifact@v8
+        if: needs.changes.outputs.reuse_id == ''
         continue-on-error: true
         with:
           name: ios-release
       - uses: actions/download-artifact@v8
+        if: needs.changes.outputs.reuse_id == ''
         continue-on-error: true
         with:
           name: windows-rs-release
+      - name: Take the files the branch build made
+        if: needs.changes.outputs.reuse_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ needs.changes.outputs.reuse_id }}
+          PHONE: ${{ needs.changes.outputs.phone }}
+          IOS: ${{ needs.changes.outputs.ios }}
+          WINDOWS: ${{ needs.changes.outputs.windows_rs }}
+        run: |
+          # Only the apps this push changed; the others are carried over below, as usual.
+          [ "$PHONE" = true ] && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n android-release
+          [ "$IOS" = true ] && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n ios-release
+          [ "$WINDOWS" = true ] && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n windows-rs-release
+          ls -la *.apk *.ipa *.msi 2>/dev/null || true
       - name: Release notes
         run: |
           # The commit subjects since the previous release, newest first.
@@ -244,7 +304,7 @@ jobs:
           carried=""
           declare -A from
           for file in LinkedPlayer.apk LinkedPlayer.ipa LinkedPlayer-Rust-Preview.msi; do
-            if [ -f "$file" ]; then from[$file]="build-${GITHUB_RUN_NUMBER}"; continue; fi
+            if [ -f "$file" ]; then from[$file]="build-${NUM}"; continue; fi
             for tag in $tags; do
               if gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$file" 2>/dev/null; then
                 carried="$carried\n- $file is unchanged, from $tag."
@@ -275,7 +335,7 @@ jobs:
           # you can check you're up to date on each device. Read from the source at that build.
           version_of() {
             local ref="$1" path="$2" pattern="$3"
-            [ "$ref" = "build-${GITHUB_RUN_NUMBER}" ] && ref=HEAD
+            [ "$ref" = "build-${NUM}" ] && ref=HEAD
             # (Never stops the release: an unreadable file just shows "?".)
             { git show "$ref:$path" 2>/dev/null | sed -n "s/.*${pattern}\"\([^\"]*\)\".*/\1/p" | head -n 1; } || true
           }
@@ -283,7 +343,7 @@ jobs:
             local name="$1" file="$2" path="$3" pattern="$4" tag="${from[$2]:-}"
             if [ -z "$tag" ]; then echo "| $name | not built yet | |"; return; fi
             local v; v=$(version_of "$tag" "$path" "$pattern")
-            local note=""; [ "$tag" = "build-${GITHUB_RUN_NUMBER}" ] && note=" (new)"
+            local note=""; [ "$tag" = "build-${NUM}" ] && note=" (new)"
             echo "| $name | ${v:-?} | ${tag#build-}$note |"
           }
           {
@@ -314,8 +374,8 @@ jobs:
       - name: Publish to Releases
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Linked Player (build ${{ github.run_number }})
+          tag_name: build-${{ env.NUM }}
+          name: Linked Player (build ${{ env.NUM }})
           body_path: release-notes.md
           files: |
             LinkedPlayer.apk
@@ -326,7 +386,7 @@ jobs:
   # Android's code checker, as a report (it doesn't stop a release), when the phone app changed. Download "lint-reports" from the run's page and open the HTML files.
   lint:
     needs: changes
-    if: needs.changes.outputs.phone == 'true'
+    if: needs.changes.outputs.phone == 'true' && needs.changes.outputs.reuse_id == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -351,7 +411,7 @@ jobs:
   # app changed). It runs beside the release (a red mark here means "look before installing").
   smoke:
     needs: changes
-    if: needs.changes.outputs.phone == 'true'
+    if: needs.changes.outputs.phone == 'true' && needs.changes.outputs.reuse_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

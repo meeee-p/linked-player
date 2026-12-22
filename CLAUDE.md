@@ -47,8 +47,12 @@ APKs and publishes them as Releases; the owner installs from there.
   look for missing transitions, stale wording, layout gaps and inconsistent controls.
 - Prefers changes to keep what already works; when they say "I changed my mind", move or remove
   exactly what they name.
-- **After every change: bump the version, commit, push, watch the CI build, and give them the
-  release link** (`https://github.com/meeee-p/linked-player/releases/tag/build-N`).
+- **Releasing follows the owner's own steps in `.claude/skills/release/SKILL.md`** (Dec 2026):
+  `tools/dev/check.sh`, a code review, one shared version number, docs, a branch build, then ask
+  "Should I merge it to `main`?", merge, and report (link, versions, what changed, to test, your
+  call, not tried on a device). Release link: `https://github.com/meeee-p/linked-player/releases/tag/build-N`.
+- **Skills** live in `.claude/skills/` (`release`, `make-a-skill`). When the owner wants a job
+  done the same way every time, `make-a-skill` turns it into one by asking them.
 - On-screen text: short, plain, friendly, no jargon ("Songs from your server are fixed on the
   server, then synced from the Server tab."). Explain *why* in help text when it isn't obvious.
 - Be honest about what wasn't tested on a real device (see "Not yet verified" below).
@@ -106,7 +110,13 @@ APKs and publishes them as Releases; the owner installs from there.
   when no app changed; a failed `build` stops it, a failed `ios` adds a note), `lint` (if the phone
   changed), `smoke` (if the phone app changed). The repository was made public (Nov 2026) so
   Actions minutes are free; the Mac build used to use up the private allowance (macOS minutes count
-  about 10×). A branch can be built by hand with Run workflow
+  about 10×). **A push to `main` reuses the branch build of the same commit** (Dec 2026): when a successful
+  Run workflow build of that exact commit still has its three files, `changes` sets `reuse_id`,
+  building/lint/smoke are skipped, and `release` downloads its files (only for the apps the push
+  changed) and tags the release `build-<that run's number>` (the number inside the apps); it only
+  does this when that number is above the last `build-*` tag. Otherwise main builds as before.
+  The Windows job runs its tests in the dev profile (the release profile's LTO made them ~3 min).
+  A branch can be built by hand with Run workflow
   (`gh workflow run build-apk.yml --ref <branch>`): it builds and tests but only `main` publishes
   a release, which is how a big upgrade can be tried before it reaches `main`. It uses
   `gradle/actions/setup-gradle@v6`, whose caching is a proprietary component; the owner accepted
@@ -133,10 +143,12 @@ APKs and publishes them as Releases; the owner installs from there.
   (lint report, smoke screenshots) can't be downloaded from the cloud container (blob storage
   host is blocked); read the job logs instead.
 - **Version:** `versionCode` is the GitHub Actions run number (`GITHUB_RUN_NUMBER`, so it always
-  goes up and equals the `build-N` tag; local builds get 1). Bump **`versionName`** by hand with
-  each user-visible change (phone `app/build.gradle.kts`, e.g. 1.61 → 1.62; iPhone
-  `MARKETING_VERSION` in `ios/project.yml`; Windows `version` in `desktop-rs/Cargo.toml`). About shows
-  "Version 1.61 (build N)".
+  goes up and equals the `build-N` tag; local builds get 1). **Since 3.0.0 (Dec 2026) all three
+  apps share one version number** `x.y.z`: each release takes the highest of the three, adds 1 to
+  the last digit and gives it to every app the release rebuilds; the others keep theirs (details in
+  the release skill). Phone `versionName` in `app/build.gradle.kts`, iPhone `MARKETING_VERSION` in
+  `ios/project.yml`, Windows `version` in `desktop-rs/Cargo.toml`. About shows "Version 3.0.0
+  (build N)". Before 3.0.0: Android 1.x–2.23, iPhone 1.0–2.21, Windows (Rust) 2.0–2.5.2.
 - **Secrets:** Last.fm API key/secret come from GitHub secrets `LASTFM_API_KEY` /
   `LASTFM_API_SECRET` (or `local.properties` locally) into `BuildConfig`. Never commit them.
 - **Commit messages:** a short summary line, a body explaining what changed and why, then these
@@ -153,6 +165,9 @@ APKs and publishes them as Releases; the owner installs from there.
 
 There has been no device or emulator in the loop. Changes are checked three ways:
 
+0. **`tools/dev/check.sh`** runs the three checks below that work here (`:core` tests, `cargo
+   test`, the Android syntax pass) side by side in about 30 s, downloading the compiler jars from
+   Maven Central into `~/.cache/linked-player-check` the first time. Run it before every push.
 1. **Syntax pass** in the cloud container: Gradle's bundled `kotlin-compiler-embeddable`
    (`/opt/gradle-8.14.3/lib`) run on each module's sources with `-no-stdlib`, keeping only
    syntax errors (`expecting…`, `unexpected…`); unresolved references are expected there because
