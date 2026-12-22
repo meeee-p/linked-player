@@ -8,6 +8,9 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **Add the skills to your Claude account** (claude.ai → Customize → Skills → upload):
+      `how-we-work.zip`, `new-app.zip` and `make-a-skill.zip` from `global-skills/` on main. Then
+      start a new session in any project and ask "what skills do you have?" to check they arrived.
 - [ ] **Opus 192 as a streaming quality?** Android, the watch and Windows can play Opus; the iPhone
       can't (Apple's player doesn't play the Ogg Opus files Navidrome makes), so it stays on MP3.
       Add "Opus 192 kbps" to the quality choices on Android/Windows (and the watch's copies)?
@@ -49,8 +52,14 @@ Each moves to TO_TEST.md as it's released.
 - [ ] **Watch:** send Last.fm "now playing" while the watch plays on its own.
 - [ ] **Server setup guide:** add the curl/createAdmin way of making the first user, and a
       "surviving power cuts" section (start on boot, disk checks).
+- [ ] **A design skill for every app:** the Apple Music-style feel (large titles, grouped cards,
+      accent color, haptics, real transitions, no clutter) as a skill of its own, made with
+      make-a-skill (you chose to keep it out of how-we-work).
 
 ## Suggestions from Claude (not asked for yet)
+- [ ] **Shorter Windows builds:** run the Windows app's tests on a separate Linux machine at
+      the same time as the Windows build (they're plain logic). The Windows job would go from
+      about 10 to about 8 minutes, and it's usually the last one to finish.
 Ideas that fit how you use the app. Say which ones you want.
 
 **Linked songs (the signature feature)**

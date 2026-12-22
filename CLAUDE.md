@@ -53,7 +53,9 @@ APKs and publishes them as Releases; the owner installs from there.
   call, not tried on a device). Release link: `https://github.com/meeee-p/linked-player/releases/tag/build-N`.
 - **Skills** live in `.claude/skills/` (`release`, `verify`, `make-a-skill`): `verify` is how a
   change is checked (tests, the Windows app on a virtual screen with `tools/dev/windows-app.sh`,
-  screenshots of every visual change, phone screens through the owner's PC when they agree). When the owner wants a job
+  screenshots of every visual change, phone screens through the owner's PC when they agree).
+  Skills for every project (`how-we-work`, `new-app`) live in `global-skills/` with ZIPs the owner
+  uploads to their Claude account (claude.ai → Customize → Skills); remake a ZIP after editing. When the owner wants a job
   done the same way every time, `make-a-skill` turns it into one by asking them.
 - On-screen text: short, plain, friendly, no jargon ("Songs from your server are fixed on the
   server, then synced from the Server tab."). Explain *why* in help text when it isn't obvious.
