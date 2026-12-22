@@ -14,7 +14,9 @@ say so in the report. Where these steps differ from older notes in CLAUDE.md, th
   OK, given in this conversation for this change.
 - If the owner asks for more before the merge, add it to the same release.
 
-## 2. Check here first: `tools/dev/check.sh`
+## 2. Check here first: `tools/dev/check.sh` (and the verify skill)
+
+- Check the change with the verify skill: tests, trying it, and screenshots of anything visual.
 
 - It runs the shared Kotlin tests (`:core`), the Windows app's tests (`cargo test`) and a syntax
   pass over the Android code. They run side by side and take about 30 s (a few minutes in a fresh
