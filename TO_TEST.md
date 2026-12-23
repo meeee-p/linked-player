@@ -4,10 +4,16 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.2 · iPhone 3.0.2 · Windows (Rust) 3.0.2** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.2 · iPhone 3.0.2 · Windows (Rust) 3.0.3** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.3 (clearer glass)
+- [ ] No squares or dots in the colors behind the window or behind Now Playing, at your screen's scale.
+- [ ] The panels look like glass: a bright edge along the top, a light sheen and a soft shadow, with the colors showing through.
+- [ ] A nearly white cover ("Parade") gives the window its few colors instead of plain gray. A black-and-white cover, or nothing playing, takes your accent color.
+- [ ] Making the window bigger or smaller, and moving it to a screen with another scale: a moment later everything is sharp again.
 
 ### 3.0.2 (Liquid Glass)
 - [ ] The new look: the window takes soft colors from the playing song's cover and fades to the next song's; the sidebar, player bar and Up Next float over it as see-through rounded panels. Text is easy to read on every page, in Light and Dark, with your own covers.

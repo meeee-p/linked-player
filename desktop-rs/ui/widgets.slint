@@ -53,6 +53,19 @@ export component Glass inherits Rectangle {
     border-color: Theme.panel-line;
 }
 
+/// One of the window's big glass panels. Rust draws the glass itself ([art]: tint, lit edge, sheen
+/// and shadow, `core::glass::panel`) at the screen's own pixels, with 10 px around it for the shadow.
+export component GlassPanel inherits Rectangle {
+    in property <image> art;
+    in property <bool> on-dark;
+    property <bool> drawn: Theme.glass && art.width > 0;
+    border-radius: 18px;
+    background: drawn ? transparent : on-dark ? #1c1c2059 : Theme.panel;
+    border-width: drawn ? 0px : 1px;
+    border-color: on-dark ? #ffffff21 : Theme.panel-line;
+    if drawn: Image { x: -10px; y: -10px; width: parent.width + 20px; height: parent.height + 20px; source: root.art; image-fit: fill; }
+}
+
 /// The hover label shown for an icon button (drawn on top of everything by the window).
 export global Tip {
     in-out property <bool> on;

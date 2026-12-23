@@ -2,7 +2,7 @@
 // the snack and the "no playback" note.
 import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Item, MenuEntry, IconButton, FilledButton, TonalButton, TextButton, Artwork, FlatBar, OrderBadge, Tip, AppScrollBar, Glass, TextField } from "widgets.slint";
+import { Item, MenuEntry, IconButton, FilledButton, TonalButton, TextButton, Artwork, FlatBar, OrderBadge, Tip, AppScrollBar, GlassPanel, TextField } from "widgets.slint";
 import { Ui, Action } from "state.slint";
 
 component SideRow inherits Rectangle {
@@ -40,8 +40,9 @@ component SideHeader inherits HorizontalLayout {
     Text { text: root.text; font-size: 13px; font-weight: 600; color: Theme.secondary; }
 }
 
-export component Sidebar inherits Glass {
-    width: Ui.narrow ? 200px : 240px;
+export component Sidebar inherits GlassPanel {
+    art: Ui.glass-sidebar;
+    width: Ui.sidebar-w;
     // Ctrl+F (Rust bumps the serial).
     property <int> find: Ui.search-focus-serial;
     changed find => { search.focus(); search.select-all(); }
@@ -110,7 +111,8 @@ export component Sidebar inherits Glass {
 
 // ---------------- Player bar ----------------
 
-export component PlayerBar inherits Glass {
+export component PlayerBar inherits GlassPanel {
+    art: Ui.glass-bar;
     height: 76px;
     border-radius: 38px;
     HorizontalLayout {
@@ -592,7 +594,7 @@ export component NowPlaying inherits Rectangle {
         width: parent.width;
         height: parent.height;
         source: Ui.np-backdrop;
-        image-fit: cover;
+        image-fit: fill;
         image-rendering: smooth;
     }
     Rectangle { background: @linear-gradient(180deg, #00000040 0%, #0000008c 100%); }
@@ -807,14 +809,16 @@ export component NowPlaying inherits Rectangle {
                 }
             }
         }
-        Rectangle {
+        GlassPanel {
+            art: Ui.glass-queue;
+            on-dark: true;
             width: 380px;
             border-radius: 24px;
-            background: #1c1c2059;
-            border-width: 1px;
-            border-color: #ffffff21;
-            clip: true;
-            UpNextPanel { on-dark: true; }
+            Rectangle {
+                border-radius: 24px;
+                clip: true;
+                UpNextPanel { on-dark: true; }
+            }
         }
     }
     // Where the music plays from, top left.

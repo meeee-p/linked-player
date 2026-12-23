@@ -214,6 +214,16 @@ export global Ui {
     in-out property <bool> upnext-open;
     /// A small window: the sidebar, Up Next and the volume slider get slimmer, so all of it fits.
     in-out property <bool> narrow;
+    out property <length> sidebar-w: narrow ? 200px : 240px;
+    out property <length> upnext-w: narrow ? 260px : 320px;
+    /// The window's size, for the pictures Rust draws to fit it (the glass and the colors behind it).
+    in-out property <length> window-w;
+    in-out property <length> window-h;
+    callback window-sized();
+    in property <image> glass-sidebar;
+    in property <image> glass-bar;
+    in property <image> glass-upnext;
+    in property <image> glass-queue;
     /// A small window with Up Next open: a page's buttons go under its title.
     out property <bool> tight: narrow && upnext-open;
     in-out property <bool> nowplaying-open;

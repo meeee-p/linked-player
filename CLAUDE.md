@@ -220,7 +220,8 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift`, `Vi
   for a new page, `under = false` if its headers stick. Text on glass gets its color from
   `GlassColors` (tested at 4.5:1), never a hard-coded one. Don't put `glass()` on list rows.
 - **Windows glass:** text and tint colors come from `Theme` (`ui/theme.slint`), whose numbers are tested in
-  `desktop-rs/src/core/glass.rs`; change both together. See-through panels only go over the soft colors,
+  `desktop-rs/src/core/glass.rs`; change both together. Slint's CPU drawing doesn't smooth a stretched
+  picture (it shows as squares): draw big pictures at the window's real pixel size. See-through panels only go over the soft colors,
   never over a list or a cover (nothing can blur there): use `Theme.container` for those.
 - The widget's buttons are broadcasts to `androidx.media3.session.MediaButtonReceiver` (declared
   in the manifest); that is what lets them start the service and resume when the app is closed.

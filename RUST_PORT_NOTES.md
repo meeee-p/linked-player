@@ -141,6 +141,7 @@ reason, so it can be revisited.
 | Rust 8cc05f9, scrolling Songs (mouse wheel, 17 s), FLAC playing | ~94 MB (CPU) / ~175 MB (GPU) | ~70 / ~206 MB | 1.09% / 1.26% avg (max 1.93 / 2.29) | | CPU drawing scrolls as cheaply as the graphics card; the pinned letters cost nothing measurable. 12 logical cores, so ~13% of one core |
 | Rust full UI, CPU drawing, **Linux build container** (Dec 14) | 131 MB RSS | 60 MB anonymous | 0 ticks in 10 s | | 30-song test library, after opening Songs, Albums, Stats; RSS counts the shared libmpv/FFmpeg libraries. Not comparable with Windows numbers; only to watch for growth |
 | 3.0.1 → 3.0.2 (glass look), CPU drawing, **Linux build container**, song playing, scrolling Songs with the wheel | 134 → 133 MB RSS | 61.5 → 61.0 MB anonymous | 9.7 → 9.9% of one core | | same steps for both; the see-through panels cost nothing measurable |
+| 3.0.2 → 3.0.3 (background and panels drawn at the window's size), same place and steps | 135 → 145 MB RSS | 62 → 71 MB anonymous | 14.6 → 12.9% of one core | | the pictures cost about 10 MB; one step of resizing the window 10 → 22 ms |
 
 ## Problems met
 
@@ -230,6 +231,10 @@ reason, so it can be revisited.
     after the first click. It now waits 350 ms before rising.
 23. `SLINT_SCALE_FACTOR` in the environment of `cargo build` rebuilds every Slint crate; set it only for the
     app itself when trying another scale.
+24. **Never stretch a picture over the window** (3.0.3). The software renderer ignores `image-rendering:
+    smooth`: the 256 px background showed as squares, its noise most of all. The screenshots here hid it
+    because nobody zoomed in with the contrast raised: do that for any soft background.
+    Pictures drawn to fit cost a redraw per resize step: draw only what differs, once per size.
 
 ## Not ported yet (or different)
 

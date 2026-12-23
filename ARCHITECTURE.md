@@ -37,10 +37,13 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   temporary `APPDATA`. Windows itself is tested by a Claude session on the owner's PC that builds
   the branch and measures memory/CPU (`RUST_PORT_NOTES.md` → Measurements); it works on a copy of
   the data folder with sync off and Last.fm signed out.
-- **Look (3.0.2):** Liquid Glass without blur behind panels. `ui::refresh_wash` makes a 256 px picture from the
-  playing song's cover (`soften`: blurred; `core/glass.rs` `tone`: dark or light enough for text) and
-  `app.slint` stretches it over the window, fading from `Ui.wash-a` to `wash-b`. `Glass` (`widgets.slint`) is
-  the see-through panel (`Theme.panel`); `look()` sets the accent colors, solid panels when Windows'
+- **Look (3.0.3):** Liquid Glass without blur behind panels. `core/glass.rs` picks the playing cover's
+  strongest colors (`palette`), lays them out as soft pools dark or light enough for text (`Field::pools`) and
+  draws them at the window's real size (`Field::draw`, on its own thread). `ui::refresh_wash` does this per
+  song, `window_sized` after a resize; `app.slint` fades from `Ui.wash-a` to `wash-b`. The sidebar, player bar
+  and Up Next are `GlassPanel`s, whose tint, edge, sheen and shadow are a picture too (`glass::panel`, made in
+  `ui::paint_glass`, which knows their sizes: keep it in step with `app.slint`). Cards are the plain `Glass`
+  (`Theme.panel`). `look()` sets the accent colors, solid panels when Windows'
   "Transparency effects" are off (`win32::transparency`; `LP_SOLID=1` on Linux) and the title bar's color.
   `Ui.narrow` (window under 1080 px) and `Ui.tight` (that with Up Next open) slim things down.
 - **CI:** job `windows-rs` (when `desktop-rs/` or `.github/` changed): `cargo test --release`,

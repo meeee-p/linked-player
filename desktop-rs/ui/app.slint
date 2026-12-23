@@ -2,7 +2,7 @@
 // layers above (Now Playing, menus, dialogs, the snack).
 import { ListView, Palette } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Item, Tile, MenuEntry, Tip, AppScrollBar, Artwork, TextField, Glass } from "widgets.slint";
+import { Item, Tile, MenuEntry, Tip, AppScrollBar, Artwork, TextField, GlassPanel } from "widgets.slint";
 import { Ui, Settings, Action, SideItem, Bar, Habit, Swatch, Choice, Field } from "state.slint";
 import { ItemRow } from "rows.slint";
 import { Sidebar, PlayerBar, UpNextPanel, NowPlaying, SelectionBar, MenuLayer, Snack, MissingPlayerNote } from "shell.slint";
@@ -176,8 +176,8 @@ export component AppWindow inherits Window {
     property <bool> dark: Theme.dark;
     changed dark => { Ui.dark-changed(); }
 
-    // The colors behind everything: the playing song's cover, blurred until only its colors are
-    // left (Rust makes it, already toned for text on it). A plain window without a song.
+    // The colors behind everything: soft pools of the playing song's cover colors, drawn by Rust at
+    // the window's size (stretched only for the moment after a resize), dark or light enough for text.
     if Theme.glass && !Ui.wash-on: Rectangle {
         background: Theme.dark ? @linear-gradient(160deg, #26262b 0%, #17171a 100%) : @linear-gradient(160deg, #ffffff 0%, #e6e6ec 100%);
     }
@@ -209,8 +209,18 @@ export component AppWindow inherits Window {
     property <bool> panel-room;
     property <length> panel-slide: Ui.upnext-open ? 0px : 340px;
     animate panel-slide { duration: Ui.upnext-open ? 190ms : 160ms; easing: Ui.upnext-open ? ease-out-quart : ease-in-quad; }
-    init => { panel-room = Ui.upnext-open; Ui.narrow = self.width < 1080px; }
-    changed width => { Ui.narrow = self.width < 1080px; }
+    init => { panel-room = Ui.upnext-open; self.sized(); }
+    changed width => { self.sized(); }
+    changed height => { self.sized(); }
+    // 1phx is one dot of the screen: this changes when the window moves to a screen with another scale.
+    property <length> dot: 1phx;
+    changed dot => { self.sized(); }
+    function sized() {
+        Ui.narrow = self.width < 1080px;
+        Ui.window-w = self.width;
+        Ui.window-h = self.height;
+        Ui.window-sized();
+    }
     changed upnext-open => {
         if (upnext-open) { panel-room = true; } else { panel-close.running = true; }
     }
@@ -271,11 +281,12 @@ export component AppWindow inherits Window {
                     // one panel is much lighter than squeezing the whole page frame by frame);
                     // closing, the panel slides out first and the page takes the room back after.
                     panel := Rectangle {
-                        width: root.panel-room ? (Ui.narrow ? 270px : 330px) : 0px;
+                        width: root.panel-room ? Ui.upnext-w + 10px : 0px;
                         clip: root.panel-slide > 0px;
-                        if self.width > 0: Glass {
+                        if self.width > 0: GlassPanel {
+                            art: Ui.glass-upnext;
                             x: 10px + root.panel-slide;
-                            width: Ui.narrow ? 260px : 320px;
+                            width: Ui.upnext-w;
                             VerticalLayout {
                                 padding-top: 4px;
                                 padding-bottom: 10px;

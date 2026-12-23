@@ -4,6 +4,21 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Windows glass: no more squares, and it looks like glass (3.0.3, Dec 2026)
+
+- The owner's screenshot of 3.0.2 ("very lackluster, I can see the pixels"): the background was a 256 px
+  picture with noise in it, stretched about five times by a renderer that doesn't smooth, so each noise dot
+  became a square of 4–8 px. And "Parade", a nearly white cover, was toned down to plain gray.
+- **Drawn at the window's own size** now (`glass::Field::draw`): a small grid of colors, a smooth curve
+  through it, and the pattern that hides color bands is one screen pixel fine. Drawn again on its own thread
+  0.1 s after the last size change. Now Playing's background is made the same way.
+- **The cover's strongest colors, not its average** (`glass::palette`): up to four hues weighted by how
+  strong they are, so a few marks on white count. They become soft pools, brightest at the corners the
+  panels cover, darkest behind the page. No color at all: the accent's.
+- **The panels are pictures too** (`glass::panel`, `GlassPanel`): tint, lit edge, sheen, shadow. Settings
+  cards keep the plain `Glass`: their height changes with their content.
+- The 4.5:1 test now runs over the drawn background itself, on and off the panels and on the sheen.
+
 ## Liquid Glass on Windows, and two fixes (3.0.2, Dec 2026)
 
 - **The look** follows the owner's approved mockup: colors behind the whole window, and the sidebar, player
