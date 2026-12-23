@@ -140,6 +140,7 @@ reason, so it can be revisited.
 | Rust afcfc71, GPU drawing, same FLAC playing | 177 MB | 205 MB | 0.13% (max 0.38) | 34 | |
 | Rust 8cc05f9, scrolling Songs (mouse wheel, 17 s), FLAC playing | ~94 MB (CPU) / ~175 MB (GPU) | ~70 / ~206 MB | 1.09% / 1.26% avg (max 1.93 / 2.29) | | CPU drawing scrolls as cheaply as the graphics card; the pinned letters cost nothing measurable. 12 logical cores, so ~13% of one core |
 | Rust full UI, CPU drawing, **Linux build container** (Dec 14) | 131 MB RSS | 60 MB anonymous | 0 ticks in 10 s | | 30-song test library, after opening Songs, Albums, Stats; RSS counts the shared libmpv/FFmpeg libraries. Not comparable with Windows numbers; only to watch for growth |
+| 3.0.1 → 3.0.2 (glass look), CPU drawing, **Linux build container**, song playing, scrolling Songs with the wheel | 134 → 133 MB RSS | 61.5 → 61.0 MB anonymous | 9.7 → 9.9% of one core | | same steps for both; the see-through panels cost nothing measurable |
 
 ## Problems met
 
@@ -218,6 +219,17 @@ reason, so it can be revisited.
 19. **Up Next was rebuilt for every cover color** that came in (about 55 times in one second at
     startup on the owner's PC). A color now only repaints the rows whose bar changed
     (`upnext::recolor`).
+20. **Play Next played the old song under the new one's name.** `rebuild_next` compared the next song's
+    place in the queue with the place mpv had ready; Play Next puts another song in that same place, so
+    nothing was reloaded. Now it compares place and song id (`next_is_ready`, tested).
+21. **Glass without blur** (3.0.2). Slint draws no blur behind an element, so the window's colors are blurred
+    once on the CPU. Toning in fixed steps showed as stripes in smooth covers (now found by halving), and
+    toning after enlarging showed the noise as speckle (now before, at 32 px, then blurred up). Slint's
+    `LineEdit` can't be rounded and has Windows' blue line, hence `TextField`.
+22. **A double-click near the bottom of a list pressed the bar for selected songs**: it rose under the mouse
+    after the first click. It now waits 350 ms before rising.
+23. `SLINT_SCALE_FACTOR` in the environment of `cargo build` rebuilds every Slint crate; set it only for the
+    app itself when trying another scale.
 
 ## Not ported yet (or different)
 

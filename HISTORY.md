@@ -4,6 +4,27 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Liquid Glass on Windows, and two fixes (3.0.2, Dec 2026)
+
+- **The look** follows the owner's approved mockup: colors behind the whole window, and the sidebar, player
+  bar and Up Next as floating rounded panels. Slint can't blur what's behind a panel, so the blur is done
+  once, on the cover (`soften`), and the panels are plain see-through tints over it. Nothing sharp ever
+  sits behind a panel; menus, dialogs and the bar for selected songs do cover sharp content, so they're
+  solid.
+- **Readable at 4.5:1:** the colors are toned (`glass::tone`) to a fixed darkest/lightest limit, and the
+  accent as text is moved until it passes on the worst gray past that limit. Tested over 216 cover colors,
+  both themes, all 8 accents.
+- **Windows' "Transparency effects" off** makes every panel solid and drops the colors.
+- **Small windows** used to run off the right edge (before this too): under 1080 px the sidebar, Up Next and
+  the volume slider get slimmer and a page's buttons go under its title.
+- **Sync lost songs** (all apps): the merged result was written down as "last synced" before the library
+  had it. If the library changed meanwhile, the result was dropped, and the next sync read songs another
+  device had just added as removed here. Now the base stays "what went into the merge" until the result is
+  in the library and saved (`SyncMerge.baseUntilApplied`).
+- **Play Next on Windows:** the player compared places in the queue, not songs, to see if the next song was
+  ready. The screen showed the new song while the old one played (seen in 3.0.1: "Sunday", 0:26 long, with
+  Polar Night's 0:15).
+
 ## Liquid Glass on Android (3.0.1, Dec 2026)
 
 - The owner picked "tab bar A" from the mockup (four tabs in a capsule, Search as its own round

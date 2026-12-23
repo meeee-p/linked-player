@@ -1,7 +1,7 @@
 // Every dialog: one card over a dimmed window; `Ui.dialog` says which.
-import { ListView, LineEdit, TextEdit, ScrollView } from "std-widgets.slint";
+import { ListView, TextEdit, ScrollView } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Item, IconButton, FilledButton, TextButton, Artwork, FlatBar } from "widgets.slint";
+import { Item, IconButton, FilledButton, TextButton, Artwork, FlatBar, TextField } from "widgets.slint";
 import { Ui, Action, Swatch } from "state.slint";
 
 component Buttons inherits HorizontalLayout {
@@ -93,17 +93,19 @@ export component DialogLayer inherits Rectangle {
         height: Ui.dialog == "list" ? min(root.height - 80px, Ui.dialog-has-search ? 620px : 520px)
              : Ui.dialog == "text" ? min(root.height - 80px, 480px)
              : lay.preferred-height;
-        border-radius: 14px;
+        border-radius: 24px;
         background: Theme.container;
+        border-width: 1px;
+        border-color: Theme.outline;
         drop-shadow-blur: 24px;
         drop-shadow-color: #00000050;
         TouchArea { }
         lay := VerticalLayout {
-            padding: 20px;
+            padding: 24px;
             spacing: 12px;
             Text { text: Ui.dialog-title; font-size: 18px; font-weight: 600; color: Theme.fg; wrap: word-wrap; }
 
-            if Ui.dialog == "name": LineEdit {
+            if Ui.dialog == "name": TextField {
                 text <=> Ui.dialog-input;
                 placeholder-text: Ui.dialog-placeholder;
                 accepted => { Ui.dialog-done(true); }
@@ -119,7 +121,7 @@ export component DialogLayer inherits Rectangle {
                 }
             }
 
-            if Ui.dialog == "list" && Ui.dialog-has-search: LineEdit {
+            if Ui.dialog == "list" && Ui.dialog-has-search: TextField {
                 text <=> Ui.dialog-input;
                 placeholder-text: Ui.dialog-placeholder;
                 edited(t) => { Ui.dialog-search(t); }
@@ -143,7 +145,7 @@ export component DialogLayer inherits Rectangle {
                 }
             }
             if Ui.dialog == "edit-playlist": Text { text: "Name"; font-size: 12px; color: Theme.secondary; }
-            if Ui.dialog == "edit-playlist": LineEdit { text <=> Ui.dialog-input; }
+            if Ui.dialog == "edit-playlist": TextField { text <=> Ui.dialog-input; }
             if Ui.dialog == "edit-playlist": Text { text: "Description"; font-size: 12px; color: Theme.secondary; }
             if Ui.dialog == "edit-playlist": TextEdit { text <=> Ui.dialog-input2; height: 80px; wrap: word-wrap; }
 
@@ -195,7 +197,7 @@ export component DialogLayer inherits Rectangle {
             if Ui.dialog == "color": HorizontalLayout {
                 spacing: 10px;
                 VerticalLayout { alignment: center; Rectangle { width: 34px; height: 34px; border-radius: 17px; background: Ui.dialog-color; } }
-                LineEdit {
+                TextField {
                     text <=> Ui.dialog-input;
                     placeholder-text: "#RRGGBB";
                     edited(t) => { Ui.dialog-hex(t); }
@@ -207,7 +209,7 @@ export component DialogLayer inherits Rectangle {
                 for f[i] in Ui.dialog-fields: HorizontalLayout {
                     spacing: 12px;
                     Text { text: f.label; width: 96px; font-size: 13px; color: Theme.secondary; vertical-alignment: center; horizontal-alignment: right; }
-                    LineEdit {
+                    TextField {
                         horizontal-stretch: 1;
                         text: f.value;
                         placeholder-text: f.hint;
@@ -221,7 +223,7 @@ export component DialogLayer inherits Rectangle {
             if Ui.dialog == "eq-import": Text { text: Ui.dialog-text; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
             if Ui.dialog == "eq-import": TextEdit { text <=> Ui.dialog-input2; height: 200px; font-size: 12px; }
             if Ui.dialog == "eq-import": Text { text: "Name"; font-size: 12px; color: Theme.secondary; }
-            if Ui.dialog == "eq-import": LineEdit { text <=> Ui.dialog-input; placeholder-text: "e.g. HD 600 (AutoEq)"; }
+            if Ui.dialog == "eq-import": TextField { text <=> Ui.dialog-input; placeholder-text: "e.g. HD 600 (AutoEq)"; }
 
             Buttons { }
         }

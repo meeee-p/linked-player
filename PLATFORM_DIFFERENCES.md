@@ -16,9 +16,10 @@ sync, one rule for Last.fm errors (`ScrobbleRules`), Play next / Add to queue br
 linked song in the middle of its group, and a less busy Server tab (pages on the phones, tabs on
 Windows). Windows also got hover labels on its icon buttons.
 
-Look (3.0.1): Android has Liquid Glass bars, round glass buttons and cover colors on album pages. The
+Look (3.0.2): Android has Liquid Glass bars, round glass buttons and cover colors on album pages. The
 iPhone's tab bar and mini player are the system's own glass (iOS 26), its other pages are plain so far.
-Windows has no glass yet (see TODO.md). Library's search box is gone on Android only.
+Windows has see-through panels over the playing song's colors (it can't blur behind a panel); its album
+pages don't take their own cover's colors. Library's search box is gone on Android only.
 
 ## How the iPhone app is built
 

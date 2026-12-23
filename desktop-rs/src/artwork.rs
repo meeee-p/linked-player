@@ -96,6 +96,11 @@ pub fn cover(s: &Song, size: u32) -> Option<Image> {
     None
 }
 
+/// Whether the song turned out to have no cover (rather than one still on its way).
+pub fn is_missing(s: &Song, size: u32) -> bool {
+    CACHE.with(|c| c.borrow().missing.contains(&key_of(s, size)))
+}
+
 /// A playlist's own image (base64 JPEG), if it has one.
 pub fn playlist_image(p: &Playlist, size: u32) -> Option<Image> {
     let art = p.art.as_ref()?;

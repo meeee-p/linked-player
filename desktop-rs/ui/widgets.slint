@@ -45,6 +45,14 @@ export struct MenuEntry {
     sub: bool,
 }
 
+/// A floating glass panel or card: see-through over the window's soft colors, with a fine edge.
+export component Glass inherits Rectangle {
+    border-radius: 18px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.panel-line;
+}
+
 /// The hover label shown for an icon button (drawn on top of everything by the window).
 export global Tip {
     in-out property <bool> on;
@@ -125,8 +133,8 @@ export component FilledButton inherits Rectangle {
     callback clicked();
     height: 34px;
     min-width: max(lay.preferred-width, pill ? 128px : 0px);
-    border-radius: pill ? self.height / 2 : 8px;
-    background: !enabled ? Theme.accent.with-alpha(0.35) : touch.pressed ? Theme.accent.darker(0.15) : touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent;
+    border-radius: self.height / 2;
+    background: !enabled ? Theme.accent-fill.with-alpha(0.35) : touch.pressed ? Theme.accent-fill.darker(0.15) : touch.has-hover ? Theme.accent-fill.brighter(0.08) : Theme.accent-fill;
     animate background { duration: 120ms; }
     lay := HorizontalLayout {
         padding-left: 14px;
@@ -150,10 +158,11 @@ export component TonalButton inherits Rectangle {
     callback drop-clicked();
     height: 34px;
     min-width: lay.preferred-width;
-    border-radius: 8px;
-    background: touch.pressed ? Theme.accent.with-alpha(0.3) : touch.has-hover ? Theme.accent.with-alpha(0.22) : Theme.accent.with-alpha(0.15);
+    border-radius: self.height / 2;
+    background: Theme.surface-variant;
     animate background { duration: 120ms; }
     opacity: enabled ? 1 : 0.5;
+    Rectangle { border-radius: root.border-radius; background: touch.pressed || touch.has-hover ? Theme.hover : transparent; animate background { duration: 120ms; } }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
     lay := HorizontalLayout {
         padding-left: 14px;
@@ -161,7 +170,7 @@ export component TonalButton inherits Rectangle {
         spacing: 6px;
         alignment: center;
         if has-icon: Image { source: icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
-        Text { text: root.text; color: Theme.accent; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+        Text { text: root.text; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; }
         if has-drop: Rectangle {
             width: 24px;
             Image { source: Icons.drop-down; width: 20px; height: 20px; colorize: Theme.accent; }
@@ -177,11 +186,85 @@ export component TextButton inherits Rectangle {
     callback clicked();
     height: 30px;
     min-width: t.preferred-width + 20px;
-    border-radius: 6px;
+    border-radius: self.height / 2;
     background: touch.has-hover && enabled ? Theme.hover : transparent;
     animate background { duration: 120ms; }
     t := Text { text: root.text; color: enabled ? root.tint : root.tint.with-alpha(0.4); font-size: 14px; font-weight: 500; }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+/// A text field in the app's look (the standard one is square, with Windows' own blue line).
+export component TextField inherits Rectangle {
+    /// A capsule with a magnifying glass, and a × that clears it.
+    in property <bool> search;
+    in property <InputType> input-type: InputType.text;
+    // A shown password hides again when the field is left or emptied.
+    property <bool> revealed;
+    callback accepted();
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder-text;
+    callback edited(string);
+    public function select-all() { input.select-all(); }
+    forward-focus: input;
+    height: 34px;
+    border-radius: search ? 17px : 10px;
+    background: Theme.surface-variant;
+    border-width: input.has-focus ? 1.5px : 0px;
+    border-color: Theme.accent;
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    if search: Image { x: 11px; y: (parent.height - self.height) / 2; width: 18px; height: 18px; source: Icons.search; colorize: Theme.secondary; }
+    view := Rectangle {
+        x: search ? 36px : 12px;
+        width: parent.width - self.x - (search && input.text != "" ? 34px : input-type == InputType.password ? 58px : 12px);
+        clip: true;
+        Text { x: 0; width: parent.width; height: parent.height; vertical-alignment: center; text: input.text == "" && input.preedit-text == "" ? root.placeholder-text : ""; color: Theme.secondary; font-size: 14px; overflow: elide; }
+        ContextMenuArea {
+            Menu {
+                MenuItem { title: "Undo"; activated => { input.undo(); } }
+                MenuItem { title: "Redo"; activated => { input.redo(); } }
+                MenuSeparator { }
+                MenuItem { title: "Cut"; enabled: input.has-selection && root.input-type != InputType.password; activated => { input.cut(); } }
+                MenuItem { title: "Copy"; enabled: input.has-selection && root.input-type != InputType.password; activated => { input.copy(); } }
+                MenuItem { title: "Paste"; activated => { input.paste(); } }
+                MenuItem { title: "Select All"; activated => { input.select-all(); } }
+            }
+            input := TextInput {
+                // A text longer than the field scrolls with the cursor (as the standard field does).
+                property <length> shift;
+                x: min(0px, max(view.width - self.width - self.text-cursor-width, self.shift));
+                width: max(view.width - self.text-cursor-width, self.preferred-width);
+                height: 100%;
+                vertical-alignment: center;
+                single-line: true;
+                input-type: root.input-type == InputType.password && root.revealed ? InputType.text : root.input-type;
+                font-size: 14px;
+                color: Theme.fg;
+                selection-background-color: Theme.accent-fill;
+                selection-foreground-color: white;
+                cursor-position-changed(p) => {
+                    if (p.x + self.shift < 0) { self.shift = -p.x; }
+                    else if (p.x + self.shift > view.width - self.text-cursor-width) { self.shift = view.width - p.x - self.text-cursor-width; }
+                }
+                changed has-focus => { if (!self.has-focus) { root.revealed = false; } }
+                changed text => { if (self.text == "") { root.revealed = false; } }
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(); }
+            }
+        }
+    }
+    if search && input.text != "": Rectangle {
+        x: parent.width - 34px;
+        width: 34px;
+        Image { width: 16px; height: 16px; source: Icons.close; colorize: Theme.secondary; }
+        TouchArea { mouse-cursor: pointer; clicked => { input.text = ""; root.edited(""); input.focus(); } }
+    }
+    if input-type == InputType.password && input.text != "": TextButton {
+        x: parent.width - self.width - 4px;
+        y: 2px;
+        width: self.preferred-width;
+        text: root.revealed ? "Hide" : "Show";
+        clicked => { root.revealed = !root.revealed; }
+    }
 }
 
 /// A chip that's on or off (Favorites filter), or opens a menu (sort).
@@ -196,14 +279,14 @@ export component Chip inherits Rectangle {
     min-width: lay.preferred-width;
     max-width: lay.preferred-width;
     horizontal-stretch: 0;
-    border-radius: 8px;
+    border-radius: self.height / 2;
     background: on ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
     animate background { duration: 120ms; }
     border-width: on ? 0 : 1px;
     border-color: Theme.outline;
     lay := HorizontalLayout {
-        padding-left: 10px;
-        padding-right: drop ? 4px : 12px;
+        padding-left: 13px;
+        padding-right: drop ? 7px : 14px;
         spacing: 4px;
         if has-icon: Image { source: icon; width: 16px; height: 16px; y: (parent.height - self.height) / 2; colorize: on ? Theme.accent : Theme.secondary; }
         Text { text: root.text; color: Theme.fg; font-size: 13px; vertical-alignment: center; }
@@ -218,14 +301,16 @@ export component Artwork inherits Rectangle {
     in property <bool> has-image: false;
     in property <length> corner: 6px;
     in property <bool> round: false;
+    /// On what's dark in the light theme too (Now Playing).
+    in property <bool> on-dark: false;
     border-radius: round ? self.width / 2 : corner;
-    background: Theme.surface-variant;
+    background: on-dark ? #ffffff1f : Theme.surface-variant;
     clip: true;
     if !has-image: Image {
         source: Icons.note;
         width: root.width * 0.4;
         height: root.width * 0.4;
-        colorize: Theme.secondary.with-alpha(0.5);
+        colorize: on-dark ? #b8b8c080 : Theme.secondary.with-alpha(0.5);
     }
     if has-image: Image {
         source: root.image;
@@ -259,7 +344,7 @@ export component FlatBar inherits Rectangle {
         Rectangle {
             x: 0;
             width: parent.width * max(0, min(1, shown));
-            background: dragging ? Theme.accent : base.with-alpha(subtle ? 0.4 : 0.6);
+            background: dragging ? Theme.accent-raw : base.with-alpha(subtle ? 0.4 : 0.6);
         }
     }
     TouchArea {
@@ -336,11 +421,9 @@ export component Card inherits VerticalLayout {
     in property <string> footer;
     spacing: 6px;
     if title != "": Text { text: root.title; font-size: 13px; font-weight: 600; color: Theme.secondary; }
-    Rectangle {
-        background: Theme.container;
-        border-radius: 10px;
+    Glass {
         VerticalLayout {
-            padding: 14px;
+            padding: 16px;
             spacing: 10px;
             @children
         }
@@ -356,7 +439,7 @@ export component AppSwitch inherits Rectangle {
     width: 40px;
     height: 24px;
     border-radius: 12px;
-    background: checked ? Theme.accent : Theme.dark ? #48484a : #d1d1d6;
+    background: checked ? Theme.accent-raw : Theme.dark ? #48484a : #d1d1d6;
     opacity: enabled ? 1 : 0.4;
     animate background { duration: 150ms; }
     Rectangle {
@@ -428,6 +511,6 @@ export component OrderBadge inherits Rectangle {
     width: 20px;
     height: 20px;
     border-radius: 10px;
-    background: Theme.accent;
+    background: Theme.accent-fill;
     Text { text: order; color: white; font-size: 11px; font-weight: 700; }
 }

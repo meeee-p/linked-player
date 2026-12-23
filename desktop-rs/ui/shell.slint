@@ -1,8 +1,8 @@
 // The window's fixed parts: sidebar, player bar, Up Next, Now Playing, menus, the selection bar,
 // the snack and the "no playback" note.
-import { ScrollView, ListView, LineEdit } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Item, MenuEntry, IconButton, FilledButton, TonalButton, TextButton, Artwork, FlatBar, OrderBadge, Tip, AppScrollBar } from "widgets.slint";
+import { Item, MenuEntry, IconButton, FilledButton, TonalButton, TextButton, Artwork, FlatBar, OrderBadge, Tip, AppScrollBar, Glass, TextField } from "widgets.slint";
 import { Ui, Action } from "state.slint";
 
 component SideRow inherits Rectangle {
@@ -16,15 +16,15 @@ component SideRow inherits Rectangle {
         padding-left: 8px;
         padding-right: 8px;
         Rectangle {
-            border-radius: 8px;
-            background: selected ? Theme.selection : ta.has-hover ? Theme.hover : transparent;
+            border-radius: 12px;
+            background: selected ? Theme.pill : ta.has-hover ? Theme.hover : transparent;
             animate background { duration: 120ms; }
             HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 12px;
                 VerticalLayout { alignment: center; Image { source: icon; width: 20px; height: 20px; colorize: Theme.accent; } }
-                Text { text: label; font-size: 15px; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: label; font-size: 15px; font-weight: selected ? 600 : 400; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
                 if star: VerticalLayout { alignment: center; Image { source: Icons.star; width: 13px; height: 13px; colorize: Theme.accent; } }
             }
             ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.navigate(key); } }
@@ -40,17 +40,17 @@ component SideHeader inherits HorizontalLayout {
     Text { text: root.text; font-size: 13px; font-weight: 600; color: Theme.secondary; }
 }
 
-export component Sidebar inherits Rectangle {
-    width: 250px;
-    background: Theme.container;
+export component Sidebar inherits Glass {
+    width: Ui.narrow ? 200px : 240px;
     // Ctrl+F (Rust bumps the serial).
     property <int> find: Ui.search-focus-serial;
     changed find => { search.focus(); search.select-all(); }
     VerticalLayout {
         HorizontalLayout {
-            padding: 14px;
-            padding-bottom: 8px;
-            search := LineEdit {
+            padding: 10px;
+            padding-bottom: 4px;
+            search := TextField {
+                search: true;
                 placeholder-text: "Search";
                 text <=> Ui.search-text;
                 edited(t) => { Ui.search-edited(t); }
@@ -110,11 +110,12 @@ export component Sidebar inherits Rectangle {
 
 // ---------------- Player bar ----------------
 
-export component PlayerBar inherits Rectangle {
-    height: 96px;
+export component PlayerBar inherits Glass {
+    height: 76px;
+    border-radius: 38px;
     HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
+        padding-left: 18px;
+        padding-right: 18px;
         spacing: 8px;
         alignment: stretch;
         VerticalLayout {
@@ -135,27 +136,23 @@ export component PlayerBar inherits Rectangle {
             tooltip: "Repeat";
             clicked => { Ui.cycle-repeat(); }
         }
-        Rectangle { width: 16px; }
+        Rectangle { width: Ui.narrow ? 0px : 16px; }
         // The "now playing" box: cover, title, artist, progress.
         Rectangle { y: (parent.height - self.height) / 2;
             horizontal-stretch: 1;
             height: 72px;
-            border-radius: 8px;
-            background: Theme.surface-variant;
-            clip: true;
             HorizontalLayout {
-                padding-right: 12px;
-                spacing: 14px;
+                spacing: 12px;
                 Rectangle {
-                    width: 72px;
-                    Artwork { width: 72px; height: 72px; image: Ui.np-image; has-image: Ui.np-has-image; corner: 8px; }
+                    width: 52px;
+                    Artwork { width: 52px; height: 52px; image: Ui.np-image; has-image: Ui.np-has-image; corner: 11px; }
                     TouchArea { enabled: Ui.np-has; mouse-cursor: pointer; clicked => { Ui.open-now-playing(); } }
                 }
                 if !Ui.np-has: Text { text: "Not Playing"; color: Theme.secondary; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
                 if Ui.np-has: VerticalLayout {
                     horizontal-stretch: 1;
-                    padding-top: 9px;
-                    padding-bottom: 7px;
+                    padding-top: 8px;
+                    padding-bottom: 5px;
                     HorizontalLayout {
                         spacing: 4px;
                         VerticalLayout {
@@ -209,12 +206,12 @@ export component PlayerBar inherits Rectangle {
                 }
             }
         }
-        Rectangle { width: 16px; }
+        Rectangle { width: Ui.narrow ? 0px : 16px; }
         Image { y: (parent.height - self.height) / 2; source: Icons.volume-down; width: 18px; height: 18px; colorize: Theme.secondary.with-alpha(0.6); }
-        if Ui.np-bit-perfect: Text { text: "Bit-perfect"; width: 130px; font-size: 11px; color: Theme.secondary; horizontal-alignment: center; vertical-alignment: center; }
+        if Ui.np-bit-perfect: Text { text: "Bit-perfect"; width: Ui.narrow ? 70px : 130px; font-size: 11px; color: Theme.secondary; horizontal-alignment: center; vertical-alignment: center; }
         if !Ui.np-bit-perfect: FlatBar {
             y: (parent.height - self.height) / 2;
-            width: 130px;
+            width: Ui.narrow ? 70px : 130px;
             subtle: true;
             value: Ui.np-volume;
             changed(v) => { Ui.volume(v); }
@@ -223,6 +220,9 @@ export component PlayerBar inherits Rectangle {
         Image { y: (parent.height - self.height) / 2; source: Icons.volume-up; width: 18px; height: 18px; colorize: Theme.secondary.with-alpha(0.6); }
         Rectangle { width: 4px; }
         IconButton { y: (parent.height - self.height) / 2;
+            width: 38px;
+            height: 38px;
+            fill: Ui.upnext-open ? Theme.pill : transparent;
             icon: Icons.queue;
             tint: Ui.upnext-open ? Theme.accent : Theme.secondary;
             tooltip: "Up Next";
@@ -269,9 +269,7 @@ component QueueRow inherits Rectangle {
     in property <color> fg;
     in property <color> dim;
     in property <color> back;
-    /// On a plain background (not over Now Playing's picture): rows are filled and 1 px taller,
-    /// so a scroll offset between two screen pixels leaves no dark seam between them.
-    in property <bool> solid;
+    in property <bool> on-dark;
     height: 52px;
     // The drag lives in Ui (not in this row), so the right song stays lifted even if the list
     // hands this row to another song meanwhile.
@@ -285,9 +283,8 @@ component QueueRow inherits Rectangle {
     content := Rectangle {
         y: (root.dragging ? Ui.drag-dy : 0px) + root.gap;
         animate y { duration: root.shifting ? 120ms : 0ms; easing: ease-out; }
-        height: root.height + (root.solid ? 1px : 0px);
+        height: root.height;
         background: dragging ? fg.mix(back, 0.12)
-            : root.solid ? (item.order > 0 ? fg.mix(back, 0.08) : ta.has-hover ? fg.mix(back, 0.05) : back)
             : item.order > 0 ? fg.with-alpha(0.08) : ta.has-hover ? fg.with-alpha(0.05) : transparent;
         animate background { duration: 110ms; }
         ta := TouchArea {
@@ -310,7 +307,9 @@ component QueueRow inherits Rectangle {
                     x: 4px;
                     width: 3px;
                     y: parent.first ? 7px : 0px;
-                    height: parent.height - self.y - (parent.last ? 7px + (root.solid ? 1px : 0px) : 0px);
+                    // 1 px into the next row, so there's no seam at a scroll offset between two
+                    // screen pixels. (Only the bar: the row's see-through tint would show twice.)
+                    height: parent.height - self.y + (parent.last ? -7px : 1px);
                     background: item.bar;
                     border-top-left-radius: parent.first ? 1.5px : 0px;
                     border-top-right-radius: parent.first ? 1.5px : 0px;
@@ -318,7 +317,7 @@ component QueueRow inherits Rectangle {
                     border-bottom-right-radius: parent.last ? 1.5px : 0px;
                 }
             }
-            VerticalLayout { alignment: center; Artwork { width: 40px; height: 40px; image: item.image; has-image: item.has-image; corner: 5px; } }
+            VerticalLayout { alignment: center; Artwork { width: 40px; height: 40px; image: item.image; has-image: item.has-image; corner: 8px; on-dark: root.on-dark; } }
             Rectangle { width: 10px; }
             VerticalLayout {
                 horizontal-stretch: 1;
@@ -380,15 +379,16 @@ component QueueRow inherits Rectangle {
 export component UpNextPanel inherits Rectangle {
     in property <bool> on-dark;
     property <color> fg: on-dark ? white : Theme.fg;
-    property <color> dim: on-dark ? #ffffff99 : Theme.secondary;
-    property <color> back: on-dark ? #1c1c1e : Theme.bg;
+    property <color> dim: on-dark ? #ffffffb0 : Theme.secondary;
+    property <color> back: on-dark ? #1c1c1e : Theme.container;
+    property <color> lit: on-dark ? Theme.accent-on-dark : Theme.accent;
     // Where the list last came to rest (offset from the queue's top; + = History showing).
     property <length> rest: 0;
     VerticalLayout {
         if Ui.np-has: HorizontalLayout {
             padding: 16px;
             spacing: 12px;
-            VerticalLayout { alignment: center; Artwork { width: 52px; height: 52px; image: Ui.np-image; has-image: Ui.np-has-image; corner: 6px; } }
+            VerticalLayout { alignment: center; Artwork { width: 52px; height: 52px; image: Ui.np-image; has-image: Ui.np-has-image; corner: 10px; on-dark: root.on-dark; } }
             VerticalLayout {
                 alignment: center;
                 Text { text: Ui.np-title; color: fg; font-weight: 600; overflow: elide; }
@@ -413,9 +413,9 @@ export component UpNextPanel inherits Rectangle {
                         padding-right: 10px;
                         padding-top: 12px;
                         Text { text: "History"; color: fg; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
-                        VerticalLayout { alignment: center; TextButton { text: "Clear"; clicked => { Ui.clear-history(); } } }
+                        VerticalLayout { alignment: center; TextButton { text: "Clear"; tint: root.lit; clicked => { Ui.clear-history(); } } }
                     }
-                    if item.kind == 31 || item.kind == 33: QueueRow { item: item; fg: root.fg; dim: root.dim; back: root.back; solid: !root.on-dark; }
+                    if item.kind == 31 || item.kind == 33: QueueRow { item: item; fg: root.fg; dim: root.dim; back: root.back; on-dark: root.on-dark; }
                     if item.kind == 32: HorizontalLayout {
                         padding-left: 16px;
                         padding-right: 16px;
@@ -455,7 +455,7 @@ export component UpNextPanel inherits Rectangle {
                             IconButton {
                                 icon: Icons.link;
                                 enabled: Ui.upnext-can-link;
-                                tint: Ui.upnext-picking ? Theme.accent : dim;
+                                tint: Ui.upnext-picking ? root.lit : dim;
                                 tooltip: "Link songs in Up Next";
                                 clicked => { Ui.upnext-link-mode(); }
                             }
@@ -503,7 +503,7 @@ export component UpNextPanel inherits Rectangle {
         if Ui.upnext-picking: HorizontalLayout {
             padding: 12px;
             spacing: 8px;
-            TextButton { text: "Cancel"; clicked => { Ui.upnext-link-mode(); } }
+            TextButton { text: "Cancel"; tint: root.lit; clicked => { Ui.upnext-link-mode(); } }
             Rectangle { horizontal-stretch: 1; }
             FilledButton {
                 text: Ui.upnext-picked >= 2 ? "Link " + Ui.upnext-picked + " Songs" : "Link";
@@ -615,8 +615,8 @@ export component NowPlaying inherits Rectangle {
                         Rectangle {
                             width: side;
                             height: side;
-                            Artwork { width: side; height: side; image: Ui.np-large; has-image: Ui.np-has-large; corner: 14px; }
-                            Rectangle { border-radius: 14px; background: cover-ta.has-hover && Ui.np-has ? #ffffff14 : transparent; animate background { duration: 150ms; } }
+                            Artwork { width: side; height: side; image: Ui.np-large; has-image: Ui.np-has-large; corner: 20px; on-dark: true; }
+                            Rectangle { border-radius: 20px; background: cover-ta.has-hover && Ui.np-has ? #ffffff14 : transparent; animate background { duration: 150ms; } }
                             cover-ta := TouchArea { enabled: Ui.np-has; mouse-cursor: pointer; clicked => { Ui.np-go("album"); } }
                         }
                     }
@@ -809,8 +809,10 @@ export component NowPlaying inherits Rectangle {
         }
         Rectangle {
             width: 380px;
-            border-radius: 16px;
-            background: #00000033;
+            border-radius: 24px;
+            background: #1c1c2059;
+            border-width: 1px;
+            border-color: #ffffff21;
             clip: true;
             UpNextPanel { on-dark: true; }
         }
@@ -826,12 +828,13 @@ export component NowPlaying inherits Rectangle {
         Text { text: Ui.np-from; font-size: 14px; font-weight: 600; color: #ffffffd9; overflow: elide; }
     }
     IconButton {
-        x: parent.width - 60px;
-        y: 12px;
-        width: 44px;
-        height: 44px;
+        x: parent.width - 48px - self.width;
+        y: 6px;
+        width: 36px;
+        height: 36px;
         icon: Icons.down;
-        icon-size: 32px;
+        icon-size: 26px;
+        fill: #ffffff26;
         tint: white;
         tooltip: "Close";
         clicked => { Ui.nowplaying-open = false; }
@@ -842,19 +845,22 @@ export component NowPlaying inherits Rectangle {
 
 export component SelectionBar inherits Rectangle {
     // Rises from the bottom when the first song is picked and sinks away when cleared (the last
-    // texts stay while it goes). Everything in it is centered on one line.
+    // texts stay while it goes). Everything in it is centered on one line. It waits a moment first:
+    // a double-click on a song down here would otherwise end on the bar (and could press Play Next).
     height: Ui.selection-count > 0 ? 64px : 0;
-    animate height { duration: 170ms; easing: ease-out-quart; }
+    animate height { delay: Ui.selection-count > 0 ? 350ms : 0ms; duration: 170ms; easing: ease-out-quart; }
     clip: true;
     Rectangle {
         x: 16px;
         y: parent.height - 58px;
         width: parent.width - 32px;
         height: 52px;
-        border-radius: 10px;
-        background: Theme.selection;
+        border-radius: 26px;
+        background: Theme.container;
+        border-width: 1px;
+        border-color: Theme.outline;
         HorizontalLayout {
-            padding-left: 16px;
+            padding-left: 20px;
             padding-right: 8px;
             spacing: 4px;
             VerticalLayout {
@@ -888,8 +894,13 @@ component MenuRow inherits Rectangle {
     callback hovered();
     out property <bool> hovering: ta.has-hover;
     height: 34px;
-    background: ta.has-hover || open ? Theme.hover : transparent;
-    animate background { duration: 90ms; }
+    Rectangle {
+        x: 6px;
+        width: parent.width - 12px;
+        border-radius: 10px;
+        background: ta.has-hover || open ? Theme.hover : transparent;
+        animate background { duration: 90ms; }
+    }
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 12px;
@@ -910,7 +921,7 @@ component MenuRow inherits Rectangle {
 }
 
 component MenuCard inherits Rectangle {
-    border-radius: 10px;
+    border-radius: 16px;
     background: Theme.container;
     border-width: 1px;
     border-color: Theme.outline;

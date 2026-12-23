@@ -188,6 +188,14 @@ export global Ui {
     in property <image> np-large;
     in property <bool> np-has-large;
     in property <image> np-backdrop;
+    /// The colors behind the window, from the playing song's cover. Two pictures, so a new song's
+    /// fade in over the last one's (`wash-b` shown or not).
+    in property <bool> wash-on;
+    in property <image> wash-a;
+    in property <image> wash-b;
+    in property <bool> wash-b-shown;
+    /// The window turned dark or light.
+    callback dark-changed();
     in property <bool> np-playing;
     in property <bool> np-favorite;
     in property <float> np-position;
@@ -204,6 +212,10 @@ export global Ui {
     in property <color> np-quality-color;
     in property <string> np-source;
     in-out property <bool> upnext-open;
+    /// A small window: the sidebar, Up Next and the volume slider get slimmer, so all of it fits.
+    in-out property <bool> narrow;
+    /// A small window with Up Next open: a page's buttons go under its title.
+    out property <bool> tight: narrow && upnext-open;
     in-out property <bool> nowplaying-open;
     callback toggle-play();
     callback next();

@@ -15,6 +15,7 @@
 #
 # LP_SHOTS: where screenshots go (default: $STATE/shots). Each start begins with fresh app data
 # (settings: the fake library, dark theme); set LP_KEEP=1 to keep the data from the last run.
+# LP_THEME=Light starts it light; LP_SOLID=1 as if Windows' "Transparency effects" were off.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 STATE=${LP_STATE:-${TMPDIR:-/tmp}/lp-windows-app}
@@ -49,7 +50,7 @@ case "${1:-}" in
     if [ -z "${LP_KEEP:-}" ]; then
       rm -rf "$STATE/appdata" "$STATE/local"
       mkdir -p "$STATE/appdata/Linked Player"
-      printf '{"musicFolders":"%s","theme":"Dark","showUpNext":true}\n' "$LIB" > "$STATE/appdata/Linked Player/settings.json"
+      printf '{"musicFolders":"%s","theme":"%s","showUpNext":true}\n' "$LIB" "${LP_THEME:-Dark}" > "$STATE/appdata/Linked Player/settings.json"
     fi
     Xvfb :77 -screen 0 1400x900x24 >/dev/null 2>&1 & echo $! > "$STATE/xvfb.pid"
     sleep 1

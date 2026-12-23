@@ -4,16 +4,35 @@ import { Palette } from "std-widgets.slint";
 export global Theme {
     /// 0 = match Windows, 1 = light, 2 = dark.
     in property <int> mode: 0;
+    /// The accent for text, icons and highlights, made readable on the window (core/glass.rs).
     in property <color> accent: #ff3b30;
+    /// The accent behind white text, deep enough to read it.
+    in property <color> accent-fill: #ff3b30;
+    /// The accent as text on what's always dark (Now Playing), also in the light theme.
+    in property <color> accent-on-dark: #ff3b30;
+    /// The accent as picked in Settings (switches, bars being dragged).
+    in property <color> accent-raw: #ff3b30;
+    /// Colors from the playing song behind see-through panels; off when Windows' "Transparency
+    /// effects" are off: then everything is solid.
+    in property <bool> glass: true;
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
     out property <color> bg: dark ? #1c1c1e : #ffffff;
     out property <color> fg: dark ? #ffffff : #000000;
-    out property <color> secondary: dark ? #98989f : #6e6e73;
-    out property <color> surface-variant: dark ? #2c2c2e : #f2f2f7;
-    out property <color> container: dark ? #242426 : #f5f5f7;
-    out property <color> outline: dark ? #38383a : #e0e0e5;
-    out property <color> selection: dark ? accent.with-alpha(0.25) : accent.with-alpha(0.15);
-    out property <color> hover: dark ? #ffffff10 : #0000000a;
+    out property <color> secondary: dark ? #b8b8c0 : #505056;
+    /// Round buttons, fields and covers still loading: a little lighter (or darker) than what's behind.
+    out property <color> surface-variant: dark ? #ffffff1f : #00000012;
+    /// Menus, dialogs and other cards over sharp content: solid, since nothing here can blur it.
+    out property <color> container: dark ? #2a2a2e : #fafafc;
+    /// The floating panels and cards (the wash behind them is already soft).
+    out property <color> panel: !glass ? (dark ? #242426 : #f5f5f7) : dark ? #1c1c206b : #ffffff80;
+    out property <color> panel-line: !glass ? outline : dark ? #ffffff1c : #ffffffb0;
+    /// The chosen row in the sidebar.
+    out property <color> pill: dark ? #ffffff21 : #00000012;
+    out property <color> outline: dark ? #ffffff26 : #0000001f;
+    out property <color> selection: dark ? accent-raw.with-alpha(0.32) : accent-raw.with-alpha(0.2);
+    /// Selected songs: solid, as rows overlap by a pixel.
+    out property <color> selected-row: dark ? accent-fill.mix(#1c1c1e, 0.42) : accent-raw.mix(#ffffff, 0.22);
+    out property <color> hover: dark ? #ffffff14 : #0000000d;
     out property <color> scrim: #00000080;
     out property <length> font-small: 12px;
     out property <length> font: 14px;

@@ -119,6 +119,8 @@ struct State {
     hero_waiting: Option<(pages::Cover, String)>,
     /// Which cover the blurred Now Playing backdrop was made from.
     np_backdrop_key: String,
+    /// Which cover (and theme) the colors behind the window were made from.
+    wash_key: String,
     np_title: String,
     /// What the Now Playing details and group strip were last built for.
     np_detail_key: String,
@@ -187,6 +189,7 @@ pub fn start(w: &AppWindow) {
             search: String::new(),
             np_cover_key: None,
             np_backdrop_key: String::new(),
+            wash_key: String::new(),
             np_detail_key: String::new(),
             np_group_lengths: Vec::new(),
             np_group_at: 0,
@@ -231,15 +234,91 @@ pub fn start(w: &AppWindow) {
 /// Theme and accent color.
 fn apply_theme() {
     let Some(w) = win() else { return };
-    let (mode, accent) = app::with(|a| (a.theme, a.accent));
+    let mode = app::with(|a| a.theme);
     let m = match mode {
         app::ThemeMode::System => 0,
         app::ThemeMode::Light => 1,
         app::ThemeMode::Dark => 2,
     };
     w.set_theme_mode(m);
-    w.global::<Theme>().set_accent(Color::from_argb_encoded(app::ACCENTS.get(accent).map(|x| x.1).unwrap_or(0xffff3b30)));
-    crate::win32::title_bar(&w, m);
+    look(&w);
+}
+
+/// The colors that depend on the window being dark or light: the accent, made readable, and the
+/// playing song's colors behind it all. Called again when Windows switches between the two.
+fn look(w: &AppWindow) {
+    use crate::core::glass;
+    let theme = w.global::<Theme>();
+    let dark = theme.get_dark();
+    let accent = app::with(|a| app::ACCENTS.get(a.accent).map(|x| x.1).unwrap_or(0xffff3b30)) & 0xFF_FFFF;
+    let color = |rgb: u32| Color::from_argb_encoded(0xFF00_0000 | rgb);
+    theme.set_accent_raw(color(accent));
+    theme.set_accent_on_dark(color(glass::accent_text(accent, true)));
+    theme.set_accent(color(glass::accent_text(accent, dark)));
+    theme.set_accent_fill(color(glass::accent_fill(accent)));
+    let on = crate::win32::transparency();
+    theme.set_glass(on);
+    if !on {
+        st(|x| x.wash_key.clear());
+        w.global::<Ui>().set_wash_on(false);
+        crate::win32::title_bar(w, dark, None);
+        return;
+    }
+    let song = player::with(|p| p.current().cloned());
+    refresh_wash(w, song.as_ref());
+}
+
+/// The colors behind the window follow the playing song. Made again only for another cover or theme.
+fn refresh_wash(w: &AppWindow, song: Option<&SongRef>) {
+    let dark = w.global::<Theme>().get_dark();
+    if !w.global::<Theme>().get_glass() {
+        return;
+    }
+    let ui = w.global::<Ui>();
+    let plain = if dark { 0x222226 } else { 0xF6F6F9 };
+    let Some(s) = song else {
+        if st(|x| std::mem::replace(&mut x.wash_key, format!("none|{dark}"))) != format!("none|{dark}") {
+            ui.set_wash_on(false);
+            crate::win32::title_bar(w, dark, Some(plain));
+        }
+        return;
+    };
+    let key = format!("{}|{dark}", artwork::key_of(s, 200));
+    if st(|x| x.wash_key == key) {
+        return;
+    }
+    let Some(img) = artwork::cover(s, 200) else {
+        // Still loading: the last colors stay until it arrives, which refreshes the player (unless
+        // they're the other theme's). A song without a cover gets the plain window.
+        let none = format!("none|{dark}");
+        let waiting = !artwork::is_missing(s, 200);
+        if st(|x| x.wash_key == none || waiting && x.wash_key.ends_with(&format!("|{dark}"))) {
+            return;
+        }
+        st(|x| x.wash_key = none);
+        ui.set_wash_on(false);
+        crate::win32::title_bar(w, dark, Some(plain));
+        return;
+    };
+    // Toned while small: quick, and stretching it afterwards smooths the result.
+    let Some(mut soft) = soften(&img, |c| crate::core::glass::tone(c, dark)) else { return };
+    let mut top = [0u64; 3];
+    for p in soft.pixels().take(256) {
+        (0..3).for_each(|n| top[n] += p.0[n] as u64);
+    }
+    grain(&mut soft, 1);
+    let image = to_image(&soft);
+    if ui.get_wash_on() && !ui.get_wash_b_shown() {
+        ui.set_wash_b(image);
+        ui.set_wash_b_shown(true);
+    } else {
+        ui.set_wash_a(image);
+        ui.set_wash_b_shown(false);
+    }
+    ui.set_wash_on(true);
+    st(|x| x.wash_key = key);
+    // The title bar takes the color along the window's top edge, so it runs into it.
+    crate::win32::title_bar(w, dark, Some(((top[0] / 256) << 16 | (top[1] / 256) << 8 | top[2] / 256) as u32));
 }
 
 // ---------------- Refresh ----------------
@@ -727,6 +806,7 @@ fn refresh_player() {
     ui.set_np_loaded(if p.streaming { (p.buffered / dur) as f32 } else { 0.0 });
     ui.set_np_elapsed(ss(&format_time(p.position)));
     ui.set_np_remaining(ss(&format!("-{}", format_time((p.duration - p.position).max(0.0)))));
+    refresh_wash(&w, p.song.as_ref());
     let Some(s) = p.song else {
         st(|x| x.np_group_lengths.clear());
         ui.set_np_group_pieces(ModelRc::default());
@@ -865,28 +945,47 @@ pub fn quality_pill(from: &crate::model::Song, quality: Option<crate::model::Str
     (text, Color::from_argb_encoded(color))
 }
 
-/// A soft, blurred copy of a cover for Now Playing's background. It used to be 32 px stretched
-/// over the window, which showed as squares: now it's blurred twice up to 256 px (a 256 KB
-/// picture), with a little noise so the dark gradients don't band.
+/// A soft, blurred copy of a cover for Now Playing's background, with a little noise so the dark
+/// gradients don't band.
 fn blurred(img: &Image) -> Image {
+    let Some(mut big) = soften(img, |c| c) else { return Image::default() };
+    grain(&mut big, 1);
+    to_image(&big)
+}
+
+/// A cover blurred until only its colors are left. It used to be 32 px stretched over the window,
+/// which showed as squares: now it's blurred twice up to 256 px (a 256 KB picture). [tone] can
+/// change each color (0xRRGGBB) in between.
+fn soften(img: &Image, tone: impl Fn(u32) -> u32) -> Option<image::RgbaImage> {
     use image::imageops::{self, FilterType};
-    let Some(px) = img.to_rgba8() else { return Image::default() };
-    let Some(buf) = image::RgbaImage::from_raw(px.width(), px.height(), px.as_bytes().to_vec()) else { return Image::default() };
+    let px = img.to_rgba8()?;
+    let buf = image::RgbaImage::from_raw(px.width(), px.height(), px.as_bytes().to_vec())?;
     let small = imageops::resize(&buf, 64, 64, FilterType::Triangle);
-    let small = imageops::fast_blur(&small, 5.0);
+    let mut small = imageops::fast_blur(&small, 5.0);
+    for p in small.pixels_mut() {
+        let c = tone((p.0[0] as u32) << 16 | (p.0[1] as u32) << 8 | p.0[2] as u32);
+        p.0 = [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255];
+    }
     let big = imageops::resize(&small, 256, 256, FilterType::CatmullRom);
-    let mut big = imageops::fast_blur(&big, 14.0);
+    Some(imageops::fast_blur(&big, 14.0))
+}
+
+/// A touch of noise (up to [strength] either way), so dark gradients don't band.
+fn grain(big: &mut image::RgbaImage, strength: u32) {
     let mut seed: u32 = 0x9e37_79b9;
     for p in big.pixels_mut() {
         seed ^= seed << 13;
         seed ^= seed >> 17;
         seed ^= seed << 5;
-        let n = (seed % 5) as i16 - 2;
+        let n = ((seed >> 8) % (2 * strength + 1)) as i16 - strength as i16;
         for c in 0..3 {
             p.0[c] = (p.0[c] as i16 + n).clamp(0, 255) as u8;
         }
         p.0[3] = 255;
     }
+}
+
+fn to_image(big: &image::RgbaImage) -> Image {
     Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(big.as_raw(), big.width(), big.height()))
 }
 
@@ -1757,6 +1856,11 @@ fn key(text: &str, ctrl: bool, _shift: bool) -> bool {
 
 fn wire(w: &AppWindow) {
     let ui = w.global::<Ui>();
+    ui.on_dark_changed(|| {
+        if let Some(w) = win() {
+            look(&w);
+        }
+    });
     ui.on_navigate(|key| {
         let r = Route::from_key(&key);
         root(r);

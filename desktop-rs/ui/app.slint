@@ -1,8 +1,8 @@
 // The Linked Player window: sidebar, player bar on top, the page, Up Next on the right, and the
 // layers above (Now Playing, menus, dialogs, the snack).
-import { ListView, LineEdit, Palette } from "std-widgets.slint";
+import { ListView, Palette } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { Item, Tile, MenuEntry, Tip, AppScrollBar, Artwork } from "widgets.slint";
+import { Item, Tile, MenuEntry, Tip, AppScrollBar, Artwork, TextField, Glass } from "widgets.slint";
 import { Ui, Settings, Action, SideItem, Bar, Habit, Swatch, Choice, Field } from "state.slint";
 import { ItemRow } from "rows.slint";
 import { Sidebar, PlayerBar, UpNextPanel, NowPlaying, SelectionBar, MenuLayer, Snack, MissingPlayerNote } from "shell.slint";
@@ -20,7 +20,8 @@ component FilterBar inherits Rectangle {
         padding-top: 8px;
         padding-bottom: 4px;
         alignment: end;
-        LineEdit {
+        TextField {
+                search: true;
             width: min(320px, root.width - 40px);
             placeholder-text: Ui.page-filter-hint;
             text <=> Ui.page-filter;
@@ -53,17 +54,21 @@ component ListPage inherits Rectangle {
                 width: parent.width - 16px;
                 height: 34px;
                 clip: true;
+                // A small capsule: the songs scroll past under it.
                 Rectangle {
-                    y: Ui.sticky-push;
-                    height: 34px;
-                    background: Theme.bg;
-                    Text {
-                        x: 20px;
-                        y: 12px;
+                    x: 14px;
+                    y: Ui.sticky-push + 5px;
+                    width: max(27px, sticky-text.preferred-width + 18px);
+                    height: 27px;
+                    border-radius: 13.5px;
+                    background: Theme.container;
+                    border-width: 1px;
+                    border-color: Theme.outline;
+                    sticky-text := Text {
                         text: Ui.sticky-letter;
                         font-size: 13px;
                         font-weight: 600;
-                        color: Theme.secondary;
+                        color: Theme.fg;
                     }
                 }
             }
@@ -74,7 +79,7 @@ component ListPage inherits Rectangle {
                 width: parent.width - 16px;
                 height: Ui.drag-h * Ui.drag-count;
                 background: Theme.container;
-                border-radius: 6px;
+                border-radius: 12px;
                 drop-shadow-blur: 14px;
                 drop-shadow-color: #00000055;
                 HorizontalLayout {
@@ -82,7 +87,7 @@ component ListPage inherits Rectangle {
                     padding-right: 20px;
                     spacing: 12px;
                     alignment: start;
-                    Artwork { y: (Ui.drag-h - 40px) / 2; width: 40px; height: 40px; image: Ui.drag-image; has-image: Ui.drag-has-image; corner: 5px; }
+                    Artwork { y: (Ui.drag-h - 40px) / 2; width: 40px; height: 40px; image: Ui.drag-image; has-image: Ui.drag-has-image; corner: 8px; }
                     VerticalLayout {
                         alignment: center;
                         height: Ui.drag-h;
@@ -168,6 +173,27 @@ export component AppWindow inherits Window {
         Palette.color-scheme = theme-mode == 1 ? ColorScheme.light : theme-mode == 2 ? ColorScheme.dark : ColorScheme.unknown;
     }
 
+    property <bool> dark: Theme.dark;
+    changed dark => { Ui.dark-changed(); }
+
+    // The colors behind everything: the playing song's cover, blurred until only its colors are
+    // left (Rust makes it, already toned for text on it). A plain window without a song.
+    if Theme.glass && !Ui.wash-on: Rectangle {
+        background: Theme.dark ? @linear-gradient(160deg, #26262b 0%, #17171a 100%) : @linear-gradient(160deg, #ffffff 0%, #e6e6ec 100%);
+    }
+    if Theme.glass && Ui.wash-on: Rectangle {
+        Image { visible: wash-b.opacity < 1; width: parent.width; height: parent.height; source: Ui.wash-a; image-fit: fill; image-rendering: smooth; }
+        wash-b := Image {
+            width: parent.width;
+            height: parent.height;
+            source: Ui.wash-b;
+            image-fit: fill;
+            image-rendering: smooth;
+            opacity: Ui.wash-b-shown ? 1 : 0;
+            animate opacity { duration: 450ms; easing: ease-in-out; }
+        }
+    }
+
     // ----- Motion -----
     // Pages: on a new page, jump to the starting offset, then glide to rest the next frame.
     property <int> page-serial: Ui.page-serial;
@@ -181,9 +207,10 @@ export component AppWindow inherits Window {
     // Up Next: the room for the panel and where the panel is in it (0 = all the way in).
     property <bool> upnext-open: Ui.upnext-open;
     property <bool> panel-room;
-    property <length> panel-slide: Ui.upnext-open ? 0px : 341px;
+    property <length> panel-slide: Ui.upnext-open ? 0px : 340px;
     animate panel-slide { duration: Ui.upnext-open ? 190ms : 160ms; easing: Ui.upnext-open ? ease-out-quart : ease-in-quad; }
-    init => { panel-room = Ui.upnext-open; }
+    init => { panel-room = Ui.upnext-open; Ui.narrow = self.width < 1080px; }
+    changed width => { Ui.narrow = self.width < 1080px; }
     changed upnext-open => {
         if (upnext-open) { panel-room = true; } else { panel-close.running = true; }
     }
@@ -211,11 +238,12 @@ export component AppWindow inherits Window {
             reject
         }
         HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
             Sidebar { }
-            Rectangle { width: 1px; background: Theme.outline; }
             VerticalLayout {
+                spacing: 8px;
                 PlayerBar { }
-                Rectangle { height: 1px; background: Theme.outline; }
                 HorizontalLayout {
                     vertical-stretch: 1;
                     VerticalLayout {
@@ -243,14 +271,16 @@ export component AppWindow inherits Window {
                     // one panel is much lighter than squeezing the whole page frame by frame);
                     // closing, the panel slides out first and the page takes the room back after.
                     panel := Rectangle {
-                        width: root.panel-room ? 341px : 0px;
-                        clip: true;
-                        background: Theme.bg;
-                        if self.width > 0: HorizontalLayout {
-                            x: root.panel-slide;
-                            width: 341px;
-                            Rectangle { width: 1px; background: Theme.outline; }
-                            UpNextPanel { width: 340px; }
+                        width: root.panel-room ? (Ui.narrow ? 270px : 330px) : 0px;
+                        clip: root.panel-slide > 0px;
+                        if self.width > 0: Glass {
+                            x: 10px + root.panel-slide;
+                            width: Ui.narrow ? 260px : 320px;
+                            VerticalLayout {
+                                padding-top: 4px;
+                                padding-bottom: 10px;
+                                UpNextPanel { }
+                            }
                         }
                     }
                 }

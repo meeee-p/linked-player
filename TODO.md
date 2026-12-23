@@ -34,12 +34,7 @@ Answer any of these whenever you like; nothing below is blocked on them except t
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
 - [ ] **Older bugs a code review found (Dec 23), not fixed yet. Fix them next?** Found by reading the code;
-      the first two were checked twice, none has been tried.
-  - **Sync can lose new songs (all apps):** if you change something (a favorite, a playlist) while a sync is
-    running, songs another device just added can be removed everywhere by the next sync. The sync writes
-    down "done" before it has saved the result.
-  - **Windows plays the wrong next song:** Play Next, or moving the next song, doesn't reload the song
-    already lined up, so the old one plays while the screen shows the new one.
+      none has been tried. (The two worst, sync losing songs and Play Next on Windows, are fixed in 3.0.2.)
   - **iPhone:** turning off "Hide server copies of iPhone songs" can take those songs out of playlists on
     your other devices. Changing the sleep timer in its last 10 seconds leaves the music quiet. A jump in a
     linked group can make another song start partway in.
@@ -69,9 +64,6 @@ Each moves to TO_TEST.md as it's released.
 - [ ] **Watch:** send Last.fm "now playing" while the watch plays on its own.
 - [ ] **Server setup guide:** add the curl/createAdmin way of making the first user, and a
       "surviving power cuts" section (start on boot, disk checks).
-- [ ] **Liquid Glass on Windows:** the Android app has it since 3.0.1 (mockup:
-      https://claude.ai/artifact/Gp6bXLMAq4NXWxbMbJmt1n). Next: see-through tinted panels on Windows
-      (its drawing library can't blur behind a panel), as in the mockup.
 - [ ] **Liquid Glass touches on the iPhone:** its tab bar and mini player are already the system's glass;
       the album page's cover colors and round glass buttons are still to do.
 

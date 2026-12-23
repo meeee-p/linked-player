@@ -4,10 +4,21 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.1 · iPhone 3.0.1 · Windows (Rust) 3.0.1** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.2 · iPhone 3.0.2 · Windows (Rust) 3.0.2** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.2 (Liquid Glass)
+- [ ] The new look: the window takes soft colors from the playing song's cover and fades to the next song's; the sidebar, player bar and Up Next float over it as see-through rounded panels. Text is easy to read on every page, in Light and Dark, with your own covers.
+- [ ] The title bar has the same color as the top of the window.
+- [ ] Windows Settings → Personalization → Colors → Transparency effects off, then restart Linked Player: everything is solid instead of see-through.
+- [ ] Scrolling a long list is as smooth as before, also with "Draw with the graphics card" on.
+- [ ] Play Next plays the right song: while a song plays, right-click another → Play Next and let the first one end. The song you hear is the one on screen. The same after dragging another song to the top of Up Next.
+- [ ] Double-clicking a song near the bottom of a list plays it (the bar for selected songs used to rise under the mouse and take the second click).
+- [ ] A small window: the sidebar and Up Next get slimmer, and nothing runs off the right edge.
+- [ ] Search fields have a × that clears them, and the server password field has Show / Hide.
+- [ ] Server sync no longer loses songs: change something (a favorite, a playlist) while a sync is running, right after adding songs on another device. Those songs stay, here and everywhere, after the next syncs.
 
 ### 3.0.1
 - [ ] Now Playing: the play count pill has a headphones icon, and a song you haven't played yet says "1st play" (was "First play").
@@ -182,6 +193,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.2
+- [ ] Server sync no longer loses songs: change something (a favorite, a playlist) while a sync is running, right after adding songs on another device. Those songs stay, here and everywhere, after the next syncs.
+
 ### 3.0.1
 - [ ] Now Playing: the play count pill has a headphones icon, and a song you haven't played yet says "1st play" (was "First play").
 
@@ -304,6 +318,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.2
+- [ ] Server sync no longer loses songs: change something (a favorite, a playlist) while a sync is running, right after adding songs on another device. Those songs stay, here and everywhere, after the next syncs.
 
 ### 3.0.1 (Liquid Glass)
 - [ ] The tabs float in a glass capsule with Search as its own round button beside them, and the mini player is a glass capsule above. Lists scroll behind them, blurred, and the last row of every page can be scrolled clear of them.

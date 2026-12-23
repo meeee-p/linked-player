@@ -4,31 +4,32 @@
 
 use crate::AppWindow;
 
-/// Makes the title bar dark or light, in the app's own background color (the player bar's) with
-/// a dimmed title, so it runs into the window. `mode` is 0 = follow Windows, 1 = light, 2 = dark.
+/// Makes the title bar dark or light, in [back] (0xRRGGBB: the color along the window's top edge;
+/// None = the plain background) with a dimmed title, so it runs into the window.
 /// The colors need Windows 11; Windows 10 keeps its own (dark or light) bar.
 #[cfg(windows)]
-pub fn title_bar(w: &AppWindow, mode: i32) {
+pub fn title_bar(w: &AppWindow, dark: bool, back: Option<u32>) {
     use slint::ComponentHandle;
-    let dark = match mode {
-        1 => false,
-        2 => true,
-        _ => windows_dark(),
-    };
+    thread_local!(static WANTED: std::cell::Cell<(bool, Option<u32>)> = const { std::cell::Cell::new((false, None)) });
+    WANTED.set((dark, back));
     let Some(hwnd) = hwnd(w) else {
-        // The window isn't on screen yet: try again once it is.
+        // The window isn't on screen yet: try again once it is, with the colors wanted by then
+        // (Windows' dark setting is only known once the window is there).
         let weak = w.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_millis(50), move || {
             if let Some(w) = weak.upgrade() {
                 if hwnd(&w).is_some() {
-                    title_bar(&w, mode);
+                    let (dark, back) = WANTED.get();
+                    title_bar(&w, dark, back);
                 }
             }
         });
         return;
     };
-    // COLORREF is 0x00BBGGRR. Theme.bg (#1c1c1e / #ffffff) and Theme.secondary (#98989f / #6e6e73).
-    let (back, text): (u32, u32) = if dark { (0x001E1C1C, 0x009F9898) } else { (0x00FFFFFF, 0x00736E6E) };
+    // COLORREF is 0x00BBGGRR. Theme.bg (#1c1c1e / #ffffff) and Theme.secondary (#b8b8c0 / #505056).
+    let back = back.unwrap_or(if dark { 0x1C1C1E } else { 0xFFFFFF });
+    let back = (back & 0xFF) << 16 | (back & 0xFF00) | (back >> 16) & 0xFF;
+    let text: u32 = if dark { 0x00C0B8B8 } else { 0x00565050 };
     unsafe {
         use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
         let on: i32 = dark as i32;
@@ -41,7 +42,7 @@ pub fn title_bar(w: &AppWindow, mode: i32) {
 }
 
 #[cfg(not(windows))]
-pub fn title_bar(_w: &AppWindow, _mode: i32) {}
+pub fn title_bar(_w: &AppWindow, _dark: bool, _back: Option<u32>) {}
 
 #[cfg(windows)]
 fn hwnd(w: &AppWindow) -> Option<windows_sys::Win32::Foundation::HWND> {
@@ -54,16 +55,23 @@ fn hwnd(w: &AppWindow) -> Option<windows_sys::Win32::Foundation::HWND> {
     }
 }
 
-/// Whether Windows apps are set to dark (Settings → Personalization → Colors).
+/// Whether Windows' "Transparency effects" are on (Settings → Personalization → Colors, or
+/// Accessibility → Visual effects); without them the app's panels are solid.
 #[cfg(windows)]
-fn windows_dark() -> bool {
+pub fn transparency() -> bool {
     use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
     let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0".encode_utf16().collect();
-    let name: Vec<u16> = "AppsUseLightTheme\0".encode_utf16().collect();
+    let name: Vec<u16> = "EnableTransparency\0".encode_utf16().collect();
     let mut value: u32 = 1;
     let mut size: u32 = 4;
     let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), &mut value as *mut u32 as *mut _, &mut size) };
-    r == 0 && value == 0
+    r != 0 || value != 0
+}
+
+/// `LP_SOLID=1` shows the solid look when trying the app in the cloud container.
+#[cfg(not(windows))]
+pub fn transparency() -> bool {
+    std::env::var_os("LP_SOLID").is_none()
 }
 
 /// Whether the window is minimized (the player then ticks less often).
