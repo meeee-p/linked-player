@@ -687,8 +687,9 @@ export component NowPlaying inherits Rectangle {
                                         height: 20px;
                                         border-radius: 10px;
                                         background: #ffffff1a;
-                                        min-width: plays.preferred-width + 14px;
-                                        plays := Text { text: Ui.np-plays; font-size: 11px; font-weight: 600; color: #ffffffb3; }
+                                        min-width: plays.preferred-width + 30px;
+                                        Image { x: 7px; y: (parent.height - self.height) / 2; width: 12px; height: 12px; source: Icons.headphones; colorize: #ffffffb3; }
+                                        plays := Text { x: 23px; text: Ui.np-plays; font-size: 11px; font-weight: 600; color: #ffffffb3; }
                                     }
                                 }
                             }

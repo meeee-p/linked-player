@@ -51,7 +51,7 @@ APKs and publishes them as Releases; the owner installs from there.
     account; their sources and ZIPs are in `global-skills/` (remake a ZIP after editing one).
 - The owner asks in plain language, often several things at once and mid-task, tests on their
   devices from the GitHub release, and reports what's off. They want an **Apple Music feel**
-  (the `design` skill; this app is Cupertino without Liquid Glass, see TODO.md), changes that keep
+  (the `design` skill: Cupertino with Liquid Glass, on Android since 3.0.1; Windows is next, see TODO.md), changes that keep
   what works, and exactly what they name moved or removed when they change their mind.
 - On-screen text: short, plain, friendly, no jargon ("Songs from your server are fixed on the
   server, then synced from the Server tab."). Explain *why* in help text when it isn't obvious.
@@ -215,6 +215,10 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift`, `Vi
   One must never reach `Player.shared` (or anything else that reads `AppModel.shared`) during
   `init`: `AppModel.shared` isn't made yet, Swift's one-time setup is entered twice and iOS closes
   the app at launch (iPhone 2.21, build 107, via `leveling`). Guard such calls with `loaded`.
+- **Android pages scroll behind the floating bars.** Every scrolling page needs `LocalBars` as its
+  content padding (or a spacer), or its last rows stay under the tabs; use `GlassPage` + `BackBar`
+  for a new page, `under = false` if its headers stick. Text on glass gets its color from
+  `GlassColors` (tested at 4.5:1), never a hard-coded one. Don't put `glass()` on list rows.
 - The widget's buttons are broadcasts to `androidx.media3.session.MediaButtonReceiver` (declared
   in the manifest); that is what lets them start the service and resume when the app is closed.
 

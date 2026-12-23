@@ -317,7 +317,10 @@ struct ProgressBar: View {
                         SourcePill(source: player.source)
                         // How many times you've played it (the usual play rule).
                         let n = model.playCount(song)
-                        Text(n == 0 ? "First play" : n == 1 ? "Played once" : "Played \(n) times")
+                        HStack(spacing: 3) {
+                            Image(systemName: "headphones").accessibilityHidden(true)
+                            Text(n == 0 ? "1st play" : n == 1 ? "Played once" : "Played \(n) times")
+                        }
                             .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background(Capsule().fill(.white.opacity(0.1)))

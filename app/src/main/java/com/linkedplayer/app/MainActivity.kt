@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         com.linkedplayer.shared.DebugLog.info("app", "Opened")
+        FrameLog.start(this)
         vm.syncIfStale()
         vm.lastFm.refreshIfDue()
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         com.linkedplayer.shared.DebugLog.info("app", "Went to the background")
+        FrameLog.stop(this)
         // Going to the background: send what changed (plays, favorites…) to the server now.
         vm.syncWithServer()
         controllerFuture?.let { MediaController.releaseFuture(it) }

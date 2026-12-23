@@ -29,7 +29,7 @@ android {
         // without anyone having to remember to raise it. versionName is still set by hand: one
         // number shared by all three apps (see .claude/skills/release).
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "3.0.0"
+        versionName = "3.0.1"
 
         buildConfigField("String", "LASTFM_API_KEY", "\"${secret("LASTFM_API_KEY")}\"")
         buildConfigField("String", "LASTFM_API_SECRET", "\"${secret("LASTFM_API_SECRET")}\"")
@@ -90,6 +90,8 @@ dependencies {
     implementation(libs.palette)
     implementation(libs.jaudiotagger)
     implementation(libs.reorderable)
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.media3.datasource)

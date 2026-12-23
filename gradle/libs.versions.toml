@@ -14,6 +14,7 @@ guava = "33.8.0-android"
 palette = "1.1.0"
 jaudiotagger = "3.0.1"
 reorderable = "3.1.0"
+haze = "2.3.0"
 playServicesWearable = "20.0.1"
 browser = "1.10.0"
 wearCompose = "1.4.0"
@@ -50,6 +51,9 @@ guava = { module = "com.google.guava:guava", version.ref = "guava" }
 palette = { module = "androidx.palette:palette", version.ref = "palette" }
 jaudiotagger = { module = "net.jthink:jaudiotagger", version.ref = "jaudiotagger" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
+# The blur behind the glass bars (Glass.kt).
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
 browser = { module = "androidx.browser:browser", version.ref = "browser" }
 wear-compose-material = { module = "androidx.wear.compose:compose-material", version.ref = "wearCompose" }

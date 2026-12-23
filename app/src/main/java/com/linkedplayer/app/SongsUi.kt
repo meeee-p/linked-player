@@ -117,7 +117,7 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
 
     BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
 
-    Column(Modifier.fillMaxSize()) {
+    GlassPage(under = false /* the letter headers stick to the top */, bar = {
         if (selected.isNotEmpty()) {
             SelectionBar(selected.size, onCancel = { selected.clear() }) {
                 // In the order you tapped them (that's the order they link in).
@@ -127,7 +127,6 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
                     selectionActions(vm, controller, nav, picked, onDone = { selected.clear() }, link = {
                         vm.link(selected.toList())
                     }),
-                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         } else {
@@ -140,6 +139,7 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
                 )
             }
         }
+    }) {
 
         when {
             !vm.songsLoaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -147,7 +147,7 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
             }
             vm.songs.isEmpty() -> CenterMessage("No music found yet. Add music to your phone, or connect a music server in the Server tab.")
             else -> Box(Modifier.fillMaxSize()) {
-              LazyColumn(Modifier.fillMaxSize().padding(end = if (showIndex) 16.dp else 0.dp), state = listState) {
+              LazyColumn(Modifier.fillMaxSize().padding(end = if (showIndex) 16.dp else 0.dp), state = listState, contentPadding = LocalBars.current) {
                 if (selected.isEmpty()) {
                     item(key = "header") {
                         Column {
@@ -190,7 +190,7 @@ internal fun SongsPage(vm: AppViewModel, controller: MediaController?, groupColo
                 }
             }
               if (showIndex) {
-                  AlphabetIndex(songLetters, Modifier.matchParentSize()) { i ->
+                  AlphabetIndex(songLetters, Modifier.matchParentSize().padding(LocalBars.current)) { i ->
                       scope.launch { listState.scrollToItem(i + 1) } // +1: the header
                   }
               }
@@ -235,17 +235,18 @@ internal fun selectionActions(
 @Composable
 internal fun SelectionBar(count: Int, onCancel: () -> Unit, actions: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().height(TOP_BAR).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RedTextButton("Cancel", onClick = onCancel)
+        TextButton(onClick = onCancel, modifier = Modifier.height(44.dp).glass(CircleShape)) {
+            Text("Cancel", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp)
+        }
         Text(
-            "$count selected", Modifier.weight(1f), textAlign = TextAlign.Center,
+            "$count selected", Modifier.weight(1f), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onBackground,
             fontWeight = FontWeight.SemiBold, fontSize = 16.sp
         )
-        actions()
+        Row(Modifier.height(44.dp).glass(CircleShape), verticalAlignment = Alignment.CenterVertically, content = actions)
     }
-    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -308,7 +309,7 @@ internal fun FavoriteToggle(on: Boolean, label: String, onToggle: () -> Unit) {
         Icon(
             if (on) Icons.Filled.Star else Icons.Filled.StarBorder,
             contentDescription = if (on) "Remove $label from favorites" else "Add $label to favorites",
-            tint = MaterialTheme.colorScheme.primary
+            tint = LocalBarTint.current ?: MaterialTheme.colorScheme.primary
         )
     }
 }

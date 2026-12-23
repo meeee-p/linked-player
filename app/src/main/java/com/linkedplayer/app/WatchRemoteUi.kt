@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -34,26 +35,25 @@ internal fun WatchBar(onOpen: () -> Unit) {
     val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().glass(CircleShape).clickable(onClick = onOpen).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Filled.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Icon(Icons.Filled.Watch, contentDescription = null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text("Playing on your watch", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Text("Playing on your watch", fontSize = 11.sp, color = GlassSecondary, fontWeight = FontWeight.SemiBold)
             Text(
                 listOf(s.title, s.artist).filter { it.isNotBlank() }.joinToString(" · "),
-                fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                fontSize = 14.sp, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
         IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); WatchRemote.control(ctx, "toggle") }) {
-            Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (s.playing) "Pause on watch" else "Play on watch")
+            Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (s.playing) "Pause on watch" else "Play on watch", tint = MaterialTheme.colorScheme.onBackground)
         }
         IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); WatchRemote.control(ctx, "next") }) {
-            Icon(Icons.Filled.SkipNext, contentDescription = "Next on watch")
+            Icon(Icons.Filled.SkipNext, contentDescription = "Next on watch", tint = MaterialTheme.colorScheme.onBackground)
         }
     }
-    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** Full controls for the watch's own playback, and its Up Next. */

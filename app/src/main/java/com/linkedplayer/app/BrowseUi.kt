@@ -98,16 +98,21 @@ internal fun SongListPage(
     val songIds = remember(songs) { songs.map { it.id } }
     val listState = rememberLazyListState()
 
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, title, listState.firstVisibleItemIndex > 0) {
-            if (songs.isNotEmpty()) SongMenu(listQueueActions(vm, controller, songs, nav))
+    GlassPage(
+        scrolled = listState.scrolled(),
+        bar = {
+            BackBar(
+                nav, title, listState.firstVisibleItemIndex > 0,
+                actions = if (songs.isEmpty()) null else ({ SongMenu(listQueueActions(vm, controller, songs, nav)) })
+            )
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    ) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = LocalBars.current) {
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
-                        Modifier.size(220.dp).shadow(16.dp, RoundedCornerShape(10.dp))
-                            .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary),
+                        Modifier.size(220.dp).shadow(16.dp, RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primary),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(110.dp))
@@ -217,7 +222,8 @@ internal fun SearchPage(vm: AppViewModel, controller: MediaController?, groupCol
     }
     val songIds = remember(results) { results.songs.map { it.id } }
 
-    Column(Modifier.fillMaxSize()) {
+    val bars = LocalBars.current
+    Column(Modifier.fillMaxSize().padding(top = bars.calculateTopPadding())) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchField(
                 query, { query = it },
@@ -227,7 +233,7 @@ internal fun SearchPage(vm: AppViewModel, controller: MediaController?, groupCol
             )
             RedTextButton("Cancel", onClick = nav.back)
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bars.calculateBottomPadding())) {
             if (query.isNotBlank() && results.isEmpty) {
                 item {
                     Text(

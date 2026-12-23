@@ -147,8 +147,8 @@ internal fun MiniPlayer(ui: PlayerUi, controller: MediaController?, onOpen: () -
     // Swipe up on the bar to open Now Playing; it follows the finger and springs back if not far enough.
     val scope = rememberCoroutineScope()
     val lift = remember { Animatable(0f) }
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+    Box(
+        Modifier.fillMaxWidth().height(56.dp)
             .graphicsLayer { translationY = lift.value }
             .pointerInput(Unit) {
                 var total = 0f
@@ -167,21 +167,19 @@ internal fun MiniPlayer(ui: PlayerUi, controller: MediaController?, onOpen: () -
                     scope.launch { lift.snapTo((total * 0.5f).coerceIn(-40f, 0f)) }
                 }
             }
-            .pressScale(interaction, 0.98f),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        shadowElevation = 6.dp,
+            .pressScale(interaction, 0.98f)
+            .glass(CircleShape)
+            .clickable(interactionSource = interaction, indication = ripple(), onClick = onOpen),
     ) {
-        Column(Modifier.clickable(interactionSource = interaction, indication = ripple(), onClick = onOpen)) {
             Row(
-                Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                Modifier.fillMaxSize().padding(start = 8.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Artwork(ui.mediaId, 40.dp)
+                Artwork(ui.mediaId, 40.dp, corner = 20.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text(ui.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = Secondary)
+                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(ui.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = GlassSecondary)
                 }
                 IconButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -193,13 +191,16 @@ internal fun MiniPlayer(ui: PlayerUi, controller: MediaController?, onOpen: () -
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     controller?.seekToNext()
                 }) {
-                    Icon(Icons.Filled.FastForward, contentDescription = "Next", modifier = Modifier.size(28.dp))
+                    Icon(Icons.Filled.FastForward, contentDescription = "Next", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
                 }
             }
-            Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant)) {
+            // Clear of the capsule's round ends.
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 28.dp).height(2.dp)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
+            ) {
                 Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
             }
-        }
     }
 }
 
@@ -326,7 +327,8 @@ internal fun NowPlayingScreen(
                 }
                 if (song != null) {
                     val isFavorite = song.id in vm.favoriteIds
-                    IconButton(onClick = {
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(modifier = Modifier.size(44.dp).clearGlass(CircleShape, dark = true), onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         vm.toggleFavorite(song)
                     }) {
@@ -341,18 +343,19 @@ internal fun NowPlayingScreen(
                             Icon(
                                 if (fav) Icons.Filled.Star else Icons.Filled.StarBorder,
                                 contentDescription = if (fav) "Remove from Favorite Songs" else "Add to Favorite Songs",
-                                tint = white, modifier = Modifier.size(30.dp)
+                                tint = white, modifier = Modifier.size(25.dp)
                             )
                         }
                     }
                 }
                 // More: Up Next, equalizer, sleep timer and A–B loop.
+                Spacer(Modifier.width(8.dp))
                 Box {
                     var moreMenu by remember { mutableStateOf(false) }
                     val loopSet = ABLoop.mediaId == ui.mediaId?.toString() && ABLoop.startMs != null
-                    IconButton(onClick = { moreMenu = true }) {
+                    IconButton(modifier = Modifier.size(44.dp).clearGlass(CircleShape, dark = true), onClick = { moreMenu = true }) {
                         Box {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = white, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Filled.MoreHoriz, contentDescription = "More", tint = white, modifier = Modifier.size(25.dp))
                             if (EqSettings.enabled || SleepTimer.active || loopSet) {
                                 Box(Modifier.size(7.dp).align(Alignment.TopEnd).clip(CircleShape).background(AccentColor))
                             }
@@ -457,11 +460,13 @@ internal fun NowPlayingScreen(
     }
 
 
+    // The blurred cover (its colors) behind everything; the plain color until it's ready, or without one.
+    val wash = rememberWash(ui.mediaId, dark = true, forNowPlaying = true)
+    Box(Modifier.fillMaxSize().offset { IntOffset(0, dragY.value.roundToInt()) }.background(bg)) {
+    ColorWash(wash, Modifier.matchParentSize())
     Column(
         Modifier
             .fillMaxSize()
-            .offset { IntOffset(0, dragY.value.roundToInt()) }
-            .background(bg)
             // Swipe down to close (or to leave Up Next); swipe up to open Up Next.
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -639,11 +644,17 @@ internal fun NowPlayingScreen(
                 // How many times you've played it (the usual play rule).
                 if (playingSong != null) {
                     val n = vm.playCount(playingSong)
-                    Text(
-                        when (n) { 0 -> "First play"; 1 -> "Played once"; else -> "Played $n times" },
-                        color = dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Headphones, contentDescription = null, tint = dim, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            when (n) { 0 -> "1st play"; 1 -> "Played once"; else -> "Played $n times" },
+                            color = dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        )
+                    }
                 }
                 if (playingSong != null && vm.hasStreaming) {
                     val saved = if (streaming) savedFraction ?: 0f else null
@@ -771,6 +782,7 @@ internal fun NowPlayingScreen(
             )
         }
     }
+    }
 
     if (showEqualizer) EqualizerDialog { showEqualizer = false }
     if (showCast) CastDialog { showCast = false }
@@ -795,14 +807,17 @@ private fun LinkedGroupStrip(ui: PlayerUi, controller: MediaController?, vm: App
     } ?: return
     val (group, color) = found
     if (group.songIds.size < 2) return
+    // The playing song's box, deep enough for its white title whatever the group's color.
+    val lit = remember(color) { opaque(GlassColors.legible(color.rgb(), GlassColors.WHITE)) }
     Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxWidth().clearGlass(RoundedCornerShape(20.dp), dark = true).padding(6.dp)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (songId in group.songIds) {
             val playing = songId == id || songId == Dedup.canonical(id)
             val title = vm.songById(songId)?.title ?: "Missing song"
             Box(
-                Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp))
-                    .background(if (playing) color.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.09f))
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp))
+                    .background(if (playing) lit else Color.White.copy(alpha = 0.09f))
                     .clickable(enabled = !playing) {
                         val c = controller ?: return@clickable
                         // The group's songs sit next to the playing one in the queue.
@@ -815,13 +830,14 @@ private fun LinkedGroupStrip(ui: PlayerUi, controller: MediaController?, vm: App
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    title, color = if (playing) Color.White else Color.White.copy(alpha = 0.7f), fontSize = 12.sp,
+                    title, color = if (playing) Color.White else Color.White.copy(alpha = 0.85f), fontSize = 12.sp,
                     fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
-    GroupProgressBar(group, color, ui, positionMs, controller, vm)
+    Column(Modifier.padding(horizontal = 6.dp)) { GroupProgressBar(group, color, ui, positionMs, controller, vm) }
+    }
 }
 
 /**
@@ -1130,7 +1146,7 @@ private fun QueueToggle(on: Boolean, onClick: () -> Unit, modifier: Modifier = M
 @Composable
 private fun ToggleChip(on: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.size(48.dp).clearGlass(CircleShape, dark = true)
             .background(if (on) Color.White.copy(alpha = 0.18f) else Color.Transparent)
             .bouncyClickable(onClick = onClick),
         contentAlignment = Alignment.Center

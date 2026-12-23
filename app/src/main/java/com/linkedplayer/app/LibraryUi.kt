@@ -161,7 +161,7 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
     )
 
     Column(Modifier.fillMaxSize()) {
-        if (vm.savingTags) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (vm.savingTags) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = LocalBars.current.calculateTopPadding()))
         // Pages slide in from the right going deeper, and back out to the right going back.
         AnimatedContent(
             targetState = stack,
@@ -200,10 +200,7 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
                     route == "missing" -> MissingInfoPage(vm, controller, groupColors, nav)
                     route == "duplicates" -> DuplicatesPage(vm, controller, groupColors, nav)
                     route.startsWith("suggest/") -> SuggestPage(vm, nav, route.removePrefix("suggest/"))
-                    route == "linked" -> Column(Modifier.fillMaxSize()) {
-                        BackBar(nav)
-                        LinkedScreen(vm)
-                    }
+                    route == "linked" -> GlassPage(bar = { BackBar(nav) }, under = false) { LinkedScreen(vm) }
                     route.startsWith("smart/") -> SmartPage(vm, controller, groupColors, nav, route.removePrefix("smart/"))
                     route.startsWith("artist/") -> {
                         val artist = findArtist(vm, route.removePrefix("artist/"))
@@ -261,50 +258,65 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
     }
 }
 
-/** Top bar of a library sub-page: "‹ Previous page" on the left, optional actions on the right. */
+/** Top bar of a library sub-page: a round back button on the left, optional actions on the right. */
 @Composable
 internal fun BackBar(
     nav: LibraryNav,
     title: String? = null,
     showTitle: Boolean = false,
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) = GlassBar(nav.back, nav.backLabel, title, showTitle, actions)
+
+/**
+ * A page's floating top bar (inside a [GlassPage]): a round glass back button, the page's title
+ * once its big one has scrolled away ([showTitle]), and its [actions] together in a glass capsule.
+ */
+@Composable
+internal fun GlassBar(
+    back: () -> Unit,
+    backLabel: String,
+    title: String? = null,
+    showTitle: Boolean = false,
+    actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    Box(Modifier.fillMaxWidth()) {
-    Row(
-        Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TextButton(onClick = nav.back, modifier = Modifier.widthIn(max = 240.dp)) {
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                nav.backLabel, color = MaterialTheme.colorScheme.primary, fontSize = 16.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+    Box(Modifier.fillMaxWidth().height(TOP_BAR).padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = back, modifier = Modifier.glassCircle()) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Back to $backLabel",
+                    tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (actions != null) Row(
+                Modifier.height(44.dp).glass(CircleShape), verticalAlignment = Alignment.CenterVertically, content = actions
             )
         }
-        Spacer(Modifier.weight(1f))
-        actions()
+        AnimatedVisibility(
+            visible = showTitle && title != null,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
+            exit = fadeOut(tween(150)),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            Text(
+                title.orEmpty(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp)
+            )
+        }
     }
-    AnimatedVisibility(
-        visible = showTitle && title != null,
-        enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
-        exit = fadeOut(tween(150)),
-        modifier = Modifier.align(Alignment.Center)
-    ) {
-        Text(
-            title.orEmpty(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp)
-        )
-    }
-    if (showTitle) {
-        HorizontalDivider(
-            thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-    }
-    }
+}
+
+/** True once a list has moved at all: the page then fades out behind its floating top bar. */
+@Composable
+internal fun LazyListState.scrolled(): Boolean {
+    val state = this
+    return remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 8 } }.value
+}
+
+@Composable
+internal fun LazyGridState.scrolled(): Boolean {
+    val state = this
+    return remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 8 } }.value
 }
 
 /** True once a list has scrolled past its big title. */
@@ -341,12 +353,16 @@ private fun LibraryHome(vm: AppViewModel, nav: LibraryNav) {
         Triple("missing", "Missing Info", Icons.Filled.ErrorOutline),
         Triple("duplicates", "Duplicates", Icons.Filled.ContentCopy),
     )
-    LazyColumn(Modifier.fillMaxSize()) {
+    val bars = LocalBars.current
+    LazyColumn(
+        Modifier.fillMaxSize().padding(top = bars.calculateTopPadding()),
+        contentPadding = PaddingValues(bottom = bars.calculateBottomPadding())
+    ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { LargeTitle("Library") }
-                IconButton(onClick = { showCreate = true }, modifier = Modifier.padding(top = 8.dp, end = 8.dp)) {
-                    Icon(Icons.Filled.Add, contentDescription = "New playlist", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                IconButton(onClick = { showCreate = true }, modifier = Modifier.padding(top = 8.dp, end = 16.dp).size(44.dp).clearGlass(CircleShape)) {
+                    Icon(Icons.Filled.Add, contentDescription = "New playlist", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(26.dp))
                 }
             }
         }
@@ -369,20 +385,9 @@ private fun LibraryHome(vm: AppViewModel, nav: LibraryNav) {
                 }
             }
         }
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).height(38.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { nav.open("search") }.padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.Search, contentDescription = null, tint = Secondary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Artists, albums, songs, playlists", color = Secondary, fontSize = 16.sp)
-            }
-        }
-        items(entries) { (route, label, icon) ->
-            LibraryRow(label, icon) { nav.open(route) }
+        // Search has its own button beside the tabs.
+        itemsIndexed(entries) { i, (route, label, icon) ->
+            LibraryRow(label, icon, first = i == 0, last = i == entries.lastIndex) { nav.open(route) }
         }
         val recent = vm.albums.sortedByDescending { a -> a.songs.maxOfOrNull { it.dateAdded } ?: 0L }.take(12)
         if (recent.isNotEmpty()) {
@@ -398,7 +403,7 @@ private fun LibraryHome(vm: AppViewModel, nav: LibraryNav) {
                 ) {
                     items(recent, key = { it.id }) { album ->
                         Column(Modifier.width(150.dp).bouncyClickable { nav.open("album/${album.id}") }) {
-                            Artwork(album.songs.firstOrNull()?.id, 150.dp, corner = 8.dp)
+                            Artwork(album.songs.firstOrNull()?.id, 150.dp, corner = 14.dp)
                             Spacer(Modifier.height(6.dp))
                             Text(album.title, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(album.artist, fontSize = 13.sp, color = Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -412,10 +417,16 @@ private fun LibraryHome(vm: AppViewModel, nav: LibraryNav) {
     }
 }
 
+/** One row of a menu card; [first] and [last] round the card's corners. */
 @Composable
-internal fun LibraryRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+internal fun LibraryRow(label: String, icon: ImageVector, first: Boolean = false, last: Boolean = false, onClick: () -> Unit) {
+    val top = if (first) 22.dp else 0.dp
+    val bottom = if (last) 22.dp else 0.dp
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).height(52.dp).padding(start = 20.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick).height(52.dp).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
@@ -426,7 +437,7 @@ internal fun LibraryRow(label: String, icon: ImageVector, onClick: () -> Unit) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Secondary)
                 Spacer(Modifier.width(12.dp))
             }
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            if (!last) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }

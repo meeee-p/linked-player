@@ -90,4 +90,29 @@ object ArtColors {
         hsl[2] = hsl[2].coerceIn(0.12f, 0.26f)
         return ColorUtils.HSLToColor(hsl)
     }
+
+    /**
+     * A song's cover blurred down to its colors (48 × 48, to be stretched), toned so text is readable
+     * on it: dark enough for white text in the dark theme and on Now Playing (darker still, for its
+     * dimmed text), light enough for black text in the light theme. Null if there's no cover.
+     * Slow: call off the main thread.
+     */
+    fun wash(context: Context, songId: Long, dark: Boolean, forNowPlaying: Boolean): android.graphics.Bitmap? {
+        val cover = ArtLoader.load(context, songId, 200) ?: return null
+        val side = 48
+        val small = android.graphics.Bitmap.createScaledBitmap(cover, side, side, true)
+            .let { if (it.config == android.graphics.Bitmap.Config.ARGB_8888) it else it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }
+        val pixels = IntArray(side * side)
+        small.getPixels(pixels, 0, side, 0, 0, side, side)
+        val out = GlassColors.wash(pixels, side, side, radius = 7)
+        for (i in out.indices) {
+            val c = when {
+                forNowPlaying -> GlassColors.atMost(out[i], 0.05)
+                dark -> GlassColors.atMost(out[i], 0.09)
+                else -> GlassColors.atLeast(out[i], 0.5)
+            }
+            out[i] = 0xFF000000.toInt() or c
+        }
+        return android.graphics.Bitmap.createBitmap(out, side, side, android.graphics.Bitmap.Config.ARGB_8888)
+    }
 }

@@ -286,9 +286,8 @@ internal fun MissingInfoPage(vm: AppViewModel, controller: MediaController?, gro
     val shown = remember(gaps, field) { if (field == null) gaps else gaps.filter { field in it.second } }
     val shownSongs = remember(shown) { shown.map { it.first } }
 
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Missing Info", listState.pastTitle())
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    GlassPage(scrolled = listState.scrolled(), bar = { BackBar(nav, "Missing Info", listState.pastTitle()) }) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = LocalBars.current) {
             item {
                 Column {
                     LargeTitle("Missing Info")

@@ -779,7 +779,7 @@ fn np_details(ui: &Ui, s: &SongRef) {
     ui.set_np_from(ss(&from.unwrap_or_default()));
     let n = app::with(|a| a.play_count(s));
     ui.set_np_plays(ss(&match n {
-        0 => "First play".to_string(),
+        0 => "1st play".to_string(),
         1 => "Played once".to_string(),
         n => format!("Played {n} times"),
     }));

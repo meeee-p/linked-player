@@ -52,9 +52,11 @@ Each moves to TO_TEST.md as it's released.
 - [ ] **Watch:** send Last.fm "now playing" while the watch plays on its own.
 - [ ] **Server setup guide:** add the curl/createAdmin way of making the first user, and a
       "surviving power cuts" section (start on boot, disk checks).
-- [ ] **Linked Player in Liquid Glass?** New apps now default to Cupertino with Liquid Glass (the
-      design skill); Linked Player is Cupertino without glass. Moving it over is a big change, so it
-      would start with a mockup.
+- [ ] **Liquid Glass on Windows:** the Android app has it since 3.0.1 (mockup:
+      https://claude.ai/artifact/Gp6bXLMAq4NXWxbMbJmt1n). Next: see-through tinted panels on Windows
+      (its drawing library can't blur behind a panel), as in the mockup.
+- [ ] **Liquid Glass touches on the iPhone:** its tab bar and mini player are already the system's glass;
+      the album page's cover colors and round glass buttons are still to do.
 
 ## Suggestions from Claude (not asked for yet)
 - [ ] **Shorter Windows builds:** run the Windows app's tests on a separate Linux machine at

@@ -46,6 +46,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -96,15 +99,19 @@ internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
     val showIndex = shown.size > 20
     val sections = remember(shown) { letterSections(shown) { indexLetter(it.name).toString() } }
     val artistLetters = remember(sections) { headerPositions(sections) }
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Artists", listState.pastTitle()) {
-            SortFilterButton<String>(
-                sorts = emptyList(), sortLabel = { it }, currentSort = null, onSort = {},
-                favoritesOnly = favoritesOnly, onFavoritesOnly = { favoritesOnly = it },
-            )
+    GlassPage(
+        under = false, // the letter headers stick to the top
+        bar = {
+            BackBar(nav, "Artists", listState.pastTitle()) {
+                SortFilterButton<String>(
+                    sorts = emptyList(), sortLabel = { it }, currentSort = null, onSort = {},
+                    favoritesOnly = favoritesOnly, onFavoritesOnly = { favoritesOnly = it },
+                )
+            }
         }
+    ) {
         Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().padding(end = if (showIndex) 16.dp else 0.dp), state = listState) {
+        LazyColumn(Modifier.fillMaxSize().padding(end = if (showIndex) 16.dp else 0.dp), state = listState, contentPadding = LocalBars.current) {
             item {
                 Column {
                     LargeTitle("Artists")
@@ -152,7 +159,7 @@ internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
             }
         }
         if (showIndex) {
-            AlphabetIndex(artistLetters, Modifier.matchParentSize()) { i ->
+            AlphabetIndex(artistLetters, Modifier.matchParentSize().padding(LocalBars.current)) { i ->
                 scope.launch { listState.scrollToItem(i + 1) } // +1: the header
             }
         }
@@ -163,11 +170,15 @@ internal fun ArtistsPage(vm: AppViewModel, nav: LibraryNav) {
 @Composable
 internal fun ArtistPage(controller: MediaController?, vm: AppViewModel, artist: Artist, nav: LibraryNav) {
     val gridState = rememberLazyGridState()
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, artist.name, gridState.pastTitle()) {
-            FavoriteToggle(vm.isFavorite(artist), artist.name) { vm.toggleFavorite(artist) }
-            SongMenu(listQueueActions(vm, controller, artist.songs, nav))
+    GlassPage(
+        scrolled = gridState.scrolled(),
+        bar = {
+            BackBar(nav, artist.name, gridState.pastTitle()) {
+                FavoriteToggle(vm.isFavorite(artist), artist.name) { vm.toggleFavorite(artist) }
+                SongMenu(listQueueActions(vm, controller, artist.songs, nav))
+            }
         }
+    ) {
         AlbumGrid(
             vm = vm,
             state = gridState,
@@ -220,15 +231,17 @@ internal fun AlbumsPage(vm: AppViewModel, nav: LibraryNav) {
         }
     }
     val albumLetters = remember(sections) { headerPositions(sections) }
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Albums", gridState.pastTitle()) {
+    GlassPage(
+        scrolled = gridState.scrolled(),
+        bar = { BackBar(nav, "Albums", gridState.pastTitle()) {
             SortFilterButton(
                 sorts = AlbumSort.entries, sortLabel = { it.label }, currentSort = vm.albumSort, onSort = { vm.changeAlbumSort(it) },
                 favoritesOnly = favoritesOnly, onFavoritesOnly = { favoritesOnly = it },
                 artistName = artistName, onPickArtist = { pickArtist = true }, onClearArtist = { artistName = null },
                 source = if (vm.hasStreaming) source else null, onSource = { source = it },
             )
-        }
+        } }
+    ) {
         Box(Modifier.fillMaxSize()) {
                 AlbumGrid(
             modifier = Modifier.padding(end = if (showIndex) 12.dp else 0.dp),
@@ -252,7 +265,7 @@ internal fun AlbumsPage(vm: AppViewModel, nav: LibraryNav) {
             }
         )
         if (showIndex) {
-            AlphabetIndex(albumLetters, Modifier.matchParentSize()) { i ->
+            AlphabetIndex(albumLetters, Modifier.matchParentSize().padding(LocalBars.current)) { i ->
                 scope.launch { gridState.scrollToItem(i + 1) } // +1: the header
             }
         }
@@ -278,7 +291,7 @@ private fun AlbumGrid(
         columns = GridCells.Fixed(2),
         state = state,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = LocalBars.current.calculateTopPadding(), bottom = LocalBars.current.calculateBottomPadding() + 24.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
@@ -301,7 +314,7 @@ private fun AlbumGrid(
 private fun AlbumCell(vm: AppViewModel, album: Album, subtitle: (Album) -> String, onOpen: (Album) -> Unit, modifier: Modifier = Modifier) {
             Column(modifier.fillMaxWidth().bouncyClickable { onOpen(album) }) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    Artwork(album.songs.firstOrNull()?.id, maxWidth, corner = 8.dp)
+                    Artwork(album.songs.firstOrNull()?.id, maxWidth, corner = 14.dp)
                     if (vm.isFavorite(album)) {
                         Box(
                             Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape)
@@ -352,20 +365,19 @@ private fun downloadedAlbums(vm: AppViewModel): List<Album> =
 internal fun DownloadedPage(vm: AppViewModel, nav: LibraryNav) {
     val gridState = rememberLazyGridState()
     val recent = remember(vm.albums, vm.downloadStates) { downloadedAlbums(vm).take(24) }
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Downloaded", showTitle = true)
+    GlassPage(scrolled = gridState.scrolled(), bar = { BackBar(nav, "Downloaded", showTitle = true) }) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(top = LocalBars.current.calculateTopPadding(), bottom = LocalBars.current.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    LibraryRow("Artists", Icons.Filled.Mic) { nav.open("downloaded/artists") }
+                    LibraryRow("Artists", Icons.Filled.Mic, first = true) { nav.open("downloaded/artists") }
                     LibraryRow("Albums", Icons.Filled.Album) { nav.open("downloaded/albums") }
-                    LibraryRow("Songs", Icons.Filled.MusicNote) { nav.open("downloaded/songs") }
+                    LibraryRow("Songs", Icons.Filled.MusicNote, last = true) { nav.open("downloaded/songs") }
                 }
             }
             if (recent.isEmpty()) {
@@ -401,8 +413,7 @@ internal fun DownloadedAlbumsPage(vm: AppViewModel, nav: LibraryNav) {
     val shown = remember(vm.albums, vm.albumSort, vm.downloadStates) {
         Sorting.sortAlbums(vm.albums, vm.albumSort).filter { a -> a.songs.any { vm.isDownloaded(it) } }
     }
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Downloaded Albums", gridState.pastTitle())
+    GlassPage(scrolled = gridState.scrolled(), bar = { BackBar(nav, "Downloaded Albums", gridState.pastTitle()) }) {
         AlbumGrid(
             vm = vm, state = gridState, albums = shown,
             subtitle = { a ->
@@ -426,9 +437,8 @@ internal fun DownloadedArtistsPage(vm: AppViewModel, nav: LibraryNav) {
     val shown = remember(vm.artists, vm.downloadStates) {
         vm.artists.mapNotNull { a -> a.songs.count { vm.isDownloaded(it) }.takeIf { it > 0 }?.let { a to it } }
     }
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Downloaded Artists", listState.pastTitle())
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    GlassPage(scrolled = listState.scrolled(), bar = { BackBar(nav, "Downloaded Artists", listState.pastTitle()) }) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = LocalBars.current) {
             item { LargeTitle("Downloaded Artists") }
             if (shown.isEmpty()) item { Text("No downloaded artists yet.", color = Secondary, modifier = Modifier.padding(20.dp)) }
             items(shown, key = { Sorting.nameKey(it.first.name) }) { (artist, count) ->
@@ -465,38 +475,61 @@ internal fun AlbumPage(
 ) {
     val ids = remember(album) { album.songs.map { it.id } }
     val listState = rememberLazyListState()
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, album.title, listState.firstVisibleItemIndex > 0) {
-            IconButton(onClick = { nav.addToPlaylist(album.songs, null) }) {
-                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add album to a playlist", tint = MaterialTheme.colorScheme.primary)
-            }
-            FavoriteToggle(vm.isFavorite(album), album.title) { vm.toggleFavorite(album) }
-            SongMenu(
-                listQueueActions(vm, controller, album.songs, nav) +
-                    if (album.songs.any { RemoteLibrary.isRemote(it.id) }) emptyList() else listOf(
-                        "Edit album info" to { nav.editAlbum(album) },
-                        "Suggest missing info" to { nav.open("suggest/album:${album.id}") },
-                        "Add or change artwork" to { nav.editArtwork(album) },
-                    )
+    // The cover's colors fill the top of the page and scroll away with it.
+    val wash = rememberWash(album.songs.firstOrNull()?.id, isDark)
+    val page = MaterialTheme.colorScheme.background
+    GlassPage(
+        scrolled = listState.scrolled(),
+        behind = {
+            ColorWash(
+                wash,
+                Modifier.fillMaxWidth().height(480.dp)
+                    .graphicsLayer {
+                        val gone = listState.firstVisibleItemIndex > 0
+                        translationY = if (gone) 0f else -listState.firstVisibleItemScrollOffset.toFloat()
+                        alpha = if (gone) 0f else 1f
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.55f to page.copy(alpha = 0.15f), 1f to page))
+                    }
             )
+        },
+        bar = {
+            BackBar(nav, album.title, listState.firstVisibleItemIndex > 0) {
+                IconButton(onClick = { nav.addToPlaylist(album.songs, null) }) {
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add album to a playlist", tint = MaterialTheme.colorScheme.onBackground)
+                }
+                FavoriteToggle(vm.isFavorite(album), album.title) { vm.toggleFavorite(album) }
+                SongMenu(
+                    listQueueActions(vm, controller, album.songs, nav) +
+                        if (album.songs.any { RemoteLibrary.isRemote(it.id) }) emptyList() else listOf(
+                            "Edit album info" to { nav.editAlbum(album) },
+                            "Suggest missing info" to { nav.open("suggest/album:${album.id}") },
+                            "Add or change artwork" to { nav.editArtwork(album) },
+                        )
+                )
+            }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    ) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = LocalBars.current) {
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.shadow(16.dp, RoundedCornerShape(10.dp))) {
-                        Artwork(album.songs.firstOrNull()?.id, 240.dp, corner = 10.dp)
+                    Box(Modifier.shadow(16.dp, RoundedCornerShape(16.dp))) {
+                        Artwork(album.songs.firstOrNull()?.id, 240.dp, corner = 16.dp)
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(
                         album.title, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp)
                     )
+                    // On the cover's colors, so not in the accent (a red artist on a red cover).
                     Text(
-                        album.artist, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary,
+                        album.artist, fontSize = 20.sp, color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 24.dp).clickable { nav.open("artist/${album.artist}") }
                     )
-                    album.year.takeIf { it > 0 }?.let { Text(it.toString(), fontSize = 14.sp, color = Secondary) }
+                    album.year.takeIf { it > 0 }?.let { Text(it.toString(), fontSize = 14.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)) }
                     PlayShuffleRow(vm, controller, album.songs, Modifier.padding(16.dp), showDownload = true)
                 }
             }

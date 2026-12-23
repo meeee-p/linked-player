@@ -89,19 +89,13 @@ internal fun ServerScreen(vm: AppViewModel, reselect: Int = 0) {
     ) { current ->
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             if (current == null) {
-                Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                Column(Modifier.fillMaxSize().padding(top = LocalBars.current.calculateTopPadding()).verticalScroll(scroll)) {
                     LargeTitle("Server")
                     ServerSection(vm) { page = it }
-                    Spacer(Modifier.height(32.dp))
+                    BarsSpacer()
                 }
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { page = null }) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Server", color = MaterialTheme.colorScheme.primary, fontSize = 16.sp)
-                        }
-                    }
+                GlassPage(bar = { GlassBar({ page = null }, "Server") }, under = false) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         LargeTitle(current.title)
                         when (current) {
@@ -112,7 +106,7 @@ internal fun ServerScreen(vm: AppViewModel, reselect: Int = 0) {
                             ServerPage.Copies -> ServerCopiesPage(vm)
                             ServerPage.Status -> ServerStatusSection(vm)
                         }
-                        Spacer(Modifier.height(32.dp))
+                        BarsSpacer()
                     }
                 }
             }
@@ -213,7 +207,7 @@ internal fun SettingsScreen(vm: AppViewModel, reselect: Int = 0) {
     ) { current ->
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             if (current == null) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxSize().padding(top = LocalBars.current.calculateTopPadding()).verticalScroll(rememberScrollState())) {
                     LargeTitle("Settings")
                     SettingsCard {
                         CategoryRow("Appearance", "Theme and accent color", Icons.Filled.Palette, false) { page = SettingsPage.Appearance }
@@ -232,15 +226,10 @@ internal fun SettingsScreen(vm: AppViewModel, reselect: Int = 0) {
                         CategoryRow("Backup", "Links, playlists and favorites", Icons.Filled.SettingsBackupRestore, true) { page = SettingsPage.Backup }
                         CategoryRow("About", "Version ${BuildConfig.VERSION_NAME}", Icons.Filled.Info, true) { page = SettingsPage.About }
                     }
+                    BarsSpacer()
                 }
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { page = null }) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Settings", color = MaterialTheme.colorScheme.primary, fontSize = 16.sp)
-                        }
-                    }
+                GlassPage(bar = { GlassBar({ page = null }, "Settings") }, under = false) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         LargeTitle(current.title)
                         when (current) {
@@ -252,13 +241,17 @@ internal fun SettingsScreen(vm: AppViewModel, reselect: Int = 0) {
                             SettingsPage.Backup -> BackupPage(vm)
                             SettingsPage.About -> AboutPage()
                         }
-                        Spacer(Modifier.height(32.dp))
+                        BarsSpacer()
                     }
                 }
             }
         }
     }
 }
+
+/** The end of a scrolling page: room to scroll it clear of the floating bars. */
+@Composable
+private fun BarsSpacer() = Spacer(Modifier.height(LocalBars.current.calculateBottomPadding() + 32.dp))
 
 @Composable
 private fun CategoryRow(title: String, subtitle: String, icon: ImageVector, divider: Boolean, onClick: () -> Unit) {
@@ -1117,7 +1110,7 @@ private fun SectionHeader(text: String) {
 internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Column(content = content)

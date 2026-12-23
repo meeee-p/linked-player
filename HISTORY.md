@@ -4,6 +4,26 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Liquid Glass on Android (3.0.1, Dec 2026)
+
+- The owner picked "tab bar A" from the mockup (four tabs in a capsule, Search as its own round
+  button; Library's search box went away because the button does the same) and asked for clearer
+  glass than it showed. Only bars and round buttons are glass; lists stay solid.
+- **Blur:** Haze 2.3.0. The app's content is one blur source for the bottom bars; each `GlassPage` has
+  its own for its top bar (glass can't blur a source it's inside). Blur needs Android 12, and follows
+  the phone's own switch (`isCrossWindowBlurEnabled`: Battery Saver, accessibility); without it the
+  glass is 94% solid.
+- **Readable at 4.5:1:** clear glass over a white cover can't carry white text by itself, so the page
+  also fades out behind the bars (`BottomFade`, and at the top once scrolled), and text colors are
+  moved until they pass over the worst case (`GlassColors.legible`, tested for both themes and all 8
+  accents). The accent as text is adjusted the same way everywhere (`primary`), and solid buttons use
+  a deeper accent (`AccentFill`) for their white text.
+- **Songs and Artists** start below their top bar instead of scrolling behind it: their letter
+  headers stick to the top of the list and would sit under the glass.
+- **Cover colors** (album page, Now Playing): the cover shrunk to 48 × 48, box-blurred and toned
+  (`ArtColors.wash`), then stretched. That works on every Android version and costs nothing per frame.
+- The play count pill got a headphones icon and "1st play" on all three apps.
+
 ## Volume leveling from the server (Android 2.23 / iPhone 2.21 / Windows 2.5.2, Dec 2026)
 
 - Navidrome reports the ReplayGain tags it read with each song (OpenSubsonic `replayGain`:

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -170,8 +171,9 @@ internal fun SuggestPage(vm: AppViewModel, nav: LibraryNav, scope: String) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Suggest Info", listState.firstVisibleItemIndex > 0)
+    // The Save button stays above the bars, so this page doesn't scroll behind them.
+    GlassPage(bar = { BackBar(nav, "Suggest Info", listState.firstVisibleItemIndex > 0) }, under = false) {
+    Column(Modifier.fillMaxSize().padding(LocalBars.current)) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             item {
                 Column {
@@ -290,17 +292,19 @@ internal fun SuggestPage(vm: AppViewModel, nav: LibraryNav, scope: String) {
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
-        Surface(tonalElevation = 3.dp) {
+        Surface(color = MaterialTheme.colorScheme.background) {
             Button(
                 onClick = { save() },
                 enabled = selectedCount > 0 && !vm.savingTags,
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(50.dp),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(50.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentFill),
             ) {
                 Icon(Icons.Filled.AutoFixHigh, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(if (selectedCount == 1) "Save 1 change" else "Save $selectedCount changes", fontWeight = FontWeight.SemiBold)
             }
         }
+    }
     }
 }

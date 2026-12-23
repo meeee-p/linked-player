@@ -20,6 +20,11 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -200,9 +205,13 @@ fun AppTheme(themeMode: ThemeMode = ThemeMode.System, content: @Composable () ->
             isAppearanceLightNavigationBars = !dark
         }
     }
+    // The accent as text and icons: moved a little lighter (dark theme) or darker (light theme) when
+    // it's too faint to read on the cards, like Apple's own "increased contrast" colors.
+    val accent = AccentColor
+    val primary = remember(accent, dark) { opaque(GlassColors.legible(accent.rgb(), if (dark) 0x1C1C1E else 0xF2F2F7)) }
     val scheme = if (dark) {
         darkColorScheme(
-            primary = AccentColor, onPrimary = Color.White,
+            primary = primary, onPrimary = Color.White,
             background = Color.Black, onBackground = Color.White,
             surface = Color.Black, onSurface = Color.White,
             surfaceVariant = Color(0xFF1C1C1E), onSurfaceVariant = Color(0xFF8E8E93),
@@ -213,7 +222,7 @@ fun AppTheme(themeMode: ThemeMode = ThemeMode.System, content: @Composable () ->
         )
     } else {
         lightColorScheme(
-            primary = AccentColor, onPrimary = Color.White,
+            primary = primary, onPrimary = Color.White,
             background = Color.White, onBackground = Color.Black,
             surface = Color.White, onSurface = Color.Black,
             surfaceVariant = Color(0xFFF2F2F7), onSurfaceVariant = Color(0xFF8E8E93),
@@ -223,7 +232,9 @@ fun AppTheme(themeMode: ThemeMode = ThemeMode.System, content: @Composable () ->
             outlineVariant = Color(0xFFE5E5EA),
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    CompositionLocalProvider(LocalBlurOn provides rememberBlurOn()) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }
 
 internal val Secondary @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
@@ -237,20 +248,21 @@ internal fun LargeTitle(text: String, horizontal: Dp = 20.dp) {
     )
 }
 
-/** Gray rounded button with red text, like the Play / Shuffle pair at the top of a list. */
+/** The Play / Shuffle pair at the top of a list: the main one ([solid]) in the accent color, the others clear glass. */
 @Composable
-internal fun PillButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PillButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, solid: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Button(
         onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() },
         enabled = enabled,
         interactionSource = interaction,
-        modifier = modifier.height(48.dp).pressScale(interaction),
-        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.height(48.dp).pressScale(interaction).then(if (solid) Modifier else Modifier.clearGlass(CircleShape)),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.primary,
+            containerColor = if (solid) AccentFill else Color.Transparent,
+            contentColor = if (solid) Color.White else MaterialTheme.colorScheme.onBackground,
+            disabledContainerColor = if (solid) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
         ),
         elevation = null
     ) {
@@ -403,6 +415,7 @@ fun App(vm: AppViewModel, controller: MediaController?) {
     }
 
     val queueSwipe = remember(vm, controller) { QueueSwipe(vm, controller) }
+    val glass = rememberHazeState()
     CompositionLocalProvider(LocalQueueSwipe provides queueSwipe, LocalNowPlaying provides player, LocalFavorites provides vm.favoriteIds, LocalFlagMissing provides vm.flagMissingInfo) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
@@ -418,50 +431,29 @@ fun App(vm: AppViewModel, controller: MediaController?) {
             }
         },
         bottomBar = {
-            Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
-                // The watch playing its own music: shown above the phone's mini player.
-                WatchBar { showWatchSheet = true }
-                MiniPlayer(player, controller) { showNowPlaying = true }
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t,
-                            // Tapping the tab you're on goes back to its main page.
-                            onClick = {
-                                when {
-                                    t == Tab.Search -> { vm.openInLibrary("search"); tab = Tab.Library }
-                                    tab == t -> reselect[t] = (reselect[t] ?: 0) + 1
-                                    else -> tab = t
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    when (t) {
-                                        Tab.Library -> Icons.Filled.LibraryMusic
-                                        Tab.Stats -> Icons.Filled.BarChart
-                                        Tab.Server -> Icons.Filled.Dns
-                                        Tab.Settings -> Icons.Filled.Settings
-                                        Tab.Search -> Icons.Filled.Search
-                                    },
-                                    contentDescription = null
-                                )
-                            },
-                            label = { Text(t.label, fontSize = 11.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = Color.Transparent,
-                                unselectedIconColor = Secondary,
-                                unselectedTextColor = Secondary,
-                            )
-                        )
-                    }
+            // Floating glass: the watch's bar, the mini player and the tabs, over the page behind.
+            CompositionLocalProvider(LocalGlass provides glass) {
+                Column(
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = BAR_GAP, bottom = BAR_GAP),
+                    verticalArrangement = Arrangement.spacedBy(BAR_GAP)
+                ) {
+                    // The watch playing its own music: shown above the phone's mini player.
+                    WatchBar { showWatchSheet = true }
+                    MiniPlayer(player, controller) { showNowPlaying = true }
+                    TabBar(
+                        tab,
+                        // Tapping the tab you're on goes back to its main page.
+                        onTab = { t -> if (tab == t) reselect[t] = (reselect[t] ?: 0) + 1 else tab = t },
+                        onSearch = { vm.openInLibrary("search"); tab = Tab.Library },
+                    )
                 }
             }
         }
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        // The page fills the screen and scrolls behind the bars; LocalBars says how much they cover.
+        Box(Modifier.fillMaxSize().hazeSource(glass)) {
+        val covered = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + BAR_FADE - BAR_GAP)
+        CompositionLocalProvider(LocalBars provides covered) {
             if (!granted && tab == Tab.Library) {
                 CenterMessage(
                     "Linked Player needs access to the music on your phone.",
@@ -492,6 +484,11 @@ fun App(vm: AppViewModel, controller: MediaController?) {
                 }
             }
         }
+        BottomFade(
+            barsHeight = padding.calculateBottomPadding(),
+            tabsHeight = TAB_BAR + BAR_GAP * 2 + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        )
+        }
     }
     if (showWatchSheet) WatchRemoteSheet(vm) { showWatchSheet = false }
     AnimatedVisibility(
@@ -509,6 +506,59 @@ fun App(vm: AppViewModel, controller: MediaController?) {
         ) { showNowPlaying = false }
     }
     }
+    }
+}
+
+/** The tabs in a floating glass capsule, with a highlight that slides to the chosen one, and Search beside it. */
+@Composable
+private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val tabs = Tab.entries - Tab.Search
+    val look = glassLook
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).height(TAB_BAR).glass(CircleShape).padding(6.dp)) {
+            val each = maxWidth / tabs.size
+            val at by androidx.compose.animation.core.animateDpAsState(
+                each * tabs.indexOf(current).coerceAtLeast(0),
+                androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 500f), label = "tabHighlight"
+            )
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.roundToPx(), 0) }.width(each).fillMaxHeight().clip(CircleShape).background(opaque(look.pill).copy(alpha = look.pillAlpha)))
+            Row(Modifier.fillMaxSize().selectableGroup()) {
+                tabs.forEach { t ->
+                    val chosen = t == current
+                    val color by androidx.compose.animation.animateColorAsState(if (chosen) GlassAccent else opaque(look.secondary), tween(180), label = "tabColor")
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(selected = chosen, role = Role.Tab) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTab(t)
+                        },
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            when (t) {
+                                Tab.Library -> Icons.Filled.LibraryMusic
+                                Tab.Stats -> Icons.Filled.BarChart
+                                Tab.Server -> Icons.Filled.Dns
+                                Tab.Settings -> Icons.Filled.Settings
+                                Tab.Search -> Icons.Filled.Search
+                            },
+                            contentDescription = null, tint = color, modifier = Modifier.size(24.dp)
+                        )
+                        Text(t.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier.size(TAB_BAR).glass(CircleShape).clickable(role = Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSearch()
+            },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(27.dp))
+        }
     }
 }
 
@@ -728,7 +778,7 @@ internal fun LinkedScreen(vm: AppViewModel) {
         prefs.edit().putStringSet("linkedCollapsed", collapsed).apply()
     }
 
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = LocalBars.current) {
         item {
             Column {
                 var confirmUnlinkAll by remember { mutableStateOf(false) }

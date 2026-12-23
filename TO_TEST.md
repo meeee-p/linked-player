@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.0 · iPhone 3.0.0 · Windows (Rust) 3.0.0** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.1 · iPhone 3.0.1 · Windows (Rust) 3.0.1** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.1
+- [ ] Now Playing: the play count pill has a headphones icon, and a song you haven't played yet says "1st play" (was "First play").
 
 ### 3.0.0
 - [ ] About shows Version 3.0.0. Installing it over 2.5.2 replaces the old one (no second copy in Start or in Apps), and your library and settings are all still there.
@@ -179,6 +182,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.1
+- [ ] Now Playing: the play count pill has a headphones icon, and a song you haven't played yet says "1st play" (was "First play").
+
 ### 3.0.0
 - [ ] **The app opens and stays open** (2.21, in build 107, closed straight away: a loop at start-up added with volume leveling).
 - [ ] Settings shows Version 3.0.0, and SideStore installs it over 2.21 as an update (your library and settings are still there).
@@ -298,6 +304,20 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.1 (Liquid Glass)
+- [ ] The tabs float in a glass capsule with Search as its own round button beside them, and the mini player is a glass capsule above. Lists scroll behind them, blurred, and the last row of every page can be scrolled clear of them.
+- [ ] The highlight slides to the tab you tap. Tapping the tab you're on still goes back to its main page; Search opens with the keyboard up. The search box at the top of Library is gone.
+- [ ] Text on the glass is easy to read with bright covers behind it, in Light and in Dark.
+- [ ] Pages have a round back button and one glass capsule for their buttons (add, favorite, ⋯). Scroll down and the page fades behind them and its title appears. The phone's own back gesture still works.
+- [ ] Library's entries are in one rounded card, and covers have rounder corners.
+- [ ] An album page has its cover's colors across the top; they scroll away with the cover. Play is a solid capsule, Shuffle a glass one.
+- [ ] Now Playing has the cover's colors behind it, round glass buttons for favorite, ⋯ and Up Next, and the linked songs in a glass card. Swiping it down still works.
+- [ ] Scrolling stays smooth. If it stutters, About → Copy debug log: it now says how many frames were slow.
+- [ ] Battery Saver on (or blur turned off in the phone's settings): the glass becomes nearly solid, and still looks right.
+- [ ] A long playlist: dragging a song to the top or bottom edge still scrolls the list. The A–Z bar on Songs, Artists and Albums isn't covered by the tabs.
+- [ ] Pages at the end of their list: Suggest Info's Save button is above the mini player, not behind it.
+- [ ] Now Playing: the play count pill has a headphones icon, and a song you haven't played yet says "1st play" (was "First play").
 
 ### 3.0.0
 - [ ] Settings → About shows Version 3.0.0, and it installs over 2.23 as an update (your library and settings are still there).

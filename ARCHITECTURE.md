@@ -99,7 +99,9 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
 | `LinkedShuffle.kt` | Shuffle that keeps link groups together; smart mode spreads artists out |
 | `QueueShuffle.kt` | Up Next shuffle toggle (reshuffle rest of queue / restore queued order); `QueueOrder` = the pure ordering logic (tested) |
 | `Ui.kt` | Theme, `App` scaffold + tabs, mini player host, `SongRow`, artwork cache, group colors, Linked screen, Last.fm section, crash dialog, `openInBrowser` |
-| `LibraryUi.kt` | Library tab: `LibraryNav`, route stack (`LibraryScreen`), `BackBar`, Library home |
+| `Glass.kt`, `GlassColors.kt` | Liquid Glass (Haze 2.3): `Modifier.glass` (blurs `LocalGlass`, nearly solid when `LocalBlurOn` is false), `clearGlass` (tint only), `GlassPage` (floating top bar), `BottomFade`, `LocalBars` (what the bars cover), `ColorWash`; the tints, fades and readable text colors as plain math (`GlassColorsTest`) |
+| `FrameLog.kt` | Notes slow frames in the debug log each time the app is closed |
+| `LibraryUi.kt` | Library tab: `LibraryNav`, route stack (`LibraryScreen`), `BackBar` / `GlassBar`, Library home |
 | `LibraryCommon.kt` | What the pages share: `songActions` / `listQueueActions` / `selectionActions` menus, `SongMenu`, Play/Shuffle/Download buttons, `SearchField`, sort & filter (`SortFilterButton`), `SelectionBar`, playlist pickers |
 | `SongsUi.kt`, `AlbumsUi.kt`, `PlaylistsUi.kt`, `BrowseUi.kt`, `TagEditUi.kt` | Songs page; Artists/Albums/artist/album/Downloaded pages; Playlists and a playlist; song lists (Favorites, smart, genre), Search, Genres; tag editors, `rememberTagSaver`, Missing Info |
 | `NowPlaying.kt` | `PlayerUi` state, mini player, Now Playing (flat sliders, badges, ⋮ menu, swipe gestures), Up Next with History |

@@ -88,13 +88,17 @@ import androidx.media3.session.MediaController
 internal fun PlaylistsPage(vm: AppViewModel, nav: LibraryNav) {
     var showCreate by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    Column(Modifier.fillMaxSize()) {
-        BackBar(nav, "Playlists", listState.pastTitle()) {
-            IconButton(onClick = { showCreate = true }) {
-                Icon(Icons.Filled.Add, contentDescription = "New playlist", tint = MaterialTheme.colorScheme.primary)
+    GlassPage(
+        scrolled = listState.scrolled(),
+        bar = {
+            BackBar(nav, "Playlists", listState.pastTitle()) {
+                IconButton(onClick = { showCreate = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "New playlist", tint = MaterialTheme.colorScheme.onBackground)
+                }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    ) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = LocalBars.current) {
             item { LargeTitle("Playlists") }
             // Favorite Songs: a playlist the star on any song adds to.
             item {
@@ -116,12 +120,12 @@ internal fun PlaylistsPage(vm: AppViewModel, nav: LibraryNav) {
                 Column {
                     Text(
                         "Smart playlists", fontSize = 13.sp, color = Secondary,
-                        modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 2.dp)
+                        modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 6.dp)
                     )
-                    LibraryRow("Most Played", Icons.Filled.Whatshot) { nav.open("smart/most") }
+                    LibraryRow("Most Played", Icons.Filled.Whatshot, first = true) { nav.open("smart/most") }
                     LibraryRow("Recently Played", Icons.Filled.History) { nav.open("smart/recent") }
                     LibraryRow("Never Played", Icons.Filled.NewReleases) { nav.open("smart/never") }
-                    LibraryRow("Recently Added", Icons.Filled.Schedule) { nav.open("smart/added") }
+                    LibraryRow("Recently Added", Icons.Filled.Schedule, last = true) { nav.open("smart/added") }
                     Text(
                         "Your playlists", fontSize = 13.sp, color = Secondary,
                         modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 2.dp)
@@ -194,7 +198,7 @@ internal fun PlaylistPage(
     val groupColors = remember(vm.groups, playlist.groups, vm.groupArtColors, vm.artColorsEnabled) { groupTagsFor(vm, playlist) }
     val listState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
-    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+    val reorderState = rememberReorderableLazyListState(listState, scrollThresholdPadding = barsWithTop()) { from, to ->
         val fromId = from.key as? Long
         val toId = to.key as? Long
         if (fromId != null && toId != null) {
@@ -209,7 +213,7 @@ internal fun PlaylistPage(
 
     BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
 
-    Column(Modifier.fillMaxSize()) {
+    GlassPage(scrolled = listState.scrolled(), bar = {
         if (selected.isNotEmpty()) {
             SelectionBar(selected.size, onCancel = { selected.clear() }) {
                 val byId = remember(songs) { songs.associateBy { it.id } }
@@ -225,7 +229,6 @@ internal fun PlaylistPage(
                             selected.clear()
                         }),
                     ),
-                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         } else {
@@ -242,16 +245,17 @@ internal fun PlaylistPage(
                         )
                 )
                 IconButton(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete playlist", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete playlist", tint = MaterialTheme.colorScheme.onBackground)
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    }) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = LocalBars.current) {
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Tap the image to change it (and the name and description).
-                    Box(Modifier.shadow(16.dp, RoundedCornerShape(10.dp)).bouncyClickable { editing = true }) {
-                        PlaylistArtwork(playlist, 220.dp, corner = 10.dp)
+                    Box(Modifier.shadow(16.dp, RoundedCornerShape(16.dp)).bouncyClickable { editing = true }) {
+                        PlaylistArtwork(playlist, 220.dp, corner = 16.dp)
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(
@@ -429,7 +433,7 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
     val songIds = remember(songs) { songs.map { it.id } }
     val listState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
-    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+    val reorderState = rememberReorderableLazyListState(listState, scrollThresholdPadding = barsWithTop()) { from, to ->
         val fromId = from.key as? Long
         val toId = to.key as? Long
         if (fromId != null && toId != null) {
@@ -439,7 +443,7 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
     }
     BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
 
-    Column(Modifier.fillMaxSize()) {
+    GlassPage(scrolled = listState.scrolled(), bar = {
         if (selected.isNotEmpty()) {
             SelectionBar(selected.size, onCancel = { selected.clear() }) {
                 val byId = remember(songs) { songs.associateBy { it.id } }
@@ -449,15 +453,16 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
                         vm, controller, nav, picked, onDone = { selected.clear() },
                         link = { vm.link(selected.toList()) },
                     ),
-                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         } else {
-            BackBar(nav, "Favorite Songs", listState.firstVisibleItemIndex > 0) {
-                if (songs.isNotEmpty()) SongMenu(listQueueActions(vm, controller, songs, nav))
-            }
+            BackBar(
+                nav, "Favorite Songs", listState.firstVisibleItemIndex > 0,
+                actions = if (songs.isEmpty()) null else ({ SongMenu(listQueueActions(vm, controller, songs, nav)) })
+            )
         }
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+    }) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = LocalBars.current) {
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.shadow(16.dp, RoundedCornerShape(10.dp))) { FavoritesArtwork(220.dp) }

@@ -89,7 +89,7 @@ internal fun SongMenu(actions: List<Pair<String, () -> Unit>>, tint: Color? = nu
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreHoriz, contentDescription = "More options", tint = tint ?: Secondary)
+            Icon(Icons.Filled.MoreHoriz, contentDescription = "More options", tint = tint ?: LocalBarTint.current ?: Secondary)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             actions.forEach { (label, action) ->
@@ -217,7 +217,7 @@ internal fun PlayShuffleRow(
     playlist: Playlist? = null, showDownload: Boolean = false,
 ) {
     Row(modifier.fillMaxWidth()) {
-        PillButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f), enabled = songs.isNotEmpty()) {
+        PillButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f), enabled = songs.isNotEmpty(), solid = true) {
             controller?.playList(songs)
             QueueShuffle.fromPlaylist(playlist?.id)
         }
@@ -247,7 +247,7 @@ private fun DownloadButton(vm: AppViewModel, songs: List<Song>) {
     val haptic = LocalHapticFeedback.current
 
     Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.size(48.dp).clearGlass(CircleShape)
             .bouncyClickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 when {
@@ -259,7 +259,7 @@ private fun DownloadButton(vm: AppViewModel, songs: List<Song>) {
         contentAlignment = Alignment.Center
     ) {
         when {
-            allDone -> Icon(Icons.Filled.DownloadDone, contentDescription = "Downloaded", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            allDone -> Icon(Icons.Filled.DownloadDone, contentDescription = "Downloaded", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
             pending > 0 -> {
                 CircularProgressIndicator(
                     progress = { done.toFloat() / songs.size },
@@ -269,7 +269,7 @@ private fun DownloadButton(vm: AppViewModel, songs: List<Song>) {
                 )
                 Icon(Icons.Filled.Stop, contentDescription = "Downloading", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(12.dp))
             }
-            else -> Icon(Icons.Filled.Download, contentDescription = "Download", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            else -> Icon(Icons.Filled.Download, contentDescription = "Download", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(22.dp))
         }
     }
 
@@ -404,7 +404,7 @@ internal fun <T> SortFilterButton(
     Box {
         IconButton(onClick = { open = true }) {
             Box {
-                Icon(Icons.Filled.FilterList, contentDescription = "Sort and filter", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.FilterList, contentDescription = "Sort and filter", tint = LocalBarTint.current ?: MaterialTheme.colorScheme.primary)
                 if (favoritesOnly || artistName != null || (source != null && source != SourceFilter.All)) {
                     Box(
                         Modifier.size(8.dp).align(Alignment.TopEnd).clip(CircleShape)

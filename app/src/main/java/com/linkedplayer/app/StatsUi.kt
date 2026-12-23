@@ -197,7 +197,11 @@ private fun StatsHome(
         value = withContext(Dispatchers.Default) { StatsEngine.summary(d.plays, startOf(period)) }
     }
     val everything = source == StatsSource.Everything
-    LazyColumn(Modifier.fillMaxSize(), state = rememberLazyListState()) {
+    val bars = LocalBars.current
+    LazyColumn(
+        Modifier.fillMaxSize().padding(top = bars.calculateTopPadding()), state = rememberLazyListState(),
+        contentPadding = PaddingValues(bottom = bars.calculateBottomPadding())
+    ) {
         item { LargeTitle("Listening Stats") }
         if (signedIn) item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -545,16 +549,6 @@ private fun PlayRow(p: StatsPlay, showSource: Boolean, showTime: Boolean, pages:
     }
 }
 
-@Composable
-private fun StatsBackBar(label: String, back: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = back) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Text(label, color = MaterialTheme.colorScheme.primary, fontSize = 16.sp)
-        }
-    }
-}
-
 /** One bar's period: its numbers and top lists. */
 @Composable
 private fun PeriodPage(data: StatsPlays?, from: Long, to: Long, label: String, everything: Boolean, backLabel: String, pages: StatsPages) {
@@ -562,9 +556,8 @@ private fun PeriodPage(data: StatsPlays?, from: Long, to: Long, label: String, e
         val d = data ?: return@produceState
         value = withContext(Dispatchers.Default) { StatsEngine.summary(d.plays, from, to, StatsEngine.Span.Day, topCount = 25) }
     }
-    Column(Modifier.fillMaxSize()) {
-        StatsBackBar(backLabel, pages.back)
-        LazyColumn(Modifier.fillMaxSize()) {
+    GlassPage(bar = { GlassBar(pages.back, backLabel) }, under = false) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = LocalBars.current) {
             item { LargeTitle(label) }
             val s = st
             if (s == null) item { CircularProgressIndicator(Modifier.padding(32.dp).size(24.dp), strokeWidth = 2.dp) }
@@ -591,9 +584,8 @@ private fun EntityPage(vm: AppViewModel, data: StatsPlays?, kind: StatsEngine.Ki
         val all = data ?: return@produceState
         value = withContext(Dispatchers.Default) { StatsEngine.detail(all.plays, kind, key) }
     }
-    Column(Modifier.fillMaxSize()) {
-        StatsBackBar(backLabel, pages.back)
-        LazyColumn(Modifier.fillMaxSize()) {
+    GlassPage(bar = { GlassBar(pages.back, backLabel) }, under = false) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = LocalBars.current) {
             val x = d
             if (x == null) { item { CircularProgressIndicator(Modifier.padding(32.dp).size(24.dp), strokeWidth = 2.dp) }; return@LazyColumn }
             item {
