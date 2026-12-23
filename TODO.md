@@ -33,6 +33,23 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
+- [ ] **Older bugs a code review found (Dec 23), not fixed yet. Fix them next?** Found by reading the code;
+      the first two were checked twice, none has been tried.
+  - **Sync can lose new songs (all apps):** if you change something (a favorite, a playlist) while a sync is
+    running, songs another device just added can be removed everywhere by the next sync. The sync writes
+    down "done" before it has saved the result.
+  - **Windows plays the wrong next song:** Play Next, or moving the next song, doesn't reload the song
+    already lined up, so the old one plays while the screen shows the new one.
+  - **iPhone:** turning off "Hide server copies of iPhone songs" can take those songs out of playlists on
+    your other devices. Changing the sleep timer in its last 10 seconds leaves the music quiet. A jump in a
+    linked group can make another song start partway in.
+  - **Windows volume leveling:** the next song keeps the old setting after a change, and quiet server songs
+    can be turned up too far.
+  - **Music Tools:** an upload can delete files on the server without saying so when its preview can't be
+    read or is out of date, and a failed check can look like bad music. A folder rename that fails halfway
+    keeps a made-up name.
+  - **Releases:** an app whose build failed on `main` can be left out of the next release.
+
 ## Asked for on Dec 4 (being built)
 Each moves to TO_TEST.md as it's released.
 
@@ -59,6 +76,9 @@ Each moves to TO_TEST.md as it's released.
       the album page's cover colors and round glass buttons are still to do.
 
 ## Suggestions from Claude (not asked for yet)
+- [ ] **Pictures of the Android app without a phone:** the cloud can now build it and draw its real screens
+      with a made-up library (done by hand for 3.0.1). Make it a tool in `tools/dev/`, so every Android
+      change comes with pictures.
 - [ ] **Shorter Windows builds:** run the Windows app's tests on a separate Linux machine at
       the same time as the Windows build (they're plain logic). The Windows job would go from
       about 10 to about 8 minutes, and it's usually the last one to finish.

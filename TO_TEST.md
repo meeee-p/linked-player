@@ -314,6 +314,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] An album page has its cover's colors across the top; they scroll away with the cover. Play is a solid capsule, Shuffle a glass one.
 - [ ] Now Playing has the cover's colors behind it, round glass buttons for favorite, ⋯ and Up Next, and the linked songs in a glass card. Swiping it down still works.
 - [ ] Scrolling stays smooth. If it stutters, About → Copy debug log: it now says how many frames were slow.
+- [ ] A page with a long name (a playlist): once you scroll, its title fits between the buttons. With a large font size, the tabs and mini player still show all their text.
+- [ ] Settings: titles are in full color, only the details are gray. The Month / Year / All Time switch and the pop-up messages are gray, not purple.
 - [ ] Battery Saver on (or blur turned off in the phone's settings): the glass becomes nearly solid, and still looks right.
 - [ ] A long playlist: dragging a song to the top or bottom edge still scrolls the list. The A–Z bar on Songs, Artists and Albums isn't covered by the tabs.
 - [ ] Pages at the end of their list: Suggest Info's Save button is above the mini player, not behind it.

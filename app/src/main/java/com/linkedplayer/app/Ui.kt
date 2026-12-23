@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -216,6 +217,9 @@ fun AppTheme(themeMode: ThemeMode = ThemeMode.System, content: @Composable () ->
             background = Color.Black, onBackground = Color.White,
             surface = Color.Black, onSurface = Color.White,
             surfaceVariant = Color(0xFF1C1C1E), onSurfaceVariant = Color(0xFF8E8E93),
+            // Chosen segments and pop-up messages in gray (Android's defaults are purple).
+            secondaryContainer = Color(0xFF48484A), onSecondaryContainer = Color.White,
+            inverseSurface = Color(0xFFE5E5EA), inverseOnSurface = Color.Black,
             surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0E0E0F),
             surfaceContainer = Color(0xFF161618), surfaceContainerHigh = Color(0xFF1C1C1E),
             surfaceContainerHighest = Color(0xFF2C2C2E),
@@ -227,6 +231,8 @@ fun AppTheme(themeMode: ThemeMode = ThemeMode.System, content: @Composable () ->
             background = Color.White, onBackground = Color.Black,
             surface = Color.White, onSurface = Color.Black,
             surfaceVariant = Color(0xFFF2F2F7), onSurfaceVariant = Color(0xFF8E8E93),
+            secondaryContainer = Color(0xFFE5E5EA), onSecondaryContainer = Color.Black,
+            inverseSurface = Color(0xFF2C2C2E), inverseOnSurface = Color.White,
             surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFAFA),
             surfaceContainer = Color(0xFFF7F7F7), surfaceContainerHigh = Color.White,
             surfaceContainerHighest = Color(0xFFF2F2F7),
@@ -521,6 +527,8 @@ private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
     val tabs = Tab.entries - Tab.Search
     val look = glassLook
     val tall = tabBarHeight
+    // Grows with the phone's font size, as far as four tabs fit beside Search.
+    val label = with(LocalDensity.current) { minOf(11.sp.toDp(), 14.dp).toSp() }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BoxWithConstraints(Modifier.weight(1f).height(tall).glass(CircleShape).padding(6.dp)) {
             val each = maxWidth / tabs.size
@@ -534,7 +542,10 @@ private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
                     val chosen = t == current
                     val color by androidx.compose.animation.animateColorAsState(if (chosen) GlassAccent else opaque(look.secondary), tween(180), label = "tabColor")
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(selected = chosen, role = Role.Tab) {
+                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(
+                            selected = chosen, role = Role.Tab,
+                            interactionSource = remember { MutableInteractionSource() }, indication = null, // the sliding highlight shows the tap
+                        ) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onTab(t)
                         },
@@ -551,7 +562,7 @@ private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
                             },
                             contentDescription = null, tint = color, modifier = Modifier.size(24.dp)
                         )
-                        Text(t.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+                        Text(t.label, fontSize = label, lineHeight = label * 1.3f, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
                     }
                 }
             }

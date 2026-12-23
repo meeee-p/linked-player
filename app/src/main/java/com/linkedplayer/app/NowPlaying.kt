@@ -759,7 +759,7 @@ internal fun NowPlayingScreen(
         }
         // Play on another device in the middle (like AirPlay); queue button bottom right
         // (Up Next also opens by swiping up).
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(48.dp)) // balances the queue button, so the cast button sits in the middle
             Spacer(Modifier.weight(1f))
             CastButton(tint = dim) { showCast = true }

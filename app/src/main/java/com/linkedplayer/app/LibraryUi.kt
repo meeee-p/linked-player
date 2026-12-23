@@ -280,30 +280,29 @@ internal fun GlassBar(
     showTitle: Boolean = false,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    Box(Modifier.fillMaxWidth().height(TOP_BAR).padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back, modifier = Modifier.glassCircle()) {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Back to $backLabel",
-                    tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(28.dp)
+    Row(Modifier.fillMaxWidth().height(TOP_BAR).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = back, modifier = Modifier.glassCircle()) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Back to $backLabel",
+                tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(28.dp)
+            )
+        }
+        // Between the buttons, however many there are, so a long title never runs under them.
+        Box(Modifier.weight(1f).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showTitle && title != null,
+                enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
+                exit = fadeOut(tween(150)),
+            ) {
+                Text(
+                    title.orEmpty(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.weight(1f))
-            if (actions != null) Row(
-                Modifier.height(44.dp).glass(CircleShape), verticalAlignment = Alignment.CenterVertically, content = actions
-            )
         }
-        AnimatedVisibility(
-            visible = showTitle && title != null,
-            enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
-            exit = fadeOut(tween(150)),
-            modifier = Modifier.align(Alignment.Center)
-        ) {
-            Text(
-                title.orEmpty(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp)
-            )
-        }
+        if (actions != null) Row(
+            Modifier.height(44.dp).glass(CircleShape), verticalAlignment = Alignment.CenterVertically, content = actions
+        ) else Spacer(Modifier.width(44.dp)) // keeps the title in the middle
     }
 }
 
@@ -360,7 +359,7 @@ private fun LibraryHome(vm: AppViewModel, nav: LibraryNav) {
         contentPadding = PaddingValues(bottom = bars.calculateBottomPadding())
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { LargeTitle("Library") }
                 IconButton(onClick = { showCreate = true }, modifier = Modifier.padding(top = 8.dp, end = 16.dp).size(44.dp).clearGlass(CircleShape)) {
                     Icon(Icons.Filled.Add, contentDescription = "New playlist", tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(26.dp))

@@ -195,8 +195,8 @@ internal fun GlassPage(
                 Modifier.fillMaxWidth().height(top + TOP_BAR + 24.dp).drawBehind {
                     if (fade > 0f) drawRect(
                         Brush.verticalGradient(
-                            0f to page.copy(alpha = 0.9f * fade),
-                            0.6f to page.copy(alpha = GlassColors.FADE_TABS * fade),
+                            0f to page.copy(alpha = 0.94f * fade),
+                            0.5f to page.copy(alpha = 0.88f * fade), // the title sits here, on no glass of its own
                             1f to page.copy(alpha = 0f),
                         )
                     )
