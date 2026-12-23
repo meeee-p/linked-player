@@ -152,7 +152,7 @@ thread_local! {
     static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
 }
 
-fn win() -> Option<AppWindow> {
+pub fn win() -> Option<AppWindow> {
     WINDOW.with(|w| w.borrow().as_ref().and_then(|w| w.upgrade()))
 }
 
@@ -277,7 +277,7 @@ fn look(w: &AppWindow) {
     if !on {
         st(|x| x.wash_key.clear());
         w.global::<Ui>().set_wash_on(false);
-        crate::win32::title_bar(w, dark, None);
+        crate::win32::frame(w, dark, None);
         return;
     }
     paint_glass(w);
@@ -313,8 +313,8 @@ fn refresh_wash(w: &AppWindow, song: Option<&SongRef>) {
         return;
     }
     let field = crate::core::glass::Field::pools(&colors, accent, dark);
-    // The title bar takes the color along the window's top edge, so it runs into it.
-    crate::win32::title_bar(w, dark, Some(field.top()));
+    // The thin line Windows draws around the window takes the color along its top edge.
+    crate::win32::frame(w, dark, Some(field.top()));
     st(|x| {
         x.wash_key = key;
         x.wash_field = Some(field);
@@ -425,11 +425,12 @@ fn paint_glass(w: &AppWindow) {
         let rgba = glass::panel(x, y, radius, scale, dark);
         Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(&rgba, x as u32, y as u32))
     };
-    // As laid out in app.slint: 10 px around and between them, 8 px under the player bar.
+    // As laid out in app.slint: the title bar on top, 10 px around and between them, 8 px under the player bar.
+    let height = height - crate::core::title_bar::HEIGHT;
     let (side, next) = (ui.get_sidebar_w() as f64, ui.get_upnext_w() as f64);
-    ui.set_glass_sidebar(panel(side, height - 20.0, 18.0, dark));
+    ui.set_glass_sidebar(panel(side, height - 10.0, 18.0, dark));
     ui.set_glass_bar(panel(width - side - 30.0, 76.0, 38.0, dark));
-    ui.set_glass_upnext(panel(next, height - 104.0, 18.0, dark));
+    ui.set_glass_upnext(panel(next, height - 94.0, 18.0, dark));
     if ui.get_nowplaying_open() {
         ui.set_glass_queue(panel(380.0, height - 96.0, 24.0, true));
     }
@@ -1969,6 +1970,11 @@ fn wire(w: &AppWindow) {
         }
     });
     ui.on_window_sized(window_sized);
+    ui.on_title_button(|b| {
+        if let Some(w) = win() {
+            crate::win32::title_button(&w, b);
+        }
+    });
     ui.on_navigate(|key| {
         let r = Route::from_key(&key);
         root(r);

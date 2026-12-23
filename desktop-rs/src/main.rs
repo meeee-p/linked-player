@@ -56,8 +56,8 @@ fn main() {
     }
     let w = AppWindow::new().expect("The window couldn't be created");
     // The size it had last time (in logical pixels, like the Kotlin app's "winW"/"winH").
-    let (width, height) = (prefs::double("winW", 1280.0), prefs::double("winH", 820.0));
-    w.window().set_size(slint::LogicalSize::new(width.max(900.0) as f32, height.max(560.0) as f32));
+    let (width, height) = (prefs::double("winW", 1280.0), prefs::double("winH", 850.0));
+    w.window().set_size(slint::LogicalSize::new(width.max(900.0) as f32, height.max(596.0) as f32));
     if prefs::bool("winMax", false) {
         w.window().set_maximized(true);
     }

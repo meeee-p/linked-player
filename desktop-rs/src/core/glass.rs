@@ -281,7 +281,7 @@ impl Field {
         }
     }
 
-    /// The color along the top edge, for the title bar.
+    /// The color along the top edge, for the line around the window.
     pub fn top(&self) -> u32 {
         let mean = |n: usize| (self.cells[..self.w].iter().map(|c| c[n]).sum::<f32>() / self.w as f32).round() as u32;
         mean(0) << 16 | mean(1) << 8 | mean(2)

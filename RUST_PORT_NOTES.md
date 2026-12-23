@@ -126,6 +126,14 @@ reason, so it can be revisited.
 32. **Last.fm history brought in by itself** (2.3.0): opening Stats while signed in with no history
     on this PC runs `lastfm::update_history()` once per run (server parts first, then Last.fm).
     Before, Everything showed the same numbers as Linked Player until Import was clicked.
+33. **The app's own title bar** (3.0.5; replaces 28): `no-frame` makes winit hide Windows' bar but keep the
+    window styles snapping needs. The rest is a window subclass in `win32.rs`: `WM_NCHITTEST` (caption, edges,
+    `HTMAXBUTTON` for snap layouts), the buttons' `WM_NC…` mouse messages, `WM_NCACTIVATE` with -1 (or
+    Windows can draw its old bar for a moment), the right-click menu (Wine doesn't open it by itself), 2 px for a taskbar that hides itself, and one line of DWM frame for the
+    shadow. Never change Slint properties inside the message itself: `show()` posts them.
+    **Tried under Wine:** `cargo build --target x86_64-pc-windows-gnu` (apt: gcc-mingw-w64-x86-64, wine64), run with a clean
+    environment (`env -i`), `SLINT_DEFAULT_FONT` set to a font file and Wine's X11 driver set to `Managed=N`. Good for
+    window messages; Wine has no snap layouts, shadow or round corners.
 
 ## Measurements
 

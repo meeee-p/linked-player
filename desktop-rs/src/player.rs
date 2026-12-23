@@ -1009,7 +1009,8 @@ fn event_loop(m: &Mpv) {
             Event::None | Event::Other => {}
             Event::Flag(1, paused) => ui(move || {
                 with_mut(|p| {
-                    p.playing = !paused;
+                    // mpv starts out "not paused" with nothing to play.
+                    p.playing = !paused && p.current().is_some();
                     if paused {
                         p.save();
                         p.last_tick = p.position;

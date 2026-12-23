@@ -220,6 +220,16 @@ export global Ui {
     in-out property <length> window-w;
     in-out property <length> window-h;
     callback window-sized();
+    /// The app's own title bar (the same numbers as `core::title_bar`, which the mouse is checked against).
+    out property <length> title-h: 36px;
+    out property <length> title-button-w: 46px;
+    in property <bool> window-active: true;
+    in property <bool> window-maximized;
+    /// The window button under the mouse, and the one held down (1 minimize, 2 maximize, 3 close).
+    /// Windows says so (see win32.rs); elsewhere the buttons' own touch areas do.
+    in-out property <int> title-hover;
+    in-out property <int> title-pressed;
+    callback title-button(int);
     in property <image> glass-sidebar;
     in property <image> glass-bar;
     in property <image> glass-upnext;

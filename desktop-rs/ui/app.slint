@@ -5,7 +5,7 @@ import { Theme, Icons } from "theme.slint";
 import { Item, Tile, MenuEntry, Tip, AppScrollBar, Artwork, TextField, GlassPanel } from "widgets.slint";
 import { Ui, Settings, Action, SideItem, Bar, Habit, Swatch, Choice, Field } from "state.slint";
 import { ItemRow } from "rows.slint";
-import { Sidebar, PlayerBar, UpNextPanel, NowPlaying, SelectionBar, MenuLayer, Snack, MissingPlayerNote } from "shell.slint";
+import { Sidebar, PlayerBar, UpNextPanel, NowPlaying, SelectionBar, MenuLayer, Snack, MissingPlayerNote, TitleBar } from "shell.slint";
 import { DialogLayer } from "dialogs.slint";
 import { SettingsPage, ServerPage } from "settings.slint";
 
@@ -161,9 +161,11 @@ export component AppWindow inherits Window {
     title: window-title;
     icon: @image-url("icon.png");
     preferred-width: 1280px;
-    preferred-height: 820px;
+    preferred-height: 850px;
     min-width: 900px;
-    min-height: 560px;
+    min-height: 596px;
+    // The app draws its own title bar (TitleBar, win32.rs).
+    no-frame: true;
     background: Theme.bg;
     default-font-size: 14px;
     callback key(string, bool, bool) -> bool;
@@ -249,6 +251,7 @@ export component AppWindow inherits Window {
         }
         HorizontalLayout {
             padding: 10px;
+            padding-top: Ui.title-h;
             spacing: 10px;
             Sidebar { }
             VerticalLayout {
@@ -312,6 +315,8 @@ export component AppWindow inherits Window {
     if root.snack-alive: Snack { shown: Ui.snack-shown; x: (root.width - self.width) / 2; y: root.height - self.height - 24px + self.lift; }
     if Ui.menu-open: MenuLayer { }
     if Ui.dialog != "": DialogLayer { }
+    // Over everything, so the window can always be moved and closed.
+    TitleBar { x: 0; y: 0; width: root.width; title: root.window-title; icon: root.icon; on-dark: root.np-open; }
     // An icon button's hover label: below the button, or above it near the bottom of the window.
     if Tip.on: tip-box := Rectangle {
         property <bool> entered;

@@ -4,10 +4,19 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.4 · iPhone 3.0.4 · Windows (Rust) 3.0.3** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.4 · iPhone 3.0.4 · Windows (Rust) 3.0.5** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.5 (the app's own title bar)
+- [ ] The title bar is part of the window: the colors run up to the top edge, with no strip, in Light, Dark and Now Playing.
+- [ ] It still works like any window: drag it, drag it to a screen edge to snap, double-click to maximize, right-click for the menu, and resize from every edge and corner.
+- [ ] Resting on the maximize button shows Windows 11's snap layouts.
+- [ ] The window still has round corners and a shadow, also with "Draw with the graphics card" on.
+- [ ] Maximized: nothing is cut off, the top right corner closes the window, and a taskbar that hides itself still comes up.
+- [ ] Moving the window to a screen with another scale: the buttons still react exactly where they're drawn.
+- [ ] With nothing playing yet, the player bar shows Play (it could show Pause).
 
 ### 3.0.3 (clearer glass)
 - [ ] No squares or dots in the colors behind the window or behind Now Playing, at your screen's scale.
@@ -17,7 +26,6 @@ Current versions: **Android 3.0.4 · iPhone 3.0.4 · Windows (Rust) 3.0.3** (one
 
 ### 3.0.2 (Liquid Glass)
 - [ ] The new look: the window takes soft colors from the playing song's cover and fades to the next song's; the sidebar, player bar and Up Next float over it as see-through rounded panels. Text is easy to read on every page, in Light and Dark, with your own covers.
-- [ ] The title bar has the same color as the top of the window.
 - [ ] Windows Settings → Personalization → Colors → Transparency effects off, then restart Linked Player: everything is solid instead of see-through.
 - [ ] Scrolling a long list is as smooth as before, also with "Draw with the graphics card" on.
 - [ ] Play Next plays the right song: while a song plays, right-click another → Play Next and let the first one end. The song you hear is the one on screen. The same after dragging another song to the top of Up Next.

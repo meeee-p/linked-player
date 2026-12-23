@@ -227,6 +227,8 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift`, `Vi
   `desktop-rs/src/core/glass.rs`; change both together. Slint's CPU drawing doesn't smooth a stretched
   picture (it shows as squares): draw big pictures at the window's real pixel size. See-through panels only go over the soft colors,
   never over a list or a cover (nothing can blur there): use `Theme.container` for those.
+- **Windows title bar:** the app draws it, so nothing clickable may sit in the top `Ui.title-h` of the window
+  (Windows takes the mouse there), and menus stay below it.
 - The widget's buttons are broadcasts to `androidx.media3.session.MediaButtonReceiver` (declared
   in the manifest); that is what lets them start the service and resume when the app is closed.
 

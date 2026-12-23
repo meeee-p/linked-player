@@ -4,6 +4,16 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Windows: the app's own title bar (3.0.5, Dec 2026)
+
+- Windows' title bar can only be one flat color, so it always showed as a strip above the soft colors
+  (3.0.3 gave it their average). The owner asked for one that fits in: now the colors run to the top edge,
+  with the title and three round-hover buttons on them. Same places and order as before.
+- Windows still does the work (dragging, snapping, snap layouts, the menu, resizing): the app only tells it
+  what's under the mouse (`core/title_bar.rs`, `win32::own_title_bar`; RUST_PORT_NOTES 33).
+- Now Playing starts below it, so its close arrow doesn't meet the window's buttons.
+- Also: the player bar showed Pause with nothing to play (mpv starts out "not paused").
+
 ## Album pages in the cover's colors, and glass on the iPhone (3.0.4, Dec 2026)
 
 - The owner picked mockup B (the whole page in the cover's colors) for both phones, with Apple Music's

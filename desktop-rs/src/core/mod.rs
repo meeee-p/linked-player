@@ -12,6 +12,7 @@ pub mod shuffle;
 pub mod stats;
 pub mod sync;
 pub mod sync_history;
+pub mod title_bar;
 
 #[cfg(test)]
 mod sync_tests;

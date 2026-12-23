@@ -18,7 +18,7 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   the software renderer by default, Settings → Appearance → "Draw with the graphics card" switches
   to femtovg/OpenGL at the next start, prefs `rsGpuDrawing`; `SLINT_BACKEND` wins), libmpv through
   `libloading` (`mpv.rs`; `libmpv-2.dll` next to the exe, `libmpv.so.2` on Linux), `ureq` + rustls
-  for HTTP, `lofty` for tags, `image` for covers, `windows-sys` for the dark title bar and media
+  for HTTP, `lofty` for tags, `image` for covers, `windows-sys` for the title bar and media
   keys (`win32.rs`), `rfd` for folder pickers. `version` in `desktop-rs/Cargo.toml` is the version
   in About; BUILD comes from `GITHUB_RUN_NUMBER`, Last.fm keys from the env or `local.properties`.
 - **Layout:** `src/core/` is the Rust port of `:core` (linked shuffle, sync format + merge + path
@@ -44,8 +44,12 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   and Up Next are `GlassPanel`s, whose tint, edge, sheen and shadow are a picture too (`glass::panel`, made in
   `ui::paint_glass`, which knows their sizes: keep it in step with `app.slint`). Cards are the plain `Glass`
   (`Theme.panel`). `look()` sets the accent colors, solid panels when Windows'
-  "Transparency effects" are off (`win32::transparency`; `LP_SOLID=1` on Linux) and the title bar's color.
+  "Transparency effects" are off (`win32::transparency`; `LP_SOLID=1` on Linux) and the color of the line around the window.
   `Ui.narrow` (window under 1080 px) and `Ui.tight` (that with Up Next open) slim things down.
+- **Title bar (3.0.5):** the app's own (`TitleBar` in `shell.slint`, `no-frame` in `app.slint`).
+  `win32::own_title_bar` subclasses the window: it answers `WM_NCHITTEST` from `core/title_bar.rs` and passes the
+  buttons' hover and clicks on, as Windows keeps the mouse there. The sizes are `Ui.title-h` / `title-button-w`
+  (a test compares them with Rust's).
 - **CI:** job `windows-rs` (when `desktop-rs/` or `.github/` changed): `cargo test --release`,
   `cargo build --release`, libmpv from shinchiro: **one pinned build** (`MPV_TAG`, `MPV_FILE`,
   `MPV_SHA256` in the workflow; the file is checked with `sha256sum -c`), taken first from this
