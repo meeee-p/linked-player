@@ -16,6 +16,7 @@ Current versions: **Android 3.0.4 · iPhone 3.0.4 · Windows (Rust) 3.0.5** (one
 - [ ] The window still has round corners and a shadow, also with "Draw with the graphics card" on.
 - [ ] Maximized: nothing is cut off, the top right corner closes the window, and a taskbar that hides itself still comes up.
 - [ ] Moving the window to a screen with another scale: the buttons still react exactly where they're drawn.
+- [ ] Gold, orange and green covers give the window their own color (gold and orange used to turn it dark red).
 - [ ] With nothing playing yet, the player bar shows Play (it could show Pause).
 
 ### 3.0.3 (clearer glass)

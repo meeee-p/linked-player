@@ -12,6 +12,8 @@ file name) before changing something that has a story; new notes go at the top, 
 - Windows still does the work (dragging, snapping, snap layouts, the menu, resizing): the app only tells it
   what's under the mouse (`core/title_bar.rs`, `win32::own_title_bar`; RUST_PORT_NOTES 33).
 - Now Playing starts below it, so its close arrow doesn't meet the window's buttons.
+- **Covers keep their hue** (`glass::shown`): colors too strong for a dark screen were cut off, which turned gold
+  and orange into dark red. Now just enough color is taken out. A cover without color still takes the accent.
 - Also: the player bar showed Pause with nothing to play (mpv starts out "not paused").
 
 ## Album pages in the cover's colors, and glass on the iPhone (3.0.4, Dec 2026)

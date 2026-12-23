@@ -105,6 +105,21 @@ fn lab_to_linear([l, a, b]: Lab) -> [f64; 3] {
     ]
 }
 
+/// [lab] with just enough of its color taken out to fit on a screen. Cutting off what doesn't fit
+/// instead changes the hue: dark gold and orange came out red.
+fn shown([l, a, b]: Lab) -> Lab {
+    let fits = |k: f64| lab_to_linear([l, a * k, b * k]).iter().all(|v| (-0.0005..=1.0005).contains(v));
+    if fits(1.0) {
+        return [l, a, b];
+    }
+    let (mut yes, mut no) = (0.0, 1.0);
+    for _ in 0..12 {
+        let half = (yes + no) / 2.0;
+        if fits(half) { yes = half } else { no = half }
+    }
+    [l, a * yes, b * yes]
+}
+
 fn light(c: [f64; 3]) -> f64 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
@@ -221,7 +236,7 @@ impl Field {
     pub fn pools(cover: &[(f64, f64)], accent: u32, dark: bool) -> Field {
         let (w, h) = (48, 30);
         let color = pools(cover, accent, dark);
-        let cells = grid(w, h).map(|(x, y)| to_bytes(limited(lab_to_linear(color(x, y)), dark))).collect();
+        let cells = grid(w, h).map(|(x, y)| to_bytes(limited(lab_to_linear(shown(color(x, y))), dark))).collect();
         Field { w, h, cells }
     }
 
@@ -445,6 +460,20 @@ mod tests {
             let picture = Field::pools(&colors, 0xAF52DE, dark).picture(40, 25);
             let mean = pixels(&picture).map(chroma).sum::<f64>() / 1000.0;
             assert!(mean > if dark { 0.045 } else { 0.02 }, "dark {dark}: {mean}");
+        }
+    }
+
+    /// 3.0.3 cut off what a dark screen can't show, so gold and orange covers turned the window red.
+    #[test]
+    fn a_dark_window_keeps_the_covers_hue() {
+        for cover in [0xE0A030, 0xC8601A, 0x34C759, 0x2F5FA8, 0xD05048] {
+            let [_, a, b] = to_lab(cover);
+            // The top left corner, where the cover's own color is strongest.
+            let corner = pixels(&Field::pools(&palette(std::iter::repeat_n(cover, 1000)), 0xAF52DE, true).picture(48, 30)).next().unwrap();
+            let [_, a2, b2] = to_lab(corner);
+            let off = (b2.atan2(a2) - b.atan2(a)).sin().abs();
+            assert!(off < 0.2, "{cover:06x} became {corner:06x}, off by {off:.2}");
+            assert!(chroma(corner) > 0.03, "{cover:06x} went gray: {corner:06x}");
         }
     }
 

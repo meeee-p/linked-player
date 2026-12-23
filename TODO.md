@@ -15,9 +15,6 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Add the skills to your Claude account** (claude.ai → Customize → Skills → upload):
       `how-we-work.zip`, `new-app.zip`, `design.zip` and `make-a-skill.zip` from `global-skills/` on main. Then
       start a new session in any project and ask "what skills do you have?" to check they arrived.
-- [ ] **Truer window colors for warm and green covers on Windows?** Since 3.0.3 a gold or orange cover
-      turns the window dark red, because colors too strong for a dark screen are cut off, which changes
-      them. A small fix keeps the cover's own color, a little softer. Do you want it?
 - [ ] **Opus 192 as a streaming quality?** Android, the watch and Windows can play Opus; the iPhone
       can't (Apple's player doesn't play the Ogg Opus files Navidrome makes), so it stays on MP3.
       Add "Opus 192 kbps" to the quality choices on Android/Windows (and the watch's copies)?
