@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -204,7 +206,7 @@ internal fun GlassPage(
             )
         }
         CompositionLocalProvider(LocalGlass provides glass, LocalBarTint provides MaterialTheme.colorScheme.onBackground) {
-            Box(Modifier.padding(top = top).fillMaxWidth().height(TOP_BAR), contentAlignment = Alignment.Center) { bar() }
+            Box(Modifier.keepTaps().padding(top = top).fillMaxWidth().height(TOP_BAR), contentAlignment = Alignment.Center) { bar() }
         }
     }
 }
@@ -232,6 +234,9 @@ internal fun BoxScope.BottomFade(barsHeight: Dp, tabsHeight: Dp) {
         }
     )
 }
+
+/** A floating bar's empty parts take their taps, so they never reach a song hidden behind it. */
+internal fun Modifier.keepTaps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
 
 /** What the bars of a [GlassPage] will cover, for code that runs outside its content (drag scrolling). */
 @Composable

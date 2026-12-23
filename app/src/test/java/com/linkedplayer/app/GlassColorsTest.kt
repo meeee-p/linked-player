@@ -50,6 +50,11 @@ class GlassColorsTest {
         for (a in accents) readable(WHITE, legible(a, WHITE))
     }
 
+    @Test fun accentIsReadableOnCardsAndMessages() {
+        // The cards' and pop-up messages' colors in both themes (AppTheme).
+        for (background in listOf(0x1C1C1E, 0xF2F2F7, 0xE5E5EA, 0x2C2C2E)) for (a in accents) readable(legible(a, background), background)
+    }
+
     @Test fun legibleLeavesReadableColorsAlone() {
         assertEquals(0xFF9F0A, legible(0xFF9F0A, BLACK))
         assertEquals(0x48484D, legible(0x48484D, WHITE))

@@ -220,6 +220,7 @@ fun AppTheme(themeMode: ThemeMode = ThemeMode.System, content: @Composable () ->
             // Chosen segments and pop-up messages in gray (Android's defaults are purple).
             secondaryContainer = Color(0xFF48484A), onSecondaryContainer = Color.White,
             inverseSurface = Color(0xFFE5E5EA), inverseOnSurface = Color.Black,
+            inversePrimary = remember(accent) { opaque(GlassColors.legible(accent.rgb(), 0xE5E5EA)) }, // "Undo" on a message
             surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0E0E0F),
             surfaceContainer = Color(0xFF161618), surfaceContainerHigh = Color(0xFF1C1C1E),
             surfaceContainerHighest = Color(0xFF2C2C2E),
@@ -233,6 +234,7 @@ fun AppTheme(themeMode: ThemeMode = ThemeMode.System, content: @Composable () ->
             surfaceVariant = Color(0xFFF2F2F7), onSurfaceVariant = Color(0xFF8E8E93),
             secondaryContainer = Color(0xFFE5E5EA), onSecondaryContainer = Color.Black,
             inverseSurface = Color(0xFF2C2C2E), inverseOnSurface = Color.White,
+            inversePrimary = remember(accent) { opaque(GlassColors.legible(accent.rgb(), 0x2C2C2E)) },
             surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFAFA),
             surfaceContainer = Color(0xFFF7F7F7), surfaceContainerHigh = Color.White,
             surfaceContainerHighest = Color(0xFFF2F2F7),
@@ -432,7 +434,7 @@ fun App(vm: AppViewModel, controller: MediaController?) {
                 Snackbar(
                     data,
                     shape = RoundedCornerShape(14.dp),
-                    actionColor = MaterialTheme.colorScheme.primary,
+                    actionColor = MaterialTheme.colorScheme.inversePrimary,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
@@ -441,7 +443,7 @@ fun App(vm: AppViewModel, controller: MediaController?) {
             // Floating glass: the watch's bar, the mini player and the tabs, over the page behind.
             CompositionLocalProvider(LocalGlass provides glass) {
                 Column(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = BAR_GAP, bottom = BAR_GAP),
+                    Modifier.keepTaps().fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = BAR_GAP, bottom = BAR_GAP),
                     verticalArrangement = Arrangement.spacedBy(BAR_GAP)
                 ) {
                     // The watch playing its own music: shown above the phone's mini player.
