@@ -4,10 +4,16 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.4 · iPhone 3.0.4 · Windows (Rust) 3.0.5** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.4 · iPhone 3.0.4 · Windows (Rust) 3.0.6** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.6 (the linked songs strip)
+- [ ] Now Playing with a linked group of several songs: every song's box is the same width, and the playing song's title can be read (it could shrink to a sliver).
+- [ ] Resting the mouse on a cut-off title shows it in full, and clicking a box still plays that song.
+- [ ] A big group, or a small window: the boxes show the songs' numbers when titles don't fit.
+- [ ] With a bright cover (gold, yellow), the playing song's box is dark enough to read its white title.
 
 ### 3.0.5 (the app's own title bar)
 - [ ] The title bar is part of the window: the colors run up to the top edge, with no strip, in Light, Dark and Now Playing.

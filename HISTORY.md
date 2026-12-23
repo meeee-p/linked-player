@@ -4,6 +4,14 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Windows: the linked songs strip in Now Playing (3.0.6, Dec 2026)
+
+- The owner's six-song group had the playing song ("New Order") squeezed to a sliver and one long title taking
+  half the row. Slint's layout starts from each title's own width and shrinks from there, so stretch and
+  `min-width: 0` didn't make the boxes equal. They're now placed by hand at equal widths, as on the phones.
+- Under 44 px a box shows the song's number instead of a lone "…" (nothing under 18 px); a cut-off title shows
+  in full on hover. The playing box uses `glass::accent_fill`, so its white title is readable on gold.
+
 ## Windows: the app's own title bar (3.0.5, Dec 2026)
 
 - Windows' title bar can only be one flat color, so it always showed as a strip above the soft colors

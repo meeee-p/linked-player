@@ -118,7 +118,8 @@ Remove/Replace (`MissingSongs.kt` / `MissingSongsView.swift`), a playlist search
 timing (`countsAsScrobble` + `ScrobbleChoices` in :core; prefs `scrobblePercent`,
 `scrobbleMinutes`, `scrobbleMinLength` on every app), the Last.fm history brought in by itself when
 Stats opens, and Now Playing's "Playing from", play count pill, even-sized transport buttons and
-linked group strip. Windows only: the column layout of playlists (a phone is too narrow) and
+linked group strip (Windows shows song numbers when a big group's titles don't fit, and the full
+title on hover, since 3.0.6; the phones cut titles off with "…"). Windows only: the column layout of playlists (a phone is too narrow) and
 editing tags of PC files (Android edits tags its own way; the iPhone can't write the Music
 library's files).
 

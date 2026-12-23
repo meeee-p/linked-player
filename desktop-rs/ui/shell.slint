@@ -649,8 +649,58 @@ export component TitleBar inherits Rectangle {
 
 // ---------------- Now Playing (full window) ----------------
 
+/// One song of Now Playing's linked group: its title, or its number where a big group leaves no
+/// room for one. Resting on a cut-off title shows it in full.
+component GroupBox inherits Rectangle {
+    in property <string> title;
+    in property <int> number;
+    in property <bool> playing;
+    in property <bool> can-play;
+    property <bool> has-title: self.width >= 44px;
+    property <bool> cut: !has-title || label.preferred-width > label.width;
+    callback clicked();
+    border-radius: 6px;
+    background: playing ? Ui.np-group-lit : ta.has-hover && can-play ? #ffffff2e : #ffffff17;
+    animate background { duration: 150ms; }
+    label := Text {
+        x: root.has-title ? 6px : 0px;
+        width: root.width - 2 * self.x;
+        height: root.height;
+        visible: root.width >= 18px;
+        text: root.has-title ? root.title : root.number;
+        font-size: 12px;
+        font-weight: root.playing ? 600 : 400;
+        color: root.playing ? white : #ffffffb3;
+        overflow: elide;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: root.can-play && !root.playing ? pointer : default;
+        clicked => {
+            Tip.on = false;
+            if (root.can-play && !root.playing) { root.clicked(); }
+        }
+        changed has-hover => { if (!self.has-hover && Tip.text == root.title) { Tip.on = false; } }
+    }
+    // A hover label, as on IconButton.
+    Timer {
+        interval: 550ms;
+        running: ta.has-hover && root.cut && !(Tip.on && Tip.text == root.title);
+        triggered => {
+            Tip.text = root.title;
+            Tip.x = root.absolute-position.x + root.width / 2;
+            Tip.top = root.absolute-position.y;
+            Tip.bottom = root.absolute-position.y + root.height;
+            Tip.on = true;
+        }
+    }
+}
+
 export component NowPlaying inherits Rectangle {
     background: #1c1c1e;
+    property <bool> open: Ui.nowplaying-open;
+    changed open => { Tip.on = false; }
     TouchArea { }
     if Ui.np-has-large: Image {
         width: parent.width;
@@ -787,34 +837,24 @@ export component NowPlaying inherits Rectangle {
                         Rectangle { height: 18px; }
                         Rectangle {
                             height: 30px;
-                            if Ui.np-group.length > 0: HorizontalLayout {
-                                spacing: 4px;
-                                for g[i] in Ui.np-group: Rectangle {
-                                    horizontal-stretch: 1;
-                                    min-width: 0;
-                                    border-radius: 6px;
-                                    background: i == Ui.np-group-at ? Ui.np-group-color.with-alpha(0.85)
-                                        : gta.has-hover && g.icon >= 0 ? #ffffff2e : #ffffff17;
-                                    animate background { duration: 150ms; }
-                                    HorizontalLayout {
-                                        padding-left: 8px;
-                                        padding-right: 8px;
-                                        Text {
-                                            text: g.label;
-                                            font-size: 12px;
-                                            font-weight: i == Ui.np-group-at ? 600 : 400;
-                                            color: i == Ui.np-group-at ? white : #ffffffb3;
-                                            overflow: elide;
-                                            vertical-alignment: center;
-                                            horizontal-alignment: center;
-                                        }
-                                    }
-                                    gta := TouchArea {
-                                        enabled: g.icon >= 0 && i != Ui.np-group-at;
-                                        mouse-cursor: pointer;
-                                        clicked => { Ui.np-group-jump(g.icon); }
-                                    }
-                                }
+                            // The boxes are made again when these change, and a box that goes
+                            // away can't turn its own hover label off.
+                            property <[MenuEntry]> songs: Ui.np-group;
+                            changed songs => { Tip.on = false; }
+                            // Equal boxes whatever the titles' lengths: a layout shares out the
+                            // titles' own widths, which squeezed short ones to a sliver.
+                            property <int> count: max(1, Ui.np-group.length);
+                            property <length> gap: count > 12 ? 2px : 4px;
+                            property <length> box-w: max(1px, (self.width - gap * (count - 1)) / count);
+                            for g[i] in Ui.np-group: GroupBox {
+                                x: i * (box-w + gap);
+                                width: box-w;
+                                height: 30px;
+                                title: g.label;
+                                number: i + 1;
+                                playing: i == Ui.np-group-at;
+                                can-play: g.icon >= 0;
+                                clicked => { Ui.np-group-jump(g.icon); }
                             }
                         }
                         // The whole group's progress: one piece per song (as long as the song), the
@@ -863,6 +903,7 @@ export component NowPlaying inherits Rectangle {
                                 }
                             }
                             HorizontalLayout {
+                                spacing: 8px;
                                 Text { text: Ui.np-group-elapsed; color: #ffffff99; font-size: 11px; }
                                 Text { horizontal-stretch: 1; text: Ui.np-group-name; color: #ffffff99; font-size: 11px; horizontal-alignment: center; overflow: elide; }
                                 Text { text: Ui.np-group-left; color: #ffffff99; font-size: 11px; }

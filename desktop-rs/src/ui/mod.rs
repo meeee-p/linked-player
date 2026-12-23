@@ -1037,6 +1037,7 @@ fn np_details(ui: &Ui, s: &SongRef) {
             ui.set_np_group(ModelRc::new(VecModel::from(items)));
             ui.set_np_group_at(at);
             ui.set_np_group_color(color);
+            ui.set_np_group_lit(Color::from_argb_encoded(0xFF00_0000 | crate::core::glass::accent_fill(color.as_argb_encoded() & 0xFFFFFF)));
         }
         None => {
             st(|x| x.np_group_lengths.clear());

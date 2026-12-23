@@ -257,6 +257,8 @@ export global Ui {
     in property <[MenuEntry]> np-group;
     in property <int> np-group-at: -1;
     in property <color> np-group-color;
+    /// The playing song's box: the group's color, deep enough for its white title.
+    in property <color> np-group-lit;
     callback np-group-jump(int);
     // The group's progress bar: one piece per song, the time played and left in the group;
     // dragging shows where it would land (np-group-drag), letting go goes there.
