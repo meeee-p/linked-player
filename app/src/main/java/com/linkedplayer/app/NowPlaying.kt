@@ -148,7 +148,8 @@ internal fun MiniPlayer(ui: PlayerUi, controller: MediaController?, onOpen: () -
     val scope = rememberCoroutineScope()
     val lift = remember { Animatable(0f) }
     Box(
-        Modifier.fillMaxWidth().height(56.dp)
+        // Taller with a large font size, so its two lines always fit.
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .graphicsLayer { translationY = lift.value }
             .pointerInput(Unit) {
                 var total = 0f
@@ -172,7 +173,7 @@ internal fun MiniPlayer(ui: PlayerUi, controller: MediaController?, onOpen: () -
             .clickable(interactionSource = interaction, indication = ripple(), onClick = onOpen),
     ) {
             Row(
-                Modifier.fillMaxSize().padding(start = 8.dp, end = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Artwork(ui.mediaId, 40.dp, corner = 20.dp)

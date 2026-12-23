@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -264,7 +265,9 @@ private fun PickerPage(
                     }
                     add(Triple("recent", "Recently Added", Icons.Filled.Schedule))
                 }
-                items(rows, key = { it.first }) { (r, label, icon) -> LibraryRow(label, icon) { onOpen(r) } }
+                itemsIndexed(rows, key = { _, row -> row.first }) { i, (r, label, icon) ->
+                    LibraryRow(label, icon, first = i == 0, last = i == rows.lastIndex) { onOpen(r) }
+                }
             }
             route == "artists" -> items(vm.artists, key = { Sorting.nameKey(it.name) }) { a ->
                 NavRow(a.albums.firstOrNull()?.songs?.firstOrNull()?.id, round = true, title = a.name, subtitle = null) { onOpen("artist/${a.name}") }

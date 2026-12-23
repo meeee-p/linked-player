@@ -160,12 +160,11 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
         addToPlaylist = { songs, except -> addingToPlaylist = songs to except },
     )
 
-    Column(Modifier.fillMaxSize()) {
-        if (vm.savingTags) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = LocalBars.current.calculateTopPadding()))
+    Box(Modifier.fillMaxSize()) {
         // Pages slide in from the right going deeper, and back out to the right going back.
         AnimatedContent(
             targetState = stack,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 if (targetState.size >= initialState.size) {
                     (slideInHorizontally(tween(320)) { it } + fadeIn(tween(320))) togetherWith
@@ -221,6 +220,8 @@ internal fun LibraryScreen(vm: AppViewModel, controller: MediaController?, group
             }
             }
         }
+        // Saving tags: a bar over the page, just under the phone's status bar.
+        if (vm.savingTags) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = LocalBars.current.calculateTopPadding()))
     }
 
     editingSong?.let { song ->

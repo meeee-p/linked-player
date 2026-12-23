@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -454,6 +455,9 @@ fun App(vm: AppViewModel, controller: MediaController?) {
         Box(Modifier.fillMaxSize().hazeSource(glass)) {
         val covered = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + BAR_FADE - BAR_GAP)
         CompositionLocalProvider(LocalBars provides covered) {
+        // Landscape: clear of the navigation buttons or camera cutout at the sides.
+        val sides = LocalLayoutDirection.current
+        Box(Modifier.fillMaxSize().padding(start = padding.calculateStartPadding(sides), end = padding.calculateEndPadding(sides))) {
             if (!granted && tab == Tab.Library) {
                 CenterMessage(
                     "Linked Player needs access to the music on your phone.",
@@ -484,9 +488,10 @@ fun App(vm: AppViewModel, controller: MediaController?) {
                 }
             }
         }
+        }
         BottomFade(
             barsHeight = padding.calculateBottomPadding(),
-            tabsHeight = TAB_BAR + BAR_GAP * 2 + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            tabsHeight = tabBarHeight + BAR_GAP * 2 + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         )
         }
     }
@@ -515,8 +520,9 @@ private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val tabs = Tab.entries - Tab.Search
     val look = glassLook
+    val tall = tabBarHeight
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BoxWithConstraints(Modifier.weight(1f).height(TAB_BAR).glass(CircleShape).padding(6.dp)) {
+        BoxWithConstraints(Modifier.weight(1f).height(tall).glass(CircleShape).padding(6.dp)) {
             val each = maxWidth / tabs.size
             val at by androidx.compose.animation.core.animateDpAsState(
                 each * tabs.indexOf(current).coerceAtLeast(0),
@@ -551,7 +557,7 @@ private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
             }
         }
         Box(
-            Modifier.size(TAB_BAR).glass(CircleShape).clickable(role = Role.Button) {
+            Modifier.size(tall).glass(CircleShape).clickable(role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSearch()
             },

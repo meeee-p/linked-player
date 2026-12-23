@@ -28,8 +28,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.linkedplayer.shared.DebugLog
 import dev.chrisbanes.haze.HazeInput
@@ -64,11 +67,15 @@ internal val LocalBarTint = compositionLocalOf<Color?> { null }
 internal val TOP_BAR = 56.dp
 
 /** The tab bar's height, and the gaps around and between the floating bars. */
-internal val TAB_BAR = 64.dp
+private val TAB_BAR = 64.dp
 internal val BAR_GAP = 8.dp
 
 /** How far above the bars the page starts to fade; lists end this much higher, clear of the fade. */
 internal val BAR_FADE = 32.dp
+
+/** The tab bar's height with the phone's font size: taller when the labels are larger. */
+internal val tabBarHeight: Dp
+    @Composable get() = TAB_BAR + with(LocalDensity.current) { (15.sp.toDp() - 15.dp).coerceAtLeast(0.dp) }
 
 internal fun opaque(rgb: Int): Color = Color(0xFF000000.toInt() or rgb)
 internal fun Color.rgb(): Int = toArgb() and 0xFFFFFF
