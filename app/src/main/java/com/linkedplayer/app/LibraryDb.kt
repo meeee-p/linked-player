@@ -14,6 +14,7 @@ import androidx.room.Transaction
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /*
  * Links, playlists and favorites: everything in the library that only exists in this app.
@@ -241,6 +242,23 @@ object LibraryData {
         synchronized(lock) { current = contents }
         val dao = db!!.dao()
         writer.submit { dao.replaceAll(contents) }.get()
+    }
+
+    /**
+     * Puts [contents] in if nothing changed since [before] was read, checked and swapped in one step
+     * so a change made at the same moment is never lost. Returns the save to wait for, or null when
+     * the library had changed (then nothing is touched).
+     */
+    fun replaceIfUnchanged(context: Context, before: LibraryContents, contents: LibraryContents): Future<*>? {
+        get(context)
+        val dao = db!!.dao()
+        return synchronized(lock) {
+            if (current != before) null
+            else {
+                current = contents
+                writer.submit { dao.replaceAll(contents) }
+            }
+        }
     }
 
     // ---- The JSON shapes used before 1.61, still used inside backup files ----

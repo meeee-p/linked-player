@@ -41,6 +41,36 @@ class LibrarySyncTest {
         assertEquals(data, SyncMerge.merge(data, data, data))
     }
 
+    /** The library was changed during a sync, so its result couldn't be put in. */
+    @Test fun changesMadeDuringASyncLoseNothing() {
+        val old = SyncPlaylist("p", "Mix", songs = listOf("a", "b"))
+        val base = SyncData(favorites = listOf("a"), playlists = listOf(old))
+        val before = SyncData(favorites = listOf("mine", "a"), playlists = listOf(old))
+        // Another device added a favorite, a song in the playlist and a new playlist.
+        val other = SyncPlaylist("q", "Theirs", songs = listOf("x", "y"))
+        val server = SyncData(favorites = listOf("theirs", "a"), playlists = listOf(old.copy(songs = listOf("a", "b", "new")), other))
+        val result = SyncMerge.merge(base, before, server)
+        // Meanwhile here: "mine" is unfavorited again and "c" goes into the playlist.
+        val now = SyncData(favorites = listOf("a"), playlists = listOf(old.copy(songs = listOf("a", "b", "c"))))
+
+        val next = SyncMerge.merge(SyncMerge.baseUntilApplied(base, before, result), now, result)
+        assertEquals(listOf("theirs", "a"), next.favorites)
+        assertEquals(listOf("a", "b", "c", "new"), next.playlists.first { it.id == "p" }.songs)
+        assertEquals(other, next.playlists.first { it.id == "q" })
+        // What went wrong before: with the result as "last synced", their songs look removed here.
+        assertEquals(listOf("a"), SyncMerge.merge(result, now, result).favorites)
+    }
+
+    @Test fun pathsAreKeptUntilTheResultIsIn() {
+        val base = SyncData(paths = mapOf("1" to "a.flac"))
+        val result = SyncData(favorites = listOf("9"), paths = mapOf("9" to "a.flac"))
+        val kept = SyncMerge.baseUntilApplied(base, SyncData(favorites = listOf("1")), result)
+        assertEquals(mapOf("1" to "a.flac", "9" to "a.flac"), kept.paths)
+        // The song has a new server id: still one song next time.
+        val next = SyncMerge.mergeKeepingPaths(kept, SyncData(favorites = listOf("1")), result, mapOf("9" to "a.flac"))
+        assertEquals(listOf("9"), next.favorites)
+    }
+
     @Test fun playlistDeletedHereStaysDeleted() {
         val p = SyncPlaylist("p", "Mix", songs = listOf("a"))
         val base = SyncData(playlists = listOf(p))

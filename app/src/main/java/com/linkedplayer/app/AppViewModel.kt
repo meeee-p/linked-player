@@ -130,14 +130,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         PlayHistory.load(ctx)
         val local = ServerSync.Local(SyncIds(ctx, songs, albums), PlayHistory.entries, PlayHistory.clearedAt)
         ServerSync.sync(ctx, local) { applied ->
-            if (applied == null) return@sync
             com.linkedplayer.shared.DebugLog.info("sync", "From other devices: " + listOfNotNull(
                 "library changes".takeIf { applied.libraryChanged },
                 "${applied.newPlays} plays".takeIf { applied.newPlays > 0 },
                 "History".takeIf { applied.history != null },
             ).ifEmpty { listOf("nothing new") }.joinToString(", "))
             if (applied.libraryChanged) reloadLibraryData()
-            applied.history?.let { PlayHistory.replaceFromSync(ctx, it, applied.historyClearedAt) }
+            applied.history?.let { synced ->
+                // Songs played while the sync was running aren't in its result yet.
+                val since = PlayHistory.entries.filter { e -> e !in local.history }
+                PlayHistory.replaceFromSync(ctx, (synced + since).filter { it.at > PlayHistory.clearedAt }, applied.historyClearedAt)
+            }
         }
     }
 

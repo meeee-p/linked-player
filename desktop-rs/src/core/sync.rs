@@ -394,6 +394,17 @@ pub fn merge_keeping_paths(base: &SyncData, local: &SyncData, remote: &SyncData,
     SyncData { paths, ..result }
 }
 
+/// What to remember as "last synced" once [result] is on the server but not in this PC's library
+/// yet: what went into the merge ([local]). The next sync then sees what the other devices added as
+/// theirs. Remembering [result] too early made songs just added elsewhere look removed here, when
+/// the library changed during the sync or the app was closed (see `SyncMerge.baseUntilApplied`).
+pub fn base_until_applied(base: &SyncData, local: &SyncData, result: &SyncData) -> SyncData {
+    let mut paths = base.paths.clone();
+    paths.extend(local.paths.clone());
+    paths.extend(result.paths.clone());
+    SyncData { paths, ..local.clone() }
+}
+
 pub mod path_match {
     use std::collections::{HashMap, HashSet};
     pub fn key(path: &str) -> String {

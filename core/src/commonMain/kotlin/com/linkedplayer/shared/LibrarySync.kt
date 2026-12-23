@@ -130,6 +130,17 @@ object SyncMerge {
     }
 
     /**
+     * What to remember as "last synced" once [result] is on the server but not in this device's
+     * library yet. [local] is what went into the merge: the next sync then sees what the other
+     * devices added as theirs, and only what is changed here from now on as this device's.
+     * Remembering [result] too early made songs just added elsewhere look removed here, when the
+     * library changed during the sync (so the result couldn't be put in) or the app was closed.
+     * The paths are kept so songs with new server ids are still found.
+     */
+    fun baseUntilApplied(base: SyncData, local: SyncData, result: SyncData): SyncData =
+        local.copy(paths = base.paths + local.paths + result.paths)
+
+    /**
      * Combines what this device has ([local]) with the server's copy ([remote]), given both as
      * they were at this device's last sync ([base]; empty the first time, which simply combines
      * the two). Pure.

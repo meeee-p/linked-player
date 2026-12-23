@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.FutureTask
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 
@@ -84,14 +85,19 @@ object ServerSync {
     /** What a sync brought in, for the screens to pick up. */
     class Applied(val libraryChanged: Boolean, val history: List<PlayHistory.Entry>?, val historyClearedAt: Long, val newPlays: Int)
 
-    /** Runs a sync in the background; [done] gets the result on the main thread (null if nothing was applied). */
-    fun sync(context: Context, local: Local, done: (Applied?) -> Unit) {
+    /**
+     * Runs a sync in the background. [show] is called on the main thread in the same step that puts
+     * the result into the library, so no change made on a screen can fall in between: the screens
+     * save whole lists from their own copy, which would write over what the sync just brought in.
+     * It isn't called when nothing was put in.
+     */
+    fun sync(context: Context, local: Local, show: (Applied) -> Unit) {
         val app = context.applicationContext
-        if (RemoteLibrary.config(app) == null || !enabled(app)) return done(null)
+        if (RemoteLibrary.config(app) == null || !enabled(app)) return
         main.post { syncing = true }
         worker.execute {
             val t0 = System.currentTimeMillis()
-            val result = runCatching { runSync(app, local) }
+            val result = runCatching { runSync(app, local, show) }
             val error = result.exceptionOrNull()?.let { it.message ?: "Couldn't sync with the server." }
             if (error != null) com.linkedplayer.shared.DebugLog.warn("sync", error, result.exceptionOrNull())
             else com.linkedplayer.shared.DebugLog.info("sync", "Synced with the server in ${System.currentTimeMillis() - t0} ms")
@@ -102,12 +108,11 @@ object ServerSync {
             main.post {
                 syncing = false
                 if (error == null) { lastSynced = now; lastError = null } else lastError = error
-                done(result.getOrNull())
             }
         }
     }
 
-    private fun runSync(app: Context, local: Local): Applied? {
+    private fun runSync(app: Context, local: Local, show: (Applied) -> Unit) {
         val ids = local.ids
         val before = LibraryData.get(app)
         val mine = snapshot(app, before, ids, local)
@@ -140,14 +145,16 @@ object ServerSync {
             }
         }
         val result = merged ?: throw IOException("Another device kept syncing at the same time. Try again in a moment.")
-        writeBase(app, result)
+        writeBase(app, SyncMerge.baseUntilApplied(base, mine, result))
         if (pendingRestore != null) {
             pendingRestore = null
             com.linkedplayer.shared.DebugLog.info("sync", "Restored from sync history")
         }
         runCatching { saveDailyCopy(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't save today's sync history copy", it) }
         if (copyToNavidrome(app)) runCatching { copyToServer(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't copy favorites and playlists to Navidrome", it) }
-        return apply(app, before, mine, result, ids, local)
+        // "Last synced" only once the library has it (see baseUntilApplied).
+        if (apply(app, before, mine, result, ids, local, show)) writeBase(app, result)
+        else com.linkedplayer.shared.DebugLog.info("sync", "The library changed during the sync; the next one brings both together")
     }
 
     // ---- Copy to Navidrome: favorites as stars, playlists as real playlists (NavidromeMirror in :core) ----
@@ -257,8 +264,13 @@ object ServerSync {
         )
     }
 
-    /** Puts [result] into this phone's library, keeping anything that can't be synced (songs not on the server). */
-    private fun apply(app: Context, before: LibraryContents, mine: SyncData, result: SyncData, ids: SyncIds, local: Local): Applied {
+    /**
+     * Puts [result] into this phone's library, keeping anything that can't be synced (songs not on
+     * the server). False when the library changed since the sync started: then it's left alone.
+     */
+    private fun apply(
+        app: Context, before: LibraryContents, mine: SyncData, result: SyncData, ids: SyncIds, local: Local, show: (Applied) -> Unit,
+    ): Boolean {
         fun songIds(keys: List<String>) = keys.map(ids::songId).distinct()
         /** [synced] with this phone's unsynced songs put back where they were. */
         fun withUnsynced(synced: List<Long>, localList: List<Long>): List<Long> {
@@ -292,12 +304,8 @@ object ServerSync {
             groups = groupsFrom(result.groups, before.groups),
             playlists = playlists,
         )
-        val libraryChanged = after != before
-        if (libraryChanged) {
-            // Changed on this phone while syncing? Leave it; the next sync (soon) brings both together.
-            if (LibraryData.get(app) != before) return Applied(false, null, local.historyClearedAt, 0)
-            LibraryData.replaceAllNow(app, after)
-        }
+        // Changed on this phone while syncing? Leave it; the next sync (soon) brings both together.
+        if (LibraryData.get(app) != before) return false
 
         // Plays from the other devices: counts, Recently Played and Listening Stats.
         val minePlays = mine.plays.map { it.song to it.start }.toHashSet()
@@ -309,7 +317,16 @@ object ServerSync {
             val unsyncedHistory = local.history.filter { ids.songKey(it.songId) == null && it.at > result.historyClearedAt }
             (result.history.map { PlayHistory.Entry(ids.songId(it.song), it.at) } + unsyncedHistory).sortedBy { it.at }
         } else null
-        return Applied(libraryChanged, history, result.historyClearedAt, newPlays.size)
+        // The library and the screens' copy of it change together, on the main thread.
+        val swap = FutureTask {
+            LibraryData.replaceIfUnchanged(app, before, after)?.also {
+                show(Applied(after != before, history, result.historyClearedAt, newPlays.size))
+            }
+        }
+        main.post(swap)
+        val saved = swap.get() ?: return false
+        saved.get() // on disk before the sync counts as done
+        return true
     }
 
     // ---- The document on the server ----

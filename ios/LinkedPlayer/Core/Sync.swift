@@ -105,13 +105,16 @@ final class SyncEngine {
                 // Another device wrote at the same moment: merge again with theirs.
             }
             guard let result = merged else { throw SubsonicError(message: "Another device kept syncing at the same time. Try again in a moment.") }
-            writeBase(result, c)
+            writeBase(SyncMerge.shared.baseUntilApplied(base: base, local: mine, result: result), c)
             if pendingRestore != nil { pendingRestore = nil; DebugLog.info("sync", "Restored from sync history") }
             do { try await saveDailyCopy(c, result) } catch { DebugLog.warn("sync", "Couldn't save today's sync history copy: \(error.localizedDescription)") }
             // Changed here while syncing? Leave it; the next sync brings both together.
             if model.state == before {
-                model.replaceFromSync(fromSync(result, before, model))
+                // "Last synced" only once the library has it (and is saved): otherwise songs just
+                // added on another device would look removed here (see baseUntilApplied).
+                if model.replaceFromSync(fromSync(result, before, model)) { writeBase(result, c) }
             } else {
+                DebugLog.info("sync", "The library changed during the sync; the next one brings both together")
                 syncSoon(model)
             }
             Self.lastSynced = Date()

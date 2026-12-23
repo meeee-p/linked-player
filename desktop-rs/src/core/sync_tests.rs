@@ -228,3 +228,19 @@ fn removals_json_matches_kotlin() {
     let data = SyncData { removed: vec![rm("favorites", "a", 7)], ..d() };
     assert_eq!(sync_json::encode_data(&data), r#"{"removed":[{"list":"favorites","song":"a","at":7}]}"#);
 }
+
+/// The library was changed during a sync, so its result couldn't be put in.
+#[test]
+fn changes_made_during_a_sync_lose_nothing() {
+    let base = SyncData { favorites: s(&["a"]), playlists: vec![pl("p", "Mix", &["a", "b"])], ..d() };
+    let before = SyncData { favorites: s(&["mine", "a"]), playlists: vec![pl("p", "Mix", &["a", "b"])], ..d() };
+    let server = SyncData { favorites: s(&["theirs", "a"]), playlists: vec![pl("p", "Mix", &["a", "b", "new"]), pl("q", "Theirs", &["x", "y"])], ..d() };
+    let result = merge(&base, &before, &server);
+    let now = SyncData { favorites: s(&["a"]), playlists: vec![pl("p", "Mix", &["a", "b", "c"])], ..d() };
+    let next = merge(&base_until_applied(&base, &before, &result), &now, &result);
+    assert_eq!(next.favorites, s(&["theirs", "a"]));
+    assert_eq!(next.playlists[0].songs, s(&["a", "b", "c", "new"]));
+    assert_eq!(next.playlists[1], pl("q", "Theirs", &["x", "y"]));
+    // What went wrong before: with the result as "last synced", their songs look removed here.
+    assert_eq!(merge(&result, &now, &result).favorites, s(&["a"]));
+}

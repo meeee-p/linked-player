@@ -122,7 +122,8 @@ pub struct Player {
     entries: HashMap<i64, usize>,
     pending_seek: Option<f64>,
     current_resolved: Option<Resolved>,
-    next_loaded: Option<usize>,
+    /// What mpv has ready behind the playing song: its place in the queue and its id.
+    next_loaded: Option<(usize, String)>,
     current_entry: Option<i64>,
     starting_song: Option<String>,
     starting_at: std::time::Instant,
@@ -344,7 +345,7 @@ impl Player {
         let Some(r) = Self::resolve(&s, self.tried_fallback.contains(&s.id)) else { return };
         load_file(&m, &r.url, "append", self.fallback_gain(&s));
         self.remember_entry(n);
-        self.next_loaded = Some(n);
+        self.next_loaded = Some((n, s.id.clone()));
     }
 
     /// The queue changed after the playing song: make sure the right song is loaded behind it.
@@ -353,12 +354,17 @@ impl Player {
         if m.get("idle-active").as_deref() == Some("yes") {
             return;
         }
-        if self.next_loaded.is_some() && self.next_loaded == self.next_index() {
+        // The playing song may have a new place in the queue (reshuffled).
+        let cur = self.current_entry;
+        if let Some(c) = cur {
+            self.entries.insert(c, self.index);
+        }
+        let next = self.next_index().and_then(|i| self.queue.get(i).map(|s| (i, s.id.as_str())));
+        if next_is_ready(&self.next_loaded, next) {
             return;
         }
         // Keep only the playing song in mpv's playlist, then add the right next one.
         m.command(&["playlist-clear"]);
-        let cur = self.current_entry;
         self.entries.retain(|k, _| Some(*k) == cur);
         self.next_loaded = None;
         self.append_next();
@@ -1029,6 +1035,15 @@ fn event_loop(m: &Mpv) {
     }
 }
 
+/// Whether mpv already has the right song behind the playing one. The place alone isn't enough: a
+/// song put in with Play Next takes the place of the one that was next (the old one then played).
+fn next_is_ready(loaded: &Option<(usize, String)>, next: Option<(usize, &str)>) -> bool {
+    match (loaded, next) {
+        (Some((i, id)), Some((n, song))) => *i == n && id == song,
+        _ => false,
+    }
+}
+
 /// mpv moved on to the entry behind the playing one: the next song started, with no gap.
 fn started_entry(entry: i64) {
     with_mut(|p| {
@@ -1036,7 +1051,7 @@ fn started_entry(entry: i64) {
             return; // the song loadfile just started
         }
         let Some(&i) = p.entries.get(&entry) else { return };
-        if Some(i) != p.next_loaded {
+        if p.next_loaded.as_ref().map(|n| n.0) != Some(i) {
             return;
         }
         p.current_entry = Some(entry);
@@ -1148,6 +1163,7 @@ fn ended_entry(entry: i64, reason: i32) {
                 if i == p.index {
                     p.load(true, None)
                 } else {
+                    p.next_loaded = None; // the same song again, but as MP3
                     p.rebuild_next()
                 }
             } else if i == p.index {
@@ -1311,4 +1327,19 @@ pub fn shutdown() {
 /// The window's title: "Title · Artist" while there's a song.
 pub fn title() -> String {
     with(|p| p.current().map(|s| format!("{} · {}", s.title, s.artist)).unwrap_or_else(|| "Linked Player".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_song_put_in_next_replaces_the_one_that_was_ready() {
+        let ready = Some((3, "old".to_string()));
+        assert!(next_is_ready(&ready, Some((3, "old"))));
+        assert!(!next_is_ready(&ready, Some((3, "put in with Play Next"))));
+        assert!(!next_is_ready(&ready, Some((4, "old"))));
+        assert!(!next_is_ready(&ready, None));
+        assert!(!next_is_ready(&None, Some((0, "a"))));
+    }
 }

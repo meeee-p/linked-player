@@ -141,6 +141,7 @@ pub fn sync() {
         let current: HashMap<String, String> = a.server_songs.iter().filter_map(|s| s.server_path.clone().map(|p| (s.id.clone(), p))).collect();
         (to_sync(a, &a.state), current, a.state_rev)
     });
+    let server = c.clone();
     let job = with_mut(|s| {
         s.syncing = true;
         s.again = false;
@@ -148,7 +149,7 @@ pub fn sync() {
     });
     notify(changed::SYNC);
     let t0 = std::time::Instant::now();
-    bg_then("sync", move || run(job), move |(r, back)| finish(r, back, rev, t0));
+    bg_then("sync", move || run(job), move |(r, back)| finish(r, back, server, rev, t0));
 }
 
 /// The sync, and the restore it was given back when it failed (so the next sync applies it: a
@@ -198,7 +199,7 @@ fn run_with(job: Job, restore: Option<&(dyn Fn(&SyncData) -> SyncData + Send)>) 
         }
     }
     let result = merged.ok_or("Another device kept syncing at the same time. Try again in a moment.")?;
-    write_base(&result, &c);
+    write_base(&core_sync::base_until_applied(&base, &mine, &result), &c);
     if restored {
         debug_log::info("sync", "Restored from sync history");
     }
@@ -213,7 +214,7 @@ fn run_with(job: Job, restore: Option<&(dyn Fn(&SyncData) -> SyncData + Send)>) 
     Ok((result, restored))
 }
 
-fn finish(r: Res<(SyncData, bool)>, back: Option<Restore>, rev: u64, t0: std::time::Instant) {
+fn finish(r: Res<(SyncData, bool)>, back: Option<Restore>, c: ServerConfig, rev: u64, t0: std::time::Instant) {
     if let Some(f) = back {
         debug_log::warn("sync", "The restore wasn't applied; it will be with the next sync");
         with_mut(|s| {
@@ -228,8 +229,16 @@ fn finish(r: Res<(SyncData, bool)>, back: Option<Restore>, rev: u64, t0: std::ti
             let unchanged = app::with(|a| a.state_rev == rev);
             if unchanged {
                 let next = app::with(|a| from_sync(a, &data, &a.state));
-                app::with_mut(|a| a.replace_from_sync(next));
+                // "Last synced" only once the library with it is saved: otherwise songs just added
+                // on another device would look removed here (see base_until_applied).
+                if let Some((bytes, ticket)) = app::with_mut(|a| a.replace_from_sync(next)) {
+                    crate::runtime::bg("save-synced", move || match store::write_in_order(&store::file("library.json"), &bytes, ticket) {
+                        Ok(_) => write_base(&data, &c),
+                        Err(e) => debug_log::warn("library", &format!("Couldn't save the library: {e}")),
+                    });
+                }
             } else {
+                debug_log::info("sync", "The library changed during the sync; the next one brings both together");
                 sync_soon(30_000);
             }
             let now = now_ms();

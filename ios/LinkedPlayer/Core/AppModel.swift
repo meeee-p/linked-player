@@ -52,8 +52,11 @@ enum Files {
     }()
     static func url(_ name: String) -> URL { dir.appendingPathComponent(name) }
 
-    static func save<T: Encodable>(_ value: T, _ name: String) {
-        if let data = try? JSONEncoder().encode(value) { try? data.write(to: url(name), options: .atomic) }
+    /// Returns whether it reached the disk.
+    @discardableResult
+    static func save<T: Encodable>(_ value: T, _ name: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(value) else { return false }
+        return (try? data.write(to: url(name), options: .atomic)) != nil
     }
 
     static func load<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
@@ -385,10 +388,11 @@ final class AppModel {
     }
 
     /// Replaces the data with what server sync merged (no new sync for that).
-    func replaceFromSync(_ s: LibraryState) {
+    /// Returns whether it was saved.
+    func replaceFromSync(_ s: LibraryState) -> Bool {
         state = s
         recountPlays()
-        Files.save(state, "library.json")
+        return Files.save(state, "library.json")
     }
 
     private func recountPlays() {

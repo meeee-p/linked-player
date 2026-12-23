@@ -456,17 +456,17 @@ impl App {
         notify(changed::STATE);
     }
 
-    /// What server sync merged (no new sync for that).
-    pub fn replace_from_sync(&mut self, s: LibraryState) {
-        if s == self.state {
-            return;
+    /// What server sync merged (no new sync for that). Returns library.json's new content, for the
+    /// caller to save before it writes down that this PC is synced.
+    pub fn replace_from_sync(&mut self, s: LibraryState) -> Option<(Vec<u8>, u64)> {
+        if s != self.state {
+            self.state = s;
+            self.state_rev += 1;
+            self.index_state();
+            self.recount_plays();
+            notify(changed::STATE);
         }
-        self.state = s;
-        self.state_rev += 1;
-        self.index_state();
-        self.recount_plays();
-        self.schedule_save();
-        notify(changed::STATE);
+        serde_json::to_vec(&self.state).ok().map(|b| (b, store::ticket()))
     }
 
     fn schedule_save(&mut self) {
