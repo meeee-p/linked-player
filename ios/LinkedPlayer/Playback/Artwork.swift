@@ -70,14 +70,16 @@ struct PlaylistArtView: View {
     let playlist: Playlist
     var size: CGFloat
     @Environment(AppModel.self) private var model
+    /// Big covers are rounder, as on an album's page.
+    private var corner: CGFloat { size > 200 ? 16 : 8 }
 
     var body: some View {
         if let data = playlist.art, let ui = UIImage(data: data) {
             Image(uiImage: ui).resizable().scaledToFill()
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         } else {
-            ArtworkView(song: playlist.songIds.lazy.compactMap { model.song($0) }.first, size: size, corner: 8)
+            ArtworkView(song: playlist.songIds.lazy.compactMap { model.song($0) }.first, size: size, corner: corner)
         }
     }
 }

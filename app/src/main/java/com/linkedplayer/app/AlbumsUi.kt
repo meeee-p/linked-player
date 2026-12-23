@@ -46,9 +46,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -475,26 +472,12 @@ internal fun AlbumPage(
 ) {
     val ids = remember(album) { album.songs.map { it.id } }
     val listState = rememberLazyListState()
-    // The cover's colors fill the top of the page and scroll away with it.
-    val wash = rememberWash(album.songs.firstOrNull()?.id, isDark)
-    val page = MaterialTheme.colorScheme.background
+    // The whole page is in its cover's colors (the owner's choice, Dec 2026, as in Apple Music).
+    val look = rememberCoverLook(CoverSource.OfSong(album.songs.firstOrNull()?.id))
+    CoverThemed(look) {
     GlassPage(
         scrolled = listState.scrolled(),
-        behind = {
-            ColorWash(
-                wash,
-                Modifier.fillMaxWidth().height(480.dp)
-                    .graphicsLayer {
-                        val gone = listState.firstVisibleItemIndex > 0
-                        translationY = if (gone) 0f else -listState.firstVisibleItemScrollOffset.toFloat()
-                        alpha = if (gone) 0f else 1f
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.55f to page.copy(alpha = 0.15f), 1f to page))
-                    }
-            )
-        },
+        behind = { CoverBackground(look) },
         bar = {
             BackBar(nav, album.title, listState.firstVisibleItemIndex > 0) {
                 IconButton(onClick = { nav.addToPlaylist(album.songs, null) }) {
@@ -529,8 +512,9 @@ internal fun AlbumPage(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 24.dp).clickable { nav.open("artist/${album.artist}") }
                     )
-                    album.year.takeIf { it > 0 }?.let { Text(it.toString(), fontSize = 14.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)) }
-                    PlayShuffleRow(vm, controller, album.songs, Modifier.padding(16.dp), showDownload = true)
+                    album.year.takeIf { it > 0 }?.let { Text(it.toString(), fontSize = 14.sp, color = Secondary) }
+                    CoverPlayRow(vm, controller, album.songs, Modifier.padding(16.dp), download = true)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
             itemsIndexed(album.songs, key = { _, s -> s.id }) { index, song ->
@@ -557,5 +541,6 @@ internal fun AlbumPage(
                 )
             }
         }
+    }
     }
 }

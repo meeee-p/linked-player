@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -36,6 +37,8 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.linkedplayer.shared.CoverColors
+import com.linkedplayer.shared.CoverPage
 import com.linkedplayer.shared.DebugLog
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -45,6 +48,8 @@ import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.util.function.Consumer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Liquid Glass: the floating bars and round buttons, frosted over whatever scrolls behind them.
 // Only bars and a few buttons blur (never list rows). The colors are in GlassColors.kt.
@@ -83,7 +88,14 @@ internal fun opaque(rgb: Int): Color = Color(0xFF000000.toInt() or rgb)
 internal fun Color.rgb(): Int = toArgb() and 0xFFFFFF
 
 internal val isDark: Boolean @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
-internal val glassLook: GlassColors.Look @Composable get() = if (isDark) GlassColors.Dark else GlassColors.Light
+internal val glassLook: GlassColors.Look
+    @Composable get() {
+        val look = if (isDark) GlassColors.Dark else GlassColors.Light
+        val tone = PageTone.rgb ?: return look
+        // Now Playing is always dark, also over a light page.
+        if (look.dark != (CoverColors.luminance(tone) < 0.5)) return look
+        return remember(look, tone) { look.over(tone) }
+    }
 
 /** Secondary text on the mini player's glass, readable over anything behind it. */
 internal val GlassSecondary: Color
@@ -136,7 +148,7 @@ internal fun Modifier.glass(shape: Shape): Modifier {
     val source = LocalGlass.current
     val blur = LocalBlurOn.current && source != null
     val look = glassLook
-    val dark = look === GlassColors.Dark
+    val dark = look.dark
     val style = remember(look) {
         HazeBlurStyle {
             blurRadius(16.dp)
@@ -214,7 +226,7 @@ internal fun GlassPage(
 /** Fades the page out towards the bottom, behind the mini player and tabs ([barsHeight] tall in all). */
 @Composable
 internal fun BoxScope.BottomFade(barsHeight: Dp, tabsHeight: Dp) {
-    val page = MaterialTheme.colorScheme.background
+    val page by androidx.compose.animation.animateColorAsState(opaque(glassLook.page), tween(400), label = "bottomFade")
     val soft = BAR_FADE
     Box(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(barsHeight + soft).drawBehind {
@@ -249,7 +261,7 @@ internal fun barsWithTop(): PaddingValues {
 @Composable
 internal fun Modifier.glassCircle(): Modifier = size(44.dp).glass(CircleShape)
 
-/** A cover's colors, stretched over the space it's given (see [ArtColors.wash]). Fades in when ready. */
+/** A background made from a cover ([ArtColors.picture]), stretched over the space it's given. Fades in when ready. */
 @Composable
 internal fun ColorWash(wash: ImageBitmap?, modifier: Modifier = Modifier) {
     androidx.compose.animation.Crossfade(wash, modifier, animationSpec = tween(600), label = "wash") { w ->
@@ -258,14 +270,14 @@ internal fun ColorWash(wash: ImageBitmap?, modifier: Modifier = Modifier) {
     }
 }
 
-/** Loads the wash for a song's cover; null until it's ready, or when there's no cover. */
+/** Now Playing's background for a song's cover; null until it's ready, or when there's no cover. */
 @Composable
-internal fun rememberWash(songId: Long?, dark: Boolean, forNowPlaying: Boolean = false): ImageBitmap? {
+internal fun rememberNowPlayingWash(songId: Long?): ImageBitmap? {
     val ctx = LocalContext.current
-    val wash by produceState<ImageBitmap?>(null, songId, dark, ArtCache.version) {
+    val wash by produceState<ImageBitmap?>(null, songId, ArtCache.version) {
         value = songId?.let { id ->
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { ArtColors.wash(ctx, id, dark, forNowPlaying)?.asImageBitmap() }
+            withContext(Dispatchers.IO) {
+                runCatching { ArtColors.nowPlaying(ctx, id)?.asImageBitmap() }
                     .onFailure { DebugLog.warn("glass", "Couldn't make the background colors for song $id: ${it.message}") }
                     .getOrNull()
             }
@@ -273,3 +285,97 @@ internal fun rememberWash(songId: Long?, dark: Boolean, forNowPlaying: Boolean =
     }
     return wash
 }
+
+// ---- Album and playlist pages in their cover's colors (as in Apple Music) ----
+
+/** What a page's colors come from: a song's cover, a playlist's own image, or one plain color. */
+internal sealed interface CoverSource {
+    data class OfSong(val id: Long?) : CoverSource
+    data class OfPlaylist(val playlist: Playlist) : CoverSource
+    data class Plain(val rgb: Int) : CoverSource
+}
+
+/** A page's colors, with its background ready to draw. */
+internal class CoverLook(val colors: CoverPage, val wash: ImageBitmap)
+
+/** The colors of the page inside a [CoverThemed]; null on every other page. */
+internal val LocalCover = compositionLocalOf<CoverPage?> { null }
+
+/** The open page's color behind the floating bars, so it doesn't fade to black (or white) there; null for a plain page. */
+internal object PageTone {
+    /** The pages on screen, newest last: two while one slides over the other. */
+    private val open = mutableStateListOf<Pair<Any, Int?>>()
+    val rgb: Int? get() = open.lastOrNull()?.second
+
+    fun set(page: Any, color: Int?) {
+        val at = open.indexOfFirst { it.first === page }
+        if (at >= 0) open[at] = page to color else open.add(page to color)
+    }
+
+    /** Called when a page has left the screen; the color goes back to the page still open, if any. */
+    fun clear(page: Any) { open.removeAll { it.first === page } }
+}
+
+/** Colors of the last few pages, so going back to one doesn't flash the plain background first. */
+private val recentLooks = android.util.LruCache<List<Any?>, CoverLook>(12)
+
+/** The colors for a page; null until they're ready, or when there's no cover (the page then stays plain). */
+@Composable
+internal fun rememberCoverLook(source: CoverSource): CoverLook? {
+    val ctx = LocalContext.current
+    val dark = isDark
+    val accent = AccentColor.rgb()
+    val key = when (source) {
+        is CoverSource.OfSong -> source
+        is CoverSource.Plain -> source
+        // Not the whole playlist: adding a song mustn't make the page's colors blink.
+        is CoverSource.OfPlaylist -> source.playlist.let { if (it.artVersion != 0L) "${it.id}:${it.artVersion}" else CoverSource.OfSong(it.songIds.firstOrNull()) }
+    }
+    val all = listOf(key, dark, accent, ArtCache.version)
+    var look by remember { mutableStateOf<CoverLook?>(recentLooks.get(all)) }
+    LaunchedEffect(all) {
+        look = recentLooks.get(all) ?: withContext(Dispatchers.IO) {
+            runCatching {
+                val pixels = when (source) {
+                    is CoverSource.Plain -> IntArray(CoverColors.SIDE * CoverColors.SIDE) { source.rgb }
+                    is CoverSource.OfSong -> source.id?.let { ArtLoader.load(ctx, it, 200) }?.let(ArtColors::small)
+                    is CoverSource.OfPlaylist -> source.playlist.let { p ->
+                        (if (p.artVersion != 0L) PlaylistArt.load(ctx, p, 200)?.asAndroidBitmap() else null)
+                            ?: p.songIds.firstOrNull()?.let { ArtLoader.load(ctx, it, 200) }
+                    }?.let(ArtColors::small)
+                }
+                pixels?.let { CoverColors.page(it, dark, accent) }?.let { CoverLook(it, ArtColors.picture(it.pixels).asImageBitmap()) }
+                    ?.also { recentLooks.put(all, it) }
+            }.onFailure { DebugLog.warn("glass", "Couldn't make the page's colors: ${it.message}") }.getOrNull()
+        }
+    }
+    return look
+}
+
+/**
+ * Gives everything in [content] (a [GlassPage]) the page's own colors: titles, artists, lines, the
+ * accent. They're all readable on every spot of the background (see [CoverColors]). Without a
+ * [look] the page keeps the app's colors.
+ */
+@Composable
+internal fun CoverThemed(look: CoverLook?, content: @Composable () -> Unit) {
+    val c = look?.colors
+    val page = remember { Any() }
+    SideEffect { PageTone.set(page, c?.behindBars) }
+    DisposableEffect(page) { onDispose { PageTone.clear(page) } }
+    val base = MaterialTheme.colorScheme
+    val scheme = if (c == null) base else remember(c, base) {
+        base.copy(
+            background = opaque(c.page), onBackground = opaque(c.text), onSurface = opaque(c.text),
+            onSurfaceVariant = opaque(c.secondary), primary = opaque(c.accent),
+            outlineVariant = opaque(c.line), surfaceVariant = opaque(c.field),
+        )
+    }
+    CompositionLocalProvider(LocalCover provides c) {
+        MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes, content = content)
+    }
+}
+
+/** The whole page's background in its cover's colors, for [GlassPage]'s `behind`. It stays put while the page scrolls. */
+@Composable
+internal fun CoverBackground(look: CoverLook?) = ColorWash(look?.wash, Modifier.fillMaxSize())

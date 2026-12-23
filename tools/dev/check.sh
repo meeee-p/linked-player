@@ -58,11 +58,14 @@ run_kotlin() {
   local cp; cp=$(cp_of kotlin-stdlib kotlinx-serialization-core-jvm kotlinx-serialization-json-jvm junit hamcrest-core)
   mkdir -p "$out"
   compiler -Xmulti-platform -Xplugin="$(cp_of kotlin-serialization-compiler-plugin-embeddable)" -cp "$cp" -d "$out" \
-    $(find "$src/commonMain" "$src/jvmMain" "$src/jvmTest" -name '*.kt') > "$WORK/kt-compile.txt" 2>&1
+    $(find "$src/commonMain" "$src/jvmMain" "$src/jvmTest" -name '*.kt') \
+    "$ROOT/app/src/main/java/com/linkedplayer/app/GlassColors.kt" "$ROOT/app/src/test/java/com/linkedplayer/app/GlassColorsTest.kt" \
+    > "$WORK/kt-compile.txt" 2>&1
   if grep -q '^error:\|: error:' "$WORK/kt-compile.txt" || [ ! -d "$out/com" ]; then
     grep -E 'error' "$WORK/kt-compile.txt" | head -30; return 1
   fi
   local classes; classes=$(cd "$src/jvmTest/kotlin" && find . -name '*Test.kt' | sed 's#^\./##; s#\.kt$##; s#/#.#g')
+  classes+=" com.linkedplayer.app.GlassColorsTest" # the phone app's glass colors: plain math, no Android needed
   java -cp "$out:$cp" org.junit.runner.JUnitCore $classes > "$WORK/kt-run.txt" 2>&1
   local ok=$?
   grep -E '^OK|^Tests run|^[0-9]+\) |expected|at com\.linkedplayer' "$WORK/kt-run.txt" | head -40

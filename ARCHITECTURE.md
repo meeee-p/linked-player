@@ -108,7 +108,7 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
 | `LinkedShuffle.kt` | Shuffle that keeps link groups together; smart mode spreads artists out |
 | `QueueShuffle.kt` | Up Next shuffle toggle (reshuffle rest of queue / restore queued order); `QueueOrder` = the pure ordering logic (tested) |
 | `Ui.kt` | Theme, `App` scaffold + tabs, mini player host, `SongRow`, artwork cache, group colors, Linked screen, Last.fm section, crash dialog, `openInBrowser` |
-| `Glass.kt`, `GlassColors.kt` | Liquid Glass (Haze 2.3): `Modifier.glass` (blurs `LocalGlass`, nearly solid when `LocalBlurOn` is false), `clearGlass` (tint only), `GlassPage` (floating top bar), `BottomFade`, `LocalBars` (what the bars cover), `ColorWash`; the tints, fades and readable text colors as plain math (`GlassColorsTest`) |
+| `Glass.kt`, `GlassColors.kt` | Liquid Glass (Haze 2.3): `Modifier.glass` (blurs `LocalGlass`, nearly solid when `LocalBlurOn` is false), `clearGlass` (tint only), `GlassPage` (floating top bar), `BottomFade`, `LocalBars` (what the bars cover), `ColorWash`; pages in their cover's colors (`rememberCoverLook`, `CoverThemed`, `CoverBackground`, `PageTone`; the math is `CoverColors` in `:core`); the glass's tints and fades as plain math (`GlassColorsTest`) |
 | `FrameLog.kt` | Notes slow frames in the debug log each time the app is closed |
 | `LibraryUi.kt` | Library tab: `LibraryNav`, route stack (`LibraryScreen`), `BackBar` / `GlassBar`, Library home |
 | `LibraryCommon.kt` | What the pages share: `songActions` / `listQueueActions` / `selectionActions` menus, `SongMenu`, Play/Shuffle/Download buttons, `SearchField`, sort & filter (`SortFilterButton`), `SelectionBar`, playlist pickers |
@@ -124,7 +124,7 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
 | `TagSuggest.kt`, `SuggestUi.kt` | Suggest missing tags (album siblings, file/folder names, MusicBrainz + Cover Art Archive) |
 | `TagWriter.kt` | Writes tags/art into files with jaudiotagger via a cache copy and MediaStore write-back |
 | `ArtworkUi.kt` | Artwork dialog (photo picker, iTunes Search API covers), `prepareArt` |
-| `ArtColors.kt` | Palette colors from album art for link groups |
+| `ArtColors.kt` | Palette colors from album art for link groups; covers to small pixel lists and back for `CoverColors` |
 | `AudioInfo.kt` | Format/bit depth/sample rate/bitrate probing and quality tiers for the badge |
 | `Equalizer.kt`, `EqualizerUi.kt`, `Peq.kt` | 10/15-band EQ on DynamicsProcessing (API 28+), presets, PEQdB/AutoEq/Equalizer APO import via RBJ biquads |
 | `Loudness.kt` | EBU R128 loudness scanner (for songs without ReplayGain) |
@@ -168,8 +168,8 @@ Shared code: `:core` (`core/src/commonMain/kotlin/com/linkedplayer/shared/`, als
 iPhone and ported to Rust in `desktop-rs/src/core/`) has `LibrarySync.kt` (the server sync format
 `SyncData`/`SyncEnvelope` with kotlinx.serialization, `SyncJson`, and the three-way `SyncMerge`;
 tested in `LibrarySyncTest`), `LinkedShuffleCore.kt` (`linkedShuffle` generic over the song type,
-`nameKey`, `songCount`, `playCount`, `countsAsPlay`), `LinkedStart.kt`, `ScrobbleRules.kt`, and
-more. The Android library `:shared` (`shared/src/main/java/com/linkedplayer/shared/`) has
+`nameKey`, `songCount`, `playCount`, `countsAsPlay`), `LinkedStart.kt`, `ScrobbleRules.kt`,
+`CoverColors.kt` (album pages in their cover's colors, phones only), and more. The Android library `:shared` (`shared/src/main/java/com/linkedplayer/shared/`) has
 `WearProtocol.kt` (`WearPaths` = every Data Layer path, `Framing` = the 64 KB block channel
 format), `SwitchingDataSource.kt` (cache for http(s), plain source for local files).
 

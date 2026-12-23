@@ -137,8 +137,9 @@ APKs and publishes them as Releases; the owner installs from there.
 
 ## Checking a change here
 
-There's no phone, iPhone or emulator in the cloud container, and Google Maven (dl.google.com) is
-blocked, so Gradle can't build Android here. The `verify` skill has the full steps.
+There's no phone, iPhone or emulator in the cloud container. Gradle can build the Android app here when the
+environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sdk ./gradlew
+:app:testDebugUnitTest`); otherwise only GitHub can. The `verify` skill has the full steps.
 
 - **`tools/dev/check.sh`** (about 30 s): the `:core` tests, `cargo test` for the Windows app, and a
   Kotlin syntax pass over the Android sources (unresolved references are expected there; only
@@ -219,6 +220,9 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift`, `Vi
   content padding (or a spacer), or its last rows stay under the tabs; use `GlassPage` + `BackBar`
   for a new page, `under = false` if its headers stick. Text on glass gets its color from
   `GlassColors` (tested at 4.5:1), never a hard-coded one. Don't put `glass()` on list rows.
+- **Pages in a cover's colors** (3.0.4): colors come only from `CoverColors` in `:core` (tested at 4.5:1 on
+  every spot). On these pages use `MaterialTheme` colors (Android) or `colors.soft` / `colors.accent(…)` from
+  `\.pageColors` (iPhone), never the raw accent or `.secondary`; on the iPhone every row needs `.coverRow`.
 - **Windows glass:** text and tint colors come from `Theme` (`ui/theme.slint`), whose numbers are tested in
   `desktop-rs/src/core/glass.rs`; change both together. Slint's CPU drawing doesn't smooth a stretched
   picture (it shows as squares): draw big pictures at the window's real pixel size. See-through panels only go over the soft colors,

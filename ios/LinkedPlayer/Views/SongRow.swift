@@ -20,8 +20,11 @@ struct SongRow: View {
 
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
+    @Environment(\.pageColors) private var colors
+    @Environment(\.pageSolidRows) private var solidRows
 
     var body: some View {
+        let accent = colors.accent(model.accent.color)
         let group = model.group(of: song.id, playlistId: playlistId)
         let playing = player.current?.id == song.id
         Button(action: action) {
@@ -39,38 +42,34 @@ struct SongRow: View {
                 } else if let n = trackNumber {
                     Group {
                         if playing {
-                            Image(systemName: "waveform").foregroundStyle(model.accent.color)
+                            Image(systemName: "waveform").foregroundStyle(accent)
                                 .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
                         } else {
-                            Text(n > 0 ? "\(n)" : "").foregroundStyle(.secondary)
+                            Text(n > 0 ? "\(n)" : "").foregroundStyle(colors.soft)
                         }
                     }
                     .frame(width: 26)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title).lineLimit(1).foregroundStyle(playing && !showArt ? model.accent.color : .primary)
+                    Text(song.title).lineLimit(1).foregroundStyle(playing && !showArt ? accent : .primary)
                     if detail != nil || !hideArtist {
-                        Text(detail ?? song.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text(detail ?? song.artist).font(.subheadline).foregroundStyle(colors.soft).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 4)
                 if model.isFavorite(song) {
-                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(model.accent.color)
+                    Image(systemName: "star.fill").font(.caption2).foregroundStyle(accent)
                 }
                 if !song.isDevice && model.useDeviceLibrary && !model.deviceSongs.isEmpty {
-                    Image(systemName: "icloud").font(.caption2).foregroundStyle(.secondary)
+                    Image(systemName: "icloud").font(.caption2).foregroundStyle(colors.soft)
                 }
             }
             .contentShape(Rectangle())
         }
         .opacity(model.canPlay(song) ? 1 : 0.4)
         .buttonStyle(.plain)
-        .listRowBackground(group.map { g in
-            let same = { (id: String?) in id.map { model.group(of: $0, playlistId: playlistId)?.id == g.id } ?? false }
-            return LinkBarBackground(color: groupColor(g, model), grouped: grouped,
-                                     first: around.map { !same($0.0) } ?? false,
-                                     last: around.map { !same($0.1) } ?? false)
-        })
+        .listRowBackground(rowBackground(group))
+        .listRowSeparatorTint(colors?.line)
         .contextMenu {
             SongMenu(song: song, playlistId: playlistId, hideAlbumLink: hideAlbumLink) {
                 player.fromHereOnce = true
@@ -83,6 +82,17 @@ struct SongRow: View {
             Button { player.addToQueue(model.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
                 .tint(.orange)
         }
+    }
+
+    /// The linked group's bar, and on a page in its cover's colors no background of its own (nil: the list's usual one).
+    private func rowBackground(_ group: LinkGroup?) -> AnyView? {
+        let base = colors.map { solidRows ? $0.page : Color.clear }
+        guard let g = group else { return base.map { AnyView($0) } }
+        let same = { (id: String?) in id.map { model.group(of: $0, playlistId: playlistId)?.id == g.id } ?? false }
+        let color = groupColor(g, model)
+        return AnyView(LinkBarBackground(color: colors?.bar(color) ?? color, grouped: grouped, base: base,
+                                         first: around.map { !same($0.0) } ?? false,
+                                         last: around.map { !same($0.1) } ?? false))
     }
 }
 
@@ -182,12 +192,14 @@ func neighbors(_ songs: [Song], _ i: Int) -> (String?, String?) {
 struct LinkBarBackground: View {
     let color: Color
     var grouped = false
+    /// Behind the bar, on a page with its own colors.
+    var base: Color? = nil
     var first = false
     var last = false
 
     var body: some View {
         ZStack(alignment: .leading) {
-            grouped ? Color(.secondarySystemGroupedBackground) : Color(.systemBackground)
+            base ?? (grouped ? Color(.secondarySystemGroupedBackground) : Color(.systemBackground))
             LinkBar(color: color, width: 4, first: first, last: last).padding(.leading, 6)
         }
     }

@@ -4,6 +4,26 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Album pages in the cover's colors, and glass on the iPhone (3.0.4, Dec 2026)
+
+- The owner picked mockup B (the whole page in the cover's colors) for both phones, with Apple Music's
+  buttons (a small round Shuffle, then Play), glass transport buttons on the iPhone's Now Playing, and the
+  linked songs bar left as it was. Playlists and Favorites follow the album page.
+- **Readable on any cover** ("Are there any steps you can take to keep text readable?"): the math is in
+  `:core` (`CoverColors`), so both phones get the same colors. The cover is blurred to its colors, each spot is
+  darkened (or lightened, in Light) as far as text needs, and the soft text, the accent and linked groups' bars
+  are moved until they pass on the hardest spot. `CoverColorsTest` checks every spot of 28 covers (white,
+  black, vivid, half and half, noise) with every accent.
+- Play is white with the cover's deep color in Dark, and the other way round in Light, as in Apple Music.
+- **Android:** `CoverThemed` swaps the page's `MaterialTheme` colors, so rows, menus and search need no
+  changes of their own. The bottom fade and the bars take the page's color too (`PageTone`).
+- **iPhone:** `.coverPage(…)` (CoverStyle.swift) hands the colors down through the environment; rows are clear,
+  and solid while editing, so a dragged song doesn't show the others through it. It goes before `.sheet`, so
+  sheets keep the app's colors. Now Playing's background uses the same math: a white cover used to leave its
+  dimmed text hard to read.
+- Buttons inside the iPhone's Up Next use drawn glass: that list fades at its edges with a mask, and the
+  system's glass may not draw properly inside one.
+
 ## Windows glass: no more squares, and it looks like glass (3.0.3, Dec 2026)
 
 - The owner's screenshot of 3.0.2 ("very lackluster, I can see the pixels"): the background was a 256 px

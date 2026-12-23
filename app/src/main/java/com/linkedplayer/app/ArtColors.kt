@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Size
 import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
+import com.linkedplayer.shared.CoverColors
 
 /** Picks a group's bar color from its songs' album art. */
 object ArtColors {
@@ -91,28 +92,26 @@ object ArtColors {
         return ColorUtils.HSLToColor(hsl)
     }
 
-    /**
-     * A song's cover blurred down to its colors (48 × 48, to be stretched), toned so text is readable
-     * on it: dark enough for white text in the dark theme and on Now Playing (darker still, for its
-     * dimmed text), light enough for black text in the light theme. Null if there's no cover.
-     * Slow: call off the main thread.
-     */
-    fun wash(context: Context, songId: Long, dark: Boolean, forNowPlaying: Boolean): android.graphics.Bitmap? {
-        val cover = ArtLoader.load(context, songId, 200) ?: return null
-        val side = 48
-        val small = android.graphics.Bitmap.createScaledBitmap(cover, side, side, true)
-            .let { if (it.config == android.graphics.Bitmap.Config.ARGB_8888) it else it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }
+    /** A cover shrunk to the size [CoverColors] works with, as plain 0xRRGGBB pixels. */
+    fun small(cover: android.graphics.Bitmap): IntArray {
+        val side = CoverColors.SIDE
+        // Covers can sit in graphics memory, where their pixels can't be read: copy those first.
+        val plain = if (cover.config == android.graphics.Bitmap.Config.ARGB_8888) cover else cover.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
         val pixels = IntArray(side * side)
-        small.getPixels(pixels, 0, side, 0, 0, side, side)
-        val out = GlassColors.wash(pixels, side, side, radius = 7)
-        for (i in out.indices) {
-            val c = when {
-                forNowPlaying -> GlassColors.atMost(out[i], 0.05)
-                dark -> GlassColors.atMost(out[i], 0.09)
-                else -> GlassColors.atLeast(out[i], 0.5)
-            }
-            out[i] = 0xFF000000.toInt() or c
-        }
-        return android.graphics.Bitmap.createBitmap(out, side, side, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Bitmap.createScaledBitmap(plain, side, side, true).getPixels(pixels, 0, side, 0, 0, side, side)
+        for (i in pixels.indices) pixels[i] = pixels[i] and 0xFFFFFF
+        return pixels
     }
+
+    /** [CoverColors]' background as a picture, to be stretched over the page. */
+    fun picture(pixels: IntArray): android.graphics.Bitmap {
+        val side = CoverColors.SIDE
+        return android.graphics.Bitmap.createBitmap(
+            IntArray(pixels.size) { 0xFF000000.toInt() or pixels[it] }, side, side, android.graphics.Bitmap.Config.ARGB_8888
+        )
+    }
+
+    /** Now Playing's background from a song's cover, or null if there's none. Slow: call off the main thread. */
+    fun nowPlaying(context: Context, songId: Long): android.graphics.Bitmap? =
+        ArtLoader.load(context, songId, 200)?.let { picture(CoverColors.nowPlaying(small(it))) }
 }

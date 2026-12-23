@@ -213,7 +213,10 @@ internal fun PlaylistPage(
 
     BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
 
-    GlassPage(scrolled = listState.scrolled(), bar = {
+    // The whole page is in its cover's colors, like an album's.
+    val look = rememberCoverLook(CoverSource.OfPlaylist(playlist))
+    CoverThemed(look) {
+    GlassPage(scrolled = listState.scrolled(), behind = { CoverBackground(look) }, bar = {
         if (selected.isNotEmpty()) {
             SelectionBar(selected.size, onCancel = { selected.clear() }) {
                 val byId = remember(songs) { songs.associateBy { it.id } }
@@ -268,7 +271,7 @@ internal fun PlaylistPage(
                             modifier = Modifier.padding(horizontal = 32.dp).padding(top = 4.dp)
                         )
                     }
-                    PlayShuffleRow(vm, controller, songs, Modifier.padding(16.dp), playlist = playlist)
+                    CoverPlayRow(vm, controller, songs, Modifier.padding(16.dp), playlist = playlist)
                     if (songs.size >= 8) {
                         SearchField(query, { query = it }, placeholder = "Search this playlist", modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
                     }
@@ -306,7 +309,7 @@ internal fun PlaylistPage(
                     val lift by animateDpAsState(if (dragging) 10.dp else 0.dp, label = "lift")
                     val scale by androidx.compose.animation.core.animateFloatAsState(if (dragging) 1.02f else 1f, label = "scale")
                     Surface(
-                        shadowElevation = lift, color = MaterialTheme.colorScheme.background,
+                        shadowElevation = lift, color = rowColor(lift),
                         modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
                     ) {
                       Column {
@@ -391,6 +394,7 @@ internal fun PlaylistPage(
             }
         }
     }
+    }
 
     if (showGroups) PlaylistGroupsDialog(vm, playlist) { showGroups = false }
     if (editing) EditPlaylistDialog(vm, playlist) { editing = false }
@@ -409,11 +413,15 @@ internal fun PlaylistPage(
     }
 }
 
+/** A row's background: clear, so the page's colors show, and solid while it's being dragged over other rows. */
+@Composable
+private fun rowColor(lift: androidx.compose.ui.unit.Dp): Color = if (lift > 0.dp) MaterialTheme.colorScheme.background else Color.Transparent
+
 /** Favorite Songs' cover: a star on the accent color. */
 @Composable
 internal fun FavoritesArtwork(size: androidx.compose.ui.unit.Dp) {
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size / 8)).background(MaterialTheme.colorScheme.primary),
+        Modifier.size(size).clip(RoundedCornerShape(size / 8)).background(AccentFill),
         contentAlignment = Alignment.Center
     ) {
         Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(size / 2))
@@ -443,7 +451,10 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
     }
     BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
 
-    GlassPage(scrolled = listState.scrolled(), bar = {
+    // In the colors of its cover, the star on the accent color.
+    val look = rememberCoverLook(CoverSource.Plain(AccentColor.rgb()))
+    CoverThemed(look) {
+    GlassPage(scrolled = listState.scrolled(), behind = { CoverBackground(look) }, bar = {
         if (selected.isNotEmpty()) {
             SelectionBar(selected.size, onCancel = { selected.clear() }) {
                 val byId = remember(songs) { songs.associateBy { it.id } }
@@ -468,7 +479,7 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
                     Box(Modifier.shadow(16.dp, RoundedCornerShape(10.dp))) { FavoritesArtwork(220.dp) }
                     Spacer(Modifier.height(14.dp))
                     Text("Favorite Songs", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    PlayShuffleRow(vm, controller, songs, Modifier.padding(16.dp))
+                    CoverPlayRow(vm, controller, songs, Modifier.padding(16.dp))
                     if (songs.size >= 2) {
                         Text(
                             "Long-press songs, tap them in order, then tap ⋯ to link them. Drag the handles to reorder.",
@@ -491,7 +502,7 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
                 val pos = selected.indexOf(song.id)
                 ReorderableItem(reorderState, key = song.id) { dragging ->
                     val lift by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "lift")
-                    Surface(shadowElevation = lift, color = MaterialTheme.colorScheme.background) {
+                    Surface(shadowElevation = lift, color = rowColor(lift)) {
                         SongRow(
                             song = song,
                             groupColor = groupColors[song.id]?.color,
@@ -521,6 +532,7 @@ internal fun FavoritesPage(vm: AppViewModel, controller: MediaController?, group
                 Text(playlistLengthText(songs), fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 32.dp))
             }
         }
+    }
     }
     if (addingMusic) {
         AddMusicDialog(vm, "Favorite Songs", vm.favorites, { ids -> vm.setFavorite(vm.songsFor(ids), true) }) { addingMusic = false }

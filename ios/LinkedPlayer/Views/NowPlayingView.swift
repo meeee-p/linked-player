@@ -48,7 +48,7 @@ struct NowPlayingView: View {
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 } else {
                     Spacer(minLength: 8)
-                    ArtworkView(song: song, size: artSize, corner: 12)
+                    ArtworkView(song: song, size: artSize, corner: 18)
                         .matchedGeometryEffect(id: "art", in: space)
                         .shadow(color: .black.opacity(0.35), radius: player.isPlaying ? 24 : 10, y: 12)
                         .scaleEffect(player.isPlaying ? 1 : 0.84)
@@ -70,22 +70,20 @@ struct NowPlayingView: View {
                     .padding(.horizontal, 28)
                     .padding(.top, 18)
 
-                HStack {
-                    Spacer()
-                    Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 32)) }
-                    Spacer()
-                    // The same size as previous and next (the owner's choice on every app).
-                    Button { player.toggle() } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 34))
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 60, height: 50)
+                // Glass circles, play a little bigger (the owner's choice for the iPhone, Dec 2026).
+                let short = geo.size.height < 700
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 22) {
+                        transport("backward.fill", icon: short ? 24 : 28, circle: short ? 52 : 60) { player.previous() }
+                            .accessibilityLabel("Previous")
+                        transport(player.isPlaying ? "pause.fill" : "play.fill", icon: short ? 32 : 38, circle: short ? 64 : 76) { player.toggle() }
+                            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                        transport("forward.fill", icon: short ? 24 : 28, circle: short ? 52 : 60) { player.next() }
+                            .accessibilityLabel("Next")
                     }
-                    Spacer()
-                    Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 32)) }
-                    Spacer()
                 }
-                .buttonStyle(PressScale())
-                .padding(.vertical, geo.size.height < 700 ? 14 : 26)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, short ? 7 : 14)
 
                 HStack(spacing: 12) {
                     Image(systemName: "speaker.fill").font(.caption).foregroundStyle(.secondary)
@@ -101,7 +99,7 @@ struct NowPlayingView: View {
                 HStack {
                     Color.clear.frame(width: 44, height: 44)
                     Spacer()
-                    AirPlayButton().frame(width: 44, height: 44)
+                    AirPlayButton().frame(width: 44, height: 44).glassEffect(.regular, in: .circle)
                     Spacer()
                     Button {
                         Haptics.tap()
@@ -109,7 +107,8 @@ struct NowPlayingView: View {
                     } label: {
                         Image(systemName: "list.bullet").font(.title3.weight(.semibold))
                             .frame(width: 44, height: 44)
-                            .background(Circle().fill(.white.opacity(ui.showUpNext ? 0.25 : 0)))
+                            .glassEffect(ui.showUpNext ? .regular.tint(.white.opacity(0.3)).interactive() : .regular.interactive(), in: .circle)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -180,10 +179,11 @@ struct NowPlayingView: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(model.isFavorite(song) ? model.accent.color : .primary)
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(.white.opacity(0.14)))
+                    .frame(width: 44, height: 44)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .contentShape(Circle())
             }
-            .buttonStyle(PressScale())
+            .buttonStyle(.plain)
             Menu {
                 SleepMenu()
                 Button { player.setLoopPoint() } label: {
@@ -195,14 +195,27 @@ struct NowPlayingView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(.white.opacity(0.14)))
-                    .overlay(alignment: .topTrailing) {
-                        if player.anyToolOn { Circle().fill(model.accent.color).frame(width: 8, height: 8) }
-                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .overlay(alignment: .topTrailing) {
+                if player.anyToolOn { Circle().fill(model.accent.color).frame(width: 9, height: 9).padding(2).allowsHitTesting(false) }
+            }
         }
+    }
+
+    /// Previous, play and next: an icon on a glass circle.
+    private func transport(_ name: String, icon: CGFloat, circle: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(.system(size: icon))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: circle, height: circle)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func goToArtist(_ song: Song) {
@@ -222,7 +235,8 @@ struct PressScale: ButtonStyle {
     }
 }
 
-/// The cover, blurred and darkened, filling the whole screen behind Now Playing (like Apple Music).
+/// The cover's colors filling the whole screen behind Now Playing (like Apple Music), dark enough
+/// for its dimmed text on any cover (the shared CoverColors, as on Android).
 struct NowPlayingBackground: View {
     let song: Song?
     @State private var image: UIImage? = nil
@@ -231,20 +245,21 @@ struct NowPlayingBackground: View {
         ZStack {
             Color(white: 0.12)
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-                    .blur(radius: 70)
-                    .scaleEffect(1.4)
+                Image(uiImage: image).resizable().interpolation(.high)
+                    .id(ObjectIdentifier(image))
                     .transition(.opacity)
             }
-            LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
         }
         .clipped()
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.6), value: image)
         .task(id: song?.id) {
             guard let song else { image = nil; return }
-            if let hit = ArtworkLoader.shared.cached(song, size: 200) { image = hit; return }
-            image = await ArtworkLoader.shared.image(for: song, size: 200)
+            guard let cover = await ArtworkLoader.shared.image(for: song, size: 200) else { image = nil; return }
+            let made = await Task.detached(priority: .userInitiated) {
+                CoverPixels.read(cover).flatMap { CoverPixels.picture(CoverColors.shared.nowPlaying(cover: $0)) }
+            }.value
+            if !Task.isCancelled { image = made }
         }
     }
 }
@@ -321,9 +336,9 @@ struct ProgressBar: View {
                             Image(systemName: "headphones").accessibilityHidden(true)
                             Text(n == 0 ? "1st play" : n == 1 ? "Played once" : "Played \(n) times")
                         }
-                            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(Capsule().fill(.white.opacity(0.1)))
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Capsule().fill(.black.opacity(0.3)))
                     }
                 }
             }
@@ -443,7 +458,10 @@ struct QueuePanel: View {
                                 Haptics.tap()
                             } label: {
                                 Image(systemName: "link").font(.body.weight(.semibold))
-                                    .foregroundStyle(picking ? Color.accentColor : Color.secondary)
+                                    .foregroundStyle(picking ? Color.black.opacity(0.75) : Color.primary)
+                                    .frame(width: 44, height: 44)
+                                    .drawnGlass(Circle(), strength: picking ? 0.75 : 0.14)
+                                    .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
                             .disabled(player.upNext.count < 2)
@@ -598,8 +616,9 @@ struct QueueToggle: View {
             .font(.body.weight(.semibold))
             .foregroundStyle(on ? Color.black.opacity(0.75) : .primary)
             .frame(maxWidth: .infinity)
-            .frame(height: 40)
-            .background(Capsule().fill(.white.opacity(on ? 0.75 : 0.14)))
+            .frame(height: 44)
+            .drawnGlass(Capsule(), strength: on ? 0.75 : 0.14)
+            .contentShape(Capsule())
             .contentTransition(.symbolEffect(.replace))
             .animation(.spring(response: 0.3), value: on)
     }
@@ -651,9 +670,9 @@ struct QualityBadge: View {
         let (text, color) = qualityLabel(song, quality, details)
         Text(text)
             .font(.system(size: 10, weight: .semibold))
-            .padding(.horizontal, 6).padding(.vertical, 2)
+            .padding(.horizontal, 7).padding(.vertical, 3)
             .foregroundStyle(color)
-            .overlay(Capsule().stroke(color.opacity(0.6), lineWidth: 0.8))
+            .background(Capsule().fill(.black.opacity(0.3)))
     }
 }
 
@@ -716,8 +735,8 @@ struct SourcePill: View {
               systemImage: source == .device ? "iphone" : (source == .saved ? "checkmark.icloud" : "icloud"))
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .overlay(Capsule().stroke(.secondary.opacity(0.5), lineWidth: 0.8))
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(Capsule().fill(.black.opacity(0.3)))
     }
 }
 

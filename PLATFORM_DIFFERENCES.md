@@ -16,8 +16,11 @@ sync, one rule for Last.fm errors (`ScrobbleRules`), Play next / Add to queue br
 linked song in the middle of its group, and a less busy Server tab (pages on the phones, tabs on
 Windows). Windows also got hover labels on its icon buttons.
 
-Look (3.0.2): Android has Liquid Glass bars, round glass buttons and cover colors on album pages. The
-iPhone's tab bar and mini player are the system's own glass (iOS 26), its other pages are plain so far.
+Look (3.0.4): album, playlist and Favorites pages are in their cover's colors on both phones, with the same
+round Shuffle + Play buttons (Android's Shuffle asks which kind, the iPhone's shuffles right away and asks on
+a long press; Android adds a round Download button). The iPhone's glass is the system's own (iOS 26),
+Android's is Haze. Now Playing's previous / play / next are in glass circles on the iPhone only (the owner
+chose it there). The iPhone's artist page takes its picture's colors at the top; Android's is plain.
 Windows has see-through panels over the playing song's colors (it can't blur behind a panel); its album
 pages don't take their own cover's colors. Library's search box is gone on Android only.
 

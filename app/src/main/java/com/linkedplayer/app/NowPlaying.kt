@@ -462,7 +462,7 @@ internal fun NowPlayingScreen(
 
 
     // The blurred cover (its colors) behind everything; the plain color until it's ready, or without one.
-    val wash = rememberWash(ui.mediaId, dark = true, forNowPlaying = true)
+    val wash = rememberNowPlayingWash(ui.mediaId)
     Box(Modifier.fillMaxSize().offset { IntOffset(0, dragY.value.roundToInt()) }.background(bg)) {
     ColorWash(wash, Modifier.matchParentSize())
     Column(

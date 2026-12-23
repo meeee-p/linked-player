@@ -151,6 +151,9 @@ data class GroupTag(val groupId: String, val color: Color)
  */
 @Composable
 internal fun GroupBar(color: Color?, joinTop: Boolean, joinBottom: Boolean, inset: Dp = 10.dp) {
+    // On a page in its cover's colors, a bar in one of those same colors still has to stand out.
+    val cover = LocalCover.current
+    val shown = remember(color, cover) { if (color == null || cover == null) color else opaque(cover.bar(color.rgb())) }
     Box(
         Modifier.width(4.dp).fillMaxHeight()
             .padding(top = if (joinTop) 0.dp else inset, bottom = if (joinBottom) 0.dp else inset)
@@ -160,7 +163,7 @@ internal fun GroupBar(color: Color?, joinTop: Boolean, joinBottom: Boolean, inse
                     bottomEnd = if (joinBottom) 0.dp else 2.dp
                 )
             )
-            .background(color ?: Color.Transparent)
+            .background(shown ?: Color.Transparent)
     )
 }
 
@@ -257,9 +260,15 @@ internal fun LargeTitle(text: String, horizontal: Dp = 20.dp) {
     )
 }
 
-/** The Play / Shuffle pair at the top of a list: the main one ([solid]) in the accent color, the others clear glass. */
+/**
+ * The Play / Shuffle pair at the top of a list: the main one ([solid]) in the accent color (or in
+ * [fill], with [onFill] text), the others clear glass.
+ */
 @Composable
-internal fun PillButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, solid: Boolean = false, onClick: () -> Unit) {
+internal fun PillButton(
+    text: String, icon: ImageVector, modifier: Modifier = Modifier, enabled: Boolean = true, solid: Boolean = false,
+    fill: Color = AccentFill, onFill: Color = Color.White, onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     Button(
@@ -269,8 +278,8 @@ internal fun PillButton(text: String, icon: ImageVector, modifier: Modifier = Mo
         modifier = modifier.height(48.dp).pressScale(interaction).then(if (solid) Modifier else Modifier.clearGlass(CircleShape)),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (solid) AccentFill else Color.Transparent,
-            contentColor = if (solid) Color.White else MaterialTheme.colorScheme.onBackground,
+            containerColor = if (solid) fill else Color.Transparent,
+            contentColor = if (solid) onFill else MaterialTheme.colorScheme.onBackground,
             disabledContainerColor = if (solid) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
         ),
         elevation = null
@@ -699,7 +708,7 @@ internal fun SongRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
-                        Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                        Modifier.size(26.dp).clip(CircleShape).background(AccentFill),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(selectionNumber.toString(), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -733,7 +742,7 @@ internal fun SongRow(
                         }
                         if (LocalFlagMissing.current && MissingInfo.hasImportantGaps(song)) {
                             Spacer(Modifier.width(4.dp))
-                            Icon(Icons.Filled.ErrorOutline, contentDescription = "Missing info", tint = MissingColor, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Filled.ErrorOutline, contentDescription = "Missing info", tint = LocalCover.current?.let { opaque(it.bar(MissingColor.rgb())) } ?: MissingColor, modifier = Modifier.size(14.dp))
                         }
                         if (song.id in LocalFavorites.current) {
                             Spacer(Modifier.width(4.dp))

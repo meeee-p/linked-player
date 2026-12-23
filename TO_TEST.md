@@ -4,7 +4,7 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.2 · iPhone 3.0.2 · Windows (Rust) 3.0.3** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.4 · iPhone 3.0.4 · Windows (Rust) 3.0.3** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
@@ -199,6 +199,18 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.4 (Liquid Glass)
+- [ ] An album page is all in its cover's colors, and stays that way as you scroll. Text, track numbers, the star and the playing song are easy to read with your own covers: a white one, a black one and a very bright one, in Light and in Dark.
+- [ ] The buttons match Apple Music: a small round Shuffle, then Play. Press and hold Shuffle for Smart Shuffle.
+- [ ] Playlists and Favorite Songs look the same. Edit still works: select, drag a song or a linked group, remove, Done. Search in a playlist still works.
+- [ ] Linked songs' colored bars show clearly on these pages.
+- [ ] Now Playing: previous, play and next sit in glass circles, and the star, ⋯, AirPlay and Up Next are glass too. The linked songs bar is as it was. Everything fits on your screen, and AirPlay still opens.
+- [ ] The dimmer text on Now Playing is readable over a white cover.
+- [ ] Up Next: Shuffle, Repeat and the link button are glass, and light up when on.
+- [ ] An artist page takes the colors of their picture at the top, with a solid Play and a glass Shuffle. Songs and the smart lists have the same two buttons.
+- [ ] Albums have rounder corners.
+- [ ] Going back to a page doesn't flash, and scrolling stays smooth.
+
 ### 3.0.2
 - [ ] Server sync no longer loses songs: change something (a favorite, a playlist) while a sync is running, right after adding songs on another device. Those songs stay, here and everywhere, after the next syncs.
 
@@ -325,6 +337,13 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## Android app
 
+### 3.0.4 (album pages in the cover's colors)
+- [ ] An album page is all in its cover's colors, and stays that way as you scroll. Text, track numbers, the star and the playing song are easy to read with your own covers: a white one, a black one and a very bright one, in Light and in Dark.
+- [ ] The buttons match Apple Music: a small round Shuffle (it still asks which kind), then Play. Albums from your server also have the round Download button.
+- [ ] Playlists and Favorite Songs look the same. Dragging a song or a linked group, swiping a song and selecting still work and look right.
+- [ ] The tabs and mini player blend into the page's color at the bottom, and go back to normal on other pages.
+- [ ] Linked songs' colored bars show clearly on these pages.
+
 ### 3.0.2
 - [ ] Server sync no longer loses songs: change something (a favorite, a playlist) while a sync is running, right after adding songs on another device. Those songs stay, here and everywhere, after the next syncs.
 
@@ -334,7 +353,6 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Text on the glass is easy to read with bright covers behind it, in Light and in Dark.
 - [ ] Pages have a round back button and one glass capsule for their buttons (add, favorite, ⋯). Scroll down and the page fades behind them and its title appears. The phone's own back gesture still works.
 - [ ] Library's entries are in one rounded card, and covers have rounder corners.
-- [ ] An album page has its cover's colors across the top; they scroll away with the cover. Play is a solid capsule, Shuffle a glass one.
 - [ ] Now Playing has the cover's colors behind it, round glass buttons for favorite, ⋯ and Up Next, and the linked songs in a glass card. Swiping it down still works.
 - [ ] Scrolling stays smooth. If it stutters, About → Copy debug log: it now says how many frames were slow.
 - [ ] A page with a long name (a playlist): once you scroll, its title fits between the buttons. With a large font size, the tabs and mini player still show all their text.

@@ -81,13 +81,14 @@ struct PlaylistDetailView: View {
                     PlaylistArtView(playlist: p, size: 230).shadow(radius: 12, y: 6)
                         .onTapGesture { editingInfo = true }
                     Text(p.name).font(.title2.bold()).multilineTextAlignment(.center)
-                    if !p.description.isEmpty { Text(p.description).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                    if !p.description.isEmpty { SoftText(text: p.description).font(.subheadline).multilineTextAlignment(.center) }
                     if !editing {
-                        PlayShuffleButtons(songs: songs, playlistId: p.id).padding(.top, 4)
+                        CoverPlayButtons(songs: songs, playlistId: p.id).padding(.top, 4)
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .listRowSeparator(.hidden)
+                .padding(.bottom, 8)
+                .modifier(CoverHeaderRow())
                 .selectionDisabled()
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, song in
                     SongRow(song: song, playlistId: p.id, around: neighbors(shown, i)) { player.play(songs, startAt: songs.firstIndex(of: song) ?? i, playlistId: p.id) }
@@ -100,21 +101,16 @@ struct PlaylistDetailView: View {
                 .onMove(perform: editing && query.isEmpty ? { from, to in model.movePlaylistSongs(p.id, from: from, to: to) } : nil)
                 .onDelete { offsets in model.removeFromPlaylist(p.id, Set(offsets.map { shown[$0].id })) }
                 if !query.isEmpty && shown.isEmpty {
-                    Text("No songs match \"\(query)\"").foregroundStyle(.secondary).selectionDisabled()
+                    CoverFootnote(text: "No songs match \"\(query)\"").selectionDisabled()
                 }
                 if !editing && query.isEmpty {
-                    Button { addingMusic = true } label: { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(model.accent.color) }
-                        .selectionDisabled()
+                    AddMusicButton { addingMusic = true }
                     let missing = Set(p.songIds).count - songs.count
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(lengthText(songs)).font(.footnote).foregroundStyle(.secondary)
-                        // Tap to see what they were, and remove or replace them.
-                        if missing > 0 {
-                            Button("\(songCount(missing)) can't be found ›") { showMissing = true }
-                                .font(.footnote).foregroundStyle(model.accent.color).buttonStyle(.borderless)
-                        }
+                    CoverFootnote(text: lengthText(songs)).selectionDisabled()
+                    // Tap to see what they were, and remove or replace them.
+                    if missing > 0 {
+                        MissingSongsButton(count: missing) { showMissing = true }
                     }
-                    .listRowSeparator(.hidden).selectionDisabled()
                 }
             }
             .listStyle(.plain)
@@ -139,6 +135,7 @@ struct PlaylistDetailView: View {
                     } label: { Image(systemName: "ellipsis") }
                 }
             }
+            .coverPage(.playlist(p), solid: editing)
             .safeAreaInset(edge: .bottom) {
                 if editing {
                     SelectionBar(ids: p.songIds.filter { selection.contains($0) }, playlistId: p.id) { editing = false; selection = [] }
@@ -151,6 +148,47 @@ struct PlaylistDetailView: View {
         } else {
             ContentUnavailableView("Playlist not found", systemImage: "music.note.list")
         }
+    }
+}
+
+/// The top of a playlist's page, as a row on the page's own colors with a line under it.
+private struct CoverHeaderRow: ViewModifier {
+    @Environment(\.pageColors) private var colors
+    @Environment(\.pageSolidRows) private var solid
+
+    func body(content: Content) -> some View {
+        content
+            .listRowSeparator(.hidden, edges: .top)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+            .coverRow(colors, solid: solid)
+    }
+}
+
+/// "Add Music" at the end of a playlist.
+private struct AddMusicButton: View {
+    let action: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.pageColors) private var colors
+
+    var body: some View {
+        Button(action: action) { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(colors.accent(model.accent.color)) }
+            .selectionDisabled()
+            .coverRow(colors)
+    }
+}
+
+/// "3 songs can't be found ›" at the end of a playlist.
+private struct MissingSongsButton: View {
+    let count: Int
+    let action: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.pageColors) private var colors
+
+    var body: some View {
+        Button("\(songCount(count)) can't be found ›", action: action)
+            .font(.footnote).foregroundStyle(colors.accent(model.accent.color)).buttonStyle(.borderless)
+            .listRowSeparator(.hidden).selectionDisabled()
+            .coverRow(colors)
     }
 }
 
@@ -167,7 +205,7 @@ struct FavoritesArt: View {
     var body: some View {
         Image(systemName: "star.fill").font(.system(size: size * 0.42)).foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(model.accent.color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(model.accent.color.gradient, in: RoundedRectangle(cornerRadius: size > 200 ? 16 : 8, style: .continuous))
     }
 }
 
@@ -186,11 +224,12 @@ struct FavoritesDetailView: View {
                 FavoritesArt(size: 230).shadow(radius: 12, y: 6)
                 Text("Favorite Songs").font(.title2.bold())
                 if !editing {
-                    PlayShuffleButtons(songs: songs, playlistId: FavoritesPlaylist.id).padding(.top, 4)
+                    CoverPlayButtons(songs: songs, playlistId: FavoritesPlaylist.id).padding(.top, 4)
                 }
             }
             .frame(maxWidth: .infinity)
-            .listRowSeparator(.hidden)
+            .padding(.bottom, 8)
+            .modifier(CoverHeaderRow())
             .selectionDisabled()
             ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
                 SongRow(song: song, around: neighbors(songs, i)) { player.play(songs, startAt: i, playlistId: FavoritesPlaylist.id) }
@@ -201,10 +240,9 @@ struct FavoritesDetailView: View {
             .onMove(perform: editing ? { from, to in model.moveFavorites(from: from, to: to) } : nil)
             .onDelete { offsets in model.setFavorite(offsets.map { songs[$0] }, false) }
             if !editing {
-                Button { addingMusic = true } label: { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(model.accent.color) }
+                AddMusicButton { addingMusic = true }
+                CoverFootnote(text: songs.isEmpty ? "Star songs anywhere (or tap Add Music) to keep them here." : lengthText(songs))
                     .selectionDisabled()
-                Text(songs.isEmpty ? "Star songs anywhere (or tap Add Music) to keep them here." : lengthText(songs))
-                    .font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden).selectionDisabled()
             }
         }
         .listStyle(.plain)
@@ -225,6 +263,7 @@ struct FavoritesDetailView: View {
                 } label: { Image(systemName: "ellipsis") }
             }
         }
+        .coverPage(.color(model.accent.color), solid: editing)
         .safeAreaInset(edge: .bottom) {
             if editing {
                 SelectionBar(ids: songs.map(\.id).filter { selection.contains($0) }) { editing = false; selection = [] }

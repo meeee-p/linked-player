@@ -8,6 +8,10 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **Glass play buttons on Android too?** The iPhone's Now Playing has previous, play and next in glass
+      circles since 3.0.4. Android still shows them as plain icons.
+- [ ] **Windows album pages in the cover's colors too?** The phones have them since 3.0.4; the Windows app
+      takes the playing song's colors for the whole window instead.
 - [ ] **Add the skills to your Claude account** (claude.ai → Customize → Skills → upload):
       `how-we-work.zip`, `new-app.zip`, `design.zip` and `make-a-skill.zip` from `global-skills/` on main. Then
       start a new session in any project and ask "what skills do you have?" to check they arrived.
@@ -64,8 +68,6 @@ Each moves to TO_TEST.md as it's released.
 - [ ] **Watch:** send Last.fm "now playing" while the watch plays on its own.
 - [ ] **Server setup guide:** add the curl/createAdmin way of making the first user, and a
       "surviving power cuts" section (start on boot, disk checks).
-- [ ] **Liquid Glass touches on the iPhone:** its tab bar and mini player are already the system's glass;
-      the album page's cover colors and round glass buttons are still to do.
 
 ## Suggestions from Claude (not asked for yet)
 - [ ] **Pictures of the Android app without a phone:** the cloud can now build it and draw its real screens

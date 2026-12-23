@@ -214,27 +214,47 @@ private fun favoriteAction(vm: AppViewModel, song: Song): Pair<String, () -> Uni
 @Composable
 internal fun PlayShuffleRow(
     vm: AppViewModel, controller: MediaController?, songs: List<Song>, modifier: Modifier = Modifier,
-    playlist: Playlist? = null, showDownload: Boolean = false,
 ) {
     Row(modifier.fillMaxWidth()) {
         PillButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f), enabled = songs.isNotEmpty(), solid = true) {
             controller?.playList(songs)
-            QueueShuffle.fromPlaylist(playlist?.id)
+            QueueShuffle.fromPlaylist(null)
         }
         Spacer(Modifier.width(12.dp))
-        ShuffleButton(vm, controller, songs, Modifier.weight(1f), playlist)
-        if (showDownload) {
+        ShuffleButton(vm, controller, songs, Modifier.weight(1f))
+    }
+}
+
+/**
+ * An album's or playlist's buttons, as in Apple Music: a small round Shuffle, then Play in white
+ * with the cover's deep color (the other way round in the light theme). [download] adds the round
+ * download button for songs from the server.
+ */
+@Composable
+internal fun CoverPlayRow(
+    vm: AppViewModel, controller: MediaController?, songs: List<Song>, modifier: Modifier = Modifier,
+    playlist: Playlist? = null, download: Boolean = false,
+) {
+    val cover = LocalCover.current
+    val scheme = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        ShuffleButton(vm, controller, songs, playlist = playlist, round = true)
+        PillButton(
+            "Play", Icons.Filled.PlayArrow, Modifier.widthIn(min = 160.dp), enabled = songs.isNotEmpty(), solid = true,
+            fill = cover?.let { opaque(it.button) } ?: scheme.onBackground, onFill = cover?.let { opaque(it.onButton) } ?: scheme.background,
+        ) {
+            controller?.playList(songs)
+            QueueShuffle.fromPlaylist(playlist?.id)
+        }
+        if (download) {
             val remote = remember(songs) { songs.filter { RemoteLibrary.isRemote(it.id) } }
-            if (remote.isNotEmpty()) {
-                Spacer(Modifier.width(12.dp))
-                DownloadButton(vm, remote)
-            }
+            if (remote.isNotEmpty()) DownloadButton(vm, remote)
         }
     }
 }
 
 /**
- * Square button beside Play and Shuffle for streamed albums: downloads what isn't saved yet,
+ * Round button beside Play and Shuffle for streamed albums: downloads what isn't saved yet,
  * shows progress while downloading, and offers to remove the download once it's all saved.
  */
 @Composable
@@ -286,10 +306,27 @@ private fun DownloadButton(vm: AppViewModel, songs: List<Song>) {
 
 /** Shuffle button that asks: plain Shuffle or Smart shuffle. The last one used is checked. */
 @Composable
-private fun ShuffleButton(vm: AppViewModel, controller: MediaController?, songs: List<Song>, modifier: Modifier = Modifier, playlist: Playlist? = null) {
+private fun ShuffleButton(
+    vm: AppViewModel, controller: MediaController?, songs: List<Song>, modifier: Modifier = Modifier,
+    playlist: Playlist? = null, round: Boolean = false,
+) {
     var open by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     Box(modifier) {
-        PillButton("Shuffle", Icons.Filled.Shuffle, Modifier.fillMaxWidth(), enabled = songs.isNotEmpty()) { open = true }
+        if (round) Box(
+            Modifier.size(48.dp).clearGlass(CircleShape).bouncyClickable {
+                if (songs.isNotEmpty()) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    open = true
+                }
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (songs.isNotEmpty()) 1f else 0.4f),
+            )
+        } else PillButton("Shuffle", Icons.Filled.Shuffle, Modifier.fillMaxWidth(), enabled = songs.isNotEmpty()) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ShuffleChoice(
                 title = "Shuffle",

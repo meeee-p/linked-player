@@ -118,40 +118,46 @@ struct AlbumTile: View {
     var size: CGFloat
     /// On an artist's page: the year instead of the artist.
     var showYear = false
+    @Environment(\.pageColors) private var colors
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ArtworkView(song: album.songs.first, size: size, corner: 8)
+            ArtworkView(song: album.songs.first, size: size, corner: showYear ? 16 : 14)
             Text(album.title).font(.subheadline.weight(.medium)).lineLimit(1)
-            Text(showYear ? (album.year > 0 ? String(album.year) : " ") : album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(showYear ? (album.year > 0 ? String(album.year) : " ") : album.artist).font(.caption).foregroundStyle(colors.soft).lineLimit(1)
         }
         .frame(width: size)
     }
 }
 
-/// Play and Shuffle, side by side, as in Apple Music.
+/// Play (solid, in the accent color) and Shuffle (glass), side by side: artists, Songs, smart lists.
 struct PlayShuffleButtons: View {
     let songs: [Song]
-    var playlistId: String? = nil
     @Environment(Player.self) private var player
     @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 14) {
-            Button { player.play(songs, playlistId: playlistId) } label: {
-                Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity)
+            Button { Haptics.tap(); player.play(songs) } label: {
+                Label("Play", systemImage: "play.fill")
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Capsule().fill(model.accent.color.fill))
+                    .contentShape(Capsule())
             }
-            Button { player.shufflePlay(songs, playlistId: playlistId) } label: {
-                Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
+            .buttonStyle(PressScale())
+            Button { Haptics.tap(); player.shufflePlay(songs) } label: {
+                Label("Shuffle", systemImage: "shuffle")
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .contentShape(Capsule())
             }
-            .contextMenu {
-                Button("Shuffle") { player.shufflePlay(songs, smart: false, playlistId: playlistId) }
-                Button("Smart Shuffle (artists spread out)") { player.shufflePlay(songs, smart: true, playlistId: playlistId) }
-            }
+            .buttonStyle(.plain)
+            .contextMenu { ShuffleChoices(songs: songs) }
         }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
         .font(.headline)
+        .opacity(songs.isEmpty ? 0.4 : 1)
         .disabled(songs.isEmpty)
     }
 }
@@ -452,24 +458,13 @@ struct AlbumDetailView: View {
     var body: some View {
         if let album = model.albumsById[albumId] {
             List {
-                VStack(spacing: 10) {
-                    ArtworkView(song: album.songs.first, size: 250, corner: 10).shadow(radius: 12, y: 6)
-                    Text(album.title).font(.title2.bold()).multilineTextAlignment(.center)
-                    Button { ui.libraryPath.append(.artist(album.artist)) } label: {
-                        Text(album.artist).font(.title3).foregroundStyle(model.accent.color).multilineTextAlignment(.center)
-                    }
-                    .buttonStyle(.plain)
-                    if album.year > 0 { Text(String(album.year)).font(.subheadline).foregroundStyle(.secondary) }
-                    PlayShuffleButtons(songs: album.songs).padding(.top, 4)
-                }
-                .frame(maxWidth: .infinity)
-                .listRowSeparator(.hidden)
+                AlbumHeader(album: album)
                 ForEach(Array(album.songs.enumerated()), id: \.element.id) { i, song in
                     // The artist only shows when it isn't the album's (a guest, a compilation).
                     SongRow(song: song, showArt: false, trackNumber: song.track, hideAlbumLink: true,
                             hideArtist: nameKey(song.artist) == nameKey(album.artist), around: neighbors(album.songs, i)) { player.play(album.songs, startAt: i) }
                 }
-                Text(lengthText(album.songs)).font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
+                CoverFootnote(text: lengthText(album.songs))
             }
             .listStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
@@ -479,9 +474,49 @@ struct AlbumDetailView: View {
                 }
                 Menu { AlbumMenu(album: album) } label: { Image(systemName: "ellipsis") }
             }
+            .coverPage(.song(album.songs.first))
         } else {
             ContentUnavailableView("Album not found", systemImage: "square.stack")
         }
+    }
+}
+
+/// The top of an album's page. A view of its own, so it sees the page's colors.
+private struct AlbumHeader: View {
+    let album: Album
+    @Environment(UIState.self) private var ui
+    @Environment(\.pageColors) private var colors
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ArtworkView(song: album.songs.first, size: 250, corner: 16).shadow(color: .black.opacity(0.3), radius: 16, y: 8)
+            Text(album.title).font(.title2.bold()).multilineTextAlignment(.center)
+            // On the cover's colors, so not in the accent (a red artist on a red cover).
+            Button { ui.libraryPath.append(.artist(album.artist)) } label: {
+                Text(album.artist).font(.title3).foregroundStyle(.primary).multilineTextAlignment(.center)
+            }
+            .buttonStyle(.plain)
+            if album.year > 0 { Text(String(album.year)).font(.subheadline).foregroundStyle(colors.soft) }
+            CoverPlayButtons(songs: album.songs).padding(.top, 4).padding(.bottom, 8)
+        }
+        .frame(maxWidth: .infinity)
+        // A line above the first song, as in Apple Music.
+        .listRowSeparator(.hidden, edges: .top)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+        .coverRow(colors)
+    }
+}
+
+/// "12 songs, 47 minutes" under a list on a page in its cover's colors.
+struct CoverFootnote: View {
+    let text: String
+    @Environment(\.pageColors) private var colors
+    @Environment(\.pageSolidRows) private var solid
+
+    var body: some View {
+        Text(text).font(.footnote).foregroundStyle(colors.soft)
+            .listRowSeparator(.hidden)
+            .coverRow(colors, solid: solid)
     }
 }
 
@@ -526,7 +561,14 @@ struct ArtistsView: View {
     }
 }
 
-/// An artist: their name centered over a big round picture, Play / Shuffle, and their albums as
+/// Softer text in the page's own soft color.
+struct SoftText: View {
+    let text: String
+    @Environment(\.pageColors) private var colors
+    var body: some View { Text(text).foregroundStyle(colors.soft) }
+}
+
+/// An artist, over the colors of their picture: their name centered over a big round picture, Play / Shuffle, and their albums as
 /// large covers (newest first). Tap an album to open it.
 struct ArtistDetailView: View {
     let name: String
@@ -544,8 +586,8 @@ struct ArtistDetailView: View {
                         .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
                     Text(artist.name).font(.largeTitle.bold()).multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                    Text([albums.count == 1 ? "1 album" : "\(albums.count) albums", songCount(artist.songs.count)].joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    SoftText(text: [albums.count == 1 ? "1 album" : "\(albums.count) albums", songCount(artist.songs.count)].joined(separator: " · "))
+                        .font(.subheadline)
                     PlayShuffleButtons(songs: songs)
                     LazyVGrid(columns: columns, spacing: 18) {
                         ForEach(albums) { album in
@@ -563,6 +605,7 @@ struct ArtistDetailView: View {
             .toolbar {
                 Button { model.toggleFavorite(artist: artist) } label: { Image(systemName: model.isFavorite(artist: artist) ? "star.fill" : "star") }
             }
+            .coverPage(.song(artist.songs.first), topOnly: true)
         } else {
             ContentUnavailableView("Artist not found", systemImage: "music.microphone")
         }
