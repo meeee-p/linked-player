@@ -7,7 +7,7 @@ updates:
     schedule:
       interval: weekly
     groups:
-      # Media3, Compose, Wear and friends move together; one pull request per family.
+      # Media3, Compose and friends move together; one pull request per family.
       androidx:
         patterns: ["androidx.*"]
       kotlin:

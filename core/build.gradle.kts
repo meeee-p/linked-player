@@ -1,4 +1,4 @@
-// Pure Kotlin shared by the Android app, the watch and the iPhone app: linked shuffle, names and
+// Pure Kotlin shared by the Android app and the iPhone app: linked shuffle, names and
 // counts, the play rule, and the server sync format and merge. Built for the JVM (Android uses that)
 // and for iOS, where it becomes the LinkedCore framework the Swift app links.
 // iOS targets only build on a Mac (the CI's ios job); on Linux Gradle skips them.

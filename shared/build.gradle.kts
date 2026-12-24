@@ -1,5 +1,5 @@
-// Code used by both the phone app and the watch app, so it's written (and tested) once:
-// the linked shuffle, name sorting, the phone↔watch protocol, and the file-or-stream data source.
+// The phone app's Android-only shared code: the phone↔watch protocol (its other side, the watch app, was
+// deleted in 3.0.7) and the file-or-stream data source. Brings in :core.
 plugins {
     alias(libs.plugins.android.library)
 }
