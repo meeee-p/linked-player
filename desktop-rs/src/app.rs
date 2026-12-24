@@ -1110,7 +1110,15 @@ pub fn connect(url: &str, user: &str, password: &str) {
         move |r| match r {
             Ok(()) => {
                 store::save(&c, "server.json");
-                with_mut(|a| a.server = Some(c));
+                with_mut(|a| {
+                    // Another server or user: a sync before its songs are here must not name this PC's songs by the old ones.
+                    if a.server.as_ref().is_some_and(|old| (&old.url, &old.user) != (&c.url, &c.user)) {
+                        store::delete("server_library.json");
+                        a.server_songs.clear();
+                        a.rebuild_library();
+                    }
+                    a.server = Some(c);
+                });
                 crate::sync::reset();
                 sync_library(false);
             }

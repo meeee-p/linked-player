@@ -121,6 +121,8 @@ object RemoteLibrary {
     fun connect(context: Context, baseUrl: String, user: String, password: String) {
         val c = makeConfig(baseUrl, user, password)
         call(c, "ping", emptyMap()) // throws if unreachable or wrong login
+        // Another server or user: a sync before its songs are here must not name this phone's songs by the old ones.
+        if (config(context)?.let { it.baseUrl == c.baseUrl && it.user == c.user } == false) forgetSongs(context)
         prefs(context).edit()
             .putString("url", c.baseUrl).putString("user", c.user)
             .putString("salt", c.salt).putString("token", c.token)
@@ -131,8 +133,12 @@ object RemoteLibrary {
 
     fun disconnect(context: Context) {
         prefs(context).edit().clear().apply()
-        File(context.filesDir, "server_library.json").delete()
+        forgetSongs(context)
         config = null
+    }
+
+    private fun forgetSongs(context: Context) {
+        File(context.filesDir, "server_library.json").delete()
         tracks = emptyMap()
         songs = emptyList()
     }

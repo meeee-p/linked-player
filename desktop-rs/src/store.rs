@@ -11,6 +11,8 @@ use std::sync::{LazyLock, Mutex};
 pub fn dir() -> &'static PathBuf {
     static DIR: LazyLock<PathBuf> = LazyLock::new(|| {
         let base = match std::env::var_os("APPDATA") {
+            // Tests never touch the app's own data.
+            _ if cfg!(test) => std::env::temp_dir().join(format!("linked-player-tests-{}", std::process::id())),
             Some(a) => PathBuf::from(a).join("Linked Player"),
             None => home().join(".linkedplayer"),
         };

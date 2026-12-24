@@ -244,3 +244,42 @@ fn changes_made_during_a_sync_lose_nothing() {
     // What went wrong before: with the result as "last synced", their songs look removed here.
     assert_eq!(merge(&result, &now, &result).favorites, s(&["a"]));
 }
+
+#[test]
+fn songs_keep_their_own_copy_while_its_server_copy_isnt_matched() {
+    // "P" is this PC's copy of the server's "k"; "Q" is its copy of "q".
+    let name = |id: &str| match id {
+        "P" => Some("k".to_string()),
+        "Q" => Some("q".to_string()),
+        "only here" => None,
+        _ => Some(id.to_string()),
+    };
+    let copy = |k: &str| (k == "q").then(|| "Q".to_string());
+    // The copy that's known wins; one that isn't matched right now stays as it was here.
+    assert_eq!(songs_here(&s(&["a", "k", "q"]), &s(&["P", "only here"]), name, copy), s(&["a", "P", "Q"]));
+    // Both versions in the list: both stay.
+    assert_eq!(songs_here(&s(&["k"]), &s(&["P", "k"]), name, copy), s(&["P", "k"]));
+    // Not in the list here: the server's song.
+    assert_eq!(songs_here(&s(&["k"]), &[], name, copy), s(&["k"]));
+}
+
+#[test]
+fn a_second_group_of_the_same_songs_other_copies_stays_on_this_device() {
+    let only_here = |groups: &[&[&str]]| {
+        let groups: Vec<Vec<String>> = groups.iter().map(|g| s(g)).collect();
+        let groups: Vec<&[String]> = groups.iter().map(|g| g.as_slice()).collect();
+        let mut here: Vec<usize> = groups_only_here(&groups, |id| match id {
+            "P" => Some("k".into()),
+            "Q" => Some("q".into()),
+            "only here" => None,
+            _ => Some(id.into()),
+        })
+        .into_iter()
+        .collect();
+        here.sort_unstable();
+        here
+    };
+    assert_eq!(only_here(&[&["P", "Q"], &["k", "q"], &["a", "b"]]), [1]);
+    assert_eq!(only_here(&[&["only here", "P"], &["k", "q"]]), [0]);
+    assert!(only_here(&[&["P", "Q"], &["a", "b"]]).is_empty());
+}

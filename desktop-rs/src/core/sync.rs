@@ -144,6 +144,25 @@ pub fn distinct<T: Clone + Eq + std::hash::Hash>(v: impl IntoIterator<Item = T>)
     v.into_iter().filter(|x| seen.insert(x.clone())).collect()
 }
 
+/// The songs here for the server names in `keys` (a list from the sync data): this device's copy
+/// when it's known (`copy_of`), else the songs `local` (the list as it was here) already had under
+/// that name, else the server's song. The middle step keeps your own copy in its place while its
+/// server copy isn't matched: with "Hide copies" off, or after the server song went.
+/// `SyncNames.songsHere` in :core.
+pub fn songs_here(keys: &[String], local: &[String], name_of: impl Fn(&str) -> Option<String>, copy_of: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let mut named: HashMap<String, Vec<&String>> = HashMap::new();
+    for id in local {
+        if let Some(name) = name_of(id) {
+            named.entry(name).or_default().push(id);
+        }
+    }
+    distinct(keys.iter().flat_map(|k| match (copy_of(k), named.get(k)) {
+        (Some(copy), _) => vec![copy],
+        (None, Some(ids)) => ids.iter().map(|id| id.to_string()).collect(),
+        (None, None) => vec![k.clone()],
+    }))
+}
+
 /// See [guard_removals].
 pub const MASS_REMOVAL: usize = 20;
 
@@ -269,6 +288,25 @@ fn merge_playlist(base: Option<&SyncPlaylist>, local: &SyncPlaylist, remote: &Sy
         groups: one_group_per_song(merge_groups(base.map(|b| &b.groups).unwrap_or(&empty_g), &local.groups, &remote.groups)),
         art: pick(base, local, remote, |p| p.art.clone()),
     }
+}
+
+/// Which linked groups (by place in the list) stay on this device: one with a song that isn't on
+/// the server, and one with another copy of a song that an earlier group already has. (With "Hide
+/// copies" off you can link your own copies and the server's: the same songs in the sync data, where
+/// a song can be in one group only.) `SyncNames.groupsOnlyHere` in :core.
+pub fn groups_only_here(groups: &[&[String]], name_of: impl Fn(&str) -> Option<String>) -> HashSet<usize> {
+    let mut used: HashMap<String, &String> = HashMap::new();
+    let mut here = HashSet::new();
+    for (i, songs) in groups.iter().enumerate() {
+        let named: Vec<(Option<String>, &String)> = songs.iter().map(|id| (name_of(id), id)).collect();
+        let stays = named.iter().any(|(name, id)| name.as_ref().is_none_or(|n| used.get(n).is_some_and(|u| u != id)));
+        if stays {
+            here.insert(i);
+        } else {
+            used.extend(named.into_iter().filter_map(|(name, id)| Some((name?, id))));
+        }
+    }
+    here
 }
 
 /// A song can only be in one group: later groups lose songs already linked, and groups under 2 songs go.

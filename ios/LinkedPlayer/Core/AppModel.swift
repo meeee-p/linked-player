@@ -269,6 +269,8 @@ final class AppModel {
         libraryStatus = "Connecting…"
         do {
             _ = try await Subsonic.call(c, "ping")
+            // Another server or user: a sync before its songs are here must not name this iPhone's songs by the old ones.
+            if let old = server, old.url != c.url || old.user != c.user { forgetServerSongs() }
             server = c
             SyncEngine.reset()
             await syncLibrary()
@@ -281,10 +283,14 @@ final class AppModel {
 
     func disconnect() {
         server = nil
-        serverSongs = []
-        try? FileManager.default.removeItem(at: Files.url("server_library.json"))
         SyncEngine.reset()
         libraryStatus = nil
+        forgetServerSongs()
+    }
+
+    private func forgetServerSongs() {
+        serverSongs = []
+        try? FileManager.default.removeItem(at: Files.url("server_library.json"))
         rebuildLibrary()
     }
 
