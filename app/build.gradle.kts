@@ -62,7 +62,26 @@ android {
     }
 
     // Android classes used only in passing (e.g. Uri getters) return defaults in unit tests.
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // PhoneTour opens the real app and takes pictures of it (tools/dev/phone-tour.py); not part of the tests.
+        val tour = providers.gradleProperty("tour").orNull
+        unitTests.isIncludeAndroidResources = tour != null
+        unitTests.all { test ->
+            if (tour == null) test.exclude("**/PhoneTour*")
+            else {
+                test.filter.includeTestsMatching("*PhoneTour" + if (tour == "all") "*" else tour)
+                test.setForkEvery(1) // each tour is a phone of its own
+                test.maxParallelForks = 3
+                test.maxHeapSize = "2g"
+                test.testLogging.showStandardStreams = true
+                test.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                // Android itself (200 MB, the first time), from Google's copy of Maven Central.
+                test.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+                System.getProperties().filterKeys { "$it".startsWith("tour.") }.forEach { (k, v) -> test.systemProperty("$k", v) }
+            }
+        }
+    }
 
     // Lint runs in CI as a report (see the "lint" job); it never stops a build.
     lint { abortOnError = false; checkReleaseBuilds = false }
@@ -78,6 +97,11 @@ dependencies {
     // Unit tests of the pure logic, run by CI before every build.
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.espresso.core)
+    testImplementation(libs.media3.test.utils.robolectric)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
