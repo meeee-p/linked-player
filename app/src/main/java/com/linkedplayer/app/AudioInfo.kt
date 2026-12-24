@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaExtractor
 import android.media.MediaFormat
-import android.provider.MediaStore
 import kotlin.math.roundToInt
 
 /** How good a file sounds, from best to worst. Drives the badge color. */

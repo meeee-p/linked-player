@@ -1,7 +1,5 @@
 package com.linkedplayer.app
 
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -11,6 +9,8 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** One parametric EQ filter. [type]: PK (peak), LSC/HSC (low/high shelf), LP/HP (low/high pass), BP, NO (notch). */
 data class PeqFilter(

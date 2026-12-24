@@ -1,9 +1,9 @@
 package com.linkedplayer.app
 
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import org.json.JSONObject
 
 /** Where a suggested tag value came from. */
 internal enum class SuggestSource(val label: String) {

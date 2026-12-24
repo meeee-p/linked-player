@@ -1,9 +1,7 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.shared.songCount
 import android.app.Application
 import android.media.MediaScannerConnection
-import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
@@ -11,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import com.linkedplayer.shared.songCount
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -28,6 +27,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val server = ServerState(this)
     val watch = WatchSettings(this)
     val loudness = LoudnessScan(this)
+    internal val player = PlayerUi()
 
     var songs by mutableStateOf<List<Song>>(emptyList())
         private set
@@ -36,8 +36,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var albums by mutableStateOf<List<Album>>(emptyList())
         private set
     var artists by mutableStateOf<List<Artist>>(emptyList())
-        private set
-    var genres by mutableStateOf<List<Genre>>(emptyList())
         private set
 
     /** Play counts by song id. */
@@ -346,14 +344,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val (loaded, hidden) = if (hideStreamingCopies) Dedup.merge(local, remote) else (local + remote) to 0
             val loadedAlbums = Sorting.albums(loaded)
             val loadedArtists = Sorting.artists(loadedAlbums)
-            val loadedGenres = Sorting.genres(loaded)
             Downloads.load(ctx)
             com.linkedplayer.shared.DebugLog.info("library", "Loaded ${local.size} phone songs and ${remote.size} server songs ($hidden server copies hidden) in ${System.currentTimeMillis() - started} ms")
             // Which phone files are compressed while the server has them lossless (BetterCopy).
             thread(priority = Thread.MIN_PRIORITY) { BetterCopy.scan(ctx, local) }
             main.post {
                 refreshDownloads()
-                genres = loadedGenres
                 hiddenCopies = hidden
                 songs = loaded
                 albums = loadedAlbums
@@ -448,6 +444,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         return byIdMap[id] ?: byIdMap[Dedup.canonical(id)]
     }
+
+    /** By name, whatever its capitals or a leading "The". */
+    fun findArtist(name: String): Artist? = Sorting.nameKey(name).let { key -> artists.firstOrNull { Sorting.nameKey(it.name) == key } }
+
+    fun albumById(id: String): Album? = id.toLongOrNull()?.let { wanted -> albums.firstOrNull { it.id == wanted } }
+
+    fun playlistById(id: String): Playlist? = playlists.firstOrNull { it.id == id }
 
     fun songsFor(ids: List<Long>): List<Song> = ids.mapNotNull(::songById).distinctBy { it.id }
 

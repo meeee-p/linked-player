@@ -70,13 +70,6 @@ object Sorting {
             }
             .sortedWith(compareBy({ nameKey(it.artist) }, { yearKey(it.year) }, { nameKey(it.title) }))
 
-    /** Groups songs by genre, A to Z; songs in artist / year / album order. */
-    fun genres(songs: List<Song>): List<Genre> =
-        songs.filter { it.genre.isNotBlank() }
-            .groupBy { it.genre.trim().lowercase() }
-            .map { (_, list) -> Genre(list.first().genre.trim(), sortSongs(list, SongSort.Artist)) }
-            .sortedBy { nameKey(it.name) }
-
     /** Groups albums by artist, A to Z; each artist's albums oldest first. */
     fun artists(albums: List<Album>): List<Artist> =
         albums.groupBy { nameKey(it.artist) }

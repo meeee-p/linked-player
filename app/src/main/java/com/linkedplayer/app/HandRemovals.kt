@@ -3,9 +3,9 @@ package com.linkedplayer.app
 import android.content.Context
 import com.linkedplayer.shared.SyncData
 import com.linkedplayer.shared.SyncRemoval
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /**
  * Songs this phone took out of Favorite Songs or a playlist by hand ([SyncData.removed]), so a

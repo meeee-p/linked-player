@@ -2,7 +2,6 @@ package com.linkedplayer.app
 
 import android.content.Context
 import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * The queue, the song in it and where in that song, saved as you listen so playback can pick up

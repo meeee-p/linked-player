@@ -1,20 +1,17 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.shared.songCount
 import android.content.Context
 import android.net.Uri
 import android.webkit.MimeTypeMap
-import com.google.android.gms.tasks.Tasks
-import com.google.android.gms.wearable.Wearable
-import org.json.JSONArray
-import org.json.JSONObject
 import com.linkedplayer.shared.Framing
 import com.linkedplayer.shared.WearPaths
-import java.io.InputStream
+import com.linkedplayer.shared.songCount
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Music for the watch to play by itself: which playlists to copy (chosen on the phone), plus

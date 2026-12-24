@@ -1,11 +1,10 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.shared.StatsPlay
-
 import android.content.Context
-import java.io.File
 import com.linkedplayer.shared.HistoryItem
 import com.linkedplayer.shared.HistoryShare
+import com.linkedplayer.shared.StatsPlay
+import java.io.File
 
 /**
  * Your whole Last.fm listening history, kept on the phone so Listening Stats can combine it with

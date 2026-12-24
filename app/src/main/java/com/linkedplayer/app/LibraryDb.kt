@@ -11,10 +11,10 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import org.json.JSONArray
+import org.json.JSONObject
 
 /*
  * Links, playlists and favorites: everything in the library that only exists in this app.

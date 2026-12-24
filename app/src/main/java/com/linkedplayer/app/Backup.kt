@@ -6,9 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Base64
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 
 /**
  * One file with everything that only lives in the app: linked groups, playlists (with their own

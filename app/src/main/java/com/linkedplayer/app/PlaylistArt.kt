@@ -1,6 +1,5 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.shared.songCount
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,10 +26,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linkedplayer.shared.songCount
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Custom playlist images: one JPEG per playlist in the app's own files (they survive cache clears). */
 object PlaylistArt {

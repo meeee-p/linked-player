@@ -2,16 +2,16 @@ package com.linkedplayer.app
 
 import android.content.Context
 import android.provider.MediaStore
-import org.jaudiotagger.audio.AudioFileIO
-import org.jaudiotagger.tag.FieldKey
-import org.jaudiotagger.tag.TagOptionSingleton
-import org.jaudiotagger.tag.images.ArtworkFactory
-import org.jaudiotagger.tag.reference.PictureTypes
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.logging.Level
 import java.util.logging.Logger
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.TagOptionSingleton
+import org.jaudiotagger.tag.images.ArtworkFactory
+import org.jaudiotagger.tag.reference.PictureTypes
 
 /**
  * Changes to make to a song's tags. A null field is left as it is;

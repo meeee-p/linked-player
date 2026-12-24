@@ -3,7 +3,6 @@ package com.linkedplayer.app
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Base64
-import org.json.JSONObject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,6 +22,7 @@ import java.util.UUID
 import java.util.concurrent.FutureTask
 import java.util.zip.Deflater
 import java.util.zip.Inflater
+import org.json.JSONObject
 
 /**
  * Keeps favorites, playlists, links, play counts and History the same on every device (this phone

@@ -8,8 +8,6 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.util.Size
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -20,6 +18,8 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Streaming quality: Original sends the file as-is; the others ask the server to convert. */
 enum class StreamQuality(val label: String, val kbps: Int) {

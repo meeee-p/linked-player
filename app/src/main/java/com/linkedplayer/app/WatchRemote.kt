@@ -6,11 +6,8 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.google.android.gms.tasks.Tasks
-import com.google.android.gms.wearable.Wearable
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import org.json.JSONObject
 
 /**
  * What the watch is playing on its own (its Linked Player app with headphones), so the phone can show

@@ -1,6 +1,5 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.shared.songCount
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
@@ -8,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.linkedplayer.shared.songCount
 import kotlin.concurrent.thread
 
 /**

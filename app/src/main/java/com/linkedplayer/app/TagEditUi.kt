@@ -1,14 +1,11 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.shared.playCount
-import com.linkedplayer.shared.songCount
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.MediaStore
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,67 +13,32 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.ui.draw.shadow
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import sh.calvin.reorderable.ReorderableItem
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import sh.calvin.reorderable.rememberReorderableLazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.ArrowCircleDown
-import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.media3.session.MediaController
-
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // Editing tags (a song, an album) and the Missing Info page.
 // (Split out of LibraryUi.kt; the pages are opened through LibraryNav routes.)
@@ -256,7 +218,8 @@ internal fun albumSource(album: Album): SongSource? {
 
 /** Songs missing tags or artwork, with a filter per field. Tapping a song on the phone opens its editor. */
 @Composable
-internal fun MissingInfoPage(vm: AppViewModel, controller: MediaController?, groupColors: Map<Long, GroupTag>, nav: LibraryNav) {
+internal fun MissingInfoPage(page: LibraryPage) {
+    val vm = page.vm
     val ctx = LocalContext.current
     var field by rememberSaveable { mutableStateOf<InfoField?>(null) }
     val listState = rememberLazyListState()
@@ -284,9 +247,9 @@ internal fun MissingInfoPage(vm: AppViewModel, controller: MediaController?, gro
     }
     val counts = remember(gaps) { InfoField.entries.associateWith { f -> gaps.count { f in it.second } } }
     val shown = remember(gaps, field) { if (field == null) gaps else gaps.filter { field in it.second } }
-    val shownSongs = remember(shown) { shown.map { it.first } }
+    val rows = remember(page, shown) { SongRows(page, shown.map { it.first }) }
 
-    GlassPage(scrolled = listState.scrolled(), bar = { BackBar(nav, "Missing Info", listState.pastTitle()) }) {
+    GlassPage(scrolled = listState.scrolled(), bar = { BackBar(page, "Missing Info", listState.pastTitle()) }) {
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = LocalBars.current) {
             item {
                 Column {
@@ -300,7 +263,7 @@ internal fun MissingInfoPage(vm: AppViewModel, controller: MediaController?, gro
                         "Suggest fixes", Icons.Filled.AutoFixHigh,
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                         enabled = gaps.isNotEmpty()
-                    ) { nav.open("suggest/all") }
+                    ) { page.open("suggest/all") }
                     if (artChecked < albums.size) {
                         Text(
                             "Checking artwork… $artChecked of ${albums.size} albums",
@@ -318,25 +281,11 @@ internal fun MissingInfoPage(vm: AppViewModel, controller: MediaController?, gro
                     }
                 }
             }
-            if (shown.isEmpty()) {
-                item {
-                    Text(
-                        if (vm.songs.isEmpty()) "No songs yet." else "Every song has its info. Nice and tidy.",
-                        color = Secondary, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp)
-                    )
-                }
-            }
+            if (shown.isEmpty()) item { EmptyNote(if (vm.songs.isEmpty()) "No songs yet." else "Every song has its info. Nice and tidy.") }
             itemsIndexed(shown, key = { _, p -> p.first.id }) { index, (song, missing) ->
-                val remote = RemoteLibrary.isRemote(song.id)
                 SongRow(
-                    modifier = Modifier.animateItem(),
-                    song = song,
-                    groupColor = groupColors[song.id]?.color,
-                    subtitle = "Missing " + missing.joinToString(", ") { it.label.lowercase() },
-                    onClick = {
-                        if (remote) controller?.playList(shownSongs, index) else nav.editSong(song)
-                    },
-                    trailing = { SongMenu(songActions(vm, controller, nav, song)) }
+                    rows, index, Modifier.animateItem(), joined = false, subtitle = "Missing " + missing.joinToString(", ") { it.label.lowercase() },
+                    onClick = { if (RemoteLibrary.isRemote(song.id)) rows.play(index) else page.show(LibraryDialog.EditSong(song)) },
                 )
             }
         }

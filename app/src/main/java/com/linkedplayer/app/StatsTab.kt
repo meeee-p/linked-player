@@ -1,17 +1,5 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.shared.StatsEngine
-import com.linkedplayer.shared.StatsPlay
-
-import com.linkedplayer.shared.playCount
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +13,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,12 +36,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.session.MediaController
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.linkedplayer.shared.StatsEngine
+import com.linkedplayer.shared.StatsPlay
+import com.linkedplayer.shared.playCount
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class StatsPeriod(val label: String) { Month("Month"), Year("Year"), All("All Time") }
 
@@ -102,21 +93,46 @@ private class StatsPlays(val plays: List<StatsPlay>, val streaks: StatsEngine.St
  * Everything is worked out in the background: a long Last.fm history is hundreds of thousands of plays.
  */
 @Composable
-internal fun StatsScreen(vm: AppViewModel, controller: MediaController?, reselect: Int, openLibrary: (String) -> Unit) {
-    val ctx = LocalContext.current
-    var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
-    // Each page's state (scroll position, search text…) is kept while deeper pages are open, so Back
-    // returns to where you were; a page you leave by going back forgets it.
-    val pageStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    fun goBack() { pageStates.removeState(pageKey(stack)); stack = stack.dropLast(1) }
-    OnTabReselect(reselect) { stack.indices.forEach { pageStates.removeState(pageKey(stack.take(it + 1))) }; stack = emptyList() }
-    BackHandler(enabled = stack.isNotEmpty()) { goBack() }
-
+internal fun StatsTab(vm: AppViewModel, controller: MediaController?, reselect: Int, openLibrary: (String) -> Unit) {
+    val stack = rememberPageStack(reselect)
     val signedIn = vm.lastFm.user != null
     var source by rememberSaveable { mutableStateOf(StatsSource.App) }
     if (!signedIn) source = StatsSource.App
     val everything = source == StatsSource.Everything
+    LaunchedEffect(signedIn) {
+        // Signed in but no Last.fm history on this phone yet: bring it in by itself (once per run;
+        // from the server when another device already imported it), so Everything has something.
+        if (signedIn) vm.lastFm.importIfMissing()
+    }
+    LaunchedEffect(source) {
+        // Keep the history fresh: new scrobbles come in when this view opens (at most once an hour).
+        if (everything && vm.lastFm.historyCount > 0 && System.currentTimeMillis() - vm.lastFm.historyUpdated > 60 * 60_000L) vm.lastFm.updateHistory()
+    }
+    val data = rememberPlays(vm, everything)
+    Pages(stack) { routes ->
+        val pages = StatsPages(
+            everything, backLabel = if (routes.size >= 2) "Back" else "Stats", open = stack::open, back = stack::back, openLibrary = openLibrary,
+            play = { id -> vm.songById(id)?.let { controller?.playList(listOf(it), 0) } ?: vm.showSnack("That song isn't in your library") },
+        )
+        val route = routes.lastOrNull()
+        when {
+            route == null -> StatsHome(vm, data, source, signedIn, { source = it }, pages)
+            route.startsWith("period/") -> {
+                val (from, to, label) = route.removePrefix("period/").split("/", limit = 3)
+                PeriodPage(data, from.toLong(), to.toLong(), label, pages)
+            }
+            route.startsWith("entity/") -> {
+                val (kind, key) = route.removePrefix("entity/").split("/", limit = 2)
+                EntityPage(vm, data, StatsEngine.Kind.valueOf(kind), key, pages)
+            }
+        }
+    }
+}
 
+/** The plays to count, or null while they're being read and joined. */
+@Composable
+private fun rememberPlays(vm: AppViewModel, everything: Boolean): StatsPlays? {
+    val ctx = LocalContext.current
     val log by produceState<List<PlayLog.Entry>?>(null, vm.playStats) { value = withContext(Dispatchers.IO) { PlayLog.read(ctx) } }
     val scrobbles by produceState<List<ScrobbleHistory.Scrobble>?>(null, everything, vm.lastFm.historyVersion) {
         value = if (everything) withContext(Dispatchers.IO) { ScrobbleHistory.read(ctx) } else emptyList()
@@ -133,54 +149,14 @@ internal fun StatsScreen(vm: AppViewModel, controller: MediaController?, reselec
             StatsPlays(plays, StatsEngine.streaks(plays), StatsEngine.yearAgo(plays))
         }
     }
-    LaunchedEffect(signedIn) {
-        // Signed in but no Last.fm history on this phone yet: bring it in by itself (once per run;
-        // from the server when another device already imported it), so Everything has something.
-        if (signedIn) vm.lastFm.importIfMissing()
-    }
-    LaunchedEffect(source) {
-        // Keep the history fresh: new scrobbles come in when this view opens (at most once an hour).
-        if (everything && vm.lastFm.historyCount > 0 && System.currentTimeMillis() - vm.lastFm.historyUpdated > 60 * 60_000L) vm.lastFm.updateHistory()
-    }
-
-    val pages = StatsPages(
-        open = { stack = stack + it },
-        back = { goBack() },
-        openLibrary = openLibrary,
-        play = { id -> vm.songById(id)?.let { controller?.playList(listOf(it), 0) } ?: vm.showSnack("That song isn't in your library") },
-    )
-    AnimatedContent(
-        targetState = stack,
-        transitionSpec = {
-            if (targetState.size >= initialState.size) {
-                (slideInHorizontally(tween(320)) { it } + fadeIn(tween(320))) togetherWith (slideOutHorizontally(tween(320)) { -it / 4 } + fadeOut(tween(200)))
-            } else {
-                (slideInHorizontally(tween(320)) { -it / 4 } + fadeIn(tween(320))) togetherWith (slideOutHorizontally(tween(320)) { it } + fadeOut(tween(200)))
-            }
-        },
-        label = "statsPages"
-    ) { s ->
-        pageStates.SaveableStateProvider(pageKey(s)) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            val route = s.lastOrNull()
-            val backLabel = if (s.size >= 2) "Back" else "Stats"
-            when {
-                route == null -> StatsHome(vm, data, source, signedIn, { source = it }, pages)
-                route.startsWith("period/") -> {
-                    val (from, to, label) = route.removePrefix("period/").split("/", limit = 3)
-                    PeriodPage(data, from.toLong(), to.toLong(), label, everything, backLabel, pages)
-                }
-                route.startsWith("entity/") -> {
-                    val (kind, key) = route.removePrefix("entity/").split("/", limit = 2)
-                    EntityPage(vm, data, StatsEngine.Kind.valueOf(kind), key, everything, backLabel, pages)
-                }
-            }
-        }
-        }
-    }
+    return data
 }
 
-private class StatsPages(val open: (String) -> Unit, val back: () -> Unit, val openLibrary: (String) -> Unit, val play: (Long) -> Unit)
+/** What the Stats pages can do, and which plays they count. */
+private class StatsPages(
+    val everything: Boolean, val backLabel: String,
+    val open: (String) -> Unit, val back: () -> Unit, val openLibrary: (String) -> Unit, val play: (Long) -> Unit,
+)
 
 @Composable
 private fun StatsHome(
@@ -203,24 +179,9 @@ private fun StatsHome(
         contentPadding = PaddingValues(bottom = bars.calculateBottomPadding())
     ) {
         item { LargeTitle("Listening Stats") }
-        if (signedIn) item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                StatsSource.entries.forEachIndexed { i, p ->
-                    SegmentedButton(selected = source == p, onClick = { setSource(p) }, shape = SegmentedButtonDefaults.itemShape(i, StatsSource.entries.size)) {
-                        Text(p.label, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-        item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                StatsPeriod.entries.forEachIndexed { i, p ->
-                    SegmentedButton(selected = period == p, onClick = { period = p }, shape = SegmentedButtonDefaults.itemShape(i, StatsPeriod.entries.size)) {
-                        Text(p.label, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
+        val inset = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        if (signedIn) item { Segments(StatsSource.entries, source, { it.label }, inset, setSource) }
+        item { Segments(StatsPeriod.entries, period, { it.label }, inset) { period = it } }
         val st = summary
         val lf = vm.lastFm
         when {
@@ -232,7 +193,7 @@ private fun StatsHome(
                     color = Secondary, fontSize = 15.sp, modifier = Modifier.padding(20.dp)
                 )
             }
-            data == null || st == null -> item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) } }
+            data == null || st == null -> item { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
             st.plays == 0 -> item {
                 Text(
                     if (everything) "No plays in this period." else "No plays counted yet. A song counts once you've played half of it (or 4 minutes), on the phone or the watch.",
@@ -272,7 +233,7 @@ private fun StatsHome(
                         }
                     }
                 }
-                topSections(st, everything, pages)
+                topSections(st, pages)
                 item { StatsHeader("Listening Habits") }
                 item {
                     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -286,10 +247,7 @@ private fun StatsHome(
                         Text("When you listen, by weekday and hour. Streaks are days in a row with at least one play.", fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
-                if (st.discoveries.isNotEmpty()) {
-                    item { StatsHeader("New to You") }
-                    itemsIndexed(st.discoveries, key = { _, e -> "d" + e.key }) { i, e -> EntryRow(i + 1, e, StatsEngine.Kind.Artist, everything, pages) }
-                }
+                entries("New to You", st.discoveries, StatsEngine.Kind.Artist, pages)
                 if (data.yearAgo.isNotEmpty()) {
                     item { StatsHeader("One Year Ago Today") }
                     itemsIndexed(data.yearAgo.take(15), key = { i, _ -> "y$i" }) { _, p -> PlayRow(p, everything, false, pages) }
@@ -316,32 +274,21 @@ private fun StatsHome(
 private fun LastFmImportCard(vm: AppViewModel, signedIn: Boolean, imported: () -> Unit) {
     val lf = vm.lastFm
     Column {
-    StatsHeader("Last.fm")
-    SettingsCard {
-        Row(
-            Modifier.fillMaxWidth().clickable(enabled = signedIn && !lf.historyBusy) { lf.updateHistory(); imported() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    if (lf.historyCount == 0) "Import your Last.fm history" else "Update from Last.fm",
-                    fontSize = 17.sp, color = if (signedIn) MaterialTheme.colorScheme.primary else Secondary.copy(alpha = 0.6f)
-                )
-                Text(
-                    when {
-                        !signedIn -> "Sign in to Last.fm in Settings to bring in your listening from other apps and devices."
-                        lf.historyBusy -> lf.historyStatus ?: "Importing…"
-                        lf.historyStatus != null -> lf.historyStatus!!
-                        lf.historyCount == 0 -> "Brings in every scrobble, from any app, so you can see all your listening and which plays came from Linked Player. A long history takes a few minutes (once for all your devices)."
-                        else -> "%,d scrobbles · updated %s · checks daily".format(lf.historyCount, playedAgo(lf.historyUpdated))
-                    },
-                    fontSize = 13.sp, color = Secondary
-                )
-            }
-            if (lf.historyBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        StatsHeader("Last.fm")
+        SettingsCard {
+            ActionRow(
+                if (lf.historyCount == 0) "Import your Last.fm history" else "Update from Last.fm",
+                when {
+                    !signedIn -> "Sign in to Last.fm in Settings to bring in your listening from other apps and devices."
+                    lf.historyBusy -> lf.historyStatus ?: "Importing…"
+                    else -> lf.historyStatus
+                        ?: if (lf.historyCount == 0) "Brings in every scrobble, from any app, so you can see all your listening and which plays came from Linked Player. A long history takes a few minutes (once for all your devices)."
+                        else "%,d scrobbles · updated %s · checks daily".format(lf.historyCount, playedAgo(lf.historyUpdated))
+                },
+                enabled = signedIn && !lf.historyBusy, busy = lf.historyBusy,
+                color = if (signedIn) MaterialTheme.colorScheme.primary else Secondary.copy(alpha = 0.6f),
+            ) { lf.updateHistory(); imported() }
         }
-    }
     }
 }
 
@@ -402,6 +349,14 @@ private fun PlaysChart(buckets: List<StatsEngine.Bucket>, selected: Int?, onSele
     val haptics = LocalHapticFeedback.current
     val max = maxOf(1, buckets.maxOfOrNull { it.plays } ?: 1)
     val n = maxOf(1, buckets.size)
+    val current by rememberUpdatedState(selected)
+    /** Picks the bar at [across] of the width (0 to 1), with a tick when it's another one. */
+    fun pick(across: Float) {
+        val i = (across * n).toInt().coerceIn(0, n - 1)
+        if (i == current) return
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onSelect(i)
+    }
     Column {
         Box(Modifier.fillMaxWidth().height(24.dp)) {
             selected?.let { buckets.getOrNull(it) }?.let { b ->
@@ -410,20 +365,8 @@ private fun PlaysChart(buckets: List<StatsEngine.Bucket>, selected: Int?, onSele
         }
         Canvas(
             Modifier.fillMaxWidth().height(170.dp)
-                .pointerInput(buckets) {
-                    fun pick(x: Float) {
-                        val i = (x / size.width * n).toInt().coerceIn(0, n - 1)
-                        if (i != selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelect(i)
-                    }
-                    detectTapGestures { pick(it.x) }
-                }
-                .pointerInput(buckets) {
-                    detectDragGestures(onDragStart = { onSelect((it.x / size.width * n).toInt().coerceIn(0, n - 1)) }) { change, _ ->
-                        val i = (change.position.x / size.width * n).toInt().coerceIn(0, n - 1)
-                        onSelect(i)
-                    }
-                }
+                .pointerInput(buckets) { detectTapGestures { pick(it.x / size.width) } }
+                .pointerInput(buckets) { detectDragGestures(onDragStart = { pick(it.x / size.width) }) { change, _ -> pick(change.position.x / size.width) } }
         ) {
             val slot = size.width / n
             val gap = if (slot > 6f) slot * 0.18f else 0.5f
@@ -481,7 +424,7 @@ private fun HeatMap(heat: Array<IntArray>, selected: Pair<Int, Int>?, onSelect: 
 private fun hourText(h: Int): String {
     val c = Calendar.getInstance()
     c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, 0)
-    return java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(c.time).replace(":00", "")
+    return DateFormat.getTimeInstance(DateFormat.SHORT).format(c.time).replace(":00", "")
 }
 
 @Composable
@@ -498,23 +441,31 @@ private fun StatsHeader(text: String) {
     Text(text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 6.dp))
 }
 
-private fun LazyListScope.topSections(st: StatsEngine.Summary, everything: Boolean, pages: StatsPages) {
-    if (st.topSongs.isNotEmpty()) {
-        item { StatsHeader("Top Songs") }
-        itemsIndexed(st.topSongs, key = { _, e -> "s" + e.key }) { i, e -> EntryRow(i + 1, e, StatsEngine.Kind.Song, everything, pages) }
-    }
-    if (st.topArtists.isNotEmpty()) {
-        item { StatsHeader("Top Artists") }
-        itemsIndexed(st.topArtists, key = { _, e -> "a" + e.key }) { i, e -> EntryRow(i + 1, e, StatsEngine.Kind.Artist, everything, pages) }
-    }
-    if (st.topAlbums.isNotEmpty()) {
-        item { StatsHeader("Top Albums") }
-        itemsIndexed(st.topAlbums, key = { _, e -> "l" + e.key }) { i, e -> EntryRow(i + 1, e, StatsEngine.Kind.Album, everything, pages) }
-    }
+/** A list of songs, artists or albums under its own heading; nothing when it's empty. */
+private fun LazyListScope.entries(title: String, entries: List<StatsEngine.Entry>, kind: StatsEngine.Kind, pages: StatsPages) {
+    if (entries.isEmpty()) return
+    item { StatsHeader(title) }
+    itemsIndexed(entries, key = { _, e -> title + e.key }) { i, e -> EntryRow(i + 1, e, kind, pages) }
 }
 
+private fun LazyListScope.topSections(st: StatsEngine.Summary, pages: StatsPages) {
+    entries("Top Songs", st.topSongs, StatsEngine.Kind.Song, pages)
+    entries("Top Artists", st.topArtists, StatsEngine.Kind.Artist, pages)
+    entries("Top Albums", st.topAlbums, StatsEngine.Kind.Album, pages)
+}
+
+/** Numbers side by side. */
 @Composable
-private fun EntryRow(rank: Int, e: StatsEngine.Entry, kind: StatsEngine.Kind, everything: Boolean, pages: StatsPages) {
+private fun HabitTiles(vararg tiles: Pair<String, String>) = Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+    tiles.forEach { (value, label) -> HabitTile(value, label, null, Modifier.weight(1f)) }
+}
+
+/** While the numbers are worked out. */
+@Composable
+private fun Spinner() = CircularProgressIndicator(Modifier.padding(32.dp).size(24.dp), strokeWidth = 2.dp)
+
+@Composable
+private fun EntryRow(rank: Int, e: StatsEngine.Entry, kind: StatsEngine.Kind, pages: StatsPages) {
     Row(
         Modifier.fillMaxWidth().clickable { pages.open("entity/${kind.name}/${e.key}") }.padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -525,7 +476,7 @@ private fun EntryRow(rank: Int, e: StatsEngine.Entry, kind: StatsEngine.Kind, ev
         Column(Modifier.weight(1f)) {
             Text(e.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(e.detail.ifBlank { null }, playCount(e.plays), if (everything && e.appPlays > 0) "${e.appPlays} in Linked Player" else null).joinToString(" · "),
+                listOfNotNull(e.detail.ifBlank { null }, playCount(e.plays), if (pages.everything && e.appPlays > 0) "${e.appPlays} in Linked Player" else null).joinToString(" · "),
                 fontSize = 13.sp, color = Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
@@ -551,25 +502,21 @@ private fun PlayRow(p: StatsPlay, showSource: Boolean, showTime: Boolean, pages:
 
 /** One bar's period: its numbers and top lists. */
 @Composable
-private fun PeriodPage(data: StatsPlays?, from: Long, to: Long, label: String, everything: Boolean, backLabel: String, pages: StatsPages) {
+private fun PeriodPage(data: StatsPlays?, from: Long, to: Long, label: String, pages: StatsPages) {
     val st by produceState<StatsEngine.Summary?>(null, data, from, to) {
         val d = data ?: return@produceState
         value = withContext(Dispatchers.Default) { StatsEngine.summary(d.plays, from, to, StatsEngine.Span.Day, topCount = 25) }
     }
-    GlassPage(bar = { GlassBar(pages.back, backLabel) }, under = false) {
+    GlassPage(bar = { GlassBar(pages.back, pages.backLabel) }, under = false) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = LocalBars.current) {
             item { LargeTitle(label) }
             val s = st
-            if (s == null) item { CircularProgressIndicator(Modifier.padding(32.dp).size(24.dp), strokeWidth = 2.dp) }
+            if (s == null) item { Spinner() }
             else {
                 item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                        HabitTile("%,d".format(s.plays), "plays", null, Modifier.weight(1f))
-                        HabitTile("%,d".format(s.artists), "artists", null, Modifier.weight(1f))
-                        HabitTile("%,d".format(s.songs), "songs", null, Modifier.weight(1f))
-                    }
+                    HabitTiles("%,d".format(s.plays) to "plays", "%,d".format(s.artists) to "artists", "%,d".format(s.songs) to "songs")
                 }
-                topSections(s, everything, pages)
+                topSections(s, pages)
                 item { Spacer(Modifier.height(32.dp)) }
             }
         }
@@ -578,16 +525,16 @@ private fun PeriodPage(data: StatsPlays?, from: Long, to: Long, label: String, e
 
 /** A song, artist or album: plays over time, first and last play, how much was in Linked Player, top songs/albums. */
 @Composable
-private fun EntityPage(vm: AppViewModel, data: StatsPlays?, kind: StatsEngine.Kind, key: String, everything: Boolean, backLabel: String, pages: StatsPages) {
+private fun EntityPage(vm: AppViewModel, data: StatsPlays?, kind: StatsEngine.Kind, key: String, pages: StatsPages) {
     var selected by remember { mutableStateOf<Int?>(null) }
     val d by produceState<StatsEngine.Detail?>(null, data, kind, key) {
         val all = data ?: return@produceState
         value = withContext(Dispatchers.Default) { StatsEngine.detail(all.plays, kind, key) }
     }
-    GlassPage(bar = { GlassBar(pages.back, backLabel) }, under = false) {
+    GlassPage(bar = { GlassBar(pages.back, pages.backLabel) }, under = false) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = LocalBars.current) {
             val x = d
-            if (x == null) { item { CircularProgressIndicator(Modifier.padding(32.dp).size(24.dp), strokeWidth = 2.dp) }; return@LazyColumn }
+            if (x == null) { item { Spinner() }; return@LazyColumn }
             item {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Artwork(x.songId?.toLongOrNull(), 160.dp, corner = if (kind == StatsEngine.Kind.Artist) 80.dp else 12.dp)
@@ -608,13 +555,13 @@ private fun EntityPage(vm: AppViewModel, data: StatsPlays?, kind: StatsEngine.Ki
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    HabitTile("%,d".format(x.plays), "plays", null, Modifier.weight(1f))
-                    HabitTile(x.first?.let { StatsEngine.shortDate(it) } ?: "–", "first played", null, Modifier.weight(1f))
-                    HabitTile(x.last?.let { playedAgo(it * 1000) } ?: "–", "last played", null, Modifier.weight(1f))
-                }
+                HabitTiles(
+                    "%,d".format(x.plays) to "plays",
+                    (x.first?.let { StatsEngine.shortDate(it) } ?: "–") to "first played",
+                    (x.last?.let { playedAgo(it * 1000) } ?: "–") to "last played",
+                )
             }
-            if (everything) item { LinkedShare(x.appPlays, x.plays) }
+            if (pages.everything) item { LinkedShare(x.appPlays, x.plays) }
             item { StatsHeader("Plays Over Time") }
             item {
                 Column(Modifier.padding(horizontal = 16.dp)) {
@@ -624,14 +571,8 @@ private fun EntityPage(vm: AppViewModel, data: StatsPlays?, kind: StatsEngine.Ki
                     }
                 }
             }
-            if (x.topSongs.isNotEmpty()) {
-                item { StatsHeader("Top Songs") }
-                itemsIndexed(x.topSongs, key = { _, e -> "s" + e.key }) { i, e -> EntryRow(i + 1, e, StatsEngine.Kind.Song, everything, pages) }
-            }
-            if (x.topAlbums.isNotEmpty()) {
-                item { StatsHeader("Top Albums") }
-                itemsIndexed(x.topAlbums, key = { _, e -> "l" + e.key }) { i, e -> EntryRow(i + 1, e, StatsEngine.Kind.Album, everything, pages) }
-            }
+            entries("Top Songs", x.topSongs, StatsEngine.Kind.Song, pages)
+            entries("Top Albums", x.topAlbums, StatsEngine.Kind.Album, pages)
             item { Spacer(Modifier.height(32.dp)) }
         }
     }

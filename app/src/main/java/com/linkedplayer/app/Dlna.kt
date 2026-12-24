@@ -5,7 +5,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
-import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -16,6 +15,7 @@ import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.net.URL
 import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
 
 /** A DLNA (UPnP) speaker, player or TV on the Wi-Fi that can play music sent to it. */
 data class DlnaDevice(

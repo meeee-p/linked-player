@@ -9,9 +9,8 @@ object LibrarySearch {
         val artists: List<Artist>,
         val albums: List<Album>,
         val playlists: List<Playlist>,
-        val genres: List<Genre>,
     ) {
-        val isEmpty: Boolean get() = songs.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty() && genres.isEmpty()
+        val isEmpty: Boolean get() = songs.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty()
     }
 
     fun norm(s: String): String =
@@ -29,11 +28,10 @@ object LibrarySearch {
         index: Index,
         artists: List<Artist>,
         albums: List<Album>,
-        playlists: List<Playlist>,
-        genres: List<Genre>,
+        playlists: List<Playlist> = emptyList(),
     ): Results {
         val words = norm(query).split(Regex("\\s+")).filter { it.isNotBlank() }
-        if (words.isEmpty()) return Results(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+        if (words.isEmpty()) return Results(emptyList(), emptyList(), emptyList(), emptyList())
         fun matches(text: String) = words.all { text.contains(it) }
         // Names that start with what you typed come first.
         fun rank(name: String) = if (norm(name).startsWith(words.first())) 0 else 1
@@ -46,7 +44,6 @@ object LibrarySearch {
             albums = albums.filter { matches(norm("${it.title} ${it.artist}")) }
                 .sortedWith(compareBy({ rank(it.title) }, { Sorting.nameKey(it.title) })).take(20),
             playlists = playlists.filter { matches(norm(it.name)) }.take(10),
-            genres = genres.filter { matches(norm(it.name)) }.take(10),
         )
     }
 }

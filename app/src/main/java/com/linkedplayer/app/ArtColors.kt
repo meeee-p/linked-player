@@ -1,8 +1,6 @@
 package com.linkedplayer.app
 
 import android.content.Context
-import android.os.Build
-import android.util.Size
 import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
 import com.linkedplayer.shared.CoverColors

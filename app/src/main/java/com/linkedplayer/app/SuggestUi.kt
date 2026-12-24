@@ -1,6 +1,5 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.shared.songCount
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linkedplayer.shared.songCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -33,7 +33,8 @@ import kotlinx.coroutines.withContext
  * [scope] is "all" or "album:<id>".
  */
 @Composable
-internal fun SuggestPage(vm: AppViewModel, nav: LibraryNav, scope: String) {
+internal fun SuggestPage(page: LibraryPage, scope: String) {
+    val vm = page.vm
     val ctx = LocalContext.current
     val coroutines = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -166,13 +167,13 @@ internal fun SuggestPage(vm: AppViewModel, nav: LibraryNav, scope: String) {
         }
         val list = edits.mapNotNull { (id, e) -> byId[id]?.let { it to e } ?: albumsById.values.flatMap { a -> a.songs }.firstOrNull { it.id == id }?.let { it to e } }
         if (list.isNotEmpty()) {
-            nav.saveTags(list)
-            nav.back()
+            page.saveTags(list)
+            page.back()
         }
     }
 
     // The Save button stays above the bars, so this page doesn't scroll behind them.
-    GlassPage(bar = { BackBar(nav, "Suggest Info", listState.firstVisibleItemIndex > 0) }, under = false) {
+    GlassPage(bar = { BackBar(page, "Suggest Info", listState.pastHeader()) }, under = false) {
     Column(Modifier.fillMaxSize().padding(LocalBars.current)) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             item {

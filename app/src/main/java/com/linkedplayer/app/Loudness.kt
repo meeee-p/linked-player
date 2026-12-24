@@ -5,13 +5,13 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
-import org.json.JSONArray
-import org.json.JSONObject
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.tan
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Loudness reference used by ReplayGain 2.0: songs are leveled toward -18 LUFS. */
 const val REFERENCE_LUFS = -18.0

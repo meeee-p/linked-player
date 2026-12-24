@@ -87,9 +87,10 @@ data class Album(
     val year: Int,
     /** In disc and track order. */
     val songs: List<Song>,
-)
-
-data class Genre(val name: String, val songs: List<Song>)
+) {
+    /** The song whose cover is the album's. */
+    val coverSong: Long? get() = songs.firstOrNull()?.id
+}
 
 data class Artist(
     val name: String,
@@ -97,6 +98,7 @@ data class Artist(
     val albums: List<Album>,
 ) {
     val songs: List<Song> get() = albums.flatMap { it.songs }
+    val coverSong: Long? get() = albums.firstOrNull()?.coverSong
 }
 
 object MusicRepository {

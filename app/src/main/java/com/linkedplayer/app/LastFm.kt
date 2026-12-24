@@ -1,16 +1,16 @@
 package com.linkedplayer.app
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
+import com.linkedplayer.shared.DebugLog
+import com.linkedplayer.shared.ScrobbleRules
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import com.linkedplayer.shared.DebugLog
-import com.linkedplayer.shared.ScrobbleRules
 import java.security.MessageDigest
 import java.util.TreeMap
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class ScrobbleTrack(
     val artist: String,

@@ -7,10 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.ln
 import kotlin.math.sqrt
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Equalizer settings, shared by the screens and the player service. Saved on the phone. */
 object EqSettings {
