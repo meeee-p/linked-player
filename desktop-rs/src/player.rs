@@ -117,6 +117,8 @@ pub struct Player {
     in_history: bool,
     now_playing_sent: bool,
     tried_fallback: HashSet<String>,
+    /// Songs that couldn't play, one after another ([MAX_FAILED]).
+    failed_in_a_row: u32,
 
     /// mpv's playlist entry id → the queue index it plays.
     entries: HashMap<i64, usize>,
@@ -195,6 +197,7 @@ impl Player {
             in_history: false,
             now_playing_sent: false,
             tried_fallback: HashSet::new(),
+            failed_in_a_row: 0,
             entries: HashMap::new(),
             pending_seek: None,
             current_resolved: None,
@@ -218,8 +221,24 @@ impl Player {
         if self.index + 1 < self.queue.len() { &self.queue[self.index + 1..] } else { &[] }
     }
 
+    /// When the sleep timer stops the music. One that ran out while nothing played is over: it
+    /// used to stop the music the moment it was played again, a day later even.
+    pub fn sleep_time(&self) -> Option<i64> {
+        self.sleep_at.filter(|at| self.playing || *at > now_ms())
+    }
+
+    pub fn sleep_on(&self) -> bool {
+        self.sleep_time().is_some() || self.sleep_at_end_of_song || self.sleep_at_end_of_group.is_some()
+    }
+
     pub fn any_tool_on(&self) -> bool {
-        self.sleep_at.is_some() || self.sleep_at_end_of_song || self.sleep_at_end_of_group.is_some() || self.loop_a.is_some()
+        self.sleep_on() || self.loop_a.is_some()
+    }
+
+    fn clear_sleep(&mut self) {
+        self.sleep_at = None;
+        self.sleep_at_end_of_song = false;
+        self.sleep_at_end_of_group = None;
     }
 
     fn queue_changed(&mut self) {
@@ -302,12 +321,15 @@ impl Player {
             return;
         };
         let Some(song) = self.current().cloned() else { return };
-        let Some(r) = Self::resolve(&song, self.tried_fallback.contains(&song.id)) else {
-            snack(format!("Can't play {}: no server connected", song.title));
-            return;
-        };
         self.entries.clear();
         self.next_loaded = None;
+        let Some(r) = Self::resolve(&song, self.tried_fallback.contains(&song.id)) else {
+            snack(format!("Can't play {}: no server connected", song.title));
+            self.started_song(&song);
+            self.starting_song = None;
+            self.stopped();
+            return;
+        };
         self.pending_seek = start_at;
         m.set("pause", if play { "no" } else { "yes" });
         load_file(&m, &r.url, "replace", self.fallback_gain(&song));
@@ -322,11 +344,13 @@ impl Player {
 
     /// The server's ReplayGain for a song (dB), handed to mpv as the gain for a file without tags
     /// (a converted stream loses them). 0 while leveling is off: mpv applies the fallback even then.
+    /// Only ever turns a song down, like the phones: mpv doesn't know this file's loudest moment, so
+    /// a boost could distort it.
     fn fallback_gain(&self, song: &Song) -> f64 {
         if self.bit_perfect {
             return 0.0;
         }
-        crate::core::leveling::pick(&self.leveling, song.track_gain, song.album_gain).unwrap_or(0.0)
+        crate::core::leveling::pick(&self.leveling, song.track_gain, song.album_gain).unwrap_or(0.0).min(0.0)
     }
 
     /// The id mpv gave the entry just added (the last in its playlist).
@@ -363,6 +387,13 @@ impl Player {
         if next_is_ready(&self.next_loaded, next) {
             return;
         }
+        self.reload_next();
+    }
+
+    /// Loads the next song again behind the playing one (another song, or with other settings).
+    fn reload_next(&mut self) {
+        let Some(m) = self.mpv.clone() else { return };
+        let cur = self.current_entry;
         // Keep only the playing song in mpv's playlist, then add the right next one.
         m.command(&["playlist-clear"]);
         self.entries.retain(|k, _| Some(*k) == cur);
@@ -427,10 +458,29 @@ impl Player {
 
     // ---------------- Ticking (only while playing) ----------------
 
+    /// The song on show can't play. mpv stops too: it would go on with the song before, or with
+    /// the next one, which it already has.
+    fn stopped(&mut self) {
+        if let Some(m) = &self.mpv {
+            m.command(&["stop"]);
+        }
+        self.entries.clear();
+        self.next_loaded = None;
+        self.current_entry = None;
+        self.current_resolved = None;
+        self.playing = false;
+        self.update_ticker();
+        notify(changed::PLAYBACK);
+    }
+
     fn update_ticker(&mut self) {
         if !self.playing {
             self.ticker = None;
             return;
+        }
+        if self.ticker.is_none() && self.sleep_at.is_some_and(|at| at <= now_ms()) {
+            self.sleep_at = None;
+            self.set_volume_now(); // it may have been fading out
         }
         let every = if self.minimized { 2000 } else { 500 };
         if let Some(t) = &self.ticker {
@@ -451,16 +501,21 @@ impl Player {
         self.save_timer = Some(t);
     }
 
-    fn save(&mut self) {
-        self.last_saved = now_ms();
-        let saved = Saved {
+    fn to_save(&self) -> Saved {
+        Saved {
             ids: self.queue.iter().map(|s| s.id.clone()).collect(),
             index: self.index,
             position: self.position,
             repeat: format!("{:?}", self.repeat),
             shuffle: format!("{:?}", self.shuffle),
             playlist_id: self.playlist_id.clone(),
-        };
+            original: self.unshuffled.as_ref().map(|u| u.iter().map(|s| s.id.clone()).collect()),
+        }
+    }
+
+    fn save(&mut self) {
+        self.last_saved = now_ms();
+        let saved = self.to_save();
         let ticket = store::ticket();
         crate::runtime::bg("save-queue", move || store::save_in_order(&saved, "queue.json", ticket));
     }
@@ -476,6 +531,9 @@ struct Saved {
     shuffle: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     playlist_id: Option<String>,
+    /// The queue before it was shuffled, for turning shuffle off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    original: Option<Vec<String>>,
 }
 
 // ---------------- Starting ----------------
@@ -543,10 +601,20 @@ pub fn apply_audio_settings(reopen: bool) {
     });
 }
 
+/// The next song is already loaded behind the playing one, with the leveling it had then.
+fn level_next() {
+    with_mut(|p| {
+        if p.next_loaded.is_some() {
+            p.reload_next();
+        }
+    });
+}
+
 pub fn change_bit_perfect(on: bool) {
     with_mut(|p| p.bit_perfect = on);
     prefs::set_bool("bitPerfect", on);
     apply_audio_settings(true);
+    level_next();
     notify(changed::SETTINGS | changed::PLAYBACK);
 }
 
@@ -563,6 +631,7 @@ pub fn change_leveling(mode: &str) {
     with_mut(|p| p.leveling = mode.to_string());
     prefs::set_string("replaygain", Some(mode));
     apply_audio_settings(false);
+    level_next();
     notify(changed::SETTINGS);
 }
 
@@ -599,8 +668,9 @@ pub fn play(all: Vec<SongRef>, start_at: usize, playlist_id: Option<String>) {
 /// `play`, where `group_from_top` false starts right at the song even in the middle of a linked
 /// group ("Play from Here").
 pub fn play_from(all: Vec<SongRef>, start_at: usize, playlist_id: Option<String>, group_from_top: bool) {
-    // Offline: leave out what can't play now, starting from the song that was clicked.
-    let start = all.get(start_at).map(|s| s.id.clone());
+    // Offline: leave out what can't play now, starting from the song that was clicked (or the next
+    // one that can play).
+    let start_at = all.iter().take(start_at).filter(|s| offline::can_play(s)).count();
     let any = !all.is_empty();
     let songs = offline::playable(all);
     if songs.is_empty() {
@@ -609,7 +679,6 @@ pub fn play_from(all: Vec<SongRef>, start_at: usize, playlist_id: Option<String>
         }
         return;
     }
-    let start_at = start.and_then(|id| songs.iter().position(|s| s.id == id)).unwrap_or(0);
     // A linked group always plays from its first song (as on the phones).
     let gid = playlist_id.as_deref().filter(|id| *id != FAVORITES).map(str::to_string);
     let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
@@ -938,33 +1007,28 @@ pub fn change_shuffle(mode: QueueShuffle) {
 // Sleep timer and A–B loop
 pub fn sleep(minutes: i64) {
     with_mut(|p| {
+        p.clear_sleep();
         p.sleep_at = Some(now_ms() + minutes * 60_000);
-        p.sleep_at_end_of_song = false;
-        p.sleep_at_end_of_group = None;
     });
     notify(changed::PLAYBACK);
 }
 pub fn sleep_at_end_of_song() {
     with_mut(|p| {
-        p.sleep_at = None;
-        p.sleep_at_end_of_group = None;
+        p.clear_sleep();
         p.sleep_at_end_of_song = true;
     });
     notify(changed::PLAYBACK);
 }
 pub fn sleep_at_end_of_group(song_ids: Vec<String>) {
     with_mut(|p| {
-        p.sleep_at = None;
-        p.sleep_at_end_of_song = false;
+        p.clear_sleep();
         p.sleep_at_end_of_group = Some(song_ids);
     });
     notify(changed::PLAYBACK);
 }
 pub fn cancel_sleep() {
     with_mut(|p| {
-        p.sleep_at = None;
-        p.sleep_at_end_of_song = false;
-        p.sleep_at_end_of_group = None;
+        p.clear_sleep();
         p.set_volume_now();
     });
     notify(changed::PLAYBACK);
@@ -1060,8 +1124,7 @@ fn started_entry(entry: i64) {
             p.current().is_none_or(|cur| crate::core::linked::stops_after(&cur.id, p.queue.get(i).map(|s| &s.id), g))
         });
         if p.sleep_at_end_of_song || group_ends {
-            p.sleep_at_end_of_song = false;
-            p.sleep_at_end_of_group = None;
+            p.clear_sleep();
             if let Some(m) = &p.mpv {
                 m.set("pause", "yes");
             }
@@ -1103,6 +1166,7 @@ fn load_file(m: &mpv::Mpv, url: &str, flag: &str, gain: f64) {
 
 fn file_loaded() {
     let seek = with_mut(|p| {
+        p.failed_in_a_row = 0;
         if let Some(s) = p.starting_song.take() {
             let ms = p.starting_at.elapsed().as_millis();
             if p.playing {
@@ -1143,8 +1207,12 @@ fn read_formats() {
     notify(changed::PLAYBACK);
 }
 
+/// Songs that can fail one after another before the player stops. (The server went away: without
+/// this, it ran through the whole queue, and round and round with Repeat All.)
+const MAX_FAILED: u32 = 5;
+
 fn ended_entry(entry: i64, reason: i32) {
-    let action = with_mut(|p| {
+    let skip = with_mut(|p| {
         let i = p.entries.get(&entry).copied();
         // A stream that stopped well before the end (connection dropped): worth knowing.
         if reason == mpv::END_EOF && i == Some(p.index) && p.source == Source::Streaming {
@@ -1155,8 +1223,8 @@ fn ended_entry(entry: i64, reason: i32) {
             }
         }
         if reason == mpv::END_ERROR {
-            let Some(i) = i else { return 0 };
-            let Some(s) = p.queue.get(i).cloned() else { return 0 };
+            let Some(i) = i else { return false };
+            let Some(s) = p.queue.get(i).cloned() else { return false };
             let can_fall_back = !p.tried_fallback.contains(&s.id) && !s.is_local();
             debug_log::warn("player", &format!("\"{}\" couldn't play{}", s.title, if can_fall_back { "; trying MP3 instead" } else { "" }));
             if can_fall_back {
@@ -1168,22 +1236,30 @@ fn ended_entry(entry: i64, reason: i32) {
                     p.rebuild_next()
                 }
             } else if i == p.index {
-                snack(format!("Couldn't play {}", s.title));
                 crate::offline::check();
-                return 1;
+                p.failed_in_a_row += 1;
+                let more = p.index + 1 < p.queue.len() || p.repeat == Repeat::All;
+                if more && p.failed_in_a_row < MAX_FAILED {
+                    snack(format!("Couldn't play {}", s.title));
+                    return true;
+                }
+                snack(if p.failed_in_a_row > 1 { "Stopped: several songs in a row couldn't play".to_string() } else { format!("Couldn't play {}", s.title) });
+                p.failed_in_a_row = 0;
+                p.stopped();
             }
-            return 0;
+            return false;
         }
-        // The last song ended with nothing behind it: stay on it, ready to play again.
+        // The last song ended with nothing behind it: stay on it, ready to play again. A sleep
+        // timer for the end of the song (or its group) has done its job.
         if reason == mpv::END_EOF && i == Some(p.index) && p.next_loaded.is_none() {
-            p.playing = false;
-            p.update_ticker();
+            p.sleep_at_end_of_song = false;
+            p.sleep_at_end_of_group = None;
             p.load(false, None);
             notify(changed::PLAYBACK);
         }
-        0
+        false
     });
-    if action == 1 {
+    if skip {
         next();
     }
 }
@@ -1286,8 +1362,12 @@ pub fn restore() {
     if list.is_empty() {
         return;
     }
+    // Songs that are gone from the library shift the rest: find the saved song's place again, and
+    // its position only counts for that song.
+    let here = app::with(|a| linked::resume_at(&saved.ids, saved.index, |id| a.song(id).is_some()));
+    let original = saved.original.map(|ids| app::with(|a| ids.iter().filter_map(|id| a.song(id)).collect()));
     with_mut(|p| {
-        p.index = saved.index.min(list.len() - 1);
+        p.index = here.0;
         p.queue = list;
         p.repeat = match saved.repeat.as_str() {
             "All" => Repeat::All,
@@ -1299,26 +1379,42 @@ pub fn restore() {
             "Smart" => QueueShuffle::Smart,
             _ => QueueShuffle::Off,
         };
+        p.unshuffled = original;
         p.playlist_id = saved.playlist_id;
         p.queue_changed();
-        let at = Some(saved.position).filter(|t| *t > 1.0);
+        let at = Some(saved.position).filter(|t| here.1 && *t > 1.0);
         p.load(false, at);
         p.position = at.unwrap_or(0.0);
     });
 }
 
+/// The library changed: the queue shows its songs as they are now (edited tags, new covers).
+pub fn refresh_songs() {
+    let changed = with_mut(|p| {
+        let mut changed = false;
+        let unshuffled = p.unshuffled.iter_mut().flatten();
+        app::with(|a| {
+            for s in p.queue.iter_mut().chain(unshuffled) {
+                if let Some(now) = a.songs_by_id.get(&s.id).filter(|now| **now != *s) {
+                    *s = now.clone();
+                    changed = true;
+                }
+            }
+        });
+        if changed {
+            p.queue_changed();
+        }
+        changed
+    });
+    if changed {
+        notify(changed::PLAYBACK);
+    }
+}
+
 pub fn shutdown() {
     with_mut(|p| {
         p.last_saved = now_ms();
-        let saved = Saved {
-            ids: p.queue.iter().map(|s| s.id.clone()).collect(),
-            index: p.index,
-            position: p.position,
-            repeat: format!("{:?}", p.repeat),
-            shuffle: format!("{:?}", p.shuffle),
-            playlist_id: p.playlist_id.clone(),
-        };
-        store::save(&saved, "queue.json");
+        store::save(&p.to_save(), "queue.json");
         if let Some(m) = &p.mpv {
             m.command(&["quit"]);
         }

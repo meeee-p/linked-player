@@ -1,7 +1,5 @@
 package com.linkedplayer.app
 
-import java.text.Normalizer
-
 /**
  * Matches Last.fm tracks (artist, title) to songs on the phone, forgiving differences
  * in case, accents, punctuation, "The", and extras like "(Remastered 2011)" or " - Live".
@@ -24,17 +22,15 @@ class LovedMatcher(songs: List<Song>) {
 
     companion object {
         private fun norm(s: String): String {
-            val plain = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-                .replace(Regex("\\p{M}+"), "")      // é -> e
-                .replace("&", " and ")
-                .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-                .trim()
+            val plain = Dedup.lettersOnly(s.lowercase().replace("&", " and "), " ").trim()
             return if (plain.startsWith("the ")) plain.substring(4) else plain
         }
 
+        private val brackets = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
+
         /** Drops "(…)", "[…]" and anything after " - " (remaster, live, feat. notes). */
         private fun stripExtras(title: String): String =
-            title.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").substringBefore(" - ").ifBlank { title }
+            title.replace(brackets, "").substringBefore(" - ").ifBlank { title }
 
         fun key(artist: String, title: String) = norm(artist) + "|" + norm(title)
         fun looseKey(artist: String, title: String) = norm(artist) + "|" + norm(stripExtras(title))

@@ -129,6 +129,8 @@ pub struct App {
     pub library_syncing: bool,
     pub library_status: Option<String>,
     pub local_scanning: bool,
+    /// Asked to scan during a scan.
+    scan_again: bool,
     pub scan_done: usize,
     pub scan_total: usize,
 
@@ -183,7 +185,7 @@ fn default_music_folders() -> Vec<String> {
 }
 
 impl App {
-    fn load() -> App {
+    pub fn load() -> App {
         let accent_name = prefs::string("accent").unwrap_or_default();
         let state: LibraryState = match store::load_checked("library.json") {
             Ok(s) => s.unwrap_or_default(),
@@ -212,6 +214,7 @@ impl App {
             library_syncing: false,
             library_status: None,
             local_scanning: false,
+            scan_again: false,
             scan_done: 0,
             scan_total: 0,
             server_songs: store::load::<Vec<Song>>("server_library.json").unwrap_or_default().into_iter().map(Arc::new).collect(),
@@ -991,6 +994,8 @@ pub fn start() {
         sync_library(true);
     }
     crate::offline::start();
+    // Scrobbles that waited while the PC was offline.
+    later(15_000, crate::lastfm::flush);
     // A PC stays on for days: look for new Last.fm scrobbles every hour (fetched once a day).
     fn hourly() {
         crate::lastfm::refresh_if_due();
@@ -1003,9 +1008,12 @@ pub fn start() {
 pub fn scan_local() {
     let folders = with_mut(|a| {
         if a.local_scanning {
+            // Folders changed (or a rescan was asked for) during a scan: once more after it.
+            a.scan_again = true;
             return None;
         }
         a.local_scanning = true;
+        a.scan_again = false;
         a.scan_done = 0;
         a.scan_total = 0;
         notify(changed::SCAN);
@@ -1038,7 +1046,11 @@ pub fn scan_local() {
                 a.library_ready = true;
             });
             notify(changed::SCAN);
+            if with(|a| a.scan_again) {
+                scan_local();
+            }
             crate::player::restore();
+            crate::player::refresh_songs();
             crate::sync::sync();
         },
     );
@@ -1059,6 +1071,7 @@ pub fn sync_library(quiet: bool) {
         Some(c)
     });
     let Some(c) = c else { return };
+    let from = c.clone();
     bg_then(
         "server-library",
         move || {
@@ -1071,6 +1084,17 @@ pub fn sync_library(quiet: bool) {
             r
         },
         move |r| {
+            // Disconnected (or connected to another server) meanwhile: these aren't its songs.
+            let now = with(|a| a.server.clone());
+            if now.as_ref() != Some(&from) {
+                with_mut(|a| a.library_syncing = false);
+                store::delete("server_library.json");
+                notify(changed::SERVER);
+                if now.is_some() {
+                    sync_library(quiet);
+                }
+                return;
+            }
             with_mut(|a| {
                 a.library_syncing = false;
                 match r {
@@ -1091,6 +1115,7 @@ pub fn sync_library(quiet: bool) {
                 }
             });
             notify(changed::SERVER);
+            crate::player::refresh_songs();
             crate::sync::sync();
         },
     );

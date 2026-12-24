@@ -120,25 +120,30 @@ class AutoLibrary(private val context: Context) {
 
     // ---- Playing ----
 
+    /** A list to play from [start]. [queuedAs]: its own order, when [songs] is shuffled. [playlistId]: the playlist it is. */
+    class ToPlay(val songs: List<Song>, val start: Int = 0, val queuedAs: List<Song>? = null, val playlistId: String? = null)
+
+    private fun playlistId(ctx: String): String? = ctx.takeIf { it.startsWith("playlist:") }?.removePrefix("playlist:")
+
     /**
      * What to play when Auto picks [id]: the whole list it came from, starting at that song, or the
      * list shuffled. Null if [id] isn't one of ours.
      */
-    fun expand(id: String): Pair<List<Song>, Int>? {
+    fun expand(id: String): ToPlay? {
         val d = data()
         if (id.startsWith("shuffle:")) {
             val ctx = id.removePrefix("shuffle:")
             val songs = songsFor(ctx) ?: return null
-            return shuffled(songs, ctx) to 0
+            return ToPlay(shuffled(songs, ctx), queuedAs = songs, playlistId = playlistId(ctx))
         }
-        val (ctx, song) = songFor(id) ?: return d.byId[id.toLongOrNull()]?.let { listOf(it) to 0 }
+        val (ctx, song) = songFor(id) ?: return d.byId[id.toLongOrNull()]?.let { ToPlay(listOf(it)) }
         val songs = songsFor(ctx) ?: listOf(song)
-        return songs to songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        return ToPlay(songs, songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0), playlistId = playlistId(ctx))
     }
 
     private fun shuffled(songs: List<Song>, ctx: String): List<Song> {
         val d = data()
-        val playlistGroups = if (ctx.startsWith("playlist:")) d.playlists.firstOrNull { it.id == ctx.removePrefix("playlist:") }?.groups.orEmpty() else emptyList()
+        val playlistGroups = playlistId(ctx)?.let { id -> d.playlists.firstOrNull { it.id == id }?.groups }.orEmpty()
         val smart = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("smartShuffle", true)
         return LinkedShuffle.shuffle(songs, playlistGroups + d.groups, spreadArtists = smart)
     }
@@ -164,7 +169,7 @@ class AutoLibrary(private val context: Context) {
 
     fun searchItems(query: String): List<MediaItem> = search(query).map { songItem(it, "search") }
 
-    fun song(id: Long): Song? = data().byId[id]
+    fun song(id: Long): Song? = data().byId.let { it[id] ?: it[Dedup.canonical(id)] }
 
     private fun songFor(id: String): Pair<String, Song>? {
         if (!id.startsWith("play:")) return null

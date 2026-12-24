@@ -128,4 +128,10 @@ class CoreLogicTest {
         assertEquals(1L to 2, r.topSongs.first())
         assertEquals(2, r.artistCount)
     }
+
+    @Test fun importedEqReadsSignedGains() {
+        val eq = PeqImport.parseText("Preamp: +1.5 dB\nFilter 1: ON PK Fc 100 Hz Gain +3.0 dB Q 1\nFilter 2: ON PK Fc 200 Hz Gain -2.5 dB Q 1", "Test")
+        assertEquals(1.5, eq.preamp, 0.0)
+        assertEquals(listOf(3.0, -2.5), eq.filters.map { it.gain })
+    }
 }

@@ -100,6 +100,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         PlayHistory.onCleared = { syncWithServer(SYNC_DELAY_MS) }
     }
 
+    /** Loads run one after another, so an older one can't come in after a newer one. */
+    private val loader = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "library") }
+
     // ---- Server sync (see ServerSync) ----
 
     private val syncRunnable = Runnable { syncDueAt = 0L; syncWithServer() }
@@ -336,7 +339,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Loads the library. [thenSync]: sync with the server afterwards (it always does on the first load). */
     fun loadSongs(thenSync: Boolean = false) {
         val ctx = getApplication<Application>()
-        thread {
+        loader.execute {
             val started = System.currentTimeMillis()
             val local = MusicRepository.loadSongs(ctx)
             val remote = RemoteLibrary.songs(ctx)
@@ -833,7 +836,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         updatePlaylists(playlists.map { p ->
             if (p.id != playlistId) p else p.copy(
                 songIds = p.songIds.map { if (it == oldId) newId else it }.distinct(),
-                groups = p.groups.map { g -> g.copy(songIds = g.songIds.map { if (it == oldId) newId else it }) },
+                groups = p.groups.map { g -> g.copy(songIds = g.songIds.map { if (it == oldId) newId else it }.distinct()) },
             )
         })
     }

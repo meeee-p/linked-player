@@ -110,10 +110,10 @@ class PeqImportException(message: String) : Exception(message)
 /** Reads parametric EQ presets: PEQdB, AutoEq, Equalizer APO and REW text, and PEQdB JSON. */
 object PeqImport {
     private val filterLine = Regex(
-        """Filter\s*\d*\s*:?\s*(ON|OFF)?\s*([A-Za-z]+(?:\s*(?:6|12)\s*dB)?)\s+Fc\s+([\d.,]+)\s*(k?)Hz(?:\s+Gain\s+(-?[\d.,]+)\s*dB)?(?:\s+(Q|BW\s*Oct)\s+([\d.,]+))?""",
+        """Filter\s*\d*\s*:?\s*(ON|OFF)?\s*([A-Za-z]+(?:\s*(?:6|12)\s*dB)?)\s+Fc\s+([\d.,]+)\s*(k?)Hz(?:\s+Gain\s+([+-]?[\d.,]+)\s*dB)?(?:\s+(Q|BW\s*Oct)\s+([\d.,]+))?""",
         RegexOption.IGNORE_CASE
     )
-    private val preampLine = Regex("""Preamp\s*:?\s*(-?[\d.,]+)\s*dB""", RegexOption.IGNORE_CASE)
+    private val preampLine = Regex("""Preamp\s*:?\s*([+-]?[\d.,]+)\s*dB""", RegexOption.IGNORE_CASE)
 
     private fun num(s: String) = s.replace(',', '.').toDoubleOrNull()
 

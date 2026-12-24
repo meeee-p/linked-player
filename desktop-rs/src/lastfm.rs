@@ -248,16 +248,22 @@ pub fn scrobble(s: &Song, started_at: i64, length: f64) {
     flush();
 }
 
+/// Whether there are scrobbles to send and nothing else is sending them: then it's the caller's
+/// turn to ([flush_now]). Two at once would send the same ones and then drop the ones after them.
+fn start_flush() -> bool {
+    let mut st = STATE.lock().unwrap();
+    if !st.signed_in() || st.flushing || st.queue.is_empty() {
+        return false;
+    }
+    st.flushing = true;
+    true
+}
+
 /// Sends waiting scrobbles, 50 at a time, on a background thread; when offline, they wait.
 pub fn flush() {
-    {
-        let mut st = STATE.lock().unwrap();
-        if !st.signed_in() || st.flushing || st.queue.is_empty() {
-            return;
-        }
-        st.flushing = true;
+    if start_flush() {
+        bg("lastfm-scrobble", flush_now);
     }
-    bg("lastfm-scrobble", flush_now);
 }
 
 /// Sends the queue in batches; what happens on an error is the shared rule (`core::scrobble_rules`).
@@ -427,7 +433,9 @@ pub fn update_history() {
 }
 
 fn import(u: &str, server: Option<&ServerConfig>) -> Result<(), String> {
-    flush_now();
+    if start_flush() {
+        flush_now();
+    }
     if prefs::string("lastfmHistoryUser").as_deref() != Some(u) {
         store::delete("lastfm_history.json");
         store::delete("lastfm_shared.json");

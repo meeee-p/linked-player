@@ -49,6 +49,7 @@ class ServerState(private val vm: AppViewModel) {
         thread {
             val msg = try {
                 RemoteLibrary.connect(ctx, url, user, password)
+                ServerSync.reset(ctx) // a new server or user: the first sync combines both sides
                 main.post { status = "Connected. Loading your library…" }
                 val n = RemoteLibrary.sync(ctx)
                 com.linkedplayer.shared.DebugLog.info("server", "Connected; $n songs")
@@ -63,7 +64,6 @@ class ServerState(private val vm: AppViewModel) {
                 address = RemoteLibrary.config(ctx)?.baseUrl
                 username = RemoteLibrary.config(ctx)?.user
                 songTotal = RemoteLibrary.songs(ctx).size
-                ServerSync.reset(ctx) // a new server or user: the first sync combines both sides
                 vm.loadSongs(thenSync = true)
             }
         }

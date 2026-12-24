@@ -53,6 +53,18 @@ pub fn stops_after<T: PartialEq>(current: &T, next: Option<&T>, group: &[T]) -> 
     !group.contains(current) || next.is_none_or(|n| !group.contains(n) || n == current)
 }
 
+/// A saved queue put back when some of its songs are gone (`kept` says which are still there):
+/// where to start among the songs that are left, and whether that's the saved song itself (else
+/// it's the next one left, from its beginning). `SavedPlace.resumeAt` in :core.
+pub fn resume_at(ids: &[String], index: usize, kept: impl Fn(&str) -> bool) -> (usize, bool) {
+    let before = ids.iter().take(index).filter(|id| kept(id)).count();
+    if ids.get(index).is_some_and(|id| kept(id)) {
+        return (before, true);
+    }
+    let left = before + ids.iter().skip(index).filter(|id| kept(id)).count();
+    (before.min(left.saturating_sub(1)), false)
+}
+
 /// Positions 0..size with [picked] (in pick order) gathered after the first picked.
 pub fn queue_gather(size: usize, picked: &[usize]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..size).collect();
@@ -282,6 +294,18 @@ pub fn group_spot(lengths: &[i64], fraction: f64) -> (usize, i64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_saved_queue_resumes_at_its_song() {
+        let ids: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
+        let at = |index: usize, gone: &str| super::resume_at(&ids, index, |x| !gone.contains(x));
+        assert_eq!(at(2, ""), (2, true));
+        assert_eq!(at(2, "a"), (1, true)); // a song before it is gone
+        assert_eq!(at(2, "d"), (2, true));
+        assert_eq!(at(2, "c"), (2, false)); // it's gone itself: the next one left
+        assert_eq!(at(3, "d"), (2, false)); // it was the last one
+        assert_eq!(at(9, ""), (3, false));
+        assert_eq!(at(1, "abcd"), (0, false));
+    }
 
     #[test]
     fn group_progress_counts_earlier_songs() {

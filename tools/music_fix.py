@@ -282,7 +282,11 @@ class Library:
             if os.path.basename(dst).lower() == os.path.basename(src).lower():  # case-only change
                 tmp = src + f".musicfix-{secrets.token_hex(4)}"
                 os.rename(src, tmp)
-                os.rename(tmp, dst)
+                try:
+                    os.rename(tmp, dst)
+                except OSError:
+                    os.rename(tmp, src)  # back to its own name, not the made-up one
+                    raise
             else:
                 os.rename(src, dst)
         except OSError as e:

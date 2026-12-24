@@ -354,8 +354,9 @@ class SessionPlayer(
 
     private fun onRemoteEnded() {
         sawPlaying = false
+        val next = exo.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { exo.getMediaItemAt(it).mediaId.toLongOrNull() }
         when {
-            SleepTimer.endOfSong -> {
+            SleepTimer.stopsAfter(exo.currentMediaItem?.mediaId?.toLongOrNull(), next) -> {
                 SleepTimer.cancel()
                 wantPlaying = false
                 tell()

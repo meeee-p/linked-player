@@ -4,7 +4,6 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.text.Normalizer
 
 /** Where a suggested tag value came from. */
 internal enum class SuggestSource(val label: String) {
@@ -160,7 +159,7 @@ internal object TagSuggest {
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     fun key(s: String): String =
-        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace(Regex("[^\\p{L}\\p{N}]+"), "")
+        Dedup.lettersOnly(s.lowercase(), "")
 
     private fun credit(o: JSONObject): String {
         val arr = o.optJSONArray("artist-credit") ?: return ""

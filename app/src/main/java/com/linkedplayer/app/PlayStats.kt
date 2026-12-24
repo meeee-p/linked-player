@@ -55,6 +55,11 @@ object PlayStats {
         onChange?.invoke()
     }
 
+    /** Changes the counts in one step, so a play counted meanwhile (the player, the watch, a sync) isn't lost. */
+    fun update(context: Context, change: (MutableMap<Long, PlayStat>) -> Unit) = synchronized(LOCK) {
+        save(context, load(context).toMutableMap().also(change))
+    }
+
     /**
      * One more play of [songId], which started at [startedAtSec] and lasts [durationSec]. The one
      * place plays are recorded (phone player and watch plays): the count, and the [PlayLog] entry
@@ -62,25 +67,22 @@ object PlayStats {
      */
     fun recordPlay(context: Context, songId: Long, startedAtSec: Long, durationSec: Long = 0) {
         synchronized(LOCK) {
-            val stats = load(context).toMutableMap()
-            val s = stats[songId] ?: PlayStat()
-            stats[songId] = s.copy(local = s.local + 1, lastPlayed = maxOf(s.lastPlayed, startedAtSec))
-            save(context, stats)
+            update(context) { it.addPlay(songId, startedAtSec) }
             PlayLog.append(context, PlayLog.Entry(songId, startedAtSec, durationSec))
         }
         onPlayRecorded?.invoke()
+    }
+
+    private fun MutableMap<Long, PlayStat>.addPlay(songId: Long, startedAtSec: Long) {
+        val s = this[songId] ?: PlayStat()
+        this[songId] = s.copy(local = s.local + 1, lastPlayed = maxOf(s.lastPlayed, startedAtSec))
     }
 
     /** Plays made on another device (from server sync): counted and logged like this phone's own. */
     fun addSyncedPlays(context: Context, plays: List<PlayLog.Entry>) {
         if (plays.isEmpty()) return
         synchronized(LOCK) {
-            val stats = load(context).toMutableMap()
-            for (p in plays) {
-                val s = stats[p.songId] ?: PlayStat()
-                stats[p.songId] = s.copy(local = s.local + 1, lastPlayed = maxOf(s.lastPlayed, p.startedSec))
-            }
-            save(context, stats)
+            update(context) { stats -> for (p in plays) stats.addPlay(p.songId, p.startedSec) }
             PlayLog.appendAll(context, plays)
         }
     }

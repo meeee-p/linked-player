@@ -437,7 +437,7 @@ fn show_selection_with(pick: bool) {
     ui.set_chart_selected(sel);
     match (sel >= 0, b, unit) {
         (true, Some(b), Some(unit)) => {
-            ui.set_chart_top_text(ss(&format!("{} plays", b.plays)));
+            ui.set_chart_top_text(ss(&plays_text(b.plays)));
             ui.set_chart_pick_open(pick);
             ui.set_chart_pick_title(ss(&bucket_label(&b, unit)));
             ui.set_chart_pick_detail(ss(&plays_text(b.plays)));

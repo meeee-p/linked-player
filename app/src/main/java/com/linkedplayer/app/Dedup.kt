@@ -27,9 +27,15 @@ object Dedup {
 
     /** A name for matching: "The" dropped, case, accents, spaces and punctuation ignored. */
     fun matchKey(s: String): String {
-        val plain = Normalizer.normalize(Sorting.nameKey(s), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-        return plain.replace(Regex("[^\\p{L}\\p{N}]+"), "")
+        return lettersOnly(Sorting.nameKey(s), "")
     }
+
+    private val accents = Regex("\\p{M}+")
+    private val notLetters = Regex("[^\\p{L}\\p{N}]+")
+
+    /** [s] without accents (é is e), with everything that isn't a letter or number turned into [gap]. */
+    fun lettersOnly(s: String, gap: String): String =
+        Normalizer.normalize(s, Normalizer.Form.NFD).replace(accents, "").replace(notLetters, gap)
 
     private fun key(s: String) = matchKey(s)
 

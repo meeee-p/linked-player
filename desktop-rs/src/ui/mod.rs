@@ -225,6 +225,7 @@ pub fn start(w: &AppWindow) {
         m.cover_arrived(key);
         upnext::cover_arrived(key);
         stats::cover_arrived(key);
+        dialogs::cover_arrived(key);
         let hero = st(|s| s.hero_waiting.clone());
         if let (Some((cover, k)), Some(w)) = (hero, win()) {
             if k == key {
@@ -485,13 +486,16 @@ fn refresh(what: u32) {
         HELD.with(|h| h.borrow_mut().1 = true);
     } else {
         if what & (changed::QUEUE | changed::PLAYBACK | changed::STATE | changed::LIBRARY) != 0 {
-            upnext::refresh(what & changed::PLAYBACK != 0);
+            upnext::refresh(false);
         }
         if what & (changed::ART_COLORS | changed::SETTINGS) != 0 {
             upnext::recolor();
         }
     }
     if what & changed::ART_COLORS != 0 {
+        if let Some(s) = player::with(|p| p.current().cloned()) {
+            np_details(&w.global::<Ui>(), &s);
+        }
         // A link bar's cover color came in: the Linked page shows it in its headings, every other
         // page in its rows.
         if st(|s| matches!(s.stack.last(), Some(Route::Linked))) {
@@ -978,7 +982,10 @@ fn refresh_player() {
 fn np_details(ui: &Ui, s: &SongRef) {
     let (pid, rev, queue_ids, index) = player::with(|p| (p.playlist_id.clone(), p.queue_rev, p.queue.iter().map(|x| x.id.clone()).collect::<Vec<_>>(), p.index));
     let plays = app::with(|a| a.state.plays.len());
-    let key = format!("{}|{rev}|{plays}|{index}|{}", s.id, app::with(|a| a.library_rev));
+    let gid = pid_for_groups(pid.as_deref());
+    // The group's color can come in later (from its cover), or be changed.
+    let color = app::with(|a| a.group(&s.id, gid.as_deref()).map(|g| pages::group_color(a, g)));
+    let key = format!("{}|{rev}|{plays}|{index}|{}|{color:?}", s.id, app::with(|a| a.library_rev));
     if st(|x| x.np_detail_key == key) {
         return;
     }
@@ -991,7 +998,6 @@ fn np_details(ui: &Ui, s: &SongRef) {
         1 => "Played once".to_string(),
         n => format!("Played {n} times"),
     }));
-    let gid = pid_for_groups(pid.as_deref());
     let group = app::with(|a| {
         a.group(&s.id, gid.as_deref()).filter(|g| g.song_ids.len() > 1).map(|g| {
             let titles: Vec<String> = g.song_ids.iter().map(|id| a.song(id).map(|x| x.title.clone()).unwrap_or_else(|| "Missing song".into())).collect();
@@ -1004,16 +1010,6 @@ fn np_details(ui: &Ui, s: &SongRef) {
         Some((ids, titles, color, name)) => {
             let canonical = app::with(|a| a.canonical(&s.id).to_string());
             let at = ids.iter().position(|id| *id == s.id || *id == canonical).map(|i| i as i32).unwrap_or(-1);
-            // Where each of the group's songs is in the queue (near the playing one), to jump to it.
-            let near = |id: &String| -> i32 {
-                let lo = index.saturating_sub(ids.len());
-                (lo..(index + ids.len() + 1).min(queue_ids.len())).find(|i| queue_ids[*i] == *id).map(|i| i as i32).unwrap_or(-1)
-            };
-            let items: Vec<MenuEntry> = ids
-                .iter()
-                .zip(&titles)
-                .map(|(id, t)| MenuEntry { label: ss(t), icon: near(id), action: SharedString::default(), checked: false, sub: false })
-                .collect();
             // The progress bar covers only the group's songs queued together around this one,
             // in the group's order (`queue_run`), so it matches what will actually play.
             let (queue_canon, lengths_of): (Vec<String>, Vec<i64>) = app::with(|a| {
@@ -1025,6 +1021,16 @@ fn np_details(ui: &Ui, s: &SongRef) {
                     })
                     .unzip()
             });
+            // Where each of the group's songs is in the queue (near the playing one), to jump to it.
+            let near = |id: &String| -> i32 {
+                let lo = index.saturating_sub(ids.len());
+                (lo..(index + ids.len() + 1).min(queue_canon.len())).find(|i| queue_canon[*i] == *id).map(|i| i as i32).unwrap_or(-1)
+            };
+            let items: Vec<MenuEntry> = ids
+                .iter()
+                .zip(&titles)
+                .map(|(id, t)| MenuEntry { label: ss(t), icon: near(id), action: SharedString::default(), checked: false, sub: false })
+                .collect();
             match crate::core::linked::queue_run(&queue_canon, index, &ids) {
                 Some((from, to)) => st(|x| {
                     x.np_group_lengths = lengths_of[from..=to].to_vec();
@@ -1322,7 +1328,7 @@ pub fn list_menu(songs: Vec<SongRef>, except_playlist: Option<String>) -> Vec<Me
 /// Sleep timer and A–B loop, in the player's menu.
 fn player_tools() -> Vec<MenuItem> {
     let mut m = Vec::new();
-    let (on, loop_a, loop_b) = player::with(|p| (p.sleep_at.is_some() || p.sleep_at_end_of_song || p.sleep_at_end_of_group.is_some(), p.loop_a, p.loop_b));
+    let (on, loop_a, loop_b) = player::with(|p| (p.sleep_on(), p.loop_a, p.loop_b));
     let group: Option<Vec<String>> = player::with(|p| p.current().cloned().map(|s| (s, p.playlist_id.clone())))
         .and_then(|(s, pid)| app::with(|a| a.group(&s.id, pid_for_groups(pid.as_deref()).as_deref()).map(|g| g.song_ids.clone())))
         .filter(|g| g.len() > 1);
@@ -1384,7 +1390,7 @@ fn player_tools() -> Vec<MenuItem> {
 
 /// "Sleep Timer", with the time left while one is set.
 fn sleep_label() -> String {
-    let (at, song, group) = player::with(|p| (p.sleep_at, p.sleep_at_end_of_song, p.sleep_at_end_of_group.is_some()));
+    let (at, song, group) = player::with(|p| (p.sleep_time(), p.sleep_at_end_of_song, p.sleep_at_end_of_group.is_some()));
     if let Some(at) = at {
         let mins = ((at - crate::model::now_ms()).max(0) + 59_999) / 60_000;
         format!("Sleep Timer · {mins} min left")

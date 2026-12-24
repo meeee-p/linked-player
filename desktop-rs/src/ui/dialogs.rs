@@ -23,7 +23,8 @@ enum Dialog {
     None,
     Name(Box<dyn FnOnce(String)>),
     Confirm(Box<dyn FnOnce()>),
-    AddTo(Vec<SongRef>),
+    /// The songs, and the ids of the playlists listed (a sync can change them meanwhile).
+    AddTo(Vec<SongRef>, Vec<String>),
     AddMusic { target: String, in_list: HashSet<String>, picked: Vec<String>, results: Vec<SongRef> },
     Artist { names: Vec<String>, shown: Vec<String> },
     Text { on_close: Option<Box<dyn FnOnce()>>, copy: String },
@@ -68,6 +69,8 @@ thread_local! {
     static RENAMING: RefCell<Option<(String, Option<String>)>> = const { RefCell::new(None) };
     /// What's typed in the tag fields (kept here, not in the model, so typing isn't disturbed).
     static TAG_VALUES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// Rows of the open list whose cover is still loading: its key, the row, the cover.
+    static WAITING: RefCell<Vec<(String, usize, pages::Cover)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn with<R>(f: impl FnOnce(&mut Dialog) -> R) -> R {
@@ -142,17 +145,54 @@ fn pick_row(i: usize, kind: i32, title: &str, subtitle: &str, mark: i32) -> Item
     Item { kind, index: i as i32, title: ss(title), subtitle: ss(subtitle), mark, bar: Color::from_argb_encoded(0), ..Default::default() }
 }
 
-fn with_cover(mut it: Item, cover: &pages::Cover) -> Item {
-    if let (Some(img), _) = pages::image_of(cover) {
-        it.image = img;
-        it.has_image = true;
-    }
-    it
-}
-
 fn set_list(rows: Vec<Item>) {
+    WAITING.with(|x| x.borrow_mut().clear());
     if let Some(w) = win() {
         w.global::<Ui>().set_dialog_list(ModelRc::new(VecModel::from(rows)));
+    }
+}
+
+/// [set_list] with a cover on each row; the ones still loading are filled in by [cover_arrived].
+fn set_list_with_covers(rows: Vec<(Item, pages::Cover)>) {
+    let mut waiting = Vec::new();
+    let items = rows
+        .into_iter()
+        .enumerate()
+        .map(|(i, (mut it, cover))| {
+            match pages::image_of(&cover) {
+                (Some(img), _) => {
+                    it.image = img;
+                    it.has_image = true;
+                }
+                (None, Some(key)) => waiting.push((key, i, cover)),
+                (None, None) => {}
+            }
+            it
+        })
+        .collect();
+    set_list(items);
+    WAITING.with(|x| *x.borrow_mut() = waiting);
+}
+
+pub fn cover_arrived(key: &str) {
+    let rows: Vec<(usize, pages::Cover)> = WAITING.with(|x| {
+        let mut x = x.borrow_mut();
+        let (here, rest) = std::mem::take(&mut *x).into_iter().partition(|(k, ..)| k == key);
+        *x = rest;
+        let here: Vec<(String, usize, pages::Cover)> = here;
+        here.into_iter().map(|(_, i, c)| (i, c)).collect()
+    });
+    let Some(w) = win() else { return };
+    let list = w.global::<Ui>().get_dialog_list();
+    for (i, cover) in rows {
+        if let (Some(mut it), (Some(img), _)) = (list.row_data(i), pages::image_of(&cover)) {
+            it.image = img;
+            it.has_image = true;
+            list.set_row_data(i, it);
+        }
+    }
+    if key.ends_with("@200") && with(|d| matches!(d, Dialog::Edit { .. })) {
+        edit_preview();
     }
 }
 
@@ -233,14 +273,14 @@ pub fn add_to_playlist(songs: Vec<SongRef>) {
         return;
     }
     let title = if songs.len() == 1 { "Add to Playlist".to_string() } else { format!("Add {} Songs", songs.len()) };
-    show(Dialog::AddTo(songs), Look { kind: "list", title, ok: String::new(), ..Default::default() });
     let lists: Vec<(String, String, usize)> = app::with(|a| a.sorted_playlists().iter().map(|p| (p.id.clone(), p.name.clone(), p.song_ids.len())).collect());
-    let mut rows = vec![pick_row(0, NEW, "New Playlist…", "", 0)];
-    for (i, (id, name, n)) in lists.iter().enumerate() {
-        let it = pick_row(i + 1, PICK, name, &song_count(*n), 0);
-        rows.push(with_cover(it, &pages::Cover::Playlist(id.clone(), 120)));
+    let ids = lists.iter().map(|l| l.0.clone()).collect();
+    show(Dialog::AddTo(songs, ids), Look { kind: "list", title, ok: String::new(), ..Default::default() });
+    let mut rows = vec![(pick_row(0, NEW, "New Playlist…", "", 0), pages::Cover::None)];
+    for (i, (id, name, n)) in lists.into_iter().enumerate() {
+        rows.push((pick_row(i + 1, PICK, &name, &song_count(n), 0), pages::Cover::Playlist(id, 120)));
     }
-    set_list(rows);
+    set_list_with_covers(rows);
 }
 
 fn song_count(n: usize) -> String {
@@ -308,11 +348,10 @@ fn music_rows() {
         .enumerate()
         .map(|(i, (s, already, on))| {
             let sub = if *already { "Already in the list".to_string() } else { format!("{} · {}", s.artist, s.album) };
-            let it = pick_row(i, PICK, &s.title, &sub, if *already { 3 } else if *on { 2 } else { 1 });
-            with_cover(it, &pages::Cover::Song(s.clone(), 120))
+            (pick_row(i, PICK, &s.title, &sub, if *already { 3 } else if *on { 2 } else { 1 }), pages::Cover::Song(s.clone(), 120))
         })
         .collect();
-    set_list(items);
+    set_list_with_covers(items);
     if let Some(w) = win() {
         let ui = w.global::<Ui>();
         ui.set_dialog_ok(ss(&if picked == 0 { "Add".to_string() } else { format!("Add {picked}") }));
@@ -560,8 +599,9 @@ fn history_rows() {
     let ui = w.global::<Ui>();
     let mut items = Vec::new();
     let mut what = Vec::new();
-    let (title, note, other_days) = with(|d| {
-        let Dialog::History(h) = d else { return (String::new(), String::new(), false) };
+    let shown = with(|d| {
+        // Closed while it was still loading: the dialog open now isn't this one.
+        let Dialog::History(h) = d else { return None };
         let mut note = h.error.clone().unwrap_or_default();
         let title = match &h.day {
             None => {
@@ -619,8 +659,9 @@ fn history_rows() {
             }
         };
         h.rows = what;
-        (title, note, h.day.is_some())
+        Some((title, note, h.day.is_some()))
     });
+    let Some((title, note, other_days)) = shown else { return };
     ui.set_dialog_title(ss(&title));
     ui.set_dialog_text(ss(&note));
     ui.set_dialog_actions(ModelRc::new(VecModel::from(if other_days { vec![act("days", "Other Days")] } else { Vec::new() })));
@@ -807,8 +848,6 @@ fn missing_button(i: usize, replace: bool) {
     missing_rows();
 }
 
-// ---------------- EQ profile ----------------
-
 // ---------------- Song info (tags) ----------------
 
 /// Edit Info: the tags of one song on this PC, or the shared ones of several (an album).
@@ -916,6 +955,7 @@ fn save_tags(songs: Vec<SongRef>, fields: Vec<(&'static str, String, bool)>) {
                     }
                     a.rebuild_library();
                 });
+                crate::player::refresh_songs();
                 runtime::notify(runtime::changed::LIBRARY);
                 crate::debug_log::info("library", &format!("Saved tags into {n} files"));
             }
@@ -1060,17 +1100,11 @@ fn row(i: i32) {
         Day(String, String),
     }
     let then = with(|d| match d {
-        Dialog::AddTo(songs) => {
-            if i == 0 {
-                Then::AddTo(songs.clone(), None)
-            } else {
-                let id = app::with(|a| a.sorted_playlists().get(i - 1).map(|p| p.id.clone()));
-                match id {
-                    Some(id) => Then::AddTo(songs.clone(), Some(id)),
-                    None => Then::Nothing,
-                }
-            }
-        }
+        Dialog::AddTo(songs, _) if i == 0 => Then::AddTo(songs.clone(), None),
+        Dialog::AddTo(songs, lists) => match lists.get(i - 1) {
+            Some(id) => Then::AddTo(songs.clone(), Some(id.clone())),
+            None => Then::Nothing,
+        },
         Dialog::AddMusic { in_list, picked, results, .. } => {
             if let Some(s) = results.get(i) {
                 if !in_list.contains(&s.id) {
@@ -1127,9 +1161,13 @@ fn row(i: i32) {
             });
             history_rows();
             let Some(c) = app::with(|a| a.server.clone()) else { return };
-            runtime::bg_then("sync-history", move || sync::history_day(&c, &id), |r| {
+            let asked = id.clone();
+            runtime::bg_then("sync-history", move || sync::history_day(&c, &id), move |r| {
                 with(|d| {
                     if let Dialog::History(h) = d {
+                        if h.day.as_ref().map(|x| &x.0) != Some(&asked) {
+                            return; // another day was opened meanwhile
+                        }
                         match r {
                             Ok(t) => h.then = Some(t),
                             Err(e) => h.error = Some(e),

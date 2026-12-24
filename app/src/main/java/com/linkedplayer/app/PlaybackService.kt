@@ -18,6 +18,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.metadata.id3.InternalFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
+import com.linkedplayer.shared.SavedPlace
 import com.linkedplayer.shared.VolumeLeveling
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -539,14 +540,13 @@ class PlaybackService : MediaLibraryService() {
     /** The saved queue as playable items, with where to start. Blocking: call off the main thread. */
     private fun savedItems(): MediaSession.MediaItemsWithStartPosition? {
         val saved = SavedQueue.load(this) ?: return null
-        val songs = saved.songIds.mapNotNull { library.song(it) }
+        val found = saved.songIds.map { library.song(it) }
+        val songs = found.filterNotNull()
         if (songs.isEmpty()) return null
-        // If songs were deleted, start from the saved song (or the nearest one still there).
-        val savedId = saved.songIds.getOrNull(saved.index)
-        val start = songs.indexOfFirst { it.id == savedId }.takeIf { it >= 0 }
-            ?: saved.songIds.take(saved.index).count { id -> songs.any { it.id == id } }.coerceAtMost(songs.lastIndex)
-        val position = if (songs.getOrNull(start)?.id == savedId) saved.positionMs else 0L
-        return MediaSession.MediaItemsWithStartPosition(songs.map { resolve(it.toMediaItem()) }, start, position)
+        // If songs were deleted, start from the saved song (or the next one still there).
+        val spot = SavedPlace.resumeAt(found.map { it != null }, saved.index)
+        val position = if (spot.same) saved.positionMs else 0L
+        return MediaSession.MediaItemsWithStartPosition(songs.map { resolve(it.toMediaItem()) }, spot.index, position)
     }
 
     /** On start, puts the last queue back (paused), unless something already started playing. */
@@ -663,12 +663,14 @@ class PlaybackService : MediaLibraryService() {
                 return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs))
             }
             return browseIo.submit<MediaSession.MediaItemsWithStartPosition> {
-                val (songs, start) = if (ours) library.expand(single.mediaId) ?: (emptyList<Song>() to 0)
-                else library.forVoice(query.orEmpty()) to 0
-                val shuffled = ours && single.mediaId.startsWith("shuffle:")
-                handler.post { if (shuffled) QueueShuffle.markShuffled(songs) else QueueShuffle.reset() }
+                val list = if (ours) library.expand(single.mediaId) else AutoLibrary.ToPlay(library.forVoice(query.orEmpty()))
+                handler.post {
+                    QueueShuffle.reset()
+                    list?.queuedAs?.let(QueueShuffle::markShuffled)
+                    QueueShuffle.fromPlaylist(list?.playlistId)
+                }
                 MediaSession.MediaItemsWithStartPosition(
-                    songs.map { resolve(it.toMediaItem()) }, start, C.TIME_UNSET
+                    list?.songs.orEmpty().map { resolve(it.toMediaItem()) }, list?.start ?: 0, C.TIME_UNSET
                 )
             }
         }

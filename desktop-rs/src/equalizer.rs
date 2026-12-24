@@ -161,12 +161,12 @@ pub fn switch_device(device: &str) {
     }
 }
 
-static NUM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-?\d+(\.\d+)?").unwrap());
+static NUM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[+-]?\d+(\.\d+)?").unwrap());
 static LS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bLSC?\b").unwrap());
 static HS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bHSC?\b").unwrap());
 static PK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bPK\b").unwrap());
 static FC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)Fc\s+(-?\d+(\.\d+)?)").unwrap());
-static GAIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)Gain\s+(-?\d+(\.\d+)?)").unwrap());
+static GAIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)Gain\s+([+-]?\d+(\.\d+)?)").unwrap());
 static Q: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)Q\s+(-?\d+(\.\d+)?)").unwrap());
 
 /// Reads an AutoEq / Equalizer APO / PEQdB text: (preamp, filters).
@@ -273,6 +273,9 @@ mod tests {
         assert_eq!(f[0].kind, "lowshelf");
         let c = chain(true, "parametric", &[0.0; 10], pre, &f);
         assert_eq!(c, "lavfi=[volume=-6.2dB,lowshelf=f=105.0:g=4.5:t=q:w=0.7,equalizer=f=2000.0:t=q:w=1.41:g=-3.4]");
+        // Some tools write the plus sign.
+        let (pre, f) = parse_parametric("Preamp: +1.5 dB\nFilter 1: ON PK Fc 100 Hz Gain +3.0 dB Q 1");
+        assert_eq!((pre, f[0].gain), (1.5, 3.0));
         let mut g = [0.0; 10];
         g[0] = 6.0;
         assert_eq!(chain(true, "graphic", &g, 0.0, &[]), "lavfi=[volume=-6.0dB,equalizer=f=32:t=o:w=1:g=6.0]");

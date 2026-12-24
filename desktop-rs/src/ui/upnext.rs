@@ -46,9 +46,20 @@ struct UpModel {
 thread_local! {
     static MODEL: RefCell<Option<Rc<UpModel>>> = const { RefCell::new(None) };
     static PICKING: RefCell<bool> = const { RefCell::new(false) };
-    static LAST: RefCell<(u64, u64, Option<String>)> = const { RefCell::new((u64::MAX, u64::MAX, None)) };
+    /// What the rows were last built for.
+    static LAST: RefCell<Last> = const { RefCell::new(Last { queue: u64::MAX, state: 0, library: 0, index: 0, song: None, repeat_all: false }) };
     /// The panel's list height, for the room under a short queue.
     static HEIGHT: RefCell<f32> = const { RefCell::new(600.0) };
+}
+
+#[derive(PartialEq)]
+struct Last {
+    queue: u64,
+    state: u64,
+    library: u64,
+    index: usize,
+    song: Option<String>,
+    repeat_all: bool,
 }
 
 fn model() -> Rc<UpModel> {
@@ -166,7 +177,7 @@ pub fn start(w: &AppWindow) {
         let before = HEIGHT.with(|v| std::mem::replace(&mut *v.borrow_mut(), h));
         if rows(before) != rows(h) {
             // The panel just opened or the window was resized: start at the queue again.
-            LAST.with(|l| l.borrow_mut().0 = u64::MAX);
+            LAST.with(|l| l.borrow_mut().queue = u64::MAX);
             refresh(true);
         }
     });
@@ -240,10 +251,9 @@ fn clicked(i: i32) {
     }
 }
 
-/// Rebuilds the rows. [song_changed]: settle on the queue again (History grew above it).
 /// Builds the rows again even though the queue didn't change (the panel's height, link mode).
 pub fn rebuild() {
-    LAST.with(|l| l.borrow_mut().0 = u64::MAX);
+    LAST.with(|l| l.borrow_mut().queue = u64::MAX);
     refresh(false);
 }
 
@@ -267,18 +277,27 @@ pub fn recolor() {
     }
 }
 
-pub fn refresh(song_changed: bool) {
+/// Builds the rows if something in them changed, and settles on the queue again when another song
+/// plays (History grew above it) or when [settle] asks for it. Anything else (pause, the volume)
+/// leaves the list where it was scrolled to.
+pub fn refresh(settle: bool) {
     let Some(w) = win() else { return };
     let ui = w.global::<Ui>();
-    let (queue_rev, state_rev) = (player::with(|p| p.queue_rev), app::with(|a| a.state_rev));
-    let current = player::with(|p| p.current().map(|s| s.id.clone()));
-    let unchanged = LAST.with(|l| {
-        let mut l = l.borrow_mut();
-        let same = l.0 == queue_rev && l.1 == state_rev && l.2 == current;
-        *l = (queue_rev, state_rev, current);
-        same
+    let (state, library) = app::with(|a| (a.state_rev, a.library_rev));
+    let now = player::with(|p| Last {
+        queue: p.queue_rev,
+        state,
+        library,
+        index: p.index,
+        song: p.current().map(|s| s.id.clone()),
+        repeat_all: p.repeat == Repeat::All,
     });
-    if unchanged && !song_changed {
+    let last = LAST.with(|l| std::mem::replace(&mut *l.borrow_mut(), now));
+    let (same, song_changed) = LAST.with(|l| {
+        let l = l.borrow();
+        (*l == last, l.index != last.index || l.song != last.song)
+    });
+    if same && !settle {
         return;
     }
     let history: Vec<(SongRef, i64)> = app::with(|a| {
@@ -330,7 +349,7 @@ pub fn refresh(song_changed: bool) {
     });
     ui.set_upnext_can_link(up_next.len() >= 2);
     ui.set_upnext_picked(m.picked.borrow().len() as i32);
-    if song_changed {
+    if song_changed || settle {
         ui.set_upnext_serial(ui.get_upnext_serial() + 1);
     }
 }

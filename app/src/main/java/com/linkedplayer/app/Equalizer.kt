@@ -52,7 +52,8 @@ object EqSettings {
     /** The output playing now, as shown on screen ("Phone speaker", "WH-1000XM5"…). */
     var deviceName by mutableStateOf("Phone speaker")
         private set
-    private var deviceKey = "speaker"
+    /** The output playing now; null until the service has said which one it is. */
+    private var deviceKey: String? = null
     private var deviceSetups = JSONObject()
 
     /** Set by the service if this phone can't run the equalizer. */
@@ -157,8 +158,12 @@ object EqSettings {
 
     fun changeBandCount(context: Context, count: Int) {
         bandCount = if (count == 15) 15 else 10
-        // Carry the current curve over to the new band layout.
-        if (preset != "Custom") applyPreset(context, preset) else save(context)
+        if (preset != "Custom") { applyPreset(context, preset); return }
+        // Carry your own curve over to the new band layout, unless it's still the one that was
+        // carried over from there (switching back and forth doesn't blur it).
+        if (bandCount == 15) { if (gains10 != carried(FIFTEEN, gains15, TEN)) gains15 = carried(TEN, gains10, FIFTEEN) }
+        else if (gains15 != carried(TEN, gains10, FIFTEEN)) gains10 = carried(FIFTEEN, gains15, TEN)
+        save(context)
     }
 
     fun changeGain(context: Context, index: Int, db: Float) {
@@ -175,6 +180,12 @@ object EqSettings {
         gains15 = FIFTEEN.map { interpolate(points, it) }
         preset = name
         save(context)
+    }
+
+    /** The curve drawn with [gains] on the bands [from], read off at the bands [to]. */
+    private fun carried(from: List<Int>, gains: List<Float>, to: List<Int>): List<Float> {
+        val points = from.zip(gains)
+        return to.map { interpolate(points, it) }
     }
 
     /** Straight lines between preset points on a log-frequency scale; flat beyond the ends. */
@@ -199,8 +210,8 @@ object EqSettings {
     }
 
     private fun save(context: Context) {
-        if (perDevice) {
-            deviceSetups.put(deviceKey, JSONObject()
+        deviceKey?.takeIf { perDevice }?.let { key ->
+            deviceSetups.put(key, JSONObject()
                 .put("name", deviceName)
                 .put("enabled", enabled)
                 .put("bands", bandCount)

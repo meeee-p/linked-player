@@ -93,7 +93,6 @@ fn candidates() -> Vec<PathBuf> {
         }
     }
     out.push(PathBuf::from("libmpv-2.dll"));
-    out.push(PathBuf::from("../desktop/resources/windows/libmpv-2.dll"));
     out.push(PathBuf::from("libmpv.so.2"));
     out.push(PathBuf::from("libmpv.so"));
     out

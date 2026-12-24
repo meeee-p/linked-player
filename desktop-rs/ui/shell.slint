@@ -775,6 +775,9 @@ export component NowPlaying inherits Rectangle {
                             Text { text: Ui.np-elapsed; color: #ffffff99; font-size: 12px; vertical-alignment: center; }
                             Rectangle {
                                 horizontal-stretch: 1;
+                                // Only the labels that fit: under a small cover (a small window)
+                                // they pushed the time left out past it.
+                                property <length> more: Ui.np-bit-perfect ? 70px : 0px;
                                 HorizontalLayout {
                                     alignment: center;
                                     spacing: 6px;
@@ -790,7 +793,7 @@ export component NowPlaying inherits Rectangle {
                                             TouchArea { mouse-cursor: pointer; clicked => { Ui.quality-details(); } }
                                         }
                                     }
-                                    if Ui.np-source != "": Rectangle { y: (parent.height - self.height) / 2;
+                                    if Ui.np-source != "" && side >= 270px + more: Rectangle { y: (parent.height - self.height) / 2;
                                         height: 20px;
                                         border-radius: 10px;
                                         border-width: 1px;
@@ -798,7 +801,7 @@ export component NowPlaying inherits Rectangle {
                                         min-width: src.preferred-width + 14px;
                                         src := Text { text: Ui.np-source; font-size: 11px; font-weight: 600; color: #ffffffb3; }
                                     }
-                                    if Ui.np-plays != "": Rectangle { y: (parent.height - self.height) / 2;
+                                    if Ui.np-plays != "" && side >= 390px + more: Rectangle { y: (parent.height - self.height) / 2;
                                         height: 20px;
                                         border-radius: 10px;
                                         background: #ffffff1a;

@@ -462,7 +462,10 @@ object RemoteLibrary {
         }
         val out = JSONArray()
         all.forEach { out.put(it) }
-        File(context.filesDir, "server_library.json").writeText(out.toString())
+        if (config(context) != c) throw IOException("The server was changed while its songs were loading.")
+        val tmp = File(context.filesDir, "server_library.json.tmp")
+        tmp.writeText(out.toString())
+        if (!tmp.renameTo(File(context.filesDir, "server_library.json"))) throw IOException("Couldn't save the server's song list.")
         prefs(context).edit().putLong("lastSync", System.currentTimeMillis()).apply()
         readLibrary(context)
         return songs.size
@@ -633,7 +636,7 @@ object ArtLoader {
         val art = RemoteLibrary.track(context, songId)?.coverArt ?: return null
         // Covers are kept on the phone so they show offline and don't use data twice.
         val file = File(coverDir(context), "${art.hashCode()}_$size.jpg")
-        if (file.exists()) return BitmapFactory.decodeFile(file.absolutePath)
+        if (file.exists()) BitmapFactory.decodeFile(file.absolutePath)?.let { return it }
         val url = RemoteLibrary.coverUrl(context, songId, size) ?: return null
         return try {
             val conn = URL(url).openConnection() as HttpURLConnection
@@ -645,8 +648,12 @@ object ArtLoader {
             } finally {
                 conn.disconnect()
             }
-            file.writeBytes(bytes)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            // Kept only when it's a picture (a server can answer with an error text), and never half-written.
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also {
+                val tmp = File.createTempFile("cover", null, file.parentFile)
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(file)) tmp.delete()
+            }
         } catch (e: Exception) {
             null
         }

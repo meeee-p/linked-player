@@ -43,7 +43,9 @@ fn is_audio(p: &Path) -> bool {
 /// new or changed ones on several threads. [progress] gets (files read, files found).
 pub fn scan(folders: &[String], skip: Option<&Path>, progress: &(dyn Fn(usize, usize) + Sync)) -> Vec<Song> {
     let cache: HashMap<String, Cached> = crate::store::load::<Vec<Cached>>("local_library.json").unwrap_or_default().into_iter().map(|c| (c.path.clone(), c)).collect();
-    let skip_dir = skip.map(|s| s.to_string_lossy().to_lowercase());
+    // Compared folder by folder, any case (so "Linked Player 2" beside it isn't skipped too).
+    let lower = |p: &Path| PathBuf::from(p.to_string_lossy().to_lowercase());
+    let skip_dir = skip.map(lower);
     let mut files: Vec<PathBuf> = Vec::new();
     for folder in folders {
         let root = Path::new(folder);
@@ -51,7 +53,7 @@ pub fn scan(folders: &[String], skip: Option<&Path>, progress: &(dyn Fn(usize, u
             continue;
         }
         let walker = walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| {
-            !e.file_type().is_dir() || skip_dir.as_ref().map(|s| !e.path().to_string_lossy().to_lowercase().starts_with(s.as_str())).unwrap_or(true)
+            !e.file_type().is_dir() || !skip_dir.as_ref().is_some_and(|s| lower(e.path()).starts_with(s))
         });
         for e in walker.flatten() {
             if e.file_type().is_file() && is_audio(e.path()) {

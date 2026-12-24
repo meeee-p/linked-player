@@ -206,7 +206,7 @@ def parse_preview(lines, local, remote):
                 out[kind].append(relative_to(path, local, "\\" if "\\" in path else "/"))
             break
         else:
-            if not re.match(r"^(Searching|Connecting|Authenticat|Using|Session started|Active session|"
+            if not re.match(r"^(Searching|Connecting|Authenticat|Using|Starting the session|Session started|Active session|"
                             r"Comparing|Local '|Differences found|Synchroniz|Winscp|batch|confirm|Host key)",
                             line, re.I):
                 out["other"].append(line)
@@ -223,14 +223,15 @@ def by_album(paths):
     return [{"album": a, "count": n} for a, n in sorted(groups.items(), key=lambda kv: kv[0].lower())]
 
 
-def winscp_script(s, preview):
-    """A WinSCP script file (quotes in its own syntax, so nothing goes through the command line)."""
+def winscp_script(s, preview, delete=True):
+    """A WinSCP script file (quotes in its own syntax, so nothing goes through the command line).
+    Without [delete], songs that are only on the server stay there."""
     q = lambda text: '"' + text.replace('"', '""') + '"'  # noqa: E731
     lines = [
         "option batch abort",
         "option confirm off",
         "open " + q(s["site"]),
-        "synchronize remote -delete -criteria=time,size -filemask=" + q(FILEMASK)
+        "synchronize remote" + (" -delete" if delete else "") + " -criteria=time,size -filemask=" + q(FILEMASK)
         + (" -preview" if preview else "") + " " + q(s["local"]) + " " + q(s["remote"]),
         "exit",
     ]
@@ -316,6 +317,7 @@ class Job:
             self.add(decode(buf))
             if on_line:
                 on_line(ANSI.sub("", decode(buf)))
+        self.proc.stdout.close()
         return self.proc.wait()
 
     def stop(self):
@@ -450,35 +452,45 @@ class Tools:
             if with_tags and not self.add_tags(job, s):
                 return
             job.progress = None
-            job.add("Comparing this PC with the server…")
-            lines = []
-            script = winscp_script(s, preview=True)
-            try:
-                code = job.run([winscp, "/script=" + short_path(script), "/nointeractiveinput"], lines.append)
-            finally:
-                os.remove(script)
-            if job.stop_asked:
+            found = self.compare(job, s, winscp)
+            if found is None:
                 return
-            if code != 0:
-                raise music_fix.FixError("WinSCP couldn't connect or compare (see Details). Check the site "
-                                         "name and the two folders in Settings, and that the site has its "
-                                         "password or key saved in WinSCP.")
-            found = parse_preview(lines, s["local"], s["remote"])
-            result = {
-                "new": len(found["new"]), "changed": len(found["changed"]), "removed": len(found["removed"]),
-                "newAlbums": by_album(found["new"]), "changedAlbums": by_album(found["changed"]),
-                "removedAlbums": by_album(found["removed"]), "removedFiles": found["removed"][:400],
-                "nothing": found["nothing"] or not (found["new"] or found["changed"] or found["removed"]),
-                "unread": len(found["other"]) > 0 and not (found["new"] or found["changed"] or found["removed"]),
-                "key": [s["local"], s["site"], s["remote"]],
-                "when": time.strftime("%H:%M"),
-            }
-            if result["unread"]:
-                result["nothing"] = False
-            self.preview = result
-            job.result = result
+            job.result = self.preview = result = self.preview_of(found, s)
             job.message = ("Everything is already on the server." if result["nothing"] else "Here's what would change.")
         return self.start("preview", "Seeing what would change", work)
+
+    @staticmethod
+    def compare(job, s, winscp):
+        """What an upload would change right now (`parse_preview`), or None when it was stopped."""
+        job.add("Comparing this PC with the server…")
+        lines = []
+        script = winscp_script(s, preview=True)
+        try:
+            code = job.run([winscp, "/script=" + short_path(script), "/nointeractiveinput"], lines.append)
+        finally:
+            os.remove(script)
+        if job.stop_asked:
+            return None
+        if code != 0:
+            raise music_fix.FixError("WinSCP couldn't connect or compare (see Details). Check the site "
+                                     "name and the two folders in Settings, and that the site has its "
+                                     "password or key saved in WinSCP.")
+        return parse_preview(lines, s["local"], s["remote"])
+
+    @staticmethod
+    def preview_of(found, s):
+        """What the page shows of [found]. "gone": every file that would be deleted from the server."""
+        some = bool(found["new"] or found["changed"] or found["removed"])
+        unread = bool(found["other"]) and not some
+        return {
+            "new": len(found["new"]), "changed": len(found["changed"]), "removed": len(found["removed"]),
+            "newAlbums": by_album(found["new"]), "changedAlbums": by_album(found["changed"]),
+            "removedAlbums": by_album(found["removed"]), "gone": found["removed"],
+            "nothing": not unread and (found["nothing"] or not some),
+            "unread": unread, "lines": found["other"],
+            "key": [s["local"], s["site"], s["remote"]],
+            "when": time.strftime("%H:%M"),
+        }
 
     def start_upload(self):
         self.need("local", "site", "remote")
@@ -489,9 +501,25 @@ class Tools:
         winscp = find_winscp(s)
         if not winscp:
             raise music_fix.FixError("WinSCP isn't installed.")
-        total = p["new"] + p["changed"]
 
         def work(job):
+            # Compared again first: only songs you were shown are ever deleted from the server. (The
+            # list on the page may be old, or a drive with music may not be there right now.)
+            found = self.compare(job, s, winscp)
+            if found is None:
+                return
+            now = self.preview_of(found, s)
+            unseen = set(now["gone"]) - set(p["gone"])
+            strange = set(now["lines"]) - set(p["lines"]) if now["gone"] else set()
+            if unseen or strange:
+                self.preview = now
+                if not unseen:
+                    raise music_fix.FixError("Nothing was uploaded: WinSCP's list now has lines this app can't read, and "
+                                             "they could be files it would delete. Check them below, then upload again.")
+                raise music_fix.FixError(f"Nothing was uploaded: {cm.plural(len(unseen), 'more file')} would now be "
+                                         "deleted from the server than the list showed. Check the new list, then "
+                                         "upload again.")
+            total = now["new"] + now["changed"]
             sent = [0]
             job.progress = [0, total]
 
@@ -499,7 +527,7 @@ class Tools:
                 if re.search(r"\|\s*100\s*%\s*$", text):
                     sent[0] += 1
                     job.progress = [min(sent[0], total), total]
-            script = winscp_script(s, preview=False)
+            script = winscp_script(s, preview=False, delete=bool(now["gone"]))
             try:
                 code = job.run([winscp, "/script=" + short_path(script), "/nointeractiveinput"], line)
             finally:
@@ -512,8 +540,11 @@ class Tools:
                                          "to finish: files already sent aren't sent twice.")
             self.preview = None
             job.progress = [total, total]
-            job.result = {"sent": total, "removed": p["removed"]}
+            job.result = {"sent": total, "removed": now["removed"]}
             job.message = "Done. The server checks the new music's names in about a minute."
+            if found["other"] and not now["gone"]:
+                job.message += (" Nothing was deleted from the server, because WinSCP's list had lines this app "
+                                "couldn't read (see Details).")
         return self.start("upload", "Uploading", work)
 
     def start_server_check(self):
@@ -535,6 +566,10 @@ class Tools:
             if code == 255:
                 raise music_fix.FixError("Couldn't reach the server (see Details). Is it on, and is the "
                                          "login in Settings right?")
+            # The check says "Checked N …" when it got to the end; without that it didn't finish.
+            if code != 0 and not re.search(r"^Checked \d+ ", text, re.M):
+                raise music_fix.FixError("The check on the server didn't finish (see Details), so this says "
+                                         "nothing about your music. Is ~/linked-player-tools up to date there?")
             job.result = {"code": code}
             job.message = ("All the music on the server follows the format." if code == 0
                            else "The server found music to fix: see below.")
@@ -1112,10 +1147,17 @@ function albumList(title,albums,unit){
   return `<div class="list"><h4>${esc(title)}</h4>${top.map(a=>`<div class="item"><span title="${esc(a.album)}">${esc(a.album)}</span><span>${plural(a.count,unit)}</span></div>`).join("")}
   ${albums.length>top.length?`<div class="more">and ${plural(albums.length-top.length,"more folder")}</div>`:""}</div>`;
 }
+// Lines of WinSCP's list that aren't in the numbers: shown, because one could be a file it deletes.
+function unreadView(p){
+  if(!p.lines.length)return "";
+  const top=p.lines.slice(0,200);
+  return `<div class="card"><h3>Lines this page couldn't read</h3><p>${p.removed?"The upload also does what these say, and that could be deleting a file. Only upload if they look right.":"They aren't in the numbers below. Nothing is deleted from the server."}</p>
+  <pre>${top.map(esc).join("\n")}${p.lines.length>top.length?`\nand ${plural(p.lines.length-top.length,"more line")} (see Details)`:""}</pre></div>`;
+}
 function previewView(p){
-  if(p.unread)return `<div class="card"><h3>WinSCP listed changes this page couldn't read</h3><p>Open Details above to see them. You can still upload.</p></div>`;
+  if(p.unread)return `<div class="card"><h3>WinSCP listed changes this page couldn't read</h3><p>Open Details above to see them. You can still upload: new and changed files are sent, and nothing is deleted from the server.</p></div>`;
   if(p.nothing)return `<div class="card"><div class="status done">Everything is already on the server (checked at ${esc(p.when)}).</div></div>`;
-  return `<div class="tiles"><div class="tile"><b>${p.new.toLocaleString()}</b><span>new file${p.new===1?"":"s"}</span></div>
+  return unreadView(p)+`<div class="tiles"><div class="tile"><b>${p.new.toLocaleString()}</b><span>new file${p.new===1?"":"s"}</span></div>
   <div class="tile"><b>${p.changed.toLocaleString()}</b><span>changed file${p.changed===1?"":"s"}</span></div>
   <div class="tile ${p.removed?"warn":""}"><b>${p.removed.toLocaleString()}</b><span>to remove from the server</span></div></div>
   ${p.removed?`<div class="card"><p>Removed: these are on the server but not on this PC (deleted or renamed here). They'll be deleted from the server.</p></div>`:""}

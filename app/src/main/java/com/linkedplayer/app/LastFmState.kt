@@ -163,17 +163,17 @@ class LastFmState(private val vm: AppViewModel) {
                     val song = match.find(r.artist, r.title) ?: continue
                     if (r.time > (lastPlayed[song.id] ?: 0L)) lastPlayed[song.id] = r.time
                 }
-                val stats = PlayStats.load(ctx).toMutableMap()
-                for (id in counts.keys + lastPlayed.keys) {
-                    val old = stats[id] ?: PlayStat()
-                    val imported = counts[id]
-                    stats[id] = PlayStat(
-                        lastFm = imported ?: old.lastFm,
-                        local = if (imported != null) 0 else old.local,
-                        lastPlayed = maxOf(old.lastPlayed, lastPlayed[id] ?: 0L),
-                    )
+                PlayStats.update(ctx) { stats ->
+                    for (id in counts.keys + lastPlayed.keys) {
+                        val old = stats[id] ?: PlayStat()
+                        val imported = counts[id]
+                        stats[id] = PlayStat(
+                            lastFm = imported ?: old.lastFm,
+                            local = if (imported != null) 0 else old.local,
+                            lastPlayed = maxOf(old.lastPlayed, lastPlayed[id] ?: 0L),
+                        )
+                    }
                 }
-                PlayStats.save(ctx, stats)
                 "Imported play counts for ${songCount(counts.size)}."
             } catch (e: LastFmException) {
                 e.message ?: "Last.fm error"
