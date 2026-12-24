@@ -14,10 +14,9 @@ together and in order. It plays music stored on the phone, and streams and downl
 owner's own **Navidrome** (Subsonic API) server, reached over **Tailscale**. It scrobbles to
 **Last.fm**, works in **Android Auto**, and has a **Wear OS** remote. There is also an iPhone app
 (`ios/`, see `PLATFORM_DIFFERENCES.md`) and a **Windows app**: since Dec 2026 the Rust one
-(`desktop-rs/`, see `ARCHITECTURE.md` → "Windows app, Rust" and `RUST_PORT_NOTES.md`). **No longer updated
-(Dec 2026):** the Wear OS app (`wear/`) and the first, Kotlin Windows app (`desktop/`). Their code
-stays in the repo but is left out of `settings.gradle.kts` and CI (each folder has a README saying
-how to bring it back); the phone keeps its side of the watch features. Don't add features to them.
+(`desktop-rs/`, see `ARCHITECTURE.md` → "Windows app, Rust" and `RUST_PORT_NOTES.md`). The watch app (`wear/`)
+and the first, Kotlin Windows app (`desktop/`) stopped in Dec 2026 and their code was deleted (it's in git up
+to release `build-131`, their last files in `build-85`); the phone keeps its side of the watch features.
 
 It's a single-user, sideloaded app: there is no Play Store listing. GitHub Actions builds signed
 APKs and publishes them as Releases; the owner installs from there.
@@ -25,8 +24,8 @@ APKs and publishes them as Releases; the owner installs from there.
 - Repo: `meeee-p/linked-player` (branch `main`, public). Its history starts at 2.0; everything
   before is in the private archive repo (the old `inorder-player`).
 - Package / applicationId / iPhone bundle id: `com.linkedplayer.app` (code packages
-  `com.linkedplayer.app`, `.wear`, `com.linkedplayer.shared`). Keep it: changing it makes new apps
-  (no updates over the old ones, and the phone and watch only talk when the ids match).
+  `com.linkedplayer.app`, `com.linkedplayer.shared`). Keep it: changing it makes new apps
+  (no updates over the old ones, and a watch that still has its app only talks to the same id).
 - **Names over time:** "Linked Shuffle" (`com.linkshuffle.app`), then "Inorder Player" (same id,
   up to Android 1.70 / watch 1.13 / iPhone 1.5), then **Linked Player 2.0** (Nov 2026: new id
   `com.linkedplayer.app` on all three, installed as new apps; the data came back through server
@@ -101,8 +100,6 @@ APKs and publishes them as Releases; the owner installs from there.
   - `ios/`: the iPhone app (SwiftUI, XcodeGen `ios/project.yml`); see `PLATFORM_DIFFERENCES.md`.
   - `desktop-rs/`: the Windows app (Rust + Slint 1.19 + libmpv); see `ARCHITECTURE.md` and
     `RUST_PORT_NOTES.md`. Installs as "Linked Player (Rust preview)".
-  - No longer updated or built (Dec 2026): `wear/` (Wear OS) and `desktop/` (the Kotlin Windows
-    app). Their READMEs say how to bring them back; don't add features to them.
 - **Toolchain:** Gradle wrapper, AGP 9 (built-in Kotlin: no `kotlin-android` plugin, no
   `kotlinOptions`; JVM 17 from `compileOptions`), Kotlin 2.4, KSP (Room), JDK 17, compileSdk 37.1,
   targetSdk 35 (kept on purpose), phone minSdk 26. Every library and plugin version is in
@@ -110,13 +107,18 @@ APKs and publishes them as Releases; the owner installs from there.
   `android.r8.strictFullModeForKeepRules=false`); the APK is about 3 MB.
 - **CI** (`.github/workflows/build-apk.yml`): builds only the apps that changed (`changes` job:
   `app/` `shared/` → phone, `ios/` → iPhone, `desktop-rs/` → Windows, `core/` `gradle/` root Gradle
-  files → phone and iPhone, `.github/` → all). Jobs: `build` (all unit tests, then the APK),
-  `ios` (macos-26: the `:core` framework, `xcodebuild`, an unsigned `LinkedPlayer.ipa`),
-  `windows-rs` (`cargo test` in the dev profile, release build, pinned libmpv checked by
-  SHA-256, WiX → `LinkedPlayer-Rust-Preview.msi`), `lint` (a report only), `smoke` (the debug app
-  on an API 34 emulator with `monkey`; red means "look before installing"), and `release` (main
-  only: notes with a "Latest versions" table and "What's new" from the commit subjects, the
-  unchanged apps' files carried over from the last release, tag `build-<N>`).
+  files → phone and iPhone, `.github/` → all), compared with the last release. Jobs: `build` (all unit
+  tests and the APK, in one Gradle run), `ios` (macos-26: the `:core` framework, `xcodebuild`, an unsigned
+  `LinkedPlayer.ipa`), `ios-play` (the real iPhone app in a simulator, playing from a server that fails on
+  purpose: `ios/LinkedPlayerTests`, `ios/playback-tests/server.py`), `windows-rs` (`cargo test` in the dev
+  profile beside the release build, pinned libmpv checked by SHA-256, WiX →
+  `LinkedPlayer-Rust-Preview.msi`), `lint` (a report only), `smoke` (the release APK on an API 34 emulator with
+  `monkey`), and `release` (main only: notes with a "Latest versions" table and "What's new" from the commit
+  subjects, the unchanged apps' files carried over from the last release, tag `build-<N>`). A red `smoke` or
+  `ios-play` doesn't stop a release; it means "look before installing".
+  - **Caches:** a branch can only use `main`'s and its own, and `main` mostly reuses branch builds, so
+    `warm-caches.yml` fills them on `main` (when libraries or build settings change, and twice a week). Without it
+    the Windows build takes 23 minutes.
   - **A push to `main` reuses the branch build of the same commit** (`gh workflow run
     build-apk.yml --ref <branch>`) when it still has its three files and its run number is above
     the last `build-*` tag; otherwise main builds everything itself.
@@ -141,14 +143,17 @@ There's no phone, iPhone or emulator in the cloud container. Gradle can build th
 environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sdk ./gradlew
 :app:testDebugUnitTest`); otherwise only GitHub can. The `verify` skill has the full steps.
 
-- **`tools/dev/check.sh`** (about 30 s): the `:core` tests, `cargo test` for the Windows app, and a
+- **`tools/dev/check.sh`** (about 30 s): the `:core` tests, `cargo test` for the Windows app, a
   Kotlin syntax pass over the Android sources (unresolved references are expected there; only
-  syntax errors count). Run it before every push.
+  syntax errors count) and Music Tools' tests. Run it before every push.
+- **`tools/dev/check.sh iphone`** when `ios/` changed: a syntax pass over the Swift code, and the iPhone's song
+  downloads against a failing server. The first time it fetches the Swift compiler (1 GB, about 2 minutes);
+  after that it's part of the plain `check.sh`.
 - **The Windows app** runs here under Xvfb: `tools/dev/windows-app.sh start|click|type|shot|stop`
   against a made-up library (`tools/dev/fake-library.py`).
 - **The GitHub branch build** is the real compile and test of the Android app (unit tests in
-  `app/src/test`, `shared/src/test`, `core/src/jvmTest`) and the iPhone app (compiled only, never
-  started: a crash at launch isn't caught, as iPhone 2.21 showed).
+  `app/src/test`, `shared/src/test`, `core/src/jvmTest`) and the iPhone app (compiled, and since 3.0.7
+  started and played in a simulator by the `ios-play` job).
 - Real behaviour is confirmed by the owner on their devices. Put new pure logic somewhere
   testable (`:core`, or a plain object) and add a test.
 
@@ -160,8 +165,9 @@ scrobbling, history, resume; `resolve()` picks phone copy → download → strea
 `LibraryStore` (Room: links, playlists, favorites), `ServerSync.kt` (server sync), `Remote.kt`
 (Subsonic), `Ui.kt` / `LibraryUi.kt` / `NowPlaying.kt` / `SettingsUi.kt` / `StatsUi.kt` (screens).
 Phone songs have positive MediaStore ids, server songs **negative** FNV-1a hashes of their server
-id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift`, `Views/`. Windows:
-`desktop-rs/src/app.rs`, `player.rs`, `sync.rs`, `ui/`, `ui/*.slint`. Everything else:
+id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift` (songs come in through
+`StreamCache` → `SongDownload` → `SongLoader`), `Views/`. Windows: `desktop-rs/src/app.rs`, `player.rs`,
+`sync.rs`, `src/ui/`; its screens are a crate of their own, `desktop-rs/ui/` (`*.slint`). Everything else:
 `ARCHITECTURE.md`.
 
 ## Gotchas learned the hard way
@@ -199,6 +205,8 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift`, `Vi
   (`alwaysCombine`); playlists say "N songs can't be found" instead of hiding them; the iPhone
   doesn't sync before its own library has loaded (`AppModel.libraryReady`). The watch never writes
   playlists (it only sends favorites and plays).
+  One sync uses ONE set of song names, from reading the library to putting the result in it (3.0.7): a song
+  matched to its server copy in between would otherwise look taken out by another device.
 - The "counts as a play" rule (>30 s long, half or 4 minutes played) is `countsAsPlay` in
   `:shared`; play counts, Listening Stats, scrobbles and watch plays all use it.
 - Favorites reach Last.fm only through `LastFm.loveIfWanted` (checks the setting and sign-in).
@@ -210,12 +218,13 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift`, `Vi
 - Backups keep the old JSON shapes on purpose (any backup restores in any version). Phone ids
   are matched by title/artist/album through `Dedup.matchKey` (same matching as hiding copies);
   an old id that now belongs to a different song is parked on an unused id rather than reused.
-- Wear Tiles: a click with `LoadAction` comes back as `requestParams.currentState.lastClickableId`
-  in `onTileRequest`; act on it there (on the main thread for the player) before building the layout.
 - iPhone: `AppModel` is `@Observable`, so its `didSet`s also run while `init` loads the settings.
   One must never reach `Player.shared` (or anything else that reads `AppModel.shared`) during
   `init`: `AppModel.shared` isn't made yet, Swift's one-time setup is entered twice and iOS closes
   the app at launch (iPhone 2.21, build 107, via `leveling`). Guard such calls with `loaded`.
+- **iPhone: never give Apple's player a server address** (3.0.7). It stops for good, without a word, at a lost
+  connection or a wrong `Content-Length` (Navidrome's `estimateContentLength` is always too big). Songs go
+  through `StreamCache.stream`; anything that waits must be seen by `Player.keepWatch`.
 - **Android pages scroll behind the floating bars.** Every scrolling page needs `LocalBars` as its
   content padding (or a spacer), or its last rows stay under the tabs; use `GlassPage` + `BackBar`
   for a new page, `under = false` if its headers stick. Text on glass gets its color from
@@ -235,8 +244,8 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift`, `Vi
 ## Other docs in the repo
 
 - `ARCHITECTURE.md`: how the code is built, in detail: the phone app's architecture and source
-  map (every file, phone and watch), every feature, the data each app stores, the protocols, the
-  debug log, dependencies, and the Rust and Kotlin Windows apps. Read the section a task touches.
+  map (every file), every feature, the data each app stores, the protocols, the
+  debug log, dependencies, and the Windows app. Read the section a task touches.
 - `HISTORY.md`: what each release added and why it was built that way (newest first), the 1.59
   audit notes and older idea lists. Search it before changing something that has a story.
 - `AUDIT.md`: the Dec 2026 audit (what was checked, fixed and left).

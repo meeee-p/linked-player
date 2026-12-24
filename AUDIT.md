@@ -1,4 +1,64 @@
-# Audit, December 2026 (Android 2.20 · iPhone 2.18 · Windows (Rust) 2.4.3)
+# Audits
+
+## Second audit, late December 2026 (3.0.7)
+
+A read of all three apps, the shared code, Music Tools and the builds, for bugs, repeated code and slow
+builds. What was fixed is in 3.0.7; the bigger clean-ups follow one app at a time. Not read closely yet:
+the iPhone's screens.
+
+**The iPhone's streaming** (the owner's report: "it suddenly stops, or even drops playing the next song", not
+with saved songs). Found by playing through Apple's own player on a Mac from a made-up server that answers
+like Navidrome 0.64 (whose own code and program were checked too):
+- *The first time* the server converts a song, it doesn't know the size yet. The app asked it to guess
+  (`estimateContentLength`), and the guess is 2.4% too big. Apple's player played to the last tenth of a
+  second, then waited forever for the rest. The next song never came. Once converted, the size is right: that's
+  why it went away for saved and already played songs.
+- A connection lost during such a song: the player waited forever, and never told the app.
+- A connection that went quiet (from Wi-Fi to mobile data): 25 to 55 seconds of silence. With the screen
+  off, iOS freezes the app in that time, so the music stayed off.
+- A hiccup while the next song was fetched: the player threw that song away. The app missed it, and the music
+  stopped.
+
+**Fix:** Apple's player doesn't get to see the network any more (`SongDownload`, `SongLoader`, `StreamCache`;
+HISTORY, 3.0.7). CI plays songs through all of these faults with every build (`ios/LinkedPlayerTests`).
+
+**Sync and libraries**
+- **Playlists could lose songs in a sync** (found by trying the Windows app against a real Navidrome; Android and
+  the iPhone had the same mistake). A song of your own that isn't matched to its server copy yet counts as "only on
+  this device" and isn't sent. When the server's song list came in during the sync, the song had a server name by
+  the time the result was put in: it looked like one another device had taken out, and left its playlists,
+  Favorites and links. Most likely right after connecting a server, or for songs just added to it. A sync now uses
+  one set of names from start to end (`Names`, `SyncKeys`, `SyncIds.once`; test in `sync.rs`).
+- Your own songs and favorite albums could leave their playlists on every device when their server copy
+  wasn't matched ("Hide copies" off, or the song gone from the server): all three apps now keep the server
+  name they had, and your copy keeps its place in the list (`SyncNames` in :core, `songs_here` in Rust).
+- With "Hide copies" off you can link your own copies and the server's copies of the same songs. In the sync data
+  that's one group twice; the second one now stays on this device instead of being dropped (`groupsOnlyHere`).
+- Changing servers during a sync or a library load mixed the two: whatever belongs to the old server is dropped,
+  its song list before the new one is loaded.
+- "Restore from sync history" was lost when that sync failed. It now waits for the next one.
+- Android: an older library load could finish after a newer one and win. A half-written song list or cover was kept.
+
+**Playing**
+- Reopening with songs gone from the library: the wrong song, or the right one at another song's spot (all three; `SavedPlace`).
+- Windows: a server that's gone ran the player through the whole queue (now it stops after 5 songs); a sleep timer that ran out while
+  paused stopped the next song; a change of leveling missed the next song, and quiet server songs could be
+  turned up into distortion; turning shuffle off after a restart did nothing.
+- iPhone: a jump into a linked group's song could make another song start partway in. Changing the sleep
+  timer while it faded out left the music quiet.
+- Android: "End of linked group" didn't stop while casting. Shuffle from Android Auto forgot the playlist.
+- Equalizer files with "+3.0 dB" lost those bands (Android, Windows). Android's own curve got blurred by
+  switching between 10 and 15 bands, and could be saved to the wrong headphones at the start.
+
+**Last.fm:** two sends at once could send scrobbles twice and drop others (Windows, iPhone); offline ones waited for the next play (Windows).
+
+**Music Tools:** an upload only deletes files its list showed you, after comparing again; lines of the list it
+can't read are shown before anything is deleted; a list it can't read at all deletes nothing; a check that didn't finish says so, instead of blaming the music; a folder rename that
+fails halfway is put back.
+
+**Releases:** each is compared with the last *release*, not the last push, so an app whose build failed isn't left out of the next one.
+
+# First audit, December 2026 (Android 2.20 · iPhone 2.18 · Windows (Rust) 2.4.3)
 
 A pass over all three apps and the shared code, looking for bugs, security problems, unintended
 behaviour and inconsistencies between the apps. **What it covered:** it went by risk, not line by
@@ -24,8 +84,8 @@ per playlist could still go.
 **Fix:** each app now remembers every server name it has seen for its own songs: Windows
 `sync_keys.json` (`sync::key`, `remember_keys`), Android `filesDir/sync_phone_keys.txt`
 (`SyncIds.songKey`, `phoneKeys`). A song that isn't there right now keeps its last name, so the
-sync leaves it where it was. The iPhone has no songs of its own outside the server, so it wasn't
-affected.
+sync leaves it where it was. (This said the iPhone wasn't affected. It was, for songs from iTunes
+or Finder: fixed in the second audit, below.)
 
 ### 2. A damaged library file loaded as an empty library, and sync could spread that (Windows, iPhone)
 **What happened:** if `library.json` couldn't be read (a cut-off write after a power loss, a sync

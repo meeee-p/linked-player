@@ -37,18 +37,6 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
-- [ ] **Older bugs a code review found (Dec 23), not fixed yet. Fix them next?** Found by reading the code;
-      none has been tried. (The two worst, sync losing songs and Play Next on Windows, are fixed in 3.0.2.)
-  - **iPhone:** turning off "Hide server copies of iPhone songs" can take those songs out of playlists on
-    your other devices. Changing the sleep timer in its last 10 seconds leaves the music quiet. A jump in a
-    linked group can make another song start partway in.
-  - **Windows volume leveling:** the next song keeps the old setting after a change, and quiet server songs
-    can be turned up too far.
-  - **Music Tools:** an upload can delete files on the server without saying so when its preview can't be
-    read or is out of date, and a failed check can look like bad music. A folder rename that fails halfway
-    keeps a made-up name.
-  - **Releases:** an app whose build failed on `main` can be left out of the next release.
-
 ## Asked for on Dec 4 (being built)
 Each moves to TO_TEST.md as it's released.
 
@@ -147,8 +135,7 @@ Ideas that fit how you use the app. Say which ones you want.
 ## iPhone app
 - [ ] **Import play counts from Last.fm**, and sync loved tracks to favorites.
 - [ ] **Playback health:** glitch counts in the quality details.
-- [ ] **"Load whole songs", the "Songs in the cache" page and the cache ring** in the source pill.
-      These need a custom stream loader for AVPlayer.
+- [ ] **The "Songs in the cache" page and the cache ring** in the source pill. (Whole songs are loaded since 3.0.7.)
 - [ ] **Battery:** if 2.2 still uses much more than Apple Music, look further (screen-on
       animations, the network while streaming).
 
@@ -165,5 +152,5 @@ The phone keeps its side of the watch features.
   editing songs in the iPhone's library.
 - **Windows: media keys.** You don't need them.
 - **The watch app and the Kotlin Windows app:** no longer updated (Dec 2026). The Rust Windows app
-  replaces the Kotlin one; the code of both stays in the repo (`wear/`, `desktop/`).
+  replaces the Kotlin one. Their code was deleted from the repo in 3.0.7 (it stays in git's history).
 - **Daily Last.fm check of loved tracks:** the daily check only brings in the scrobble history.

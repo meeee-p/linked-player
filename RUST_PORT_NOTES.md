@@ -1,6 +1,6 @@
 # Rust port of the Windows app: problems and decisions
 
-A running log of the port of the Windows app (`desktop/`, Kotlin + Compose) to Rust (`desktop-rs/`).
+A running log of the port of the Windows app (Kotlin + Compose, deleted from the repo in 3.0.7) to Rust (`desktop-rs/`).
 Newest entries at the bottom of each section. Every split decision is written down here with the
 reason, so it can be revisited.
 
@@ -243,6 +243,12 @@ reason, so it can be revisited.
     smooth`: the 256 px background showed as squares, its noise most of all. The screenshots here hid it
     because nobody zoomed in with the contrast raised: do that for any soft background.
     Pictures drawn to fit cost a redraw per resize step: draw only what differs, once per size.
+
+34. **The screens are a crate of their own** (3.0.7, `ui/Cargo.toml`). Slint turns them into 15 MB of Rust, and in
+    one crate that was compiled again for every change anywhere: 267 s for the app's part of a release build. Split:
+    117 s when both change, less when only one does, and a test build after a change in `src/` takes 3 s. The exe
+    stays 37 MB. Tried and not worth it: 16 codegen units (52 MB exe), `opt-level` "s" or 1 for the screens
+    (slower to build, no smaller to speak of).
 
 ## Not ported yet (or different)
 

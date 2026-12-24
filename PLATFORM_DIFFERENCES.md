@@ -69,7 +69,7 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
 | Home-screen widget | Owner's choice (with SideStore a widget would also use up one of the 3 app slots). |
 | Android Auto / CarPlay | Owner's choice. |
 | Wear OS app / Apple Watch app, and everything watch-related (Settings → Watch, "Playing on your watch") | Owner's choice. |
-| "Load whole songs", the "Songs in the cache" page, the cache ring in the source pill | Not built: AVPlayer has no simple disk cache for a playing stream (it needs a custom resource loader). |
+| The "Songs in the cache" page, the cache ring in the source pill | Not built. Whole songs are always loaded (Android: "Load whole songs"). |
 | DLNA casting ("Play on" a HiBy R1 etc.) | iOS limit: finding players on the Wi-Fi (SSDP multicast) needs Apple's multicast entitlement, which a free SideStore account can't have. AirPlay and Bluetooth work through the AirPlay button in Now Playing instead. |
 | Import play counts from Last.fm, sync loved tracks ↔ favorites | Not built yet (Listening Stats → Everything shows the Last.fm history instead). |
 | Playback health (glitch counts) in the quality details | Not built yet. |
@@ -87,7 +87,7 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
 | Volume | Smooth in-app slider + phone volume | The system volume slider (`MPVolumeView`). |
 | Mini player | Above the bottom tabs | iOS 26 tab bar accessory (the bar above the tabs, as in Apple Music). |
 | Song filters | Favorites, one artist, Where (everything / on this phone / streaming only) | Same (one artist since 2.12). |
-| Song cache | Every streamed song is saved as it plays (ExoPlayer cache) | The next 2 songs in Up Next are downloaded ahead and then play from the file (pill "Saved"); a song started cold streams without being saved. When a song loaded behind the playing one as a stream finishes saving, the stream is swapped for the file (2.2), so it isn't downloaded twice. Seeking in a stream whose saved copy exists switches to the file. Size 500 MB–5 GB, Clear, in the Server tab (`StreamCache.swift`). |
+| Song cache | Every streamed song is saved as it plays (ExoPlayer cache) | Same since 3.0.7: the playing song is saved as it plays (the pill goes from "Streaming" to "Saved"), then the next 2 in Up Next, one at a time. The app loads them itself (`SongDownload`) and hands the player the bytes (`SongLoader`), because Apple's player stops for good at a lost connection. Size 500 MB–5 GB, Clear, in the Server tab (`StreamCache.swift`). |
 | Offline mode | Android 2.8: phone songs + downloads; automatic with no network | iPhone 2.12: the iPhone's songs + songs saved in the song cache (the iPhone has no downloads); automatic with no connection (`AppModel.offline`, `canPlay`) |
 | Linking from Up Next | Long-press songs in Up Next (2.8) | Link button in Up Next, tap songs in order (2.12; `Player.linkInUpNext`, gathering by :core `QueueLink`) |
 | EQ per headphones | Android 2.8 | Not on the iPhone: it has no equalizer. |
@@ -96,7 +96,7 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
 | Linking songs | Long-press to select | Songs page / playlist / Favorite Songs → Select → tap songs in order → Link in the bar at the bottom. |
 | Now Playing | Full-screen overlay sliding up, background tinted from the cover | Full screen, zooming out of the mini player (iOS 26 zoom transition), blurred cover behind; pull down to close. Same layout and Up Next. |
 | Song to song (gapless) | ExoPlayer, gapless | AVQueuePlayer with the next song loaded behind; the move to it is left to the player (2.1: nothing is reloaded at the change, which caused a stutter in 2.0). Skipping to an already-loaded song uses `advanceToNextItem`. |
-| Syncing plays | Android 2.12 / Windows 1.6 / iPhone 2.10: plays and History sync 15 minutes after a song (library changes still after 30 s), to leave the connection to the music | Same; also background saves one at a time, the playing song first |
+| Syncing plays | Android 2.12 / Windows 1.6 / iPhone 2.10: plays and History sync 15 minutes after a song (library changes still after 30 s), to leave the connection to the music | Same; songs come in one at a time, the playing one first |
 | Stats charts | Drawn with Canvas | Swift Charts (`chartXSelection` for dragging). |
 
 ## Same on both
@@ -140,7 +140,7 @@ library's files).
 
 ## The Windows app
 
-**Now the Rust app (`desktop-rs/`)**; the first, Kotlin app (`desktop/`) is no longer updated since
+**Now the Rust app (`desktop-rs/`)**; the first, Kotlin app is gone since
 Dec 2026. What's below was written for the Kotlin app and holds for the Rust one too, except where
 `RUST_PORT_NOTES.md` says otherwise.
 

@@ -4,6 +4,34 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Streaming on the iPhone that doesn't stop, an audit, and faster builds (3.0.7, Dec 2026)
+
+- **iPhone streaming.** The owner's report had come back several times, and each fix treated what Apple's player
+  said went wrong. This time the player itself was watched, on GitHub's Mac, with a server that fails on
+  purpose: most of the time it says nothing at all (AUDIT.md has what was found). So the network was taken
+  away from it:
+  - `SongDownload` fetches a song over one connection into a file. It connects again by itself (after
+    15 quiet seconds, or at once when the network changes) and goes on where it was. A converted song can't be
+    picked up halfway the first time: it comes from the start again, over the same bytes. It has no size until
+    it's whole.
+  - `SongLoader` answers the player's questions for bytes from that file (`AVAssetResourceLoaderDelegate`), as they
+    arrive. A lost connection is a wait, never an error. The player wants a size before it plays: for a song
+    that's being converted it gets a guess, 2 seconds too big, and zeros after the real end. Tried on the Mac: with
+    zeros it ends on time and the next song follows without a gap; with nothing there it waits forever.
+  - `StreamCache` decides what comes in: the playing song, then the next two, one at a time. So every song that
+    plays is saved, and is fetched once (it used to be twice: by the player and for the cache).
+  - `Player.keepWatch` looks every 2 seconds whether music that should be playing is. It goes on to the next song
+    when the queue ran dry, and loads the song again when the player is stuck with everything there.
+  - `StayAwake` plays silence while the music waits, or iOS would freeze the app with the screen off.
+  - Never ask for `estimateContentLength` again (Android's player copes with it, Apple's doesn't).
+- **Audit:** the list is in AUDIT.md.
+- **Builds:** the Windows app took 23 minutes on GitHub, because its compiled libraries were never kept where a new
+  branch could find them (`warm-caches.yml` does that on `main` now), and because Slint makes 15 MB of code from
+  the screens. Those are their own crate now (`desktop-rs/ui`), which compiles beside the rest: 117 s for the
+  app's own part instead of 267 s, the same size of exe. Smaller library settings were tried and thrown out: more
+  "codegen units" are faster but make the exe 40% bigger. Android compiles once (the release build is what's tested).
+- The code of the watch app and the Kotlin Windows app was deleted (git has it, up to `build-131`).
+
 ## Windows: the linked songs strip in Now Playing (3.0.6, Dec 2026)
 
 - The owner's six-song group had the playing song ("New Order") squeezed to a sliver and one long title taking

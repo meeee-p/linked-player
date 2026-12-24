@@ -8,13 +8,13 @@ doesn't have to read it all). Read the section you need when a task touches that
 ## Windows app, Rust (`desktop-rs/`, Dec 2026)
 
 A port of the Windows app to Rust, for less memory and CPU and a snappier feel. It is now the
-Windows app (the Kotlin one is no longer built), but still installs as **"Linked Player (Rust
+Windows app (the first, Kotlin one is gone; its code is in git up to build-131, its last installer in build-85), but still installs as **"Linked Player (Rust
 preview)"** (`LinkedPlayer-Rust-Preview.msi`) next to the Kotlin app; renaming it is an open
 question in TODO.md. It reads and writes the same `%APPDATA%\Linked Player` files. Every problem
 and decision of the port is in **`RUST_PORT_NOTES.md`** (read it first; add to it as you go).
 Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
 
-- **Stack:** Rust 2021, **Slint 1.19** (Fluent style; `ui/*.slint`, compiled by `build.rs`; drawn by
+- **Stack:** Rust 2021, **Slint 1.19** (Fluent style; `ui/*.slint`, a crate of their own (`linked-player-screens`), because Slint makes 15 MB of Rust from them; drawn by
   the software renderer by default, Settings → Appearance → "Draw with the graphics card" switches
   to femtovg/OpenGL at the next start, prefs `rsGpuDrawing`; `SLINT_BACKEND` wins), libmpv through
   `libloading` (`mpv.rs`; `libmpv-2.dll` next to the exe, `libmpv.so.2` on Linux), `ureq` + rustls
@@ -50,8 +50,8 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   `win32::own_title_bar` subclasses the window: it answers `WM_NCHITTEST` from `core/title_bar.rs` and passes the
   buttons' hover and clicks on, as Windows keeps the mouse there. The sizes are `Ui.title-h` / `title-button-w`
   (a test compares them with Rust's).
-- **CI:** job `windows-rs` (when `desktop-rs/` or `.github/` changed): `cargo test --release`,
-  `cargo build --release`, libmpv from shinchiro: **one pinned build** (`MPV_TAG`, `MPV_FILE`,
+- **CI:** job `windows-rs` (when `desktop-rs/` or `.github/` changed): `cargo test` and
+  `cargo build --release` side by side (`.github/scripts/windows-build.sh`), libmpv from shinchiro: **one pinned build** (`MPV_TAG`, `MPV_FILE`,
   `MPV_SHA256` in the workflow; the file is checked with `sha256sum -c`), taken first from this
   repo's own release `libmpv-<tag>` (made by the first build after a new pin, since shinchiro's
   builds don't stay up); to update, change the three values. WiX 5 (`desktop-rs/installer/preview.wxs`,
@@ -149,24 +149,6 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
 | `ScrobbleHistory.kt` | **Combined stats with Last.fm** (1.64): `ScrobbleHistory` imports the whole Last.fm history (`LastFm.scrobblesSince`, `user.getrecenttracks` 200 a page with `from`, incremental after the first; `filesDir/lastfm_scrobbles.tsv`, prefs `lastfm_history`; reset when the Last.fm user changes; `vm.lastFm.updateHistory()`). `CombinedStats.join` marks a scrobble as from Linked Player when a `PlayLog` play started within 5 s (the app scrobbles with the play's start time; one play claims one scrobble) and adds app plays never scrobbled; `compute` gives plays, % in Inorder, artists, top songs/artists/albums by name (with app counts and the matched library song via `LovedMatcher`), recent plays. Listening Stats has a Linked Player / Everything switch when signed in (tested in `CombinedStatsTest`). **Built for huge histories (1.66, after a freeze):** the import fetches 4 pages at a time with a fixed `to`, retrying Last.fm's rate-limit errors; `read` streams the file and shares repeated strings; `join` normalizes each name once (cached) and stores the keys on each `Play`; `compute` binary-searches the period start and counts in one pass; and `StatsUi` does all of it in `produceState` on background dispatchers (never in composition). The iPhone's `StatsView` does the same. **Shared through the server (1.68):** the history is imported from Last.fm once for all devices: `HistoryShare` (:core) cuts it into parts of 25,000 (oldest first), each packed `IPH1:` + base64(DEFLATE(JSON)) (`ServerSync.pack`) as the description of a hidden playlist "Linked Player Last.fm history (part N)" (`RemoteLibrary.playlistsNamed` / `playlistComment` / `writePlaylistComment`). `updateHistory` first takes the parts from the server when this device has none (`fetchFromServer`, same Last.fm user only), then asks Last.fm only for newer scrobbles, then uploads the parts it has more of than it last uploaded (`shareToServer`, prefs `lastfm_history/shared`). Same on the iPhone (`LastFmClient.fetchSharedHistory` / `shareHistory`). |
 | `WearNodes.kt` | The phone's one way to find watch nodes and send them messages/requests (`all`, `nearest`, `message`, `request`) |
 | `AlphabetIndex.kt`, `AddMusicUi.kt`, `Search.kt`, `Motion.kt`, `Loop.kt`, `SleepTimer.kt`, `CrashLog.kt` | A–Z bar, playlist Add Music picker, search index, press/bounce animations + composition locals, A–B loop, sleep timer, crash report |
-
-Wear module (`wear/src/main/java/com/linkedplayer/app/wear/`):
-
-| File | What's in it |
-|---|---|
-| `PhoneNode.kt` | The watch's one way to reach the phone (`id`, `request`, `message`) |
-| `PhoneLink.kt` | Remote-mode requests to the phone (browse, play, control, state, art) |
-| `WearActivity.kt` | Navigation (home, library pages, Now Playing, queue, remote mode); `EXTRA_OPEN` handling from the Tile/complication |
-| `WatchUi.kt` | Home ("Now playing", "Library", "Shuffle all", "Stream from server", "Control phone", sync status), library pages, watch Now Playing, `WatchQueueScreen` (Up Next + "Radio from this song"), `WatchPlayer` controller wrapper |
-| `WatchLibrary.kt` | `library.json` + `files/music/<id>.<ext>` + `files/art/<albumId>.jpg`; `WServer` (stream/cover/similar URLs); `WatchShuffle` (thin wrapper over shared `linkedShuffle`); `watchRadio` |
-| `WatchSyncer.kt` | The sync itself (manifest, outbox flush, copying files from the server over Wi-Fi or from the phone channel); used by `SyncService` and `NightlySyncWorker`. Since watch 1.13: 3 songs at a time from the server (phone-channel fallback one at a time, `phoneLock`), covers 4 at a time; songs the manifest marks `r:1` download with `WServer.rawUrl` (`format=raw`, no converting: the phone's `WatchSync.copyAsIs` = server file MP3/AAC/Ogg/Opus ≤ 330 kbps, also used by `writeSong`); a file already there under another type is renamed, not copied again |
-| `SyncService.kt` | Foreground dataSync service running a `WatchSyncer` + `SyncState` |
-| `NightlySyncWorker.kt` | WorkManager periodic work (every 4 h, only while charging on unmetered network) so the watch is up to date in the morning; scheduled from `WearActivity.onCreate` (KEEP) |
-| `LinkedTile.kt` | Wear Tile: what's playing, play/pause + next (handled in `onTileRequest` via `lastClickableId`), Shuffle favorites chip |
-| `ShuffleComplication.kt` | Watch-face complication (short text / monochrome image) that opens Shuffle favorites |
-| `WatchPlayerService.kt` | Media3 `MediaSessionService`; `setSuppressPlaybackOnUnsuitableOutput(true)` so music waits for Bluetooth headphones; counts plays with shared `countsAsPlay` |
-| `WatchCache.kt` | Stream cache (`SimpleCache`, LRU) + shared `SwitchingDataSource` |
-| `Outbox.kt`, `PhoneReport.kt`, `WatchListener.kt` | Queued favorites/plays for the phone; state pushes to the phone; phone → watch messages (sync now, clear cache, state/control requests) |
 
 Shared code: `:core` (`core/src/commonMain/kotlin/com/linkedplayer/shared/`, also used by the
 iPhone and ported to Rust in `desktop-rs/src/core/`) has `LibrarySync.kt` (the server sync format
@@ -308,55 +290,30 @@ format), `SwitchingDataSource.kt` (cache for http(s), plain source for local fil
   item; search and voice ("play X on Linked Player"). Art via `ArtProvider`.
 - Sideloaded apps need Android Auto developer settings → Unknown sources.
 
-**Wear OS app** (`:wear`, see `WEAR_SETUP.md`; no longer updated or built since Dec 2026, described as it was)
-- Home: Now playing (watch), Music on watch, Shuffle all, Control phone, Sync now (status).
-- **Plays on its own** through Bluetooth headphones: synced music from the phone (Settings →
-  Watch on the phone: Favorite songs, Favorite albums, chosen playlists; playlist ⋮ "Copy to
-  watch"). Server songs arrive as MP3 320 (server-converted); phone-only songs as their own file.
-  Library pages Favorite Songs / Playlists / Albums / Artists / Songs, linked-aware Shuffle and
-  Smart shuffle (`WatchShuffle`, playlist links first), Now Playing with crown volume and a
-  "Connect headphones" prompt. Syncs when opened (if last sync >10 min ago or the phone asked).
-- **Sync protocol** (watch pulls, Data Layer `ChannelClient`): `/linked/watch/manifest` → JSON
+**The watch, seen from the phone** (the Wear OS app's own code was deleted in Dec 2026: it's in git up to
+release build-131, and its last APK is in build-85. The phone still speaks to a watch that has it.)
+- **Sync protocol** (the watch pulls, Data Layer `ChannelClient`): `/linked/watch/manifest` → JSON
   `{songs:[{id,t,a,al,aa,aid,d,n,x}], playlists:[{id,name,songs,groups}], favorites,
-  favoriteAlbums, groups, smartShuffle}`; `/linked/watch/file/<songId>` → the file. Both framed as
-  [int length ≤ 64 KB][bytes]… then 0 (complete) or -1 + writeUTF(reason) (failed). The phone ends
-  a transfer by closing its output stream, never the channel (that can drop data in flight); the
-  watch closes the channel after reading. Settings → Watch shows the phone's last sync note
-  (`WatchSync.lastEvent`). Covers via the existing `/linked/art`
-  request. Phone → watch `/linked-watch/sync` message asks it to sync.
-- **Streaming on the watch** (needs Tailscale Funnel): Settings → Watch on the phone has "Server
-  address for the watch" (`WatchSync.watchServerUrl`, default = the phone's address if it's an
-  https …ts.net one). The manifest then adds `server {url,u,t,s}` (the phone's Subsonic token),
-  `catalog` (every other server song, with `sid`/`ca`), all playlists (`synced` flag), all
-  favorites. The watch lists copied + streamable songs (cloud icon), streams MP3 320 via
-  `WServer.streamUrl`, fetches covers via `coverUrl`, has a "Stream from server" switch on its
-  home screen (`WatchLibrary.streamingOn`), and the sync downloads copied songs straight from
-  the server over Wi-Fi (`requestNetwork` TRANSPORT_WIFI), falling back to the phone channel.
-- **Favorites and scrobbles from watch playback**: a star in the watch's Now Playing
-  (`WatchLibrary.setFavorite`, shown at once); `WatchPlayerService` counts a play at half the song
-  or 4 min (>30 s). Both go into `Outbox` (prefs `outbox`, survives restarts) and are sent to the
-  phone when reachable (after each change, at sync start before the manifest, on app open) as
-  `/linked/watchfav` `[{id,on}]` and `/linked/watchplays` `[{id,t,a,al,d,ts}]` in batches of
-  150; the phone (`WearBridge`) saves favorites + Last.fm love, records play counts, History and
-  queues scrobbles with the original start time. Items stay queued until the phone answers "ok".
-- **Phone controls the watch**: the watch player pushes its state on changes (`PhoneReport`,
-  message `/linked/watchstate` JSON `{has,id,t,a,playing,pos,dur,at,fav,index,queue:[ids from the
-  playing song]}`; `has:false` when its player stops). The phone (`WatchRemote`, via
-  `WearBridge.onMessageReceived`) shows a "Playing on your watch" bar above the mini player
-  (`WatchBar`, while playing or paused <15 min) and a sheet (`WatchRemoteSheet`: cover, progress,
-  prev/play/next, favorite, Up Next on watch with tap-to-jump). Controls are requests
-  `/linked-watch/state` and `/linked-watch/control` (`toggle|next|prev|fav|jump:<n after
-  current>`) answered by the watch's `WatchListener` with the new state.
-- **Up Next on the watch**: queue button in the watch's Now Playing → `WatchQueueScreen`.
-- **Stream cache on the watch** (`WatchCache.kt`): Media3 `SimpleCache` in files/stream-cache, LRU,
-  size from the phone (Settings → Watch: 500 MB default / 1 GB / 2 GB, sent as `cacheMb` in the
-  manifest, applies when the watch player next starts); streams use custom cache key
-  `watch:<sid>`; local files bypass the cache (switching data source). Watch song lists: note =
-  copied, filled cloud = streamed and saved, outlined cloud = stream only. Phone → watch message
-  `/linked-watch/clearcache` empties it.
-- Remote mode ("Control phone"): Now Playing with blurred art, progress ring, play/pause/skip,
-  favorite, crown = phone volume; browse library pages and play (shuffle keeps links).
-  Installed via adb wireless debugging.
+  favoriteAlbums, groups, smartShuffle}`; `/linked/watch/file/<songId>` → the file (server songs as
+  MP3 320, phone songs as they are). Both framed as [int length ≤ 64 KB][bytes]… then 0 (complete) or
+  -1 + writeUTF(reason) (failed). The phone ends a transfer by closing its output stream, never the
+  channel (that can drop data in flight). Settings → Watch shows the phone's last sync note
+  (`WatchSync.lastEvent`). Covers via `/linked/art`. Phone → watch `/linked-watch/sync` asks it to sync.
+- **Streaming on the watch** (needs Tailscale Funnel): Settings → Watch has "Server address for the
+  watch" (`WatchSync.watchServerUrl`, default = the phone's address if it's an https …ts.net one). The
+  manifest then adds `server {url,u,t,s}` (the phone's Subsonic token), `catalog` (every other server
+  song, with `sid`/`ca`), all playlists (`synced` flag), all favorites, and `cacheMb` (its stream cache's
+  size; `/linked-watch/clearcache` empties it).
+- **Favorites and plays from the watch** arrive as `/linked/watchfav` `[{id,on}]` and
+  `/linked/watchplays` `[{id,t,a,al,d,ts}]` in batches of 150; the phone (`WearBridge`) saves favorites +
+  Last.fm love, records play counts, History and scrobbles with the original start time. The watch keeps
+  them until the phone answers "ok".
+- **The phone controls the watch**: the watch pushes its state (message `/linked/watchstate` JSON
+  `{has,id,t,a,playing,pos,dur,at,fav,index,queue:[ids from the playing song]}`; `has:false` when its
+  player stops). `WatchRemote` (via `WearBridge.onMessageReceived`) shows a "Playing on your watch" bar
+  above the mini player (`WatchBar`, while playing or paused <15 min) and a sheet (`WatchRemoteSheet`).
+  Controls are requests `/linked-watch/state` and `/linked-watch/control`
+  (`toggle|next|prev|fav|jump:<n after current>`), answered with the new state.
 
 **Settings tab**: Appearance (Light/Dark/Match phone; **accent color**: `AccentChoice` Red default,
 Pink, Orange, Green, Teal, Blue, Indigo, Purple = app icon #AF52DE; `Accent` object, prefs
@@ -372,13 +329,12 @@ library (server songs use stable ids and restore anywhere).
 **Song radio**: "Start radio" in song ⋯ menus, list ⋯ menus (from a random song) and Now
 Playing's ⋮. Server songs (or phone songs with a server copy) use Subsonic `getSimilarSongs`
 (`RemoteLibrary.similarSongs`); when fewer than 5 come back it falls back to same artist/genre
-from the library (`localRadio`). Linked groups are added whole and in order. The watch has the
-same from its Up Next ("Radio from this song", streaming only).
+from the library (`localRadio`). Linked groups are added whole and in order.
 
 **Listening Stats** (the Stats tab) and **Save Up Next as a playlist** (button
 in Up Next's header: the playing song and everything after it become a new playlist).
 
-**Home-screen widget** and, on the watch, a **Tile** and a **complication** (see the source maps).
+**Home-screen widget** (see the source map).
 
 **Other**: crash reports saved and shown on next launch with Copy; tabs and pages animate;
 haptics throughout.
@@ -440,31 +396,24 @@ behind; Media3 is 1.11 since Android 2.8). Compose BOM 2026.11.01 (Material3, ma
 1.1.0, jaudiotagger 3.0.1 (tag writing; `TagOptionSingleton.setAndroid(true)` and proguard
 keep/dontwarn rules), sh.calvin reorderable 3.1.0 (drag to reorder; lazy lists only), play-services-wearable
 20.0.1, androidx.browser 1.10.0 (Chrome custom tab for Last.fm sign-in).
-Wear: wear compose material/foundation/navigation 1.4.0, lifecycle-runtime-compose 2.8.7,
-kotlinx-coroutines-play-services 1.11.0, WorkManager 2.12.0, Tiles 1.6.2, ProtoLayout 1.4.2,
-complications 1.3.0.
 ## Build, CI and testing in detail (as written before the Dec 2026 trim)
 
 - Gradle 9.8.1 wrapper, AGP 9.4.1, Kotlin 2.4.21 (Compose compiler plugin), KSP 2.3 (Room), JDK 17,
   compileSdk 37.1 (`compileSdk { version = release(37) { minorApiLevel = 1 } }`, needed by
   Compose 1.13), targetSdk 35 (kept, so Android's runtime behaviour doesn't change). Phone
-  `minSdk 26`; watch `minSdk 30`.
+  `minSdk 26`.
 - AGP 9 compiles Kotlin itself ("built-in Kotlin"): modules don't apply `kotlin-android` and there
   is no `kotlinOptions` (the JVM 17 target comes from `compileOptions`). `gradle.properties` sets
   `android.r8.strictFullModeForKeepRules=false` so R8 keeps the pre-AGP-9 keep-rule behaviour.
-- Modules: `:app` (phone), `:wear` (Wear OS app), `:shared` (an Android library both depend
-  on: Wear Data Layer paths and framing, `SwitchingDataSource`; it re-exports `:core` with `api`)
-  and `:core` (Kotlin Multiplatform, pure Kotlin also built for iOS: linked shuffle, name keys,
-  count wording, the play rule, the server sync format and merge; `core/src/commonMain/kotlin`,
-  package still `com.linkedplayer.shared`; JVM target for Android, iOS targets only build on a Mac,
-  `kotlin.native.ignoreDisabledTargets=true` keeps Linux quiet; tests in `core/src/jvmTest`, run by
-  CI as `:core:jvmTest`; `core/src/jvmMain` holds JVM-only shared code: `StatsEngine` + `StatsPlay`,
-  used by the phone and the Windows app). `settings.gradle.kts` includes `:app`, `:shared` and `:core` (`:wear` and `:desktop` are commented
-  out since they're no longer built). The **iPhone app** lives in
-  `ios/` (SwiftUI); everything about it is in `PLATFORM_DIFFERENCES.md`. Put logic the phone and watch
-  both need in `:shared` (package `com.linkedplayer.shared`) instead of copying it; a dependency
-  whose types appear in a shared class's signature must be `api(...)`, not `implementation(...)`
-  (media3-common was missing once and broke the build).
+- Modules: `:app` (phone), `:shared` (an Android library: Wear Data Layer paths and framing, the debug
+  log, `SwitchingDataSource`; it re-exports `:core` with `api`) and `:core` (Kotlin Multiplatform, pure
+  Kotlin also built for iOS: linked shuffle, name keys, count wording, the play rule, the server sync
+  format and merge; `core/src/commonMain/kotlin`, package `com.linkedplayer.shared`; JVM target for
+  Android, iOS targets only build on a Mac, `kotlin.native.ignoreDisabledTargets=true` keeps Linux
+  quiet; tests in `core/src/jvmTest`, run by CI as `:core:jvmTest`; `core/src/jvmMain` holds JVM-only
+  code: `StatsEngine` + `StatsPlay`). The **iPhone app** lives in `ios/` (SwiftUI); everything about it
+  is in `PLATFORM_DIFFERENCES.md`. A dependency whose types appear in a shared class's signature must be
+  `api(...)`, not `implementation(...)` (media3-common was missing once and broke the build).
 - Release builds are minified (R8) and resource-shrunk; the phone APK is about 3 MB.
 - **Signing:** both modules sign release *and* debug with the committed `app/debug.keystore`
   (password `android`, alias `androiddebugkey`). This is deliberate: updates install over each
@@ -543,9 +492,10 @@ complications 1.3.0.
 
 There has been no device or emulator in the loop. Changes are checked three ways:
 
-0. **`tools/dev/check.sh`** runs the three checks below that work here (`:core` tests, `cargo
-   test`, the Android syntax pass) side by side in about 30 s, downloading the compiler jars from
-   Maven Central into `~/.cache/linked-player-check` the first time. Run it before every push.
+0. **`tools/dev/check.sh`** runs the checks that work here (`:core` tests, `cargo test`, the Android
+   syntax pass, Music Tools' tests, and with a Swift compiler the iPhone's syntax pass and download tests)
+   side by side in about 30 s, downloading the compiler jars from Maven Central into
+   `~/.cache/linked-player-check` the first time. Run it before every push.
 1. **Syntax pass** in the cloud container: Gradle's bundled `kotlin-compiler-embeddable`
    (`/opt/gradle-8.14.3/lib`) run on each module's sources with `-no-stdlib`, keeping only
    syntax errors (`expecting…`, `unexpected…`); unresolved references are expected there because
@@ -555,7 +505,7 @@ There has been no device or emulator in the loop. Changes are checked three ways
    `app/src/test/.../CoreLogicTest.kt` (linked shuffle, sorting/name keys, download names,
    file-name tag parsing, volume math, …), `app/src/test/.../LibraryLogicTest.kt` (Up Next
    shuffle `QueueOrder`, `Dedup.merge`, backup id matching `IdMatcher`, the pre-1.61 library
-   JSON), `wear/src/test/.../WatchShuffleTest.kt`,
+   JSON),
    `shared/src/test/.../SharedTest.kt` (shuffle keeps groups whole and in order, framing round
    trip + failure, count wording, the play rule). `unitTests.isReturnDefaultValues = true` lets
    code that touches `android.*` stubs load; the app's tests use the real `org.json` (a
@@ -566,48 +516,3 @@ There has been no device or emulator in the loop. Changes are checked three ways
 
 Real behaviour is confirmed by the owner on their phone and watch. When adding pure logic, put
 it somewhere testable (`:shared` or a plain object) and add a test.
-
-## Windows app, Kotlin (`desktop/`, no longer updated since Dec 2026)
-
-Kept for reference; replaced by the Rust app below. What follows describes it as it was.
-
-
-- **Stack:** Kotlin JVM + Compose Multiplatform for Desktop (`org.jetbrains.compose`, version in the
-  catalog), Material 3, `:core` for linked shuffle / sync format+merge / history parts / stats,
-  jaudiotagger for the PC's tags, reorderable for drag-to-reorder, JNA for libmpv and Windows
-  hotkeys. Package `com.linkedplayer.desktop`. `BuildInfo.kt` (version, build number, Last.fm keys
-  from the secrets) is generated by the `buildInfo` Gradle task. `appVersion` in
-  `desktop/build.gradle.kts` is the version shown in About (bump it with user-visible changes); the
-  MSI version is `appVersion.<run number>`; keep `upgradeUuid` (it's what lets a new MSI replace
-  the old one).
-- **Playback:** libmpv (`Mpv.kt`: JNA bindings to `mpv_create`, `mpv_command`, properties, events)
-  with `ao=wasapi`; `audio-exclusive` for **bit-perfect** (volume 100, no `af`, no ReplayGain),
-  `af=lavfi=[…]` for the EQ (`Equalizer.kt`: 10-band graphic with presets, or AutoEq/APO/PEQdB
-  import as FFmpeg equalizer/lowshelf/highshelf), `replaygain` for leveling, `audio-device` for
-  the output. mpv's playlist only holds the playing song + the next (gapless, prefetched);
-  `Player.kt` keeps the queue and maps mpv's playlist entry ids to queue positions (`START_FILE`
-  events move the queue on). Play counting / History / Last.fm / resume as on the phones; ticks
-  every 0.5 s, 2 s while minimized. CI downloads `libmpv-2.dll` from shinchiro/mpv-winbuild-cmake
-  (`mpv-dev-x86_64-2*.7z`) into `desktop/resources/windows` (not committed; too big) and the
-  installer carries it (`compose.application.resources.dir`).
-- **Data:** `%APPDATA%\Linked Player` (`settings.json` = `Prefs`, `library.json` = `LibraryState`,
-  `server.json`, `server_library.json`, `local_library.json` (tag cache per file), `sync_base.json`,
-  `queue.json`, `downloads.json`, `scrobble_queue.json`, `lastfm_history.json`, `peq.json`),
-  covers cached in `%LOCALAPPDATA%\Linked Player\covers`.
-- **Library:** server songs (`Subsonic.kt`, same requests as the phones) + the PC's music folders
-  (`LocalMusic.kt`, ids `file:<path>`, albums `file-album:<artist|album>`); server copies of PC songs
-  hidden by the same title/album/artist/length match as the iPhone (`App.rebuildLibrary`), and the PC
-  song syncs under its server copy's id (`Sync.kt`, a port of the iPhone's `SyncEngine`). Downloads
-  (`Downloads.kt`) go to `Music\Linked Player\Artist\Album` and are skipped by the folder scan.
-- **UI** (`Ui.kt`, `LibraryPages.kt`, `PlaylistUi.kt`, `PlayerUi.kt`, `StatsUi.kt`, `SettingsUi.kt`):
-  Apple Music for Windows layout: sidebar (search, Library, Playlists incl. Favorite Songs and the
-  smart lists, Stats, Server, Settings), player bar on top, Up Next as a right-hand panel (History
-  above, snap like the phones), full-window Now Playing (click the cover). Click selects, Ctrl/Shift
-  for more, double-click plays, right-click = the song menu (`songMenu`, `ContextMenuArea`).
-  Since 1.1: once a song is selected, each click adds or removes one (like the phones' selection
-  mode; the order picked is the link order), and the selection bar sits at the bottom of the page.
-  Dragging a linked song in a playlist brings its group along (`gatherGroup`, tested). PC albums are
-  told apart by folder (`LocalMusic.albumIdFor`), covers are cached by album (`covers2`, md5 names).
-  The folder scan reads tags on several threads and shows its progress in the sidebar.
-- **Not on Windows yet** (see `PLATFORM_DIFFERENCES.md`): the system media overlay (SMTC), album-art
-  link colors, tag editing, Missing Info, backups, the watch, casting.

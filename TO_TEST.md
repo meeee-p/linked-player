@@ -4,10 +4,19 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.4 · iPhone 3.0.4 · Windows (Rust) 3.0.6** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.7 · iPhone 3.0.7 · Windows (Rust) 3.0.7** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.7 (bug fixes)
+- [ ] Volume leveling: change it (Settings → Sound) while a song plays, and the next song has the new setting too. Quiet server songs are no louder than with leveling off.
+- [ ] Reopening the app after songs were removed from your library: it's on the song you left, at the same spot. Turning shuffle off still puts the old order back.
+- [ ] Your server is off and you play a server playlist: it stops after 5 songs with a message, instead of running through the whole list.
+- [ ] A sleep timer that ran out while the music was paused doesn't stop it the next time you press play.
+- [ ] Scrobbles made while the PC was offline are sent by themselves after you start the app again.
+- [ ] Settings → "Hide copies" off, then a server sync: your PC songs stay in their playlists, here and on your phones.
+- [ ] Put a song that's new on your PC (and on your server) in a playlist, then sync: it stays in the playlist, and shows up on your phones.
 
 ### 3.0.6 (the linked songs strip)
 - [ ] Now Playing with a linked group of several songs: every song's box is the same width, and the playing song's title can be read (it could shrink to a sliver).
@@ -214,6 +223,16 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.7 (streaming that doesn't stop)
+- [ ] **The big one:** play songs you haven't played before, one after another, on mobile data and on Wi-Fi, with the screen locked. Every song plays to its end and the next one follows. If it ever stops, send me the debug log (About → Copy debug log) before you close the app.
+- [ ] Walk out of your Wi-Fi while a new song plays: it goes on over mobile data, at most after a short wait.
+- [ ] Turn on airplane mode for a minute with the screen locked, then turn it off again: the music goes on by itself.
+- [ ] A song you stream turns from "Streaming" into "Saved" while it plays, and plays again without a connection.
+- [ ] Jump far ahead in a song that has just started: it goes there as soon as that part is in.
+- [ ] A new song starts as fast as before (or faster).
+- [ ] Turning "Hide server copies of iPhone songs" off, then a server sync: your iPhone songs stay in their playlists, here and on your other devices.
+- [ ] Changing the sleep timer in its last 10 seconds brings the volume back.
+
 ### 3.0.4 (Liquid Glass)
 - [ ] An album page is all in its cover's colors, and stays that way as you scroll. Text, track numbers, the star and the playing song are easy to read with your own covers: a white one, a black one and a very bright one, in Light and in Dark.
 - [ ] The buttons match Apple Music: a small round Shuffle, then Play. Press and hold Shuffle for Smart Shuffle.
@@ -351,6 +370,15 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.7 (bug fixes)
+- [ ] Android Auto: playing a playlist shuffled, then turning shuffle off on the phone, puts the playlist's own order back. Links made in that playlist count too.
+- [ ] Settings → "Hide copies" off, then a server sync: your phone songs stay in their playlists and Favorites, here and on your other devices.
+- [ ] "Hide copies" off: songs you played from the phone's own files are still the phone's in History after a sync (they play without a connection).
+- [ ] Switching the equalizer from 10 to 15 bands and back keeps your own curve as it was.
+- [ ] Importing an equalizer file that writes gains with a plus sign ("+3.0 dB") works.
+- [ ] While playing to a speaker or player on your Wi-Fi: the sleep timer's "End of linked group" stops after the group.
+- [ ] Reopening the app after songs were deleted: it's on the song you left, or on the next one still there.
 
 ### 3.0.4 (album pages in the cover's colors)
 - [ ] An album page is all in its cover's colors, and stays that way as you scroll. Text, track numbers, the star and the playing song are easy to read with your own covers: a white one, a black one and a very bright one, in Light and in Dark.
@@ -544,6 +572,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] **Music Tools** (`tools/windows/Music Tools.bat`, copy the whole `tools` folder): opens its own window. Settings shows your folders (taken from the old .bat files the first time) and which programs are there; **Add to desktop** makes a shortcut that opens it without a black window.
 - [ ] Music Tools → Check & fix: "Check my music" shows progress, then the report; Rename / Fix and Undo work as before; Settings → Changes log → Show opens the log.
 - [ ] Music Tools → Upload: Compare adds the volume tags (switch on), then lists new / changed / removed files by album; Upload sends them with a progress bar, asking first when files would be removed from the server. Stop works, and running it again finishes the rest.
+- [ ] Music Tools → Upload (3.0.7): it compares again before it deletes anything. If more files would go than the list showed, or WinSCP printed lines the page can't read, it stops and shows them first.
 - [ ] Music Tools → Server check: shows the server's check (needs an SSH key; without one, "Open in a terminal" asks for the password in a console).
 - [ ] Closing the Music Tools window stops it within a few seconds (during an upload: once it's done). Opening it again while it runs brings up the same one.
 - [ ] `Upload music.bat` adds ReplayGain tags first (`REPLAYGAIN=yes` at the top; needs `rsgain.exe` from https://github.com/complexlogic/rsgain/releases next to the file). Songs that already have them are skipped. Songs that got tags count as changed and are uploaded again once. Without rsgain it asks whether to upload without tags.
