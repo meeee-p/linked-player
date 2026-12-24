@@ -1,6 +1,6 @@
-//! The library's types, in the Kotlin app's JSON shapes (Model.kt), and small text helpers.
+//! The library's types, in the phones' JSON shapes, and small text helpers.
 
-use crate::core::shuffle::{name_key, song_count};
+use crate::core::shuffle::name_key;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -156,11 +156,42 @@ pub fn format_time(seconds: f64) -> String {
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
+/// "1,234".
+pub fn digits(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// "1 song", "1,234 songs".
+pub fn count(n: usize, what: &str) -> String {
+    format!("{} {what}{}", digits(n), if n == 1 { "" } else { "s" })
+}
+
+/// "Rock · 1999": the parts that aren't empty, with a dot between them.
+pub fn dotted<S: AsRef<str>>(parts: impl IntoIterator<Item = S>) -> String {
+    let mut out = String::new();
+    for p in parts {
+        let p = p.as_ref();
+        if !p.trim().is_empty() {
+            out += if out.is_empty() { "" } else { " · " };
+            out += p;
+        }
+    }
+    out
+}
+
 /// "12 songs, 48 minutes".
 pub fn length_text(songs: &[SongRef]) -> String {
-    let minutes = (songs.iter().map(|s| s.duration).sum::<f64>() / 60.0) as i64;
-    let time = if minutes >= 60 { format!("{} hr {} min", minutes / 60, minutes % 60) } else { format!("{minutes} minutes") };
-    format!("{}, {time}", song_count(songs.len()))
+    let minutes = (songs.iter().map(|s| s.duration).sum::<f64>() / 60.0) as usize;
+    let time = if minutes >= 60 { format!("{} hr {} min", minutes / 60, minutes % 60) } else { count(minutes, "minute") };
+    format!("{}, {time}", count(songs.len(), "song"))
 }
 
 pub fn now_ms() -> i64 {
@@ -179,17 +210,38 @@ pub fn ago_text(at: i64) -> String {
     }
 }
 
-/// Streaming quality: Original sends the file as is; the others ask the server for MP3.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StreamQuality {
-    Original,
-    High,
-    Medium,
-    Low,
+/// A setting with a few choices: each one's name (as settings.json has it), its label on screen,
+/// and the one used when nothing (or something unknown) was saved.
+macro_rules! choice {
+    ($(#[$meta:meta])* pub enum $name:ident: $default:ident { $($variant:ident = $label:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum $name { $($variant),+ }
+        #[allow(dead_code)] // not every setting shows its labels
+        impl $name {
+            pub const ALL: &[$name] = &[$($name::$variant),+];
+            pub fn label(self) -> &'static str {
+                match self { $($name::$variant => $label),+ }
+            }
+            pub fn name(self) -> &'static str {
+                match self { $($name::$variant => stringify!($variant)),+ }
+            }
+            pub fn parse(name: &str) -> $name {
+                Self::ALL.iter().copied().find(|x| x.name() == name).unwrap_or($name::$default)
+            }
+        }
+        impl Default for $name {
+            fn default() -> $name { $name::$default }
+        }
+    };
+}
+
+choice! {
+    /// Streaming quality: Original sends the file as is; the others ask the server for MP3.
+    pub enum StreamQuality: Original { Original = "Original", High = "320 kbps", Medium = "192 kbps", Low = "128 kbps" }
 }
 
 impl StreamQuality {
-    pub const ALL: [StreamQuality; 4] = [Self::Original, Self::High, Self::Medium, Self::Low];
     pub fn kbps(self) -> i32 {
         match self {
             Self::Original => 0,
@@ -197,25 +249,6 @@ impl StreamQuality {
             Self::Medium => 192,
             Self::Low => 128,
         }
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Original => "Original",
-            Self::High => "320 kbps",
-            Self::Medium => "192 kbps",
-            Self::Low => "128 kbps",
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Original => "Original",
-            Self::High => "High",
-            Self::Medium => "Medium",
-            Self::Low => "Low",
-        }
-    }
-    pub fn parse(s: &str) -> Self {
-        Self::ALL.into_iter().find(|q| q.name() == s).unwrap_or(Self::Original)
     }
 }
 
@@ -232,6 +265,9 @@ mod tests {
         assert_eq!(index_letter("2Pac"), '#');
         assert_eq!(format_time(187.0), "3:07");
         assert_eq!(format_time(3723.0), "1:02:03");
+        assert_eq!((count(1, "song"), count(0, "play"), count(1234567, "song")), ("1 song".into(), "0 plays".into(), "1,234,567 songs".into()));
+        assert_eq!(dotted(["", "Rock", " ", "1999"]), "Rock · 1999");
+        assert_eq!((StreamQuality::parse("Low"), StreamQuality::parse("?")), (StreamQuality::Low, StreamQuality::Original));
     }
 
     #[test]

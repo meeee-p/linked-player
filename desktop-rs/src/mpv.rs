@@ -71,7 +71,6 @@ struct Api {
     command: unsafe extern "C" fn(Handle, *mut *const c_char) -> c_int,
     observe_property: unsafe extern "C" fn(Handle, u64, *const c_char, c_int) -> c_int,
     wait_event: unsafe extern "C" fn(Handle, c_double) -> *mut RawEvent,
-    terminate_destroy: unsafe extern "C" fn(Handle),
 }
 
 /// One libmpv player. libmpv's calls are thread-safe, so it's shared with the event thread.
@@ -85,17 +84,9 @@ unsafe impl Send for Mpv {}
 unsafe impl Sync for Mpv {}
 
 fn candidates() -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            out.push(dir.join("libmpv-2.dll"));
-            out.push(dir.join("mpv-2.dll"));
-        }
-    }
-    out.push(PathBuf::from("libmpv-2.dll"));
-    out.push(PathBuf::from("libmpv.so.2"));
-    out.push(PathBuf::from("libmpv.so"));
-    out
+    let exe = std::env::current_exe().unwrap_or_default();
+    let beside = ["libmpv-2.dll", "mpv-2.dll"].map(|name| exe.with_file_name(name));
+    beside.into_iter().chain(["libmpv-2.dll", "libmpv.so.2", "libmpv.so"].map(PathBuf::from)).collect()
 }
 
 fn c(s: &str) -> CString {
@@ -122,7 +113,6 @@ impl Mpv {
                 command: sym!("mpv_command"),
                 observe_property: sym!("mpv_observe_property"),
                 wait_event: sym!("mpv_wait_event"),
-                terminate_destroy: sym!("mpv_terminate_destroy"),
             };
             let handle = (api.create)();
             if handle.is_null() {
@@ -206,11 +196,5 @@ impl Mpv {
                 _ => Event::Other,
             }
         }
-    }
-
-    /// Stops playback and frees mpv. Not used: the event thread may still be waiting on it.
-    #[allow(dead_code)]
-    pub fn destroy(&self) {
-        unsafe { (self.api.terminate_destroy)(self.handle) }
     }
 }

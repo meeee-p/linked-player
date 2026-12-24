@@ -1,0 +1,125 @@
+// The kinds of things Rust hands to the screens.
+
+/// What a row looks like (rows.slint, stats.slint, up_next.slint), so which fields of `Item` matter.
+export enum RowKind {
+    space,
+    // Any page
+    header, album-hero, playlist-hero, artist-hero,
+    song, track, column-heads, tiles, picture, artist, letter, section, note, hint, footer, add-music,
+    // The Linked page
+    heading, group-top, group-song,
+    // Stats
+    stats-header, recap, chart, heat, habits, lastfm, share, entity, ranked, play,
+    // Up Next
+    history-head, history-song, modes, queue-head, queue-song, queue-note,
+    // Dialogs: something to pick, or to make new
+    pick, new,
+}
+
+/// The little sign on a row: where a song is, or what a click in a dialog does.
+export enum Mark { none, server, downloaded, downloading, add, added, there, open }
+
+export enum DialogKind { none, name, confirm, text, list, edit-playlist, color, tags, eq-import }
+
+export struct Tile {
+    title: string,
+    subtitle: string,
+    image: image,
+    favorite: bool,
+}
+
+/// One row of a list.
+export struct Item {
+    kind: RowKind,
+    index: int,
+    title: string,
+    subtitle: string,
+    /// A song's album; a button's or a number's text on other rows.
+    detail: string,
+    time: string,
+    image: image,
+    /// An artist's picture is round.
+    round: bool,
+    /// The number in front (or a second button's text in a dialog).
+    track: string,
+    /// The linked group's color, and where the song sits in its run: 1 first, 2 last (3 both, alone).
+    bar: color,
+    cap: int,
+    favorite: bool,
+    playing: bool,
+    selected: bool,
+    /// Its place among the songs picked (0: not picked). Linked page: 1 can move up, 2 down (3 both).
+    order: int,
+    dimmed: bool,
+    mark: Mark,
+    handle: bool,
+    /// Room for a handle on a row without one; a section that's folded out; Stats' period buttons.
+    expanded: bool,
+    tiles: [Tile],
+}
+
+export struct MenuEntry {
+    label: string,
+    icon: int,
+    checked: bool,
+    /// Opens a submenu (a chevron at its end).
+    sub: bool,
+}
+
+/// A text field in a dialog (the tag editor).
+export struct Field {
+    label: string,
+    value: string,
+    hint: string,
+}
+
+/// A button or chip whose look comes from Rust: Play/Shuffle extras, sort chips, filters.
+export struct Action {
+    id: string,
+    label: string,
+    icon: int,
+    on: bool,
+    drop: bool,
+    enabled: bool,
+}
+
+export struct SideItem {
+    id: string,
+    title: string,
+    star: bool,
+}
+
+/// One bar of a stats chart (height 0–1).
+export struct Bar {
+    value: float,
+    label: string,
+}
+
+export struct Habit {
+    value: string,
+    label: string,
+    detail: string,
+}
+
+export struct Swatch {
+    color: color,
+    argb: int,
+}
+
+export struct Choice {
+    id: string,
+    label: string,
+}
+
+/// One song's piece of Now Playing's linked group bar: its share of the group's length (0–1) and
+/// how much of it has played (0–1).
+export struct GroupPiece {
+    len: float,
+    fill: float,
+}
+
+/// A song of the playing song's linked group, and its place in the queue (-1: not in it).
+export struct GroupSong {
+    title: string,
+    queued: int,
+}

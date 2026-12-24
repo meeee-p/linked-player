@@ -16,12 +16,14 @@
 # LP_SHOTS: where screenshots go (default: $STATE/shots). Each start begins with fresh app data
 # (settings: the fake library, dark theme); set LP_KEEP=1 to keep the data from the last run.
 # LP_THEME=Light starts it light; LP_SOLID=1 as if Windows' "Transparency effects" were off.
+# LP_APP=path runs an app built earlier (still called linked-player) instead, for before/after
+# shots; with another LP_STATE and LP_DISPLAY (default :77) two can run side by side.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 STATE=${LP_STATE:-${TMPDIR:-/tmp}/lp-windows-app}
 SHOTS=${LP_SHOTS:-$STATE/shots}
 LIB=${XDG_CACHE_HOME:-$HOME/.cache}/linked-player-check/fake-library
-export DISPLAY=:77
+export DISPLAY=${LP_DISPLAY:-:77}
 mkdir -p "$STATE" "$SHOTS"
 
 need() {
@@ -44,7 +46,8 @@ case "${1:-}" in
     need
     profile=debug; [ "${2:-}" = "--release" ] && profile=release
     export PATH=$HOME/.cargo/bin:$PATH
-    (cd "$ROOT/desktop-rs" && cargo build --quiet $([ $profile = release ] && echo --release))
+    app=${LP_APP:-$ROOT/desktop-rs/target/$profile/linked-player}
+    [ -n "${LP_APP:-}" ] || (cd "$ROOT/desktop-rs" && cargo build --quiet $([ $profile = release ] && echo --release))
     python3 "$ROOT/tools/dev/fake-library.py" "$LIB"
     "$0" stop >/dev/null 2>&1 || true
     if [ -z "${LP_KEEP:-}" ]; then
@@ -52,15 +55,15 @@ case "${1:-}" in
       mkdir -p "$STATE/appdata/Linked Player"
       printf '{"musicFolders":"%s","theme":"%s","showUpNext":true}\n' "$LIB" "${LP_THEME:-Dark}" > "$STATE/appdata/Linked Player/settings.json"
     fi
-    Xvfb :77 -screen 0 1400x900x24 >/dev/null 2>&1 & echo $! > "$STATE/xvfb.pid"
-    sleep 1
+    Xvfb "$DISPLAY" -screen 0 1400x900x24 >/dev/null 2>&1 & echo $! > "$STATE/xvfb.pid"
+    for _ in $(seq 50); do xwininfo -root >/dev/null 2>&1 && break; sleep 0.2; done
     APPDATA=$STATE/appdata LOCALAPPDATA=$STATE/local SLINT_BACKEND=winit-software RUST_BACKTRACE=1 \
-      "$ROOT/desktop-rs/target/$profile/linked-player" > "$STATE/app.log" 2>&1 & echo $! > "$STATE/app.pid"
+      "$app" > "$STATE/app.log" 2>&1 & echo $! > "$STATE/app.pid"
     for _ in $(seq 30); do [ -n "$(window)" ] && break; sleep 0.5; done
     [ -n "$(window)" ] || { echo "The app didn't open:"; tail -20 "$STATE/app.log"; exit 1; }
     sleep 3 # the library scan and first draw
     xdotool windowfocus "$(window)" 2>/dev/null || true
-    echo "Running ($profile). Library: $LIB"
+    echo "Running $app. Library: $LIB"
     ;;
   click|right)
     btn=1; [ "$1" = right ] && btn=3

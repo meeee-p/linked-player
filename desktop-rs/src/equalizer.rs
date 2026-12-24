@@ -35,6 +35,7 @@ pub struct Filter {
 #[serde(rename_all = "camelCase")]
 pub struct Setup {
     pub enabled: bool,
+    /// [GRAPHIC] or [PARAMETRIC].
     pub mode: String,
     pub gains: Vec<f64>,
     pub preamp: f64,
@@ -42,89 +43,124 @@ pub struct Setup {
     pub profile_name: String,
 }
 
+impl Default for Setup {
+    fn default() -> Self {
+        Setup { enabled: false, mode: GRAPHIC.into(), gains: vec![0.0; BANDS.len()], preamp: 0.0, filters: vec![], profile_name: String::new() }
+    }
+}
+
+const GRAPHIC: &str = "graphic";
+const PARAMETRIC: &str = "parametric";
+
 pub struct Eq {
-    pub enabled: bool,
-    /// "graphic" or "parametric".
-    pub mode: String,
-    pub gains: Vec<f64>,
-    pub preamp: f64,
-    pub filters: Vec<Filter>,
-    pub profile_name: String,
+    pub now: Setup,
     pub per_device: bool,
+    /// The setup last used on each output.
     setups: BTreeMap<String, Setup>,
 }
 
 thread_local! {
-    static EQ: RefCell<Eq> = RefCell::new(Eq {
-        enabled: prefs::bool("eqOn", false),
-        mode: prefs::string("eqMode").unwrap_or_else(|| "graphic".into()),
-        gains: prefs::string("eqGains").map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect::<Vec<f64>>()).filter(|g| g.len() == 10).unwrap_or_else(|| vec![0.0; 10]),
-        preamp: prefs::double("eqPreamp", 0.0),
-        filters: store::load("peq.json").unwrap_or_default(),
-        profile_name: prefs::string("eqProfile").unwrap_or_default(),
-        per_device: prefs::bool("eqPerDevice", false),
-        setups: store::load("eq_devices.json").unwrap_or_default(),
-    });
+    static EQ: RefCell<Eq> = RefCell::new(Eq { now: Setup::load(), per_device: prefs::bool("eqPerDevice", false), setups: store::load("eq_devices.json").unwrap_or_default() });
 }
 
 pub fn with<R>(f: impl FnOnce(&Eq) -> R) -> R {
     EQ.with(|e| f(&e.borrow()))
 }
 
-fn gains_text(g: &[f64]) -> String {
-    g.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(",")
+impl Setup {
+    fn load() -> Setup {
+        let d = Setup::default();
+        let gains = prefs::string("eqGains").map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect());
+        Setup {
+            enabled: prefs::bool("eqOn", d.enabled),
+            mode: prefs::string("eqMode").unwrap_or(d.mode),
+            gains: gains.filter(|g: &Vec<f64>| g.len() == BANDS.len()).unwrap_or(d.gains),
+            preamp: prefs::double("eqPreamp", d.preamp),
+            filters: store::load("peq.json").unwrap_or(d.filters),
+            profile_name: prefs::string("eqProfile").unwrap_or(d.profile_name),
+        }
+    }
+
+    /// Only what differs from [before] is written (a dragged slider changes many times a second).
+    fn save(&self, before: &Setup) {
+        if self.enabled != before.enabled {
+            prefs::set("eqOn", self.enabled);
+        }
+        if self.mode != before.mode {
+            prefs::set("eqMode", self.mode.as_str());
+        }
+        if self.gains != before.gains {
+            prefs::set("eqGains", self.gains.iter().map(|g| num(*g)).collect::<Vec<_>>().join(","));
+        }
+        if self.preamp != before.preamp {
+            prefs::set("eqPreamp", self.preamp);
+        }
+        if self.profile_name != before.profile_name {
+            prefs::set("eqProfile", self.profile_name.as_str());
+        }
+        if self.filters != before.filters {
+            store::save(&self.filters, "peq.json");
+        }
+    }
+}
+
+impl Eq {
+    /// Any change of the setup: saved.
+    fn set(&mut self, new: Setup) {
+        let before = std::mem::replace(&mut self.now, new);
+        self.now.save(&before);
+    }
+
+    fn keep_for_device(&mut self, device: &str) {
+        if self.per_device {
+            self.setups.insert(device.to_string(), self.now.clone());
+            store::save(&self.setups, "eq_devices.json");
+        }
+    }
 }
 
 /// After any change: saved, kept for this output, and given to the player.
-fn changed_now(f: impl FnOnce(&mut Eq)) {
+fn change(f: impl FnOnce(&mut Setup)) {
+    let device = crate::player::device();
     EQ.with(|e| {
         let mut e = e.borrow_mut();
-        f(&mut e);
-        prefs::set_bool("eqOn", e.enabled);
-        prefs::set_string("eqMode", Some(&e.mode));
-        prefs::set_string("eqGains", Some(&gains_text(&e.gains)));
-        keep_for_device(&mut e);
+        let mut new = e.now.clone();
+        f(&mut new);
+        e.set(new);
+        e.keep_for_device(&device);
     });
     notify(changed::EQ);
     crate::player::apply_audio_settings(false);
 }
 
-fn keep_for_device(e: &mut Eq) {
-    if !e.per_device {
-        return;
-    }
-    let device = crate::player::device();
-    let setup = Setup { enabled: e.enabled, mode: e.mode.clone(), gains: e.gains.clone(), preamp: e.preamp, filters: e.filters.clone(), profile_name: e.profile_name.clone() };
-    e.setups.insert(device, setup);
-    store::save(&e.setups, "eq_devices.json");
+pub fn change_enabled(on: bool) {
+    change(|e| e.enabled = on);
 }
 
-pub fn change_enabled(on: bool) {
-    changed_now(|e| e.enabled = on);
+pub fn change_mode(mode: &str) {
+    change(|e| e.mode = mode.into());
 }
-pub fn change_mode(m: &str) {
-    let m = m.to_string();
-    changed_now(|e| e.mode = m);
-}
-pub fn set_gain(i: usize, g: f64) {
-    changed_now(|e| {
-        if i < e.gains.len() {
-            e.gains[i] = (g * 2.0).round() / 2.0;
-            e.gains[i] = e.gains[i].clamp(-12.0, 12.0);
+
+pub fn set_gain(i: usize, gain: f64) {
+    change(|e| {
+        if let Some(g) = e.gains.get_mut(i) {
+            *g = ((gain * 2.0).round() / 2.0).clamp(-12.0, 12.0);
         }
     });
 }
+
 pub fn use_preset(i: usize) {
-    changed_now(|e| e.gains = PRESETS[i.min(PRESETS.len() - 1)].1.to_vec());
+    change(|e| e.gains = PRESETS[i.min(PRESETS.len() - 1)].1.to_vec());
 }
 
 pub fn change_per_device(on: bool) {
+    let device = crate::player::device();
     EQ.with(|e| {
         let mut e = e.borrow_mut();
         e.per_device = on;
-        keep_for_device(&mut e);
+        e.keep_for_device(&device);
     });
-    prefs::set_bool("eqPerDevice", on);
+    prefs::set("eqPerDevice", on);
     notify(changed::EQ);
 }
 
@@ -132,27 +168,15 @@ pub fn change_per_device(on: bool) {
 pub fn switch_device(device: &str) {
     let loaded = EQ.with(|e| {
         let mut e = e.borrow_mut();
-        if !e.per_device {
-            return false;
-        }
-        let Some(s) = e.setups.get(device).cloned() else {
-            keep_for_device(&mut e);
+        let known = e.setups.get(device).filter(|_| e.per_device).cloned();
+        let Some(mut new) = known else {
+            e.keep_for_device(device);
             return false;
         };
-        e.enabled = s.enabled;
-        e.mode = s.mode;
-        if s.gains.len() == 10 {
-            e.gains = s.gains;
+        if new.gains.len() != BANDS.len() {
+            new.gains = e.now.gains.clone();
         }
-        e.preamp = s.preamp;
-        e.filters = s.filters;
-        e.profile_name = s.profile_name;
-        prefs::set_bool("eqOn", e.enabled);
-        prefs::set_string("eqMode", Some(&e.mode));
-        prefs::set_string("eqGains", Some(&gains_text(&e.gains)));
-        prefs::set_double("eqPreamp", e.preamp);
-        prefs::set_string("eqProfile", Some(&e.profile_name));
-        store::save(&e.filters, "peq.json");
+        e.set(new);
         true
     });
     if loaded {
@@ -201,21 +225,11 @@ pub fn parse_parametric(text: &str) -> (f64, Vec<Filter>) {
 
 /// Imports a pasted profile. Returns how many filters it found.
 pub fn import_parametric(text: &str, name: &str) -> usize {
-    let (pre, found) = parse_parametric(text);
-    if found.is_empty() {
-        return 0;
+    let (preamp, filters) = parse_parametric(text);
+    let n = filters.len();
+    if n > 0 {
+        change(|e| *e = Setup { mode: PARAMETRIC.into(), preamp, filters, profile_name: name.into(), ..e.clone() });
     }
-    let n = found.len();
-    store::save(&found, "peq.json");
-    prefs::set_double("eqPreamp", pre);
-    prefs::set_string("eqProfile", Some(name));
-    let name = name.to_string();
-    changed_now(|e| {
-        e.filters = found;
-        e.preamp = pre;
-        e.profile_name = name;
-        e.mode = "parametric".into();
-    });
     n
 }
 
@@ -225,41 +239,31 @@ fn num(x: f64) -> String {
 
 /// mpv's audio filter chain for the current settings ("" for none).
 pub fn filter_chain() -> String {
-    with(|e| chain(e.enabled, &e.mode, &e.gains, e.preamp, &e.filters))
+    with(|e| e.now.chain())
 }
 
-pub fn chain(enabled: bool, mode: &str, gains: &[f64], preamp: f64, filters: &[Filter]) -> String {
-    if !enabled {
-        return String::new();
-    }
-    let mut parts = Vec::new();
-    if mode == "parametric" && !filters.is_empty() {
-        if preamp != 0.0 {
-            parts.push(format!("volume={}dB", num(preamp)));
-        }
-        for f in filters {
-            parts.push(match f.kind.as_str() {
-                "lowshelf" => format!("lowshelf=f={}:g={}:t=q:w={}", num(f.freq), num(f.gain), num(f.q)),
-                "highshelf" => format!("highshelf=f={}:g={}:t=q:w={}", num(f.freq), num(f.gain), num(f.q)),
-                _ => format!("equalizer=f={}:t=q:w={}:g={}", num(f.freq), num(f.q), num(f.gain)),
-            });
-        }
-    } else {
-        if gains.iter().all(|g| *g == 0.0) {
+impl Setup {
+    fn chain(&self) -> String {
+        let mut parts = Vec::new();
+        let mut volume = |db: f64| if db != 0.0 { parts.push(format!("volume={}dB", num(db))) };
+        if !self.enabled {
             return String::new();
+        } else if self.mode == PARAMETRIC && !self.filters.is_empty() {
+            volume(self.preamp);
+            parts.extend(self.filters.iter().map(|f| {
+                let (freq, gain, q) = (num(f.freq), num(f.gain), num(f.q));
+                match f.kind.as_str() {
+                    shelf @ ("lowshelf" | "highshelf") => format!("{shelf}=f={freq}:g={gain}:t=q:w={q}"),
+                    _ => format!("equalizer=f={freq}:t=q:w={q}:g={gain}"),
+                }
+            }));
+        } else {
+            // Headroom so boosts don't clip.
+            volume(-self.gains.iter().cloned().fold(0.0, f64::max));
+            parts.extend(BANDS.iter().zip(&self.gains).filter(|(_, g)| **g != 0.0).map(|(f, g)| format!("equalizer=f={f}:t=o:w=1:g={}", num(*g))));
         }
-        let max = gains.iter().cloned().fold(f64::MIN, f64::max);
-        // Headroom so boosts don't clip.
-        if max > 0.0 {
-            parts.push(format!("volume=-{}dB", num(max)));
-        }
-        for (i, f) in BANDS.iter().enumerate() {
-            if gains[i] != 0.0 {
-                parts.push(format!("equalizer=f={f}:t=o:w=1:g={}", num(gains[i])));
-            }
-        }
+        if parts.is_empty() { String::new() } else { format!("lavfi=[{}]", parts.join(",")) }
     }
-    if parts.is_empty() { String::new() } else { format!("lavfi=[{}]", parts.join(",")) }
 }
 
 #[cfg(test)]
@@ -271,14 +275,17 @@ mod tests {
         assert_eq!(pre, -6.2);
         assert_eq!(f.len(), 2);
         assert_eq!(f[0].kind, "lowshelf");
-        let c = chain(true, "parametric", &[0.0; 10], pre, &f);
-        assert_eq!(c, "lavfi=[volume=-6.2dB,lowshelf=f=105.0:g=4.5:t=q:w=0.7,equalizer=f=2000.0:t=q:w=1.41:g=-3.4]");
+        let mut e = Setup { enabled: true, mode: PARAMETRIC.into(), preamp: pre, filters: f, ..Default::default() };
+        assert_eq!(e.chain(), "lavfi=[volume=-6.2dB,lowshelf=f=105.0:g=4.5:t=q:w=0.7,equalizer=f=2000.0:t=q:w=1.41:g=-3.4]");
         // Some tools write the plus sign.
         let (pre, f) = parse_parametric("Preamp: +1.5 dB\nFilter 1: ON PK Fc 100 Hz Gain +3.0 dB Q 1");
         assert_eq!((pre, f[0].gain), (1.5, 3.0));
-        let mut g = [0.0; 10];
-        g[0] = 6.0;
-        assert_eq!(chain(true, "graphic", &g, 0.0, &[]), "lavfi=[volume=-6.0dB,equalizer=f=32:t=o:w=1:g=6.0]");
-        assert_eq!(chain(true, "graphic", &[0.0; 10], 0.0, &[]), "");
+        e.mode = GRAPHIC.into();
+        assert_eq!(e.chain(), "");
+        e.gains[0] = 6.0;
+        e.gains[9] = -2.5;
+        assert_eq!(e.chain(), "lavfi=[volume=-6.0dB,equalizer=f=32:t=o:w=1:g=6.0,equalizer=f=16000:t=o:w=1:g=-2.5]");
+        e.enabled = false;
+        assert_eq!(e.chain(), "");
     }
 }

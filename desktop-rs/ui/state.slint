@@ -1,58 +1,6 @@
 // Everything the Rust side fills in (models, texts, flags) and every callback it handles. Screens
-// read and call this one global, so Rust never needs to reach into a component.
-import { Item, Tile, MenuEntry } from "widgets.slint";
-
-/// A text field in a dialog (the tag editor).
-export struct Field {
-    label: string,
-    value: string,
-    hint: string,
-}
-
-/// A button or chip whose look comes from Rust: Play/Shuffle extras, sort chips, filters.
-export struct Action {
-    id: string,
-    label: string,
-    icon: int,
-    on: bool,
-    drop: bool,
-    enabled: bool,
-}
-
-export struct SideItem {
-    id: string,
-    title: string,
-    star: bool,
-}
-
-/// One bar of a stats chart (height 0–1).
-export struct Bar {
-    value: float,
-    label: string,
-}
-
-export struct Habit {
-    value: string,
-    label: string,
-    detail: string,
-}
-
-export struct Swatch {
-    color: color,
-    argb: int,
-}
-
-export struct Choice {
-    id: string,
-    label: string,
-}
-
-/// One song's piece of Now Playing's linked group bar: its share of the group's length (0–1) and
-/// how much of it has played (0–1).
-export struct GroupPiece {
-    len: float,
-    fill: float,
-}
+// read and call these globals, so Rust never needs to reach into a component.
+import { Item, MenuEntry, Field, Action, SideItem, Bar, Habit, Swatch, Choice, GroupPiece, GroupSong, DialogKind } from "types.slint";
 
 export global Ui {
     // ----- Navigation -----
@@ -83,40 +31,13 @@ export global Ui {
     in property <int> tile-columns: 5;
     in-out property <string> search-text;
     callback search-edited(string);
-    callback search-cleared();
+    /// Ctrl+F: the search box takes the keys.
+    in property <int> search-focus-serial;
     callback navigate(string);
     callback back();
     callback page-width-changed(length);
     /// The letter (or year) of the section at the top of the list, pinned there; "" for none.
     in property <string> sticky-letter;
-    /// A song being dragged to a new place: which list ("page" or "queue"), its row, how many rows
-    /// it has moved so far, and its height. The rows in between slide over to make room.
-    in-out property <string> drag-list;
-    in-out property <int> drag-from: -1;
-    in-out property <int> drag-delta;
-    in-out property <length> drag-h;
-    /// In a playlist, a linked group is dragged as one: how many rows go along, and how far the
-    /// mouse has moved them.
-    in-out property <int> drag-count: 1;
-    in-out property <length> drag-dy;
-    /// Where the mouse was pressed (window position): the drag is measured from there, so it
-    /// doesn't matter which row the handle belongs to by now.
-    in-out property <length> drag-start-y;
-    /// Where the mouse is now (window position), how far the list has scrolled by itself since
-    /// the drag began (it scrolls when the mouse is near its top or bottom), and where in the row
-    /// the mouse took hold.
-    in-out property <length> drag-pointer-y;
-    in-out property <length> drag-scroll;
-    in-out property <length> drag-grab;
-    /// What the floating card of a dragged playlist song shows.
-    in-out property <string> drag-title;
-    in-out property <string> drag-subtitle;
-    in-out property <image> drag-image;
-    in-out property <bool> drag-has-image;
-    /// A drag starts on a row: Rust answers how many rows its block has.
-    callback drag-block(int) -> int;
-    /// How many rows the block has passed, moved this many rows (whole groups are jumped over).
-    callback drag-snap(float) -> int;
     /// How far the next letter row has pushed the pinned one up (0 or negative).
     in-out property <length> sticky-push;
     /// A row reached the top of the list (Rust works out its section's letter).
@@ -137,44 +58,44 @@ export global Ui {
     in property <bool> header-play-enabled: true;
     /// Album / playlist / artist header.
     in property <image> hero-image;
-    in property <bool> hero-has-image;
-    in property <int> hero-art;   // 0 = cover, 1 = Favorite Songs' star
-    in property <string> hero-title;
-    in property <string> hero-subtitle;
+    /// Favorite Songs' star in place of a cover.
+    in property <bool> hero-star;
     in property <bool> hero-subtitle-link;
     in property <string> hero-detail;
     in property <string> hero-description;
     /// "3 songs can't be found" (click for the list).
     in property <string> hero-missing;
     callback hero-missing-clicked();
-    in property <[Action]> hero-actions;
     in property <bool> hero-favorite;
     in property <bool> hero-favorite-shown;
     callback hero-subtitle-clicked();
     callback hero-favorite-clicked();
     callback play-all();
-    in property <int> hero-shuffle;   // the page's songs playing: 0 not shuffled, 1 shuffle, 2 smart
+    /// This page's songs are playing: 0 not shuffled, 1 shuffle, 2 smart.
+    in property <int> hero-shuffle;
     callback shuffle-all();
     callback shuffle-options(length, length);
     /// A header chip or hero button: its id and where it is on screen (for its menu).
     callback action(string, length, length);
 
     // ----- Rows -----
-    /// Click (with Ctrl / Shift held?), double-click, right-click at x/y in the window.
-    callback row-pressed(int, bool, bool);
+    /// Click (with Shift held?), double-click, right-click at x/y in the window.
+    callback row-pressed(int, bool);
     callback row-activated(int);
     callback row-menu(int, length, length);
-    callback row-button(int, string, length, length);
-    callback row-moved(int, int);
+    callback row-button(int, string);
+    /// Playlist pages show Song / Artist / Album columns; a click on an artist or album opens it.
+    in property <bool> page-columns;
+    callback row-go(int, string);
     callback tile-clicked(int, int);
     callback tile-menu(int, int, length, length);
-    callback row-cover-wanted(int);
 
     // ----- Selection -----
     in property <int> selection-count;
     in property <string> selection-title;
     in property <string> selection-note;
     in property <[Action]> selection-actions;
+    callback selection-action(string);
     callback selection-cleared();
 
     // ----- The player -----
@@ -184,9 +105,7 @@ export global Ui {
     in property <string> np-artist;
     in property <string> np-album-line;
     in property <image> np-image;
-    in property <bool> np-has-image;
     in property <image> np-large;
-    in property <bool> np-has-large;
     in property <image> np-backdrop;
     /// The colors behind the window, from the playing song's cover. Two pictures, so a new song's
     /// fade in over the last one's (`wash-b` shown or not).
@@ -247,14 +166,12 @@ export global Ui {
     callback cycle-repeat();
     callback toggle-favorite();
     callback player-menu(length, length);
-    callback open-album();
     /// Now Playing's cover ("album"), title ("song") or artist ("artist") was clicked.
     callback np-go(string);
-    // Now Playing's details: the playlist it plays from, this song's plays, its linked group
-    // (label = title, icon = its place in the queue or -1).
+    // Now Playing's details: the playlist it plays from, this song's plays, its linked group.
     in property <string> np-from;
     in property <string> np-plays;
-    in property <[MenuEntry]> np-group;
+    in property <[GroupSong]> np-group;
     in property <int> np-group-at: -1;
     in property <color> np-group-color;
     /// The playing song's box: the group's color, deep enough for its white title.
@@ -268,9 +185,6 @@ export global Ui {
     in property <string> np-group-name;
     callback np-group-drag(float);
     callback np-group-seek(float);
-    // Playlist pages show Song / Artist / Album columns; a click on an artist or album opens it.
-    in property <bool> page-columns;
-    callback row-go(int, string);
     callback toggle-upnext();
     callback quality-details();
     callback open-now-playing();
@@ -279,7 +193,6 @@ export global Ui {
     in property <[Item]> upnext;
     /// Where the queue starts in the list (below History).
     in property <length> upnext-anchor;
-    in property <int> search-focus-serial;
     callback upnext-height(length);
     in property <int> upnext-serial;
     in property <string> upnext-from;
@@ -289,7 +202,6 @@ export global Ui {
     in property <bool> upnext-can-link;
     callback upnext-clicked(int);
     callback upnext-remove(int);
-    callback upnext-moved(int, int);
     callback upnext-menu(int, length, length);
     callback clear-history();
     callback upnext-link-mode();
@@ -302,6 +214,8 @@ export global Ui {
     in property <length> menu-y;
     in property <[MenuEntry]> menu-entries;
     callback menu-picked(int);
+    /// Clicked outside it, or Escape.
+    callback menu-closed();
     // The submenu beside item [submenu-of] (-1 = none).
     in property <[MenuEntry]> submenu-entries;
     in property <int> submenu-of: -1;
@@ -309,8 +223,7 @@ export global Ui {
     callback menu-hover(int);
 
     // ----- Dialogs -----
-    /// "" none, name, confirm, list, text, edit-playlist, color, eq-import
-    in-out property <string> dialog;
+    in property <DialogKind> dialog;
     in property <string> dialog-title;
     in property <string> dialog-text;
     in-out property <string> dialog-input;
@@ -324,7 +237,8 @@ export global Ui {
     in property <string> dialog-list-label;
     in property <[Item]> dialog-list;
     in property <image> dialog-image;
-    in property <bool> dialog-has-image;
+    /// The playlist has an image of its own (not its first song's cover).
+    in property <bool> dialog-own-image;
     in property <[Swatch]> dialog-swatches;
     in property <[Swatch]> dialog-presets;
     in property <color> dialog-color;
@@ -339,7 +253,8 @@ export global Ui {
     in property <[Action]> dialog-actions;
     callback dialog-done(bool);
     callback dialog-row(int);
-    callback dialog-row-button(int, string);
+    /// A row's button (true: its second one).
+    callback dialog-row-button(int, bool);
     callback dialog-search(string);
     callback dialog-action(string);
     // The tag editor's fields; typing in one calls dialog-field(index, text).
@@ -352,7 +267,7 @@ export global Ui {
     in property <string> snack;
     in property <bool> snack-shown;
 
-    // ----- Stats (rows of kinds 50–56 read these) -----
+    // ----- Stats (its rows read these) -----
     in property <[Choice]> stats-sources;
     in property <string> stats-source;
     in property <[Choice]> stats-periods;
@@ -361,15 +276,6 @@ export global Ui {
     callback stats-pick-period(string);
     in property <string> recap-title;
     in property <[Habit]> recap-stats;
-    in property <string> recap-artist;
-    in property <string> recap-artist-detail;
-    in property <image> recap-artist-image;
-    in property <bool> recap-artist-has-image;
-    in property <string> recap-song;
-    in property <string> recap-song-detail;
-    in property <image> recap-song-image;
-    in property <bool> recap-song-has-image;
-    callback recap-open(int);
     in property <[Bar]> chart;
     in-out property <int> chart-selected: -1;
     in property <string> chart-top-text;
@@ -395,13 +301,12 @@ export global Ui {
     in property <string> share-elsewhere;
 }
 
-// The settings pages read and write this one (see settings.slint and ui_settings.rs).
+/// The settings pages read and write this one (see settings.slint and src/ui/settings.rs).
 export global Settings {
     // Appearance
     in property <int> theme;
     in property <int> accent;
     in property <[color]> accent-colors;
-    in property <[string]> accent-names;
     callback change-theme(int);
     callback change-accent(int);
     in-out property <bool> gpu-drawing;
@@ -418,13 +323,12 @@ export global Settings {
     callback change-art-colors(bool);
     callback change-smart-shuffle(bool);
     // Sound
-    in property <[Choice]> devices;
     in property <string> device;
+    /// Opens the menu of output devices there.
+    callback pick-device(length, length);
     in property <bool> bit-perfect;
     in property <string> leveling;
     in property <[Choice]> levelings;
-    callback change-device(string);
-    callback refresh-devices();
     callback change-bit-perfect(bool);
     callback change-leveling(string);
     // Equalizer
@@ -433,15 +337,14 @@ export global Settings {
     in property <[float]> eq-gains;
     in property <[string]> eq-bands;
     in property <[string]> eq-presets;
-    in property <string> eq-profile;
     in property <string> eq-summary;
     in property <bool> eq-per-device;
-    in property <string> eq-device-note;
     callback change-eq-enabled(bool);
     callback change-eq-mode(string);
     callback eq-gain(int, float);
     callback eq-preset(int);
-    callback eq-import();
+    callback eq-paste();
+    callback eq-file();
     callback change-eq-per-device(bool);
     // Last.fm
     in property <bool> lastfm-configured;
@@ -517,7 +420,6 @@ export global Settings {
     callback sync-now();
     callback sync-history();
     callback change-copy-to-navidrome(bool);
-    in property <bool> offline-manual;
     in property <string> offline-note;
     in property <bool> offline-on;
     callback change-offline(bool);

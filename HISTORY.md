@@ -4,6 +4,17 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Windows: simpler code inside (3.0.8, Dec 2026)
+
+- The second stage of the clean-up the owner asked for ("condense code, find and fix bugs, simplify
+  architecture"), after the audit and the faster builds of 3.0.7. The app looks and works the same; what
+  changed is how it's put together (ARCHITECTURE.md has the new map, RUST_PORT_NOTES 35 the reasons).
+- To be sure of "the same", a tour now clicks through ~95 screens of two builds and compares the pictures
+  (`tools/dev/windows-tour.py`), with a made-up server behind it (`fake-server.py`).
+- Bugs found on the way and fixed: the list is in TO_TEST.md. The one that shows most: Up Next opened
+  somewhere in History after a start, because the songs of History arrive after the panel is drawn. It now
+  keeps its place (`rest`) whenever History grows above the queue.
+
 ## Streaming on the iPhone that doesn't stop, an audit, and faster builds (3.0.7, Dec 2026)
 
 - **iPhone streaming.** The owner's report had come back several times, and each fix treated what Apple's player

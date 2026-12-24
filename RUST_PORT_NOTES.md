@@ -250,6 +250,19 @@ reason, so it can be revisited.
     stays 37 MB. Tried and not worth it: 16 codegen units (52 MB exe), `opt-level` "s" or 1 for the screens
     (slower to build, no smaller to speak of).
 
+35. **The clean-up** (3.0.8). The port had copied the Kotlin app's big files; now each folder has one job
+    (map in ARCHITECTURE.md). Rules that came out of it:
+    - Rust and the screens share enums (`RowKind`, `Mark`, `DialogKind`) instead of numbers that have to match.
+    - A dialog is a type of its own with what it needs and what happens on OK (`ui/dialogs/`), not a branch in
+      one big function.
+    - Slint only notices a `changed` after a new component's first moment: something a panel must do when it
+      opens goes in `init` *and* in an `Entrance` (Up Next missed its first jump that way).
+    - What grows above the part you look at moves it: remember the distance (`rest` in `up_next.slint`), not the
+      place.
+    - `App::songs_for` drops repeats. The queue may hold a song twice, so it's put back without it.
+    - Code under `#[cfg(windows)]` isn't compiled by `cargo test` here: a function made private broke only the
+      GitHub build (143), after 18 minutes. `check.sh windows` compiles for Windows here since then.
+
 ## Not ported yet (or different)
 
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from

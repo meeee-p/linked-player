@@ -1,49 +1,6 @@
 // Small building blocks shared by the screens.
 import { Theme, Icons } from "theme.slint";
-
-export struct Tile {
-    id: string,
-    title: string,
-    subtitle: string,
-    image: image,
-    has-image: bool,
-    favorite: bool,
-}
-
-/// One row of a page's list. `kind` says which fields matter (see ui.rs: kinds).
-export struct Item {
-    kind: int,
-    id: string,
-    index: int,
-    title: string,
-    subtitle: string,
-    detail: string,
-    time: string,
-    image: image,
-    has-image: bool,
-    track: string,
-    bar: color,
-    favorite: bool,
-    playing: bool,
-    selected: bool,
-    order: int,
-    dimmed: bool,
-    mark: int,
-    handle: bool,
-    tiles: [Tile],
-    expanded: bool,
-    /// Where a song sits in its linked run: 1 = first, 2 = last (3 = both, alone).
-    cap: int,
-}
-
-export struct MenuEntry {
-    label: string,
-    icon: int,
-    action: string,
-    checked: bool,
-    /// Opens a submenu (a chevron at its end).
-    sub: bool,
-}
+import { Item } from "types.slint";
 
 /// A floating glass panel or card: see-through over the window's soft colors, with a fine edge.
 export component Glass inherits Rectangle {
@@ -66,7 +23,7 @@ export component GlassPanel inherits Rectangle {
     if drawn: Image { x: -10px; y: -10px; width: parent.width + 20px; height: parent.height + 20px; source: root.art; image-fit: fill; }
 }
 
-/// The hover label shown for an icon button (drawn on top of everything by the window).
+/// The hover label of a button (drawn on top of everything by the window).
 export global Tip {
     in-out property <bool> on;
     in-out property <string> text;
@@ -74,6 +31,142 @@ export global Tip {
     in-out property <length> x;
     in-out property <length> top;
     in-out property <length> bottom;
+}
+
+/// A touch area whose hover label shows after a moment.
+export component TipArea inherits TouchArea {
+    in property <string> tip;
+    property <bool> mine;
+    mouse-cursor: pointer;
+    changed pressed => { if (self.pressed) { Tip.on = false; } }
+    changed has-hover => {
+        if (!self.has-hover && root.mine) {
+            root.mine = false;
+            Tip.on = false;
+        }
+    }
+    Timer {
+        interval: 550ms;
+        running: root.has-hover && !root.pressed && root.tip != "" && !(root.mine && Tip.on && Tip.text == root.tip);
+        triggered => {
+            root.mine = true;
+            Tip.text = root.tip;
+            Tip.x = root.absolute-position.x + root.width / 2;
+            Tip.top = root.absolute-position.y;
+            Tip.bottom = root.absolute-position.y + root.height;
+            Tip.on = true;
+        }
+    }
+}
+
+/// A touch area with a right-click menu, opened where the mouse is.
+export component MenuArea inherits TouchArea {
+    callback menu(length, length);
+    out property <bool> shift;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down) {
+            root.shift = e.modifiers.shift;
+            if (e.button == PointerEventButton.right) {
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+/// Press and drag across: where the mouse is, 0 to 1.
+export component SlideArea inherits TouchArea {
+    out property <bool> sliding;
+    out property <float> at;
+    callback slid(float);
+    callback let-go(float);
+    mouse-cursor: pointer;
+    function go() {
+        root.at = max(0, min(1, self.mouse-x / self.width));
+        root.slid(root.at);
+    }
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+            root.sliding = true;
+            root.go();
+        } else if (e.kind == PointerEventKind.up && root.sliding) {
+            root.sliding = false;
+            root.let-go(root.at);
+        }
+    }
+    moved => { if (root.sliding) { root.go(); } }
+}
+
+/// What's in it, centered up and down in a row.
+export component Middle inherits VerticalLayout {
+    alignment: center;
+    @children
+}
+
+/// An icon in a row, centered up and down.
+export component Icon inherits Rectangle {
+    in property <image> source;
+    in property <length> size: 20px;
+    in property <color> tint: Theme.secondary;
+    width: root.size;
+    min-height: root.size;
+    Image { width: root.size; height: root.size; source: root.source; colorize: root.tint; }
+}
+
+/// How shuffle and repeat look: 0 off, 1 on, 2 smart shuffle / repeat one.
+export global Modes {
+    pure public function shuffle-icon(mode: int) -> image { mode == 2 ? Icons.sparkle : Icons.shuffle }
+    pure public function shuffle-tip(mode: int) -> string {
+        mode == 2 ? "Smart Shuffle On · Click to Turn Off" : mode == 1 ? "Shuffle On · Click for Smart Shuffle" : "Shuffle"
+    }
+    pure public function repeat-icon(mode: int) -> image { mode == 2 ? Icons.repeat-one : Icons.repeat }
+}
+
+/// Something that has just opened: `in` turns on a moment later, so what's bound to it animates (a
+/// property changed in `init` doesn't).
+export component Entrance inherits Rectangle {
+    out property <bool> in;
+    width: 0;
+    height: 0;
+    Timer { interval: 1ms; running: !root.in; triggered => { root.in = true; } }
+}
+
+/// Stays `alive` for a moment after `on` turns off, while what it shows slides or fades away.
+export component Linger inherits Rectangle {
+    in property <bool> on;
+    in property <duration> rest;
+    out property <bool> alive;
+    width: 0;
+    height: 0;
+    init => { root.alive = root.on; }
+    changed on => { if (root.on) { root.alive = true; } }
+    Timer { interval: root.rest; running: root.alive && !root.on; triggered => { root.alive = false; } }
+}
+
+/// Scrolls a list to where it should start. A long list only learns its full height as its rows are
+/// drawn, so the first jump can fall short: it's made again for a few frames until it lands.
+export component StartAt inherits Rectangle {
+    /// The list's `content-y` (<=>), and how far it can scroll by now.
+    in-out property <length> content-y;
+    in property <length> room;
+    property <length> target;
+    property <int> tries;
+    width: 0;
+    height: 0;
+    function jump() { root.content-y = -max(0px, min(root.target, root.room)); }
+    public function go(target: length) {
+        root.target = target;
+        root.jump();
+        root.tries = target > 0px ? 20 : 0;
+    }
+    public function stop() { root.tries = 0; }
+    Timer {
+        interval: 16ms;
+        running: root.tries > 0;
+        triggered => {
+            root.jump();
+            root.tries -= -root.content-y >= root.target - 1px ? 4 : 1;
+        }
+    }
 }
 
 export component IconButton inherits Rectangle {
@@ -86,8 +179,9 @@ export component IconButton inherits Rectangle {
     /// A filled circle behind the icon (the playlist page's round buttons); none when transparent.
     in property <color> fill: transparent;
     callback clicked();
-    /// A right-click, with where a menu should open (just below the button).
-    callback right-clicked(length, length);
+    /// Clicked, or right-clicked, with where a menu should open (just below the button).
+    callback clicked-at(length, length);
+    callback right-clicked-at(length, length);
     width: 32px;
     height: 32px;
     border-radius: self.width / 2;
@@ -101,36 +195,20 @@ export component IconButton inherits Rectangle {
         height: icon-size;
         colorize: enabled ? tint : tint.with-alpha(0.35);
     }
-    touch := TouchArea {
+    touch := TipArea {
+        tip: root.tooltip;
         enabled: root.enabled;
-        mouse-cursor: pointer;
         clicked => {
-            Tip.on = false;
             root.clicked();
+            root.clicked-at(root.absolute-position.x, root.absolute-position.y + root.height + 4px);
         }
         // Right-clicks go through the button's own touch area: a second TouchArea laid on top of
         // the button takes its left-clicks and hover too (the playlist's Shuffle did nothing).
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
                 Tip.on = false;
-                root.right-clicked(root.absolute-position.x, root.absolute-position.y + root.height + 4px);
+                root.right-clicked-at(root.absolute-position.x, root.absolute-position.y + root.height + 4px);
             }
-        }
-        changed has-hover => {
-            if (!self.has-hover && Tip.text == root.tooltip) {
-                Tip.on = false;
-            }
-        }
-    }
-    Timer {
-        interval: 550ms;
-        running: touch.has-hover && !touch.pressed && root.tooltip != "" && !(Tip.on && Tip.text == root.tooltip);
-        triggered => {
-            Tip.text = root.tooltip;
-            Tip.x = root.absolute-position.x + root.width / 2;
-            Tip.top = root.absolute-position.y;
-            Tip.bottom = root.absolute-position.y + root.height;
-            Tip.on = true;
         }
     }
 }
@@ -139,7 +217,7 @@ export component IconButton inherits Rectangle {
 export component FilledButton inherits Rectangle {
     in property <string> text;
     in property <image> icon;
-    in property <bool> has-icon: false;
+    property <bool> has-icon: icon.width > 0;
     in property <bool> enabled: true;
     /// Fully rounded and a little wider (the playlist page's Play).
     in property <bool> pill: false;
@@ -154,7 +232,7 @@ export component FilledButton inherits Rectangle {
         padding-right: 16px;
         spacing: 6px;
         alignment: center;
-        if has-icon: Image { source: icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: white; }
+        if has-icon: Icon { source: icon; size: 18px; tint: white; }
         Text { text: root.text; color: white; font-size: 14px; font-weight: 600; vertical-alignment: center; }
     }
     touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -164,11 +242,12 @@ export component FilledButton inherits Rectangle {
 export component TonalButton inherits Rectangle {
     in property <string> text;
     in property <image> icon;
-    in property <bool> has-icon: false;
+    property <bool> has-icon: icon.width > 0;
     in property <bool> enabled: true;
     in property <bool> has-drop: false;
     callback clicked();
-    callback drop-clicked();
+    /// The arrow, with where a menu should open.
+    callback drop-clicked-at(length, length);
     height: 34px;
     min-width: lay.preferred-width;
     border-radius: self.height / 2;
@@ -182,12 +261,12 @@ export component TonalButton inherits Rectangle {
         padding-right: has-drop ? 6px : 16px;
         spacing: 6px;
         alignment: center;
-        if has-icon: Image { source: icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
+        if has-icon: Icon { source: icon; size: 18px; tint: Theme.accent; }
         Text { text: root.text; color: Theme.fg; font-size: 14px; font-weight: 600; vertical-alignment: center; }
         if has-drop: Rectangle {
             width: 24px;
             Image { source: Icons.drop-down; width: 20px; height: 20px; colorize: Theme.accent; }
-            TouchArea { mouse-cursor: pointer; clicked => { root.drop-clicked(); } }
+            TouchArea { mouse-cursor: pointer; clicked => { root.drop-clicked-at(root.absolute-position.x, root.absolute-position.y + root.height + 4px); } }
         }
     }
 }
@@ -285,9 +364,11 @@ export component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> on: false;
     in property <image> icon;
-    in property <bool> has-icon: false;
+    in property <bool> has-icon;
     in property <bool> drop: false;
     callback clicked();
+    /// Clicked, with where a menu should open.
+    callback clicked-at(length, length);
     height: 30px;
     min-width: lay.preferred-width;
     max-width: lay.preferred-width;
@@ -301,17 +382,23 @@ export component Chip inherits Rectangle {
         padding-left: 13px;
         padding-right: drop ? 7px : 14px;
         spacing: 4px;
-        if has-icon: Image { source: icon; width: 16px; height: 16px; y: (parent.height - self.height) / 2; colorize: on ? Theme.accent : Theme.secondary; }
+        if has-icon: Icon { source: icon; size: 16px; tint: on ? Theme.accent : Theme.secondary; }
         Text { text: root.text; color: Theme.fg; font-size: 13px; vertical-alignment: center; }
-        if drop: Image { source: Icons.drop-down; width: 18px; height: 18px; y: (parent.height - self.height) / 2; colorize: Theme.secondary; }
+        if drop: Icon { source: Icons.drop-down; size: 18px; }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+            root.clicked-at(root.absolute-position.x, root.absolute-position.y + root.height + 4px);
+        }
+    }
 }
 
 /// A cover, or a note on gray while it loads (or if there is none).
 export component Artwork inherits Rectangle {
     in property <image> image;
-    in property <bool> has-image: false;
+    property <bool> has-image: image.width > 0;
     in property <length> corner: 6px;
     in property <bool> round: false;
     /// On what's dark in the light theme too (Now Playing).
@@ -339,16 +426,12 @@ export component FlatBar inherits Rectangle {
     in property <float> loaded: 0;
     in property <bool> subtle: false;
     in property <color> base: Theme.fg;
-    in-out property <bool> dragging: false;
-    in-out property <float> drag-value: 0;
     callback changed(float);
     callback released(float);
     height: 20px;
-    property <float> shown: dragging ? drag-value : value;
-    property <length> thickness: dragging ? 8px : subtle ? 4px : 5px;
     track := Rectangle {
         y: (parent.height - self.height) / 2;
-        height: thickness;
+        height: slide.sliding ? 8px : subtle ? 4px : 5px;
         animate height { duration: 120ms; }
         border-radius: self.height / 2;
         background: base.with-alpha(0.12);
@@ -356,28 +439,13 @@ export component FlatBar inherits Rectangle {
         if loaded > 0: Rectangle { x: 0; width: parent.width * min(1, loaded); background: base.with-alpha(0.12); }
         Rectangle {
             x: 0;
-            width: parent.width * max(0, min(1, shown));
-            background: dragging ? Theme.accent-raw : base.with-alpha(subtle ? 0.4 : 0.6);
+            width: parent.width * max(0, min(1, slide.sliding ? slide.at : value));
+            background: slide.sliding ? Theme.accent-raw : base.with-alpha(subtle ? 0.4 : 0.6);
         }
     }
-    TouchArea {
-        mouse-cursor: pointer;
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                root.dragging = true;
-                root.drag-value = max(0, min(1, self.mouse-x / self.width));
-                root.changed(root.drag-value);
-            } else if (e.kind == PointerEventKind.up && root.dragging) {
-                root.dragging = false;
-                root.released(root.drag-value);
-            }
-        }
-        moved => {
-            if (self.pressed) {
-                root.drag-value = max(0, min(1, self.mouse-x / self.width));
-                root.changed(root.drag-value);
-            }
-        }
+    slide := SlideArea {
+        slid(v) => { root.changed(v); }
+        let-go(v) => { root.released(v); }
     }
 }
 
@@ -473,6 +541,7 @@ export component AppSwitch inherits Rectangle {
     }
 }
 
+/// A setting that's on or off, with a line about it.
 export component SwitchRow inherits HorizontalLayout {
     in property <string> title;
     in property <string> detail;
@@ -480,21 +549,15 @@ export component SwitchRow inherits HorizontalLayout {
     in property <bool> enabled: true;
     callback toggled(bool);
     spacing: 12px;
-    VerticalLayout {
-        alignment: center;
+    Middle {
         horizontal-stretch: 1;
         Text { text: root.title; font-size: 14px; color: enabled ? Theme.fg : Theme.secondary; wrap: word-wrap; }
         if detail != "": Text { text: root.detail; font-size: 12px; color: Theme.secondary; wrap: word-wrap; }
     }
-    AppSwitch {
-        y: (parent.height - self.height) / 2;
-        checked: root.checked;
-        enabled: root.enabled;
-        toggled(on) => { root.toggled(on); }
-    }
+    Middle { AppSwitch { checked: root.checked; enabled: root.enabled; toggled(on) => { root.toggled(on); } } }
 }
 
-
+/// One of several choices, one line each.
 export component RadioRow inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
@@ -502,8 +565,7 @@ export component RadioRow inherits Rectangle {
     height: 30px;
     HorizontalLayout {
         spacing: 10px;
-        VerticalLayout {
-            alignment: center;
+        Middle {
             Rectangle {
                 width: 18px;
                 height: 18px;
@@ -526,4 +588,28 @@ export component OrderBadge inherits Rectangle {
     border-radius: 10px;
     background: Theme.accent-fill;
     Text { text: order; color: white; font-size: 11px; font-weight: 700; }
+}
+
+/// A linked group's bar beside its songs, rounded off and set in at its run's ends, so groups next to
+/// each other don't run together.
+export component LinkBar inherits Rectangle {
+    in property <Item> item;
+    in property <length> row-h;
+    in property <length> thick: 4px;
+    property <bool> first: mod(item.cap, 2) == 1;
+    property <bool> last: item.cap >= 2;
+    width: 16px;
+    Rectangle {
+        x: 4px;
+        y: first ? 7px : 0px;
+        width: thick;
+        // 1 px into the next row unless the run ends here, so there's no seam at a scroll offset
+        // between two screen pixels.
+        height: row-h - self.y + (last ? -7px : 1px);
+        background: item.bar;
+        border-top-left-radius: first ? thick / 2 : 0px;
+        border-top-right-radius: first ? thick / 2 : 0px;
+        border-bottom-left-radius: last ? thick / 2 : 0px;
+        border-bottom-right-radius: last ? thick / 2 : 0px;
+    }
 }

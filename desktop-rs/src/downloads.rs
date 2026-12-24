@@ -19,7 +19,7 @@ pub fn folder() -> PathBuf {
 }
 
 pub fn change_folder(path: &str) {
-    prefs::set_string("downloadFolder", Some(path));
+    prefs::set("downloadFolder", path);
     notify(changed::SETTINGS);
     app::scan_local();
 }
@@ -29,7 +29,7 @@ pub fn quality() -> StreamQuality {
 }
 
 pub fn change_quality(q: StreamQuality) {
-    prefs::set_string("downloadQuality", Some(q.name()));
+    prefs::set("downloadQuality", q.name());
     notify(changed::SETTINGS);
 }
 
@@ -152,50 +152,4 @@ fn fetch(c: &ServerConfig, s: &Song, q: StreamQuality, root: &std::path::Path) -
     let _ = std::fs::remove_file(&target);
     std::fs::rename(&tmp, &target).ok()?;
     Some(target)
-}
-
-/// Song radio: songs like this one (from the server, which asks Last.fm), linked groups kept whole.
-pub fn radio(seed: SongRef) {
-    let (c, server) = app::with(|a| (a.server.clone(), a.server_song(&seed)));
-    bg("radio", move || {
-        let ids = match (c, server) {
-            (Some(c), Some(server)) => subsonic::similar_songs(&c, &server.id, 60).unwrap_or_default(),
-            _ => vec![],
-        };
-        ui(move || {
-            let list = app::with(|a| {
-                let mut found: Vec<SongRef> = a.songs_for(&ids).into_iter().filter(|s| s.id != seed.id).collect();
-                if found.len() < 5 {
-                    use rand::seq::SliceRandom;
-                    let key = crate::core::shuffle::name_key(seed.library_artist());
-                    let mut same_artist: Vec<SongRef> = a.songs.iter().filter(|s| s.id != seed.id && crate::core::shuffle::name_key(s.library_artist()) == key).cloned().collect();
-                    same_artist.shuffle(&mut rand::rng());
-                    let mut same_genre: Vec<SongRef> =
-                        if seed.genre.trim().is_empty() { vec![] } else { a.songs.iter().filter(|s| s.id != seed.id && s.genre == seed.genre).cloned().collect() };
-                    same_genre.shuffle(&mut rand::rng());
-                    let mut seen = HashSet::new();
-                    found = found.into_iter().chain(same_artist).chain(same_genre).filter(|s| seen.insert(s.id.clone())).take(60).collect();
-                }
-                if found.is_empty() {
-                    return vec![];
-                }
-                let mut out = Vec::new();
-                let mut seen = HashSet::new();
-                for s in std::iter::once(seed.clone()).chain(found) {
-                    for g in a.with_group(&s, None) {
-                        if seen.insert(g.id.clone()) {
-                            out.push(g);
-                        }
-                    }
-                }
-                out
-            });
-            if list.is_empty() {
-                snack("No songs like this one were found");
-                return;
-            }
-            crate::player::play(list, 0, None);
-            snack(format!("Radio from {}", seed.title));
-        });
-    });
 }

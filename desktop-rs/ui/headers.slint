@@ -1,0 +1,208 @@
+// The top of a page: its title, or the big cover of an album, a playlist or an artist.
+import { Theme, Icons } from "theme.slint";
+import { IconButton, FilledButton, TonalButton, Chip, Artwork, Icon, Middle, Modes } from "widgets.slint";
+import { Ui } from "state.slint";
+
+export component BackButton inherits IconButton {
+    fill: Theme.surface-variant;
+    icon: Icons.back;
+    tooltip: "Back";
+    tint: Theme.accent;
+    width: 36px;
+    height: 36px;
+    icon-size: 22px;
+    clicked => { Ui.back(); }
+}
+
+/// Play, and Shuffle with its menu.
+component PlayShuffle inherits HorizontalLayout {
+    in property <bool> enabled: true;
+    spacing: 10px;
+    alignment: start;
+    FilledButton { text: "Play"; icon: Icons.play; enabled: root.enabled; clicked => { Ui.play-all(); } }
+    TonalButton {
+        // Like the round button: shows the shuffle while this page's songs play.
+        text: Ui.hero-shuffle == 2 ? "Smart Shuffle" : Ui.hero-shuffle == 1 ? "Shuffle On" : "Shuffle";
+        icon: Modes.shuffle-icon(Ui.hero-shuffle);
+        has-drop: true;
+        enabled: root.enabled;
+        clicked => { Ui.shuffle-all(); }
+        drop-clicked-at(x, y) => { Ui.shuffle-options(x, y); }
+    }
+}
+
+component HeaderChips inherits HorizontalLayout {
+    spacing: 8px;
+    for a in Ui.header-actions: Middle {
+        Chip {
+            text: a.label;
+            on: a.on;
+            drop: a.drop;
+            has-icon: a.icon > 0;
+            icon: Icons.list[a.icon];
+            clicked-at(x, y) => { Ui.action(a.id, x, y); }
+        }
+    }
+}
+
+/// A page's top: back arrow, large title, the page's chips (under the title in a small window);
+/// Play and Shuffle below when wanted.
+export component Header inherits VerticalLayout {
+    padding-left: 20px;
+    padding-right: 16px;
+    padding-top: 16px;
+    padding-bottom: 8px;
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 8px;
+        if Ui.can-back: Middle { BackButton { } }
+        Middle {
+            horizontal-stretch: 1;
+            Text { text: Ui.header-title; font-size: 30px; font-weight: 700; color: Theme.fg; overflow: elide; }
+            if Ui.header-subtitle != "": Text { text: Ui.header-subtitle; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
+        }
+        if !Ui.tight: HeaderChips { }
+    }
+    if Ui.tight && Ui.header-actions.length > 0: HorizontalLayout {
+        alignment: start;
+        HeaderChips { }
+    }
+    if Ui.header-play: PlayShuffle { enabled: Ui.header-play-enabled; }
+}
+
+component RoundButton inherits IconButton {
+    width: 38px;
+    height: 38px;
+    fill: Theme.surface-variant;
+    tint: Theme.fg;
+}
+
+/// The buttons under an album's or a playlist's title, as in Apple Music: round Shuffle (grey, then
+/// accent while the page's songs shuffle, the sparkle for Smart; right-click for options), a Play
+/// pill and the star, then the page's own buttons on the right.
+component HeroButtons inherits HorizontalLayout {
+    spacing: 12px;
+    Middle {
+        RoundButton {
+            icon: Modes.shuffle-icon(Ui.hero-shuffle);
+            tint: Ui.hero-shuffle > 0 ? Theme.accent : Theme.secondary;
+            tooltip: Ui.hero-shuffle > 0 ? Modes.shuffle-tip(Ui.hero-shuffle) : "Shuffle (right-click for options)";
+            enabled: Ui.header-play-enabled;
+            clicked => { Ui.shuffle-all(); }
+            right-clicked-at(x, y) => { Ui.shuffle-options(x, y); }
+        }
+    }
+    Middle { FilledButton { height: 38px; pill: true; text: "Play"; icon: Icons.play; enabled: Ui.header-play-enabled; clicked => { Ui.play-all(); } } }
+    if Ui.hero-favorite-shown: Middle {
+        RoundButton {
+            icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
+            tint: Ui.hero-favorite ? Theme.accent : Theme.fg;
+            tooltip: Ui.hero-favorite ? "Unfavorite" : "Favorite";
+            clicked => { Ui.hero-favorite-clicked(); }
+        }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    for a in Ui.header-actions: Middle {
+        RoundButton { icon: Icons.list[a.icon]; enabled: a.enabled; tooltip: a.label; clicked-at(x, y) => { Ui.action(a.id, x, y); } }
+    }
+}
+
+/// Songs the playlist names that aren't in the library: click for the list.
+component MissingLink inherits HorizontalLayout {
+    alignment: start;
+    Rectangle {
+        height: 22px;
+        width: row.preferred-width;
+        row := HorizontalLayout {
+            spacing: 2px;
+            Text { text: Ui.hero-missing; font-size: 13px; color: ta.has-hover ? Theme.accent.brighter(0.25) : Theme.accent; vertical-alignment: center; }
+            Icon { source: Icons.chevron; size: 16px; tint: Theme.accent; }
+        }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.hero-missing-clicked(); } }
+    }
+}
+
+/// An album or a playlist, as in Apple Music: a big cover (or Favorite Songs' star), the title and
+/// what's known about it beside it, the buttons at the bottom. A playlist's is a little bigger and
+/// stands out with a shadow.
+export component Hero inherits VerticalLayout {
+    in property <bool> playlist;
+    padding: 20px;
+    padding-bottom: playlist ? 16px : 20px;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: Ui.tight ? 14px : 24px;
+        if Ui.can-back: VerticalLayout { BackButton { } Rectangle { } }
+        Middle {
+            Rectangle {
+                width: Ui.tight ? 120px : playlist ? 240px : 220px;
+                height: self.width;
+                border-radius: 18px;
+                background: Ui.hero-star ? Theme.accent-fill : Theme.surface-variant;
+                drop-shadow-blur: playlist ? 18px : 0px;
+                drop-shadow-offset-y: playlist ? 6px : 0px;
+                drop-shadow-color: playlist ? #00000045 : transparent;
+                if Ui.hero-star: Image { source: Icons.star; width: parent.width * 0.46; height: self.width; colorize: white; }
+                if !Ui.hero-star: Artwork { width: parent.width; height: parent.height; image: Ui.hero-image; corner: 18px; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: playlist ? 4px : 2px;
+            Rectangle { vertical-stretch: 1; }
+            Text { text: Ui.header-title; font-size: playlist ? 30px : 28px; font-weight: 700; color: Theme.fg; wrap: word-wrap; }
+            if Ui.header-subtitle != "": Text {
+                text: Ui.header-subtitle;
+                font-size: Ui.hero-subtitle-link ? 20px : 14px;
+                color: Ui.hero-subtitle-link ? Theme.accent : Theme.secondary;
+                wrap: word-wrap;
+                TouchArea { enabled: Ui.hero-subtitle-link; mouse-cursor: pointer; clicked => { Ui.hero-subtitle-clicked(); } }
+            }
+            if Ui.hero-description != "": Text { text: Ui.hero-description; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
+            if Ui.hero-detail != "": Text { text: Ui.hero-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
+            if Ui.hero-missing != "": MissingLink { }
+            if playlist: Rectangle { vertical-stretch: 1; }
+            if !Ui.tight: VerticalLayout { padding-top: playlist ? 0px : 14px; HeroButtons { } }
+        }
+    }
+    if Ui.tight: HeroButtons { }
+}
+
+/// An artist: the name centered under a big round picture.
+export component ArtistHero inherits Rectangle {
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding-top: 16px;
+        padding-bottom: 14px;
+        spacing: 6px;
+        alignment: start;
+        HorizontalLayout {
+            alignment: center;
+            Middle { Artwork { width: 170px; height: 170px; image: Ui.hero-image; round: true; } }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text { text: Ui.header-title; font-size: 34px; font-weight: 700; color: Theme.fg; }
+            Middle {
+                IconButton {
+                    icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
+                    tint: Theme.accent;
+                    tooltip: Ui.hero-favorite ? "Unfavorite" : "Favorite";
+                    clicked => { Ui.hero-favorite-clicked(); }
+                }
+            }
+        }
+        Text { text: Ui.header-subtitle; color: Theme.secondary; horizontal-alignment: center; }
+        Rectangle { height: 6px; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            PlayShuffle { }
+            for a in Ui.header-actions: Middle {
+                IconButton { icon: Icons.list[a.icon]; tint: Theme.accent; enabled: a.enabled; tooltip: a.label; clicked-at(x, y) => { Ui.action(a.id, x, y); } }
+            }
+        }
+    }
+    if Ui.can-back: BackButton { x: 12px; y: 12px; }
+}

@@ -15,14 +15,6 @@ pub fn name_key(s: &str) -> String {
     }
 }
 
-pub fn song_count(n: usize) -> String {
-    if n == 1 { "1 song".into() } else { format!("{n} songs") }
-}
-
-pub fn play_count(n: usize) -> String {
-    if n == 1 { "1 play".into() } else { format!("{n} plays") }
-}
-
 /// Longer than 30 seconds, and played for half its length or 4 minutes, whichever comes first.
 pub fn counts_as_play(played_ms: i64, length_ms: i64) -> bool {
     length_ms > 30_000 && played_ms >= (length_ms / 2).min(240_000)
@@ -268,8 +260,6 @@ mod tests {
         assert!(!counts_as_play(99_000, 200_000));
         assert!(counts_as_play(240_000, 1_000_000));
         assert!(!counts_as_play(30_000, 30_000));
-        assert_eq!(song_count(1), "1 song");
-        assert_eq!(play_count(3), "3 plays");
     }
 
     #[test]

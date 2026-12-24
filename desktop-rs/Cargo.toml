@@ -1,16 +1,17 @@
+# (The version comes first in this file: the release notes read it from here.)
+[package]
+name = "linked-player"
+version = "3.0.8"
+edition = "2021"
+description = "Linked Player for Windows: music player that keeps linked songs together"
+publish = false
+build = "build.rs"
+
 [workspace]
 members = ["ui"]
 
 [workspace.dependencies]
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software", "raw-window-handle-06"] }
-
-[package]
-name = "linked-player"
-version = "3.0.7"
-edition = "2021"
-description = "Linked Player for Windows: music player that keeps linked songs together"
-publish = false
-build = "build.rs"
 
 [[bin]]
 name = "linked-player"

@@ -1,0 +1,126 @@
+// A page that's a list: songs, albums, a playlist, stats…
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppScrollBar, Artwork, TextField, Middle, StartAt } from "widgets.slint";
+import { Ui } from "state.slint";
+import { Drag } from "drag.slint";
+import { ItemRow } from "rows.slint";
+
+/// The search box over a playlist's songs (and Favorite Songs').
+component FilterBar inherits Rectangle {
+    height: 46px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 8px;
+        padding-bottom: 4px;
+        alignment: end;
+        TextField {
+            search: true;
+            width: min(320px, root.width - 40px);
+            placeholder-text: Ui.page-filter-hint;
+            text <=> Ui.page-filter;
+            edited(t) => { Ui.page-filter-edited(t); }
+        }
+    }
+}
+
+/// The section letter stays at the top while its songs scroll under it (like the phones).
+component PinnedLetter inherits Rectangle {
+    x: 0;
+    y: 0;
+    height: 34px;
+    clip: true;
+    // A small capsule: the songs scroll past under it.
+    Rectangle {
+        x: 14px;
+        y: Ui.sticky-push + 5px;
+        width: max(27px, letter.preferred-width + 18px);
+        height: 27px;
+        border-radius: 13.5px;
+        background: Theme.container;
+        border-width: 1px;
+        border-color: Theme.outline;
+        letter := Text { text: Ui.sticky-letter; font-size: 13px; font-weight: 600; color: Theme.fg; }
+    }
+}
+
+/// The dragged song (and its linked group), following the mouse.
+component DragCard inherits Rectangle {
+    x: 0;
+    height: Drag.row-h * Drag.count;
+    background: Theme.container;
+    border-radius: 12px;
+    drop-shadow-blur: 14px;
+    drop-shadow-color: #00000055;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 12px;
+        alignment: start;
+        Artwork { y: (Drag.row-h - 40px) / 2; width: 40px; height: 40px; image: Drag.image; corner: 8px; }
+        Middle {
+            height: Drag.row-h;
+            Text { text: Drag.title; color: Theme.fg; font-weight: 600; overflow: elide; }
+            Text { text: Drag.subtitle; color: Theme.secondary; font-size: 12px; overflow: elide; }
+        }
+    }
+}
+
+export component ListPage inherits Rectangle {
+    VerticalLayout {
+        if Ui.page-filter-shown: FilterBar { }
+        Rectangle {
+            vertical-stretch: 1;
+            list := ListView {
+                width: parent.width;
+                height: parent.height;
+                vertical-scrollbar-policy: always-off;
+                // Each row sits in a Rectangle so the rows being dragged can be drawn over the rest
+                // (the list draws later rows on top, and a layout has no z of its own).
+                for item[i] in Ui.page: Rectangle {
+                    height: row.preferred-height;
+                    z: Drag.holds("page", item.index) ? 10 : 0;
+                    row := ItemRow { width: parent.width; item: item; row-index: i; list-top: list.absolute-position.y; }
+                }
+            }
+            if Ui.sticky-letter != "": PinnedLetter { width: parent.width - 16px; }
+            start := StartAt { content-y <=> list.content-y; room: list.content-height - list.visible-height; }
+            if Drag.list == "page" && Drag.from >= 0: DragCard { width: parent.width - 16px; y: Drag.pointer-y - list.absolute-position.y - Drag.grab; }
+            // Dragging near the top or bottom scrolls the list (faster the closer the mouse is to,
+            // or the further past, the edge); the drag follows the scroll.
+            Timer {
+                interval: 16ms;
+                running: Drag.list == "page" && Drag.from >= 0;
+                triggered => {
+                    let rel = Drag.pointer-y - list.absolute-position.y;
+                    let edge = 64px;
+                    let step = rel < edge ? max(-40px, (rel - edge) / 4)
+                        : rel > list.visible-height - edge ? min(40px, (rel - list.visible-height + edge) / 4)
+                        : 0px;
+                    if (step != 0px) {
+                        let before = list.content-y;
+                        list.content-y = max(min(0px, list.visible-height - list.content-height), min(0px, list.content-y - step));
+                        Drag.scrolled += before - list.content-y;
+                        Drag.follow();
+                    }
+                }
+            }
+            AppScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                content-height: list.content-height;
+                visible-height: list.visible-height;
+                content-y: list.content-y;
+                scroll-to(y) => { list.content-y = y; }
+            }
+        }
+    }
+    property <length> scrolled: -list.content-y;
+    changed scrolled => { Ui.page-scroll-y = self.scrolled; }
+    // A new page starts at the top, or at the song it points out; after Back, where it was left.
+    property <int> serial: Ui.page-serial;
+    changed serial => { start.go(max(0px, min(Ui.page-start-y, Ui.page-start-total - list.visible-height))); }
+    changed width => { Ui.page-width-changed(self.width); }
+    init => { Ui.page-width-changed(self.width); }
+}

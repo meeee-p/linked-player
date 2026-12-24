@@ -1,149 +1,153 @@
 //! The Settings and Server pages: fills the `Settings` global and handles its switches.
 
-use super::{checked, dialogs, open_menu, ss, win};
+use super::{choice, copy, dialogs, list, menus, ss, win};
 use crate::app::{self, App, ThemeMode};
-use crate::model::{ago_text, StreamQuality};
-use crate::runtime::{self, changed, snack};
-use crate::{debug_log, downloads, equalizer, lastfm, offline, player, store, subsonic, sync};
+use crate::model::{ago_text, count, digits, StreamQuality};
+use crate::runtime::{self, changed, notify, snack};
+use crate::store::{self, prefs};
+use crate::{debug_log, downloads, equalizer, lastfm, offline, player, subsonic, sync};
 use crate::{AppWindow, Choice, Settings};
-use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{Color, ComponentHandle, ModelRc, SharedString};
 use std::cell::RefCell;
 
+/// Server Status, on the Server page.
 #[derive(Default)]
 struct Status {
     checking: bool,
+    /// The server (address and user) it was last checked for.
+    server: String,
     result: Option<Result<subsonic::Status, String>>,
     note: String,
-    checked_for: String,
 }
 
 thread_local! {
-    static STATUS: RefCell<Status> = RefCell::new(Status::default());
-    static CONNECTING: RefCell<bool> = const { RefCell::new(false) };
+    static STATUS: RefCell<Status> = RefCell::default();
 }
 
-fn choices(v: impl IntoIterator<Item = (String, String)>) -> ModelRc<Choice> {
-    ModelRc::new(VecModel::from(v.into_iter().map(|(id, label)| Choice { id: ss(&id), label: ss(&label) }).collect::<Vec<_>>()))
+fn with_settings(f: impl FnOnce(&Settings)) {
+    if let Some(w) = win() {
+        f(&w.global::<Settings>());
+    }
+}
+
+fn choices<const N: usize>(all: [(&str, &str); N]) -> ModelRc<Choice> {
+    list(all.map(|(id, label)| choice(id, label)))
 }
 
 /// "Looking for music… 3,500 files" or "Reading 1,200 of 20,000 songs (6%)".
 pub fn scan_text(a: &App) -> String {
-    use super::pages::group_digits;
-    if a.scan_total == 0 {
-        "Looking for music…".into()
-    } else if a.scan_done == 0 {
-        format!("Looking for music… {} files", group_digits(a.scan_total))
-    } else {
-        format!("Reading {} of {} songs ({}%)", group_digits(a.scan_done), group_digits(a.scan_total), a.scan_done * 100 / a.scan_total.max(1))
+    match (a.scan_done, a.scan_total) {
+        (_, 0) => "Looking for music…".into(),
+        (0, found) => format!("Looking for music… {} files", digits(found)),
+        (done, total) => format!("Reading {} of {} songs ({}%)", digits(done), digits(total), done * 100 / total),
     }
 }
 
 pub fn start(w: &AppWindow) {
     let s = w.global::<Settings>();
-    s.set_accent_colors(ModelRc::new(VecModel::from(app::ACCENTS.iter().map(|(_, c)| Color::from_argb_encoded(*c)).collect::<Vec<_>>())));
-    s.set_accent_names(ModelRc::new(VecModel::from(app::ACCENTS.iter().map(|(n, _)| ss(n)).collect::<Vec<_>>())));
-    s.set_levelings(choices([("no", "Off"), ("track", "By song"), ("album", "By album")].map(|(a, b)| (a.to_string(), b.to_string()))));
-    s.set_qualities(choices(StreamQuality::ALL.iter().map(|q| (q.name().to_string(), q.label().to_string()))));
-    s.set_eq_bands(ModelRc::new(VecModel::from(
-        equalizer::BANDS.iter().map(|f| ss(&if *f >= 1000 { format!("{}k", f / 1000) } else { f.to_string() })).collect::<Vec<_>>(),
-    )));
-    s.set_eq_presets(ModelRc::new(VecModel::from(equalizer::PRESETS.iter().map(|(n, _)| ss(n)).collect::<Vec<_>>())));
-    s.set_version(ss(&format!("Linked Player for Windows {} (build {})", crate::build_info::VERSION, crate::build_info::BUILD)));
-    s.set_data_folder(ss(&store::dir().display().to_string()));
+    start_settings(&s);
+    start_server(&s);
+}
 
-    s.on_change_theme(|i| app::with_mut(|a| a.change_theme(ThemeMode::ALL[(i.max(0) as usize).min(2)])));
-    s.on_change_accent(|i| app::with_mut(|a| a.change_accent(i.max(0) as usize)));
-    s.set_gpu_drawing(store::prefs::bool(crate::GPU_DRAWING, false));
+fn start_settings(s: &Settings) {
+    s.set_accent_colors(list(app::ACCENTS.map(|(_, c)| Color::from_argb_encoded(c))));
+    s.set_qualities(list(StreamQuality::ALL.iter().map(|q| choice(q.name(), q.label()))));
+    s.set_levelings(choices([("no", "Off"), ("track", "By song"), ("album", "By album")]));
+    s.set_eq_bands(list(equalizer::BANDS.map(|f| if f >= 1000 { ss(format!("{}k", f / 1000)) } else { ss(f.to_string()) })));
+    s.set_eq_presets(list(equalizer::PRESETS.map(|(name, _)| ss(name))));
+    s.set_scrobble_percents(choices([("25", "25%"), ("50", "50%"), ("75", "75%"), ("90", "90%")]));
+    s.set_scrobble_minutes(choices([("1", "1 min"), ("2", "2 min"), ("4", "4 min"), ("0", "No limit")]));
+    s.set_scrobble_shortest(choices([("30", "30 s"), ("60", "1 min"), ("120", "2 min")]));
+    s.set_version(ss(format!("Linked Player for Windows {} (build {})", crate::build_info::VERSION, crate::build_info::BUILD)));
+    s.set_data_folder(ss(store::dir().display().to_string()));
+    s.set_gpu_drawing(prefs::bool(crate::GPU_DRAWING, false));
+
+    s.on_change_theme(|i| app::with_mut(|a| a.change_theme(ThemeMode::ALL.get(i as usize).copied().unwrap_or_default())));
+    s.on_change_accent(|i| app::with_mut(|a| a.change_accent(i as usize)));
     s.on_change_gpu_drawing(|on| {
-        store::prefs::set_bool(crate::GPU_DRAWING, on);
-        if let Some(w) = win() {
-            w.global::<Settings>().set_gpu_drawing(on);
-        }
-        runtime::snack("Restart Linked Player to switch");
+        prefs::set(crate::GPU_DRAWING, on);
+        with_settings(|s| s.set_gpu_drawing(on));
+        snack("Restart Linked Player to switch");
     });
     s.on_change_art_colors(|on| app::with_mut(|a| a.change_art_colors(on)));
     s.on_change_smart_shuffle(|on| app::with_mut(|a| a.change_smart_shuffle(on)));
+
     s.on_add_folder(|| {
         if let Some(p) = rfd::FileDialog::new().set_title("Add a music folder").pick_folder() {
-            let mut list = app::with(|a| a.music_folders.clone());
-            list.push(p.display().to_string());
-            app::with_mut(|a| a.change_music_folders(list));
+            app::with_mut(|a| a.change_music_folders([a.music_folders.clone(), vec![p.display().to_string()]].concat()));
         }
     });
     s.on_remove_folder(|i| {
-        let mut list = app::with(|a| a.music_folders.clone());
-        if (i as usize) < list.len() {
-            list.remove(i as usize);
-            app::with_mut(|a| a.change_music_folders(list));
-        }
+        app::with_mut(|a| {
+            let mut folders = a.music_folders.clone();
+            if (i as usize) < folders.len() {
+                folders.remove(i as usize);
+                a.change_music_folders(folders);
+            }
+        })
     });
     s.on_rescan(app::scan_local);
-    s.on_refresh_devices(player::refresh_devices);
-    s.on_change_device(|d| player::change_device(&d));
+
+    s.on_pick_device(device_menu);
     s.on_change_bit_perfect(player::change_bit_perfect);
     s.on_change_leveling(|m| player::change_leveling(&m));
     s.on_change_eq_enabled(equalizer::change_enabled);
     s.on_change_eq_mode(|m| equalizer::change_mode(&m));
-    s.on_eq_gain(|i, g| equalizer::set_gain(i.max(0) as usize, g as f64));
-    s.on_eq_preset(|i| equalizer::use_preset(i.max(0) as usize));
-    s.on_eq_import(dialogs::eq_import);
+    s.on_eq_gain(|i, g| equalizer::set_gain(i as usize, g as f64));
+    s.on_eq_preset(|i| equalizer::use_preset(i as usize));
+    s.on_eq_paste(dialogs::eq_import);
+    s.on_eq_file(open_eq_file);
     s.on_change_eq_per_device(equalizer::change_per_device);
+
     s.on_lastfm_sign_in(lastfm::sign_in);
     s.on_lastfm_sign_out(lastfm::sign_out);
     s.on_change_love_favorites(lastfm::change_love_favorites);
-    s.set_scrobble_percents(choices(["25", "50", "75", "90"].map(|p| (p.to_string(), format!("{p}%")))));
-    s.set_scrobble_minutes(choices([("1", "1 min"), ("2", "2 min"), ("4", "4 min"), ("0", "No limit")].map(|(a, b)| (a.to_string(), b.to_string()))));
-    s.set_scrobble_shortest(choices([("30", "30 s"), ("60", "1 min"), ("120", "2 min")].map(|(a, b)| (a.to_string(), b.to_string()))));
     s.on_change_scrobble(|what, v| {
         let key = match what.as_str() {
             "percent" => "scrobblePercent",
             "minutes" => "scrobbleMinutes",
             _ => "scrobbleMinLength",
         };
-        store::prefs::set_long(key, v.parse().unwrap_or(0));
-        runtime::notify(runtime::changed::LASTFM);
+        prefs::set(key, v.parse().unwrap_or(0));
+        notify(changed::LASTFM);
     });
+
     s.on_change_download_folder(|| {
         if let Some(p) = rfd::FileDialog::new().set_title("Where should downloads go?").pick_folder() {
             downloads::change_folder(&p.display().to_string());
         }
     });
     s.on_change_download_quality(|q| downloads::change_quality(StreamQuality::parse(&q)));
+
     s.on_copy_log(|| {
         let text = debug_log::text();
         let lines = text.lines().count();
-        if let Ok(mut c) = arboard::Clipboard::new() {
-            let _ = c.set_text(text);
-        }
-        if let Some(w) = win() {
-            w.global::<Settings>().set_log_note(ss(&format!("Copied {lines} lines. Paste them to Claude.")));
-        }
+        copy(text);
+        with_settings(|s| s.set_log_note(ss(format!("Copied {lines} lines. Paste them to Claude."))));
     });
     s.on_clear_log(|| {
         dialogs::confirm("Clear the debug log?", "Starts it again from now, on this PC.", "Clear", || {
             debug_log::clear();
-            if let Some(w) = win() {
-                w.global::<Settings>().set_log_note(ss("Cleared."));
-            }
+            with_settings(|s| s.set_log_note(ss("Cleared.")));
         })
     });
-    s.on_open_data_folder(|| {
-        let _ = open::that(store::dir());
-    });
+    s.on_open_data_folder(|| drop(open::that(store::dir())));
+}
 
+fn start_server(s: &Settings) {
     s.on_connect(|| {
-        let Some(w) = win() else { return };
-        let s = w.global::<Settings>();
-        let (url, user, pw) = (s.get_url_input().to_string(), s.get_user_input().to_string(), s.get_password_input().to_string());
-        s.set_password_input(SharedString::default());
-        CONNECTING.with(|c| *c.borrow_mut() = true);
-        app::connect(url.trim(), user.trim(), &pw);
-        runtime::notify(changed::SERVER);
+        with_settings(|s| {
+            app::connect(s.get_url_input().trim(), s.get_user_input().trim(), &s.get_password_input());
+            s.set_password_input(SharedString::default());
+        })
     });
     s.on_disconnect(|| {
-        dialogs::confirm("Disconnect from the server?", "Its songs leave your library on this PC. Your playlists and favorites stay on the server.", "Disconnect", || {
-            app::with_mut(|a| a.disconnect())
-        })
+        dialogs::confirm(
+            "Disconnect from the server?",
+            "Its songs leave your library on this PC. Your playlists and favorites stay on the server.",
+            "Disconnect",
+            || app::with_mut(|a| a.disconnect()),
+        )
     });
     s.on_sync_library(|| {
         app::sync_library(false);
@@ -153,15 +157,11 @@ pub fn start(w: &AppWindow) {
     s.on_start_scan(|| {
         let Some(c) = app::with(|a| a.server.clone()) else { return };
         runtime::bg_then("scan", move || subsonic::start_scan(&c), |r| {
-            let note = match r {
-                Ok(()) => {
-                    debug_log::info("server", "Asked the server to scan");
-                    "Scanning the server's music…".to_string()
-                }
-                Err(e) => e,
-            };
-            STATUS.with(|s| s.borrow_mut().note = note);
-            runtime::notify(changed::SERVER);
+            if r.is_ok() {
+                debug_log::info("server", "Asked the server to scan");
+            }
+            STATUS.with_borrow_mut(|s| s.note = r.err().unwrap_or_else(|| "Scanning the server's music…".into()));
+            notify(changed::SERVER);
             runtime::later(3000, || check_status(true));
         });
     });
@@ -175,245 +175,223 @@ pub fn start(w: &AppWindow) {
     s.on_change_offline(offline::change_manual);
 }
 
-/// Server Status: is it up, what it is, how much music, when it last scanned.
+/// Is the server up, what it is, how much music, when it last scanned. Unless [force]d, only once
+/// for each server.
 fn check_status(force: bool) {
     let Some(c) = app::with(|a| a.server.clone()) else { return };
-    let key = format!("{}|{}", c.url, c.user);
-    let go = STATUS.with(|s| {
-        let mut s = s.borrow_mut();
-        if s.checking || (!force && s.checked_for == key) {
-            return false;
+    let server = format!("{}|{}", c.url, c.user);
+    let skip = STATUS.with_borrow_mut(|s| {
+        let skip = s.checking || (!force && s.server == server);
+        if !skip {
+            s.checking = true;
+            s.server = server;
         }
-        s.checking = true;
-        s.checked_for = key;
-        true
+        skip
     });
-    if !go {
+    if skip {
         return;
     }
-    runtime::notify(changed::SERVER);
+    notify(changed::SERVER);
     runtime::bg_then("status", move || subsonic::status(&c), |r| {
-        STATUS.with(|s| {
-            let mut s = s.borrow_mut();
+        STATUS.with_borrow_mut(|s| {
             s.checking = false;
             s.result = Some(r);
         });
-        runtime::notify(changed::SERVER);
+        notify(changed::SERVER);
     });
 }
 
-/// Header buttons that belong to these pages (the output device menu, opening an EQ file).
-pub fn action(id: &str, x: f32, y: f32) {
-    match id {
-        "device" => {
-            player::refresh_devices();
-            let (devices, current) = player::with(|p| (p.devices.clone(), player::device()));
-            let items = devices
-                .into_iter()
-                .map(|d| {
-                    let label = if d.name == "auto" { "Windows default".to_string() } else { d.description.clone() };
-                    let on = d.name == current;
-                    checked(label, on, move || player::change_device(&d.name))
-                })
-                .collect();
-            open_menu(x, y, items);
-        }
-        "eq-file" => {
-            let Some(path) = rfd::FileDialog::new().set_title("Open an EQ profile").add_filter("EQ profile", &["txt", "cfg", "csv"]).pick_file() else { return };
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
-            let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-            let n = equalizer::import_parametric(&text, &name);
-            snack(if n > 0 { format!("Loaded {n} filters") } else { "No filters found in that file".to_string() });
-        }
-        _ => {}
+fn device_name(d: &player::AudioDevice) -> String {
+    if d.name == "auto" { "Windows default".into() } else { d.description.clone() }
+}
+
+fn device_menu(x: f32, y: f32) {
+    player::refresh_devices();
+    let all = player::with(|p| p.devices.iter().map(|d| (d.name.clone(), device_name(d))).collect::<Vec<_>>());
+    menus::open(x, y, menus::choices(all, player::device(), |name| player::change_device(name)));
+}
+
+fn open_eq_file() {
+    let Some(path) = rfd::FileDialog::new().set_title("Open an EQ profile").add_filter("EQ profile", &["txt", "cfg", "csv"]).pick_file() else { return };
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    match equalizer::import_parametric(&std::fs::read_to_string(&path).unwrap_or_default(), &name) {
+        0 => snack("No filters found in that file"),
+        n => snack(format!("Loaded {n} filters")),
     }
 }
 
-pub fn refresh(w: &AppWindow, what: u32) {
-    if what & (changed::SETTINGS | changed::SERVER | changed::SYNC | changed::LASTFM | changed::EQ | changed::SCAN | changed::LIBRARY | changed::DOWNLOADS | changed::PLAYBACK) == 0 {
+// ---------------- What they show ----------------
+
+pub fn refresh(what: u32) {
+    use changed::*;
+    let any = |these: u32| what & these != 0;
+    if !any(SETTINGS | SERVER | SYNC | LASTFM | EQ | SCAN | LIBRARY | DOWNLOADS) {
         return;
     }
-    let s = w.global::<Settings>();
-    struct A {
-        theme: i32,
-        accent: i32,
-        folders: Vec<String>,
-        scanning: bool,
-        scan: String,
-        local: usize,
-        art_colors: bool,
-        smart: bool,
-        server: Option<subsonic::ServerConfig>,
-        server_songs: usize,
-        syncing_library: bool,
-        library_status: Option<String>,
-        quality: StreamQuality,
-        hide: bool,
-        hidden: usize,
-        better: bool,
-    }
-    let a = app::with(|a| A {
-        theme: match a.theme {
-            ThemeMode::System => 0,
-            ThemeMode::Light => 1,
-            ThemeMode::Dark => 2,
-        },
-        accent: a.accent as i32,
-        folders: a.music_folders.clone(),
-        scanning: a.local_scanning,
-        scan: scan_text(a),
-        local: a.local_songs.len(),
-        art_colors: a.art_colors,
-        smart: a.smart_shuffle,
-        server: a.server.clone(),
-        server_songs: a.server_songs.len(),
-        syncing_library: a.library_syncing,
-        library_status: a.library_status.clone(),
-        quality: a.quality,
-        hide: a.hide_copies,
-        hidden: a.hidden_copies,
-        better: a.prefer_better_copy,
+    with_settings(|s| {
+        if any(SETTINGS | SCAN | LIBRARY) {
+            refresh_library(s);
+        }
+        if any(SETTINGS | EQ) {
+            refresh_sound(s);
+        }
+        if any(LASTFM) {
+            refresh_lastfm(s);
+        }
+        if any(SETTINGS | DOWNLOADS) {
+            s.set_download_folder(ss(downloads::folder().display().to_string()));
+            s.set_download_quality(ss(downloads::quality().name()));
+            let n = downloads::count();
+            s.set_download_count(ss(if n == 0 { String::new() } else { format!("{} downloaded", count(n, "song")) }));
+        }
+        if any(SETTINGS | SERVER | LIBRARY) {
+            refresh_server(s);
+        }
+        if any(SERVER | SYNC) {
+            refresh_sync(s);
+        }
     });
-    s.set_theme(a.theme);
-    s.set_accent(a.accent);
-    s.set_folders(ModelRc::new(VecModel::from(a.folders.iter().map(|f| ss(f)).collect::<Vec<_>>())));
-    s.set_scanning(a.scanning);
-    s.set_scan_text(ss(&a.scan));
-    s.set_local_count(ss(&format!("{} on this PC", song_count(a.local))));
-    s.set_art_colors(a.art_colors);
-    s.set_smart_shuffle(a.smart);
+}
 
-    // Sound
-    let (devices, device, bit_perfect, leveling, available) = player::with(|p| (p.devices.clone(), player::device(), p.bit_perfect, p.leveling.clone(), p.available));
-    let device_label = devices
-        .iter()
-        .find(|d| d.name == device)
-        .map(|d| if d.name == "auto" { "Windows default".to_string() } else { d.description.clone() })
-        .unwrap_or_else(|| if device == "auto" { "Windows default".into() } else { device.clone() });
-    s.set_device(ss(&device_label));
-    s.set_bit_perfect(bit_perfect);
-    s.set_leveling(ss(&leveling));
-    s.set_playback_note(ss(if available { "Playback: libmpv, WASAPI" } else { "Playback isn't available: libmpv-2.dll is missing." }));
+fn refresh_library(s: &Settings) {
+    app::with(|a| {
+        s.set_theme(a.theme as i32);
+        s.set_accent(a.accent as i32);
+        s.set_folders(list(a.music_folders.iter().map(ss)));
+        s.set_scanning(a.local_scanning);
+        s.set_scan_text(ss(scan_text(a)));
+        s.set_local_count(ss(format!("{} on this PC", count(a.local_songs.len(), "song"))));
+        s.set_art_colors(a.art_colors);
+        s.set_smart_shuffle(a.smart_shuffle);
+    });
+}
 
-    // Equalizer
+fn refresh_sound(s: &Settings) {
+    let device = player::device();
+    player::with(|p| {
+        let known = p.devices.iter().find(|d| d.name == device).map(device_name);
+        s.set_device(ss(known.unwrap_or_else(|| if device == "auto" { "Windows default".into() } else { device })));
+        s.set_bit_perfect(p.bit_perfect);
+        s.set_leveling(ss(&p.leveling));
+        s.set_playback_note(ss(if p.available { "Playback: libmpv, WASAPI" } else { "Playback isn't available: libmpv-2.dll is missing." }));
+    });
     equalizer::with(|e| {
+        s.set_eq_per_device(e.per_device);
+        let e = &e.now;
         s.set_eq_enabled(e.enabled);
         s.set_eq_mode(ss(&e.mode));
-        s.set_eq_gains(ModelRc::new(VecModel::from(e.gains.iter().map(|g| *g as f32).collect::<Vec<_>>())));
-        s.set_eq_per_device(e.per_device);
-        s.set_eq_summary(ss(&if e.filters.is_empty() {
-            "No profile yet.".to_string()
-        } else {
-            format!("{}: {} filters, preamp {} dB", if e.profile_name.trim().is_empty() { "Profile" } else { e.profile_name.as_str() }, e.filters.len(), e.preamp)
+        s.set_eq_gains(list(e.gains.iter().map(|g| *g as f32)));
+        let name = Some(e.profile_name.trim()).filter(|n| !n.is_empty()).unwrap_or("Profile");
+        s.set_eq_summary(ss(match e.filters.len() {
+            0 => "No profile yet.".into(),
+            n => format!("{name}: {n} filters, preamp {} dB", e.preamp),
         }));
     });
+}
 
-    // Last.fm
+fn refresh_lastfm(s: &Settings) {
     s.set_lastfm_configured(lastfm::is_configured());
     lastfm::with(|l| {
-        s.set_lastfm_user(ss(&if l.signed_in() { l.user.clone().unwrap_or_default() } else { String::new() }));
+        s.set_lastfm_user(ss(l.user.as_deref().filter(|_| l.signed_in()).unwrap_or("")));
         s.set_lastfm_busy(l.busy);
         s.set_lastfm_status(ss(l.status.as_deref().unwrap_or("")));
         s.set_love_favorites(l.love_favorites);
-        let n = l.pending_count();
-        s.set_lastfm_pending(ss(&if n > 0 { format!("{n} scrobbles waiting to be sent") } else { "All scrobbles sent".to_string() }));
-    });
-    let (percent, minutes, shortest) = player::scrobble_rule();
-    s.set_scrobble_percent(ss(&percent.to_string()));
-    s.set_scrobble_minute(ss(&minutes.to_string()));
-    s.set_scrobble_short(ss(&shortest.to_string()));
-    s.set_scrobble_note(ss(&scrobble_note(percent, minutes, shortest)));
-
-    // Downloads
-    s.set_download_folder(ss(&downloads::folder().display().to_string()));
-    s.set_download_quality(ss(downloads::quality().name()));
-    let n = downloads::count();
-    s.set_download_count(ss(&if n == 0 { String::new() } else { format!("{} downloaded", song_count(n)) }));
-
-    // Server
-    let connecting = CONNECTING.with(|c| {
-        let mut c = c.borrow_mut();
-        if a.server.is_some() || a.library_status.as_deref() != Some("Connecting…") {
-            *c = a.library_status.as_deref() == Some("Connecting…");
-        }
-        *c
-    });
-    s.set_connecting(connecting);
-    s.set_connected(a.server.is_some());
-    if let Some(c) = &a.server {
-        s.set_server_user(ss(&c.user));
-        s.set_server_name(ss(&c.url));
-        s.set_server_songs(ss(&format!("{} on the server", song_count(a.server_songs))));
-        s.set_connect_error(SharedString::default());
-        check_status(false);
-    } else {
-        s.set_connect_error(ss(a.library_status.as_deref().filter(|x| *x != "Connecting…").unwrap_or("")));
-    }
-    s.set_library_status(ss(a.library_status.as_deref().unwrap_or("")));
-    s.set_library_syncing(a.syncing_library);
-    STATUS.with(|st| {
-        let st = st.borrow();
-        s.set_status_checking(st.checking);
-        s.set_status_note(ss(&st.note));
-        let (color, title, lines) = match &st.result {
-            None => (0xff8e8e93u32, "Checking…".to_string(), Vec::new()),
-            Some(Err(e)) => (0xffff3b30, "Not reachable".to_string(), vec![e.clone()]),
-            Some(Ok(x)) => {
-                let mut lines = vec![format!("{} {}", x.software, x.version).trim().to_string()];
-                if x.songs > 0 {
-                    lines.push(format!("{} on the server{}", song_count(x.songs as usize), if x.folders > 0 { format!(" in {} folders", x.folders) } else { String::new() }));
-                }
-                if x.scanning {
-                    lines.push("Scanning for new music now…".into());
-                } else if x.last_scan > 0 {
-                    lines.push(format!("Last scanned {}", ago_text(x.last_scan)));
-                }
-                (0xff34c759, format!("Online · answers in {} ms", x.ping_ms), lines)
-            }
-        };
-        s.set_status_color(Color::from_argb_encoded(color));
-        s.set_status_title(ss(&title));
-        s.set_status_lines(ModelRc::new(VecModel::from(lines.iter().map(|l| ss(l)).collect::<Vec<_>>())));
-    });
-    s.set_stream_quality(ss(a.quality.name()));
-    s.set_hide_copies(a.hide);
-    s.set_hidden_note(ss(&if a.hide && a.hidden > 0 { format!("{} server songs are also on this PC, so only the PC's copy is shown.", a.hidden) } else { String::new() }));
-    s.set_better_copy(a.better);
-    sync::with(|x| {
-        s.set_sync_enabled(x.enabled);
-        s.set_syncing(x.syncing);
-        s.set_copy_to_navidrome(x.copy_to_navidrome);
-        let error = x.last_error.is_some() && !x.syncing;
-        s.set_sync_error(error);
-        s.set_sync_status(ss(&if x.syncing {
-            "Syncing…".to_string()
-        } else if let Some(e) = &x.last_error {
-            e.clone()
-        } else if x.last_synced > 0 {
-            format!("Last synced {}", ago_text(x.last_synced))
-        } else {
-            "Not synced yet".to_string()
+        s.set_lastfm_pending(ss(match l.pending_count() {
+            0 => "All scrobbles sent".into(),
+            n => format!("{} waiting to be sent", count(n, "scrobble")),
         }));
     });
-    s.set_offline_on(offline::manual() || offline::unreachable());
-    s.set_offline_note(ss(if offline::unreachable() { "On now: the server can't be reached." } else { "" }));
-}
-
-fn song_count(n: usize) -> String {
-    if n == 1 {
-        "1 song".into()
-    } else {
-        format!("{} songs", super::pages::group_digits(n))
-    }
+    let (percent, minutes, shortest) = player::scrobble_rule();
+    s.set_scrobble_percent(ss(percent.to_string()));
+    s.set_scrobble_minute(ss(minutes.to_string()));
+    s.set_scrobble_short(ss(shortest.to_string()));
+    s.set_scrobble_note(ss(scrobble_note(percent, minutes, shortest)));
 }
 
 /// The scrobble rule in words, under its chips.
 fn scrobble_note(percent: i64, minutes: i64, shortest: i64) -> String {
+    let or_minutes = if minutes > 0 { format!(" or {minutes} min, whichever comes first") } else { String::new() };
     let short = if shortest >= 60 { format!("{} min", shortest / 60) } else { format!("{shortest} s") };
-    let when = if minutes > 0 {
-        format!("A song is scrobbled once you've played {percent}% of it or {minutes} min, whichever comes first")
-    } else {
-        format!("A song is scrobbled once you've played {percent}% of it")
-    };
-    format!("{when}. Songs of {short} or less aren't scrobbled. Play counts in Stats keep the usual rule (half a song or 4 min).")
+    format!(
+        "A song is scrobbled once you've played {percent}% of it{or_minutes}. Songs of {short} or less aren't scrobbled. Play counts in Stats keep the usual rule (half a song or 4 min)."
+    )
+}
+
+fn refresh_server(s: &Settings) {
+    let connected = app::with(|a| {
+        s.set_connecting(a.connecting);
+        s.set_connected(a.server.is_some());
+        let status = a.library_status.as_deref().unwrap_or("");
+        s.set_connect_error(ss(if a.server.is_none() { status } else { "" }));
+        s.set_library_status(ss(status));
+        s.set_library_syncing(a.library_syncing);
+        if let Some(c) = &a.server {
+            s.set_server_user(ss(&c.user));
+            s.set_server_name(ss(&c.url));
+            s.set_server_songs(ss(format!("{} on the server", count(a.server_songs.len(), "song"))));
+        }
+        s.set_stream_quality(ss(a.quality.name()));
+        s.set_hide_copies(a.hide_copies);
+        let hidden = a.local_copy_of_server.len();
+        s.set_hidden_note(ss(if hidden > 0 { format!("{} server songs are also on this PC, so only the PC's copy is shown.", digits(hidden)) } else { String::new() }));
+        s.set_better_copy(a.prefer_better_copy);
+        a.server.is_some()
+    });
+    s.set_offline_on(offline::manual() || offline::unreachable());
+    s.set_offline_note(ss(if offline::unreachable() { "On now: the server can't be reached." } else { "" }));
+    if connected {
+        check_status(false);
+    }
+    STATUS.with_borrow(|st| {
+        s.set_status_checking(st.checking);
+        s.set_status_note(ss(&st.note));
+        let (color, title, lines) = match &st.result {
+            None => (0xff8e8e93, "Checking…".into(), Vec::new()),
+            Some(Err(e)) => (0xffff3b30, "Not reachable".into(), vec![e.clone()]),
+            Some(Ok(x)) => (0xff34c759, format!("Online · answers in {} ms", x.ping_ms), status_lines(x)),
+        };
+        s.set_status_color(Color::from_argb_encoded(color));
+        s.set_status_title(ss(title));
+        s.set_status_lines(list(lines.iter().map(ss)));
+    });
+}
+
+fn status_lines(x: &subsonic::Status) -> Vec<String> {
+    let mut lines = vec![format!("{} {}", x.software, x.version).trim().to_string()];
+    if x.songs > 0 {
+        let folders = if x.folders > 0 { format!(" in {}", count(x.folders as usize, "folder")) } else { String::new() };
+        lines.push(format!("{} on the server{folders}", count(x.songs as usize, "song")));
+    }
+    if x.scanning {
+        lines.push("Scanning for new music now…".into());
+    } else if x.last_scan > 0 {
+        lines.push(format!("Last scanned {}", ago_text(x.last_scan)));
+    }
+    lines
+}
+
+fn refresh_sync(s: &Settings) {
+    sync::with(|x| {
+        s.set_sync_enabled(x.enabled);
+        s.set_syncing(x.syncing);
+        s.set_copy_to_navidrome(x.copy_to_navidrome);
+        s.set_sync_error(x.last_error.is_some() && !x.syncing);
+        s.set_sync_status(ss(match &x.last_error {
+            _ if x.syncing => "Syncing…".into(),
+            Some(e) => e.clone(),
+            None if x.last_synced > 0 => format!("Last synced {}", ago_text(x.last_synced)),
+            None => "Not synced yet".into(),
+        }));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scrobble_note;
+
+    #[test]
+    fn scrobble_rule_in_words() {
+        assert!(scrobble_note(50, 4, 30).starts_with("A song is scrobbled once you've played 50% of it or 4 min, whichever comes first. Songs of 30 s or less"));
+        assert!(scrobble_note(90, 0, 120).starts_with("A song is scrobbled once you've played 90% of it. Songs of 2 min or less"));
+    }
 }

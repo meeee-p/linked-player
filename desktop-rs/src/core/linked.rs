@@ -171,7 +171,6 @@ pub fn gather_group(order: &[String], moved: &str, group: &[String]) -> Vec<Stri
     out
 }
 
-/// "#RRGGBB" text to ARGB (signed, like Kotlin's Int) and back.
 /// A linked group's automatic name, from its song titles in play order: "Intro → Song" for two,
 /// "Intro → … → Finale" for more. Same as `LinkedNames.auto` in :core (Android, iPhone).
 pub fn auto_name(titles: &[&str]) -> String {

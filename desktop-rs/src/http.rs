@@ -3,42 +3,33 @@
 
 use std::sync::LazyLock;
 use std::time::Duration;
+use ureq::config::ConfigBuilder;
 use ureq::tls::{RootCerts, TlsConfig};
+use ureq::typestate::AgentScope;
 use ureq::Agent;
 
 pub const USER_AGENT: &str = "LinkedPlayer/2.0 (Windows)";
 /// Big enough for the sync data and the Last.fm history parts.
 pub const BODY_LIMIT: u64 = 256 * 1024 * 1024;
 
-fn make(timeout: u64) -> Agent {
-    Agent::config_builder()
+fn make(limits: impl FnOnce(ConfigBuilder<AgentScope>) -> ConfigBuilder<AgentScope>) -> Agent {
+    let config = Agent::config_builder()
         .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
         .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_global(Some(Duration::from_secs(timeout)))
         .http_status_as_error(false)
-        .user_agent(USER_AGENT)
-        .build()
-        .new_agent()
+        .user_agent(USER_AGENT);
+    limits(config).build().new_agent()
 }
 
 /// For API calls (a minute at most).
 pub fn agent() -> &'static Agent {
-    static A: LazyLock<Agent> = LazyLock::new(|| make(60));
+    static A: LazyLock<Agent> = LazyLock::new(|| make(|c| c.timeout_global(Some(Duration::from_secs(60)))));
     &A
 }
 
 /// For downloads (no overall limit).
 pub fn long_agent() -> &'static Agent {
-    static A: LazyLock<Agent> = LazyLock::new(|| {
-        Agent::config_builder()
-            .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_per_read(Some(Duration::from_secs(60)))
-            .http_status_as_error(false)
-            .user_agent(USER_AGENT)
-            .build()
-            .new_agent()
-    });
+    static A: LazyLock<Agent> = LazyLock::new(|| make(|c| c.timeout_per_read(Some(Duration::from_secs(60)))));
     &A
 }
 

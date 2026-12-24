@@ -1,6 +1,9 @@
 // The Windows app without a console window in release builds.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[macro_use]
+mod model;
+
 mod app;
 mod artwork;
 mod color;
@@ -11,9 +14,9 @@ mod debug_log;
 mod downloads;
 mod equalizer;
 mod http;
+mod json;
 mod lastfm;
 mod local_music;
-mod model;
 mod mpv;
 mod offline;
 mod player;
@@ -79,11 +82,11 @@ fn main() {
         if let Some(w) = weak.upgrade() {
             let win = w.window();
             let max = win.is_maximized();
-            prefs::set_bool("winMax", max);
+            prefs::set("winMax", max);
             if !max && !win.is_minimized() {
                 let size = win.size().to_logical(win.scale_factor());
-                prefs::set_double("winW", size.width as f64);
-                prefs::set_double("winH", size.height as f64);
+                prefs::set("winW", size.width as f64);
+                prefs::set("winH", size.height as f64);
             }
         }
         slint::CloseRequestResponse::HideWindow

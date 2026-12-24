@@ -182,24 +182,21 @@ fn read(f: &Path, size: i64, modified: i64) -> Song {
     }
 }
 
-/// Changes to a file's tags: None keeps a field, an empty text removes it.
-#[derive(Clone, Default, Debug)]
-pub struct TagEdit {
-    pub title: Option<String>,
-    pub artist: Option<String>,
-    pub album: Option<String>,
-    pub album_artist: Option<String>,
-    pub track: Option<String>,
-    pub disc: Option<String>,
-    pub year: Option<String>,
-    pub genre: Option<String>,
+/// The tags Edit Info can change.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum TagField {
+    Title,
+    Artist,
+    Album,
+    AlbumArtist,
+    Track,
+    Disc,
+    Year,
+    Genre,
 }
 
-impl TagEdit {
-    pub fn is_empty(&self) -> bool {
-        [&self.title, &self.artist, &self.album, &self.album_artist, &self.track, &self.disc, &self.year, &self.genre].iter().all(|f| f.is_none())
-    }
-}
+/// The tags to change, each with its new text ("" removes it).
+pub type TagEdit = Vec<(TagField, String)>;
 
 /// A whole number from a tag field ("3", "3/12"), or None for an empty one.
 pub fn number(text: &str) -> Option<u32> {
@@ -219,42 +216,39 @@ fn write_one(path: &str, edit: &TagEdit) -> Result<Song, String> {
         tagged.insert_tag(Tag::new(kind));
     }
     let tag = tagged.primary_tag_mut().ok_or_else(|| "this kind of file can't hold tags".to_string())?;
-    let clean = |v: &String| v.trim().to_string();
-    if let Some(v) = &edit.title {
-        if v.trim().is_empty() { tag.remove_title() } else { tag.set_title(clean(v)) }
-    }
-    if let Some(v) = &edit.artist {
-        if v.trim().is_empty() { tag.remove_artist() } else { tag.set_artist(clean(v)) }
-    }
-    if let Some(v) = &edit.album {
-        if v.trim().is_empty() { tag.remove_album() } else { tag.set_album(clean(v)) }
-    }
-    if let Some(v) = &edit.genre {
-        if v.trim().is_empty() { tag.remove_genre() } else { tag.set_genre(clean(v)) }
-    }
-    if let Some(v) = &edit.album_artist {
-        if v.trim().is_empty() {
-            tag.remove_key(ItemKey::AlbumArtist);
-        } else {
-            tag.insert_text(ItemKey::AlbumArtist, clean(v));
-        }
-    }
-    if let Some(v) = &edit.track {
-        match number(v) {
-            Some(n) => tag.set_track(n),
-            None => tag.remove_track(),
-        }
-    }
-    if let Some(v) = &edit.disc {
-        match number(v) {
-            Some(n) => tag.set_disk(n),
-            None => tag.remove_disk(),
-        }
-    }
-    if let Some(v) = &edit.year {
-        match number(v).filter(|y| (1000..=9999).contains(y)) {
-            Some(y) => tag.set_date(Timestamp { year: y as u16, ..Default::default() }),
-            None => tag.remove_date(),
+    for (field, value) in edit {
+        let (value, n) = (value.trim(), number(value));
+        let key = match field {
+            TagField::Track => {
+                match n {
+                    Some(n) => tag.set_track(n),
+                    None => tag.remove_track(),
+                }
+                continue;
+            }
+            TagField::Disc => {
+                match n {
+                    Some(n) => tag.set_disk(n),
+                    None => tag.remove_disk(),
+                }
+                continue;
+            }
+            TagField::Year => {
+                match n.filter(|y| (1000..=9999).contains(y)) {
+                    Some(y) => tag.set_date(Timestamp { year: y as u16, ..Default::default() }),
+                    None => tag.remove_date(),
+                }
+                continue;
+            }
+            TagField::Title => ItemKey::TrackTitle,
+            TagField::Artist => ItemKey::TrackArtist,
+            TagField::Album => ItemKey::AlbumTitle,
+            TagField::AlbumArtist => ItemKey::AlbumArtist,
+            TagField::Genre => ItemKey::Genre,
+        };
+        tag.remove_key(key);
+        if !value.is_empty() {
+            tag.insert_text(key, value.to_string());
         }
     }
     tagged.save_to_path(f, WriteOptions::default()).map_err(|e| e.to_string())?;
@@ -324,6 +318,8 @@ pub fn artwork(path: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use super::TagField::*;
+
     #[test]
     fn tag_numbers() {
         assert_eq!(super::number("3"), Some(3));
@@ -356,14 +352,7 @@ mod tests {
         wav.extend(&data);
         std::fs::write(&f, wav).unwrap();
         let path = f.to_string_lossy().to_string();
-        let edit = super::TagEdit {
-            title: Some("New Title".into()),
-            artist: Some("Someone".into()),
-            album: Some("An Album".into()),
-            track: Some("4".into()),
-            year: Some("2004".into()),
-            ..Default::default()
-        };
+        let edit = [(Title, "New Title"), (Artist, "Someone"), (Album, "An Album"), (Track, "4"), (Year, "2004")].map(|(f, v)| (f, v.to_string())).to_vec();
         let song = super::write_one(&path, &edit).unwrap();
         assert_eq!(song.title, "New Title");
         assert_eq!(song.artist, "Someone");
@@ -371,7 +360,7 @@ mod tests {
         assert_eq!(song.track, 4);
         assert_eq!(song.year, 2004);
         // An empty field removes the tag; the others stay.
-        let song = super::write_one(&path, &super::TagEdit { track: Some(String::new()), ..Default::default() }).unwrap();
+        let song = super::write_one(&path, &vec![(Track, String::new())]).unwrap();
         assert_eq!(song.track, 0);
         assert_eq!(song.title, "New Title");
         let _ = std::fs::remove_dir_all(&dir);

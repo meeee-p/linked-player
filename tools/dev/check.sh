@@ -2,13 +2,15 @@
 # Checks what can be checked without a phone or a Mac, in a few minutes, before anything goes to GitHub:
 #   kotlin  the shared :core tests (core/src/jvmTest), compiled with the stand-alone Kotlin compiler
 #   rust    the Windows app's tests (cargo test in desktop-rs)
+#   windows the Windows app compiled for Windows (checked, not linked or run): `cargo test` here only
+#           sees the Linux side of it. Installs the small Windows compiler (mingw) the first time.
 #   syntax  a syntax pass over the Android app, :shared and :core (unresolved names are expected
 #           without the Android SDK; only real syntax mistakes are reported)
 #   tools   the Music Tools' tests
 #   iphone  a syntax pass over the iPhone app, and its song downloads against a server that fails in
 #           every way (ios/playback-tests). Needs the Swift compiler: asked for by name, it's fetched
 #           (about 1 GB, from Docker's official swift image); without it this one is left out.
-# Usage: tools/dev/check.sh [kotlin] [rust] [syntax] [tools] [iphone]   (none = all, side by side)
+# Usage: tools/dev/check.sh [kotlin] [rust] [windows] [syntax] [tools] [iphone]   (none = all, side by side)
 # Exit code 0 = everything passed. Whether the iPhone app compiles and plays, only CI's Mac can tell.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -16,7 +18,7 @@ CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/linked-player-check
 JARS=$CACHE/jars
 mkdir -p "$JARS"
 SWIFTC=$(command -v swiftc || echo "$CACHE/swift/usr/bin/swiftc")
-WANT=${*:-kotlin rust syntax tools $([ -x "$SWIFTC" ] && echo iphone)}
+WANT=${*:-kotlin rust windows syntax tools $([ -x "$SWIFTC" ] && echo iphone)}
 want() { [[ " $WANT " == *" $1 "* ]]; }
 
 # The compiler and libraries, pinned. Kotlin 2.0.21 is what Gradle 8.14's own copy is; it reads
@@ -77,15 +79,26 @@ run_kotlin() {
 }
 
 run_rust() {
-  command -v cargo >/dev/null || [ -x "$HOME/.cargo/bin/cargo" ] || {
-    echo "Installing Rust (rustup)…"
-    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null 2>&1 || { echo "Couldn't install Rust"; return 1; }
-  }
-  export PATH=$HOME/.cargo/bin:$PATH
   (cd "$ROOT/desktop-rs" && cargo test --quiet 2>&1) > "$WORK/rs.txt"
   local ok=$?
   grep -E '^test result|FAILED|panicked|^error|^failures' "$WORK/rs.txt" | head -40
   [ $ok -ne 0 ] && grep -B2 -A12 '^error' "$WORK/rs.txt" | head -60
+  return $ok
+}
+
+run_windows() {
+  local target=x86_64-pc-windows-gnu gcc=gcc-mingw-w64-x86-64-posix
+  rustup target add $target >/dev/null 2>&1 || { echo "Couldn't add Rust's Windows target"; return 1; }
+  command -v x86_64-w64-mingw32-gcc >/dev/null || {
+    echo "Installing the Windows compiler (mingw)…"
+    { apt-get install -y --no-install-recommends $gcc || { apt-get update && apt-get install -y --no-install-recommends $gcc; }; } \
+      >/dev/null 2>&1 || { echo "Couldn't install $gcc"; return 1; }
+  }
+  # Its own folder, so it doesn't wait for the tests' build.
+  (cd "$ROOT/desktop-rs" && cargo check --quiet --tests --target $target --target-dir target/windows-check 2>&1) > "$WORK/win.txt"
+  local ok=$?
+  [ $ok -ne 0 ] && grep -A12 '^error' "$WORK/win.txt" | head -60
+  [ $ok -eq 0 ] && echo "It compiles for Windows."
   return $ok
 }
 
@@ -134,16 +147,24 @@ if want kotlin || want syntax; then
   fetch_jars || exit 1
 fi
 
+if want rust || want windows; then
+  export PATH=$HOME/.cargo/bin:$PATH
+  command -v cargo >/dev/null || {
+    echo "Installing Rust (rustup)…"
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal >/dev/null 2>&1 || { echo "Couldn't install Rust"; exit 1; }
+  }
+fi
+
 start=$SECONDS
 pids=()
-for job in kotlin rust syntax tools iphone; do
+for job in kotlin rust windows syntax tools iphone; do
   want $job || continue
   ( run_$job > "$WORK/$job.out" 2>&1; echo $? > "$WORK/$job.code" ) &
   pids+=($!)
 done
 wait "${pids[@]}"
 
-for job in kotlin rust syntax tools iphone; do
+for job in kotlin rust windows syntax tools iphone; do
   want $job || continue
   code=$(cat "$WORK/$job.code")
   if [ "$code" = 0 ]; then echo "== $job: passed"; else echo "== $job: FAILED"; FAILED+=($job); fi

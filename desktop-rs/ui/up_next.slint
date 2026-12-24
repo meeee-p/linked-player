@@ -1,0 +1,280 @@
+// The queue: beside the page, and in Now Playing.
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons } from "theme.slint";
+import { IconButton, FilledButton, TextButton, Artwork, OrderBadge, AppScrollBar, Middle, MenuArea, TipArea, LinkBar, Modes, StartAt, Entrance } from "widgets.slint";
+import { Item, RowKind } from "types.slint";
+import { Ui } from "state.slint";
+import { Drag, Movable, DragHandle } from "drag.slint";
+
+/// The panel's colors: the window's, or light on dark over Now Playing.
+struct Ink {
+    fg: color,
+    dim: color,
+    back: color,
+    accent: color,
+}
+
+/// Shuffle or Repeat over the queue.
+component Toggle inherits Rectangle {
+    in property <bool> on;
+    in property <image> icon;
+    in property <Ink> ink;
+    in property <string> tooltip;
+    callback clicked();
+    horizontal-stretch: 1;
+    height: 34px;
+    border-radius: 17px;
+    background: ink.fg.with-alpha(on ? 0.8 : ta.has-hover ? 0.16 : 0.1);
+    animate background { duration: 150ms; }
+    Image { source: icon; width: 20px; height: 20px; colorize: on ? ink.back : ink.fg; }
+    ta := TipArea { tip: root.tooltip; clicked => { root.clicked(); } }
+}
+
+component QueueRow inherits Rectangle {
+    in property <Item> item;
+    in property <Ink> ink;
+    in property <bool> on-dark;
+    property <bool> queued: item.kind == RowKind.queue-song;
+    Movable {
+        list: "queue";
+        index: item.index;
+        height: root.height;
+        background: self.held ? ink.fg.mix(ink.back, 0.12) : item.order > 0 ? ink.fg.with-alpha(0.08) : ta.has-hover ? ink.fg.with-alpha(0.05) : transparent;
+        animate background { duration: 110ms; }
+        ta := MenuArea {
+            mouse-cursor: pointer;
+            clicked => { Ui.upnext-clicked(item.index); }
+            menu(x, y) => { Ui.upnext-menu(item.index, x, y); }
+        }
+        HorizontalLayout {
+            LinkBar { item: item; row-h: root.height; thick: 3px; }
+            Middle { Artwork { width: 40px; height: 40px; image: item.image; corner: 8px; on-dark: root.on-dark; } }
+            Rectangle { width: 10px; }
+            Middle {
+                horizontal-stretch: 1;
+                Text { text: item.title; color: item.dimmed ? ink.dim : ink.fg; font-size: 14px; overflow: elide; }
+                Text { text: item.subtitle; color: ink.dim; font-size: 12px; overflow: elide; }
+            }
+            if item.order > 0: Middle { OrderBadge { order: item.order; } }
+            if queued: Middle {
+                IconButton { width: 28px; height: 28px; icon-size: 16px; icon: Icons.close; tint: ink.dim; tooltip: "Remove from Up Next"; clicked => { Ui.upnext-remove(item.index); } }
+            }
+            if queued: DragHandle { list: "queue"; item: item; row-h: root.height; tint: ink.dim; }
+            Rectangle { width: 8px; }
+        }
+    }
+}
+
+component HistoryHead inherits HorizontalLayout {
+    in property <Ink> ink;
+    padding-left: 16px;
+    padding-right: 10px;
+    padding-top: 12px;
+    Text { text: "History"; color: ink.fg; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+    Middle { TextButton { text: "Clear"; tint: ink.accent; clicked => { Ui.clear-history(); } } }
+}
+
+component ModesRow inherits HorizontalLayout {
+    in property <Ink> ink;
+    padding: 10px;
+    padding-left: 16px;
+    padding-right: 16px;
+    spacing: 10px;
+    Toggle {
+        on: Ui.np-shuffle > 0;
+        icon: Modes.shuffle-icon(Ui.np-shuffle);
+        ink: root.ink;
+        tooltip: Modes.shuffle-tip(Ui.np-shuffle);
+        clicked => { Ui.toggle-shuffle(); }
+    }
+    Toggle {
+        on: Ui.np-repeat > 0;
+        icon: Modes.repeat-icon(Ui.np-repeat);
+        ink: root.ink;
+        tooltip: Ui.np-repeat == 2 ? "Repeat One" : Ui.np-repeat == 1 ? "Repeat All" : "Repeat";
+        clicked => { Ui.cycle-repeat(); }
+    }
+}
+
+component QueueHead inherits HorizontalLayout {
+    in property <Ink> ink;
+    padding-left: 16px;
+    padding-right: 16px;
+    Middle {
+        horizontal-stretch: 1;
+        Text { text: "Continue Playing"; color: ink.fg; font-size: 17px; font-weight: 700; }
+        if Ui.upnext-from != "": Text { text: Ui.upnext-from; color: ink.dim; font-size: 13px; overflow: elide; }
+    }
+    Middle { IconButton { icon: Icons.link; enabled: Ui.upnext-can-link; tint: Ui.upnext-picking ? ink.accent : ink.dim; tooltip: "Link songs in Up Next"; clicked => { Ui.upnext-link-mode(); } } }
+    Middle { IconButton { icon: Icons.playlist-add; enabled: Ui.np-has; tint: ink.dim; tooltip: "Save Up Next as a playlist"; clicked => { Ui.upnext-save(); } } }
+}
+
+/// The queue: the playing song, History above (scroll up), Shuffle and Repeat, "Continue
+/// Playing" and the songs after it. Letting go between History and the queue settles on the queue.
+export component UpNextPanel inherits Rectangle {
+    in property <bool> on-dark;
+    property <Ink> ink: on-dark ? { fg: white, dim: #ffffffb0, back: #1c1c1e, accent: Theme.accent-on-dark }
+        : { fg: Theme.fg, dim: Theme.secondary, back: Theme.container, accent: Theme.accent };
+    // Where the list last came to rest (offset from the queue's top; + = History showing).
+    property <length> rest: 0;
+    VerticalLayout {
+        if Ui.np-has: HorizontalLayout {
+            padding: 16px;
+            spacing: 12px;
+            Middle { Artwork { width: 52px; height: 52px; image: Ui.np-image; corner: 10px; on-dark: root.on-dark; } }
+            Middle {
+                Text { text: Ui.np-title; color: ink.fg; font-weight: 600; overflow: elide; }
+                Text { text: Ui.np-artist; color: ink.dim; font-size: 13px; overflow: elide; }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            list := ListView {
+                width: parent.width;
+                height: parent.height;
+                vertical-scrollbar-policy: always-off;
+                // Every row is 52 px tall, so the list knows exactly where the queue starts.
+                // In a Rectangle so the dragged song can be drawn over the rows after it.
+                for item in Ui.upnext: Rectangle {
+                    height: 52px;
+                    z: Drag.holds("queue", item.index) ? 10 : 0;
+                    if item.kind == RowKind.history-head: HistoryHead { ink: root.ink; }
+                    if item.kind == RowKind.history-song || item.kind == RowKind.queue-song: QueueRow { item: item; ink: root.ink; on-dark: root.on-dark; }
+                    if item.kind == RowKind.modes: ModesRow { ink: root.ink; }
+                    if item.kind == RowKind.queue-head: QueueHead { ink: root.ink; }
+                    if item.kind == RowKind.queue-note: HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        Text {
+                            text: Ui.upnext-picking ? "Click the songs to link, in the order they should play." : Ui.upnext-empty;
+                            color: ink.dim;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                // The mouse wheel scrolls in small steps: wait until it has been still for a moment,
+                // then settle (see `settle`). Scrolling again stops a glide that's under way.
+                scrolled => { root.still(); settle.running = true; }
+            }
+            start := StartAt { content-y <=> list.content-y; room: list.content-height - list.visible-height; }
+            AppScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                base: ink.fg;
+                content-height: list.content-height;
+                visible-height: list.visible-height;
+                content-y: list.content-y;
+                scroll-to(y) => { root.still(); list.content-y = y; }
+                released => { root.still(); settle.running = true; }
+            }
+        }
+        if Ui.upnext-picking: HorizontalLayout {
+            padding: 12px;
+            spacing: 8px;
+            TextButton { text: "Cancel"; tint: ink.accent; clicked => { Ui.upnext-link-mode(); } }
+            Rectangle { horizontal-stretch: 1; }
+            FilledButton {
+                text: Ui.upnext-picked >= 2 ? "Link " + Ui.upnext-picked + " Songs" : "Link";
+                icon: Icons.link;
+                enabled: Ui.upnext-picked >= 2;
+                clicked => { Ui.upnext-link(); }
+            }
+        }
+    }
+    function still() {
+        root.snapping = false;
+        settle.running = false;
+        start.stop();
+    }
+    // Like paging between two screens on a phone: let go a little way into History and the list
+    // springs back to the queue; pull far enough (a third of the panel) and it glides on to show
+    // History, the queue's top at the bottom. Coming back from History works the same way.
+    settle := Timer {
+        interval: 260ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            // y: where the queue's top is, from the top of the list (+ = History is showing).
+            let y = Ui.upnext-anchor + list.content-y;
+            if (Ui.upnext-anchor <= 0) {
+                root.rest = y;
+                return;
+            }
+            let h = list.visible-height;
+            let history-page = min(0px, h - Ui.upnext-anchor);
+            let came-from-history = root.rest > 4px;
+            if (!came-from-history) {
+                if (y > 2px && y < h * 0.33) {
+                    root.glide(-Ui.upnext-anchor);
+                    root.rest = 0;
+                } else if (y >= h * 0.33 && y < h) {
+                    root.glide(history-page);
+                    root.rest = h;
+                } else {
+                    root.rest = y;
+                }
+            } else {
+                if (y > h * 0.67 && y < h) {
+                    root.glide(history-page);
+                    root.rest = h;
+                } else if (y > -h * 0.35 && y <= h * 0.67) {
+                    root.glide(-Ui.upnext-anchor);
+                    root.rest = 0;
+                } else {
+                    root.rest = y;
+                }
+            }
+        }
+    }
+    // The glide: a spring (a touch past the spot, then back), one step a frame.
+    property <bool> snapping;
+    property <length> snap-to;
+    property <length> snap-v;
+    function glide(to: length) {
+        root.snap-to = to;
+        root.snap-v = 0;
+        root.snapping = true;
+    }
+    Timer {
+        interval: 16ms;
+        running: root.snapping;
+        triggered => {
+            let d = root.snap-to - list.content-y;
+            root.snap-v = root.snap-v * 0.45 + d * 0.2;
+            if (abs(d) < 0.5px && abs(root.snap-v) < 0.5px) {
+                list.content-y = root.snap-to;
+                root.snapping = false;
+            } else {
+                list.content-y = list.content-y + root.snap-v;
+            }
+        }
+    }
+    // A new queue (or the panel opening) starts at the queue, History above it.
+    property <length> list-height: list.visible-height;
+    changed list-height => { Ui.upnext-height(list-height); }
+    function to-queue() {
+        root.still();
+        start.go(Ui.upnext-anchor);
+        root.rest = 0;
+    }
+    property <int> serial: Ui.upnext-serial;
+    changed serial => { root.to-queue(); }
+    init => { root.to-queue(); }
+    // History grew or shrank (the library was read, a song was played): what's in view stays there,
+    // also in the middle of scrolling.
+    property <length> anchor: Ui.upnext-anchor;
+    property <length> last-anchor;
+    changed anchor => {
+        start.go(root.anchor - (settle.running ? root.last-anchor + list.content-y : root.rest));
+        root.last-anchor = root.anchor;
+    }
+    // What changes in a new panel's first moment goes unnoticed: once more when it's really there.
+    entrance := Entrance { }
+    property <bool> here: entrance.in;
+    changed here => {
+        Ui.upnext-height(list-height);
+        root.to-queue();
+    }
+}

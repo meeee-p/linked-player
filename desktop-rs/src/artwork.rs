@@ -8,10 +8,13 @@
 use crate::app;
 use crate::model::{Playlist, Song};
 use crate::runtime::{changed, notify, ui};
-use md5::{Digest, Md5};
+use crate::subsonic::md5_hex;
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::iter::StepBy;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::{Condvar, LazyLock, Mutex};
 
@@ -39,6 +42,7 @@ static QUEUE: LazyLock<Queue> = LazyLock::new(|| {
     Queue { jobs: Mutex::new(Vec::new()), cv: Condvar::new() }
 });
 
+#[derive(Default)]
 struct Cache {
     images: HashMap<String, (Image, usize)>,
     order: VecDeque<String>,
@@ -55,16 +59,7 @@ struct Cache {
 }
 
 thread_local! {
-    static CACHE: RefCell<Cache> = RefCell::new(Cache {
-        images: HashMap::new(),
-        order: VecDeque::new(),
-        bytes: 0,
-        waiting: HashSet::new(),
-        missing: HashSet::new(),
-        listeners: Vec::new(),
-        colors: HashMap::new(),
-        want_color: HashSet::new(),
-    });
+    static CACHE: RefCell<Cache> = RefCell::default();
 }
 
 fn dir() -> PathBuf {
@@ -83,17 +78,14 @@ pub fn add_listener(f: impl Fn(&str) + 'static) {
     CACHE.with(|c| c.borrow_mut().listeners.push(Box::new(f)));
 }
 
+/// A song's cover, as something for a worker to find.
+fn song_job(s: &Song, size: u32) -> Job {
+    Job { key: key_of(s, size), size, path: s.path.clone(), url: app::with(|a| a.cover_url(s, size)), base64: None }
+}
+
 /// The cover if it's in memory; otherwise asks for it (a listener hears when it's there).
 pub fn cover(s: &Song, size: u32) -> Option<Image> {
-    let key = key_of(s, size);
-    if let Some(img) = cached(&key) {
-        return Some(img);
-    }
-    request(&key, || {
-        let url = app::with(|a| a.cover_url(s, size));
-        Job { key: key.clone(), size, path: s.path.clone(), url, base64: None }
-    });
-    None
+    cached_or_ask(&key_of(s, size), || song_job(s, size))
 }
 
 /// Whether the song turned out to have no cover (rather than one still on its way).
@@ -103,13 +95,8 @@ pub fn is_missing(s: &Song, size: u32) -> bool {
 
 /// A playlist's own image (base64 JPEG), if it has one.
 pub fn playlist_image(p: &Playlist, size: u32) -> Option<Image> {
-    let art = p.art.as_ref()?;
     let key = playlist_key(p, size)?;
-    if let Some(img) = cached(&key) {
-        return Some(img);
-    }
-    request(&key, || Job { key: key.clone(), size, path: None, url: None, base64: Some(art.clone()) });
-    None
+    cached_or_ask(&key, || Job { key: key.clone(), size, path: None, url: None, base64: p.art.clone() })
 }
 
 /// The key a playlist's own image is cached (and announced) under.
@@ -118,24 +105,18 @@ pub fn playlist_key(p: &Playlist, size: u32) -> Option<String> {
     Some(format!("playlist:{}:{}@{size}", p.id, art.len() ^ art.bytes().take(64).fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize))))
 }
 
-fn cached(key: &str) -> Option<Image> {
-    CACHE.with(|c| c.borrow().images.get(key).map(|(i, _)| i.clone()))
-}
-
-fn request(key: &str, job: impl FnOnce() -> Job) {
-    let ask = CACHE.with(|c| {
-        let mut c = c.borrow_mut();
-        if c.missing.contains(key) || c.waiting.contains(key) {
-            return false;
-        }
-        c.waiting.insert(key.to_string());
-        true
+fn cached_or_ask(key: &str, job: impl FnOnce() -> Job) -> Option<Image> {
+    let (image, ask) = CACHE.with(|c| {
+        let c = &mut *c.borrow_mut();
+        let image = c.images.get(key).map(|(i, _)| i.clone());
+        let ask = image.is_none() && !c.missing.contains(key) && c.waiting.insert(key.to_string());
+        (image, ask)
     });
     if ask {
-        let q = &*QUEUE;
-        q.jobs.lock().unwrap().push(job());
-        q.cv.notify_one();
+        QUEUE.jobs.lock().unwrap().push(job());
+        QUEUE.cv.notify_one();
     }
+    image
 }
 
 /// Forgets covers that couldn't be found (after connecting a server, say).
@@ -153,7 +134,7 @@ fn arrived(key: String, pixels: Option<SharedPixelBuffer<Rgba8Pixel>>) {
                 c.missing.insert(key.clone());
             }
             Some(px) => {
-                let color = average(px.as_bytes(), px.width() as usize, px.height() as usize);
+                let color = main_color(px.as_bytes(), px.width() as usize, px.height() as usize);
                 c.colors.insert(key.clone(), color);
                 let bytes = px.width() as usize * px.height() as usize * 4;
                 c.images.insert(key.clone(), (Image::from_rgba8(px), bytes));
@@ -210,26 +191,14 @@ pub fn art_color(s: &Song) -> Option<u32> {
 /// most 10. Read on a background thread; [done] gets them on the window thread.
 pub fn cover_colors(songs: &[crate::model::SongRef], done: impl FnOnce(Vec<u32>) + Send + 'static) {
     let mut albums = HashSet::new();
-    let jobs: Vec<Job> = songs
-        .iter()
-        .filter(|s| albums.insert(s.album_id.clone()))
-        .take(6)
-        .map(|s| Job { key: key_of(s, ROW_SIZE), size: ROW_SIZE, path: s.path.clone(), url: app::with(|a| a.cover_url(s, ROW_SIZE)), base64: None })
-        .collect();
+    let jobs: Vec<Job> = songs.iter().filter(|s| albums.insert(s.album_id.clone())).take(6).map(|s| song_job(s, ROW_SIZE)).collect();
     crate::runtime::bg_then(
         "cover-colors",
         move || {
-            let mut out: Vec<u32> = Vec::new();
-            for job in &jobs {
-                let Some(px) = fetch(job).and_then(|b| decode(&b, job.size)) else { continue };
-                for c in grid_colors(px.as_bytes(), px.width() as usize, px.height() as usize) {
-                    if !out.iter().any(|o| close(*o, c)) {
-                        out.push(c);
-                    }
-                }
-            }
-            out.truncate(10);
-            out
+            let covers = jobs.iter().filter_map(|job| decode(&fetch(job)?, job.size));
+            let mut colors = distinct(covers.flat_map(|px| grid_colors(px.as_bytes(), px.width() as usize, px.height() as usize)));
+            colors.truncate(10);
+            colors
         },
         done,
     );
@@ -238,24 +207,44 @@ pub fn cover_colors(songs: &[crate::model::SongRef], done: impl FnOnce(Vec<u32>)
 /// Each square of a 6 × 6 grid over the picture, averaged and `tune`d.
 fn grid_colors(rgba: &[u8], width: usize, height: usize) -> Vec<u32> {
     let (cw, ch) = ((width / 6).max(1), (height / 6).max(1));
-    let mut out = Vec::new();
-    for gy in 0..6 {
-        for gx in 0..6 {
-            let (mut r, mut g, mut b, mut n) = (0u64, 0u64, 0u64, 0u64);
-            for y in gy * ch..((gy + 1) * ch).min(height) {
-                for x in gx * cw..((gx + 1) * cw).min(width) {
-                    let i = (y * width + x) * 4;
-                    if let Some(p) = rgba.get(i..i + 3) {
-                        r += p[0] as u64;
-                        g += p[1] as u64;
-                        b += p[2] as u64;
-                        n += 1;
-                    }
+    (0..36)
+        .filter_map(|i| {
+            let (x, y) = (i % 6 * cw, i / 6 * ch);
+            average(rgba, width, (x..(x + cw).min(width)).step_by(1), (y..(y + ch).min(height)).step_by(1))
+        })
+        .collect()
+}
+
+/// The whole picture's color, from a grid of pixels (about 24 × 24 of them).
+fn main_color(rgba: &[u8], width: usize, height: usize) -> u32 {
+    let step = (width / 24).max(1);
+    average(rgba, width, (0..width).step_by(step), (0..height).step_by(step)).unwrap_or(GRAY)
+}
+
+/// The average of the pixels at these places, `tune`d.
+fn average(rgba: &[u8], width: usize, xs: StepBy<Range<usize>>, ys: StepBy<Range<usize>>) -> Option<u32> {
+    let (mut sum, mut n) = ([0u64; 3], 0u64);
+    for y in ys {
+        for x in xs.clone() {
+            let i = (y * width + x) * 4;
+            if let Some(p) = rgba.get(i..i + 3) {
+                for (s, c) in sum.iter_mut().zip(p) {
+                    *s += *c as u64;
                 }
+                n += 1;
             }
-            if n > 0 {
-                out.push(tune((r / n) as u8, (g / n) as u8, (b / n) as u8));
-            }
+        }
+    }
+    let [r, g, b] = sum.map(|s| s.checked_div(n).unwrap_or(0) as u8);
+    (n > 0).then(|| tune(r, g, b))
+}
+
+/// Without the ones that look like an earlier one.
+fn distinct(colors: impl IntoIterator<Item = u32>) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    for c in colors {
+        if !out.iter().any(|o| close(*o, c)) {
+            out.push(c);
         }
     }
     out
@@ -265,27 +254,6 @@ fn grid_colors(rgba: &[u8], width: usize, height: usize) -> Vec<u32> {
 fn close(a: u32, b: u32) -> bool {
     let d = |s: u32| ((a >> s) & 0xFF) as i32 - ((b >> s) & 0xFF) as i32;
     d(16).pow(2) + d(8).pow(2) + d(0).pow(2) < 30 * 30
-}
-
-/// The average of a grid of pixels (about 24 × 24 of them), `tune`d.
-fn average(rgba: &[u8], width: usize, height: usize) -> u32 {
-    let step = (width / 24).max(1);
-    let (mut r, mut g, mut b, mut n) = (0u64, 0u64, 0u64, 0u64);
-    for y in (0..height).step_by(step) {
-        for x in (0..width).step_by(step) {
-            let i = (y * width + x) * 4;
-            if let Some(p) = rgba.get(i..i + 3) {
-                r += p[0] as u64;
-                g += p[1] as u64;
-                b += p[2] as u64;
-                n += 1;
-            }
-        }
-    }
-    if n == 0 {
-        return GRAY;
-    }
-    tune((r / n) as u8, (g / n) as u8, (b / n) as u8)
 }
 
 /// A bar color: the cover's hue kept, made vivid and bright enough to show as a thin bar; gray
@@ -298,56 +266,10 @@ pub fn tune(r: u8, g: u8, b: u8) -> u32 {
     crate::color::from_hsb(hue, sat.max(0.5), bright.max(0.7))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn colors_for_link_bars() {
-        // Gray covers stay gray.
-        assert_eq!(tune(120, 120, 125), GRAY);
-        assert_eq!(tune(10, 10, 10), GRAY);
-        // A dull dark red becomes a vivid, bright red.
-        let c = tune(90, 30, 30);
-        let (r, g, b) = ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
-        assert!(r >= 178 && g < r / 2 && g == b, "{r} {g} {b}");
-        // Pure colors keep their hue.
-        assert_eq!(tune(0, 0, 255), 0xFF0000FF);
-        assert_eq!(tune(0, 255, 0), 0xFF00FF00);
-        // Averaging: half red, half blue pixels make a purple.
-        let px: Vec<u8> = (0..4).flat_map(|i| if i % 2 == 0 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }).collect();
-        assert_eq!(average(&px, 2, 2), tune(127, 0, 127));
-    }
-
-    #[test]
-    fn cover_swatches() {
-        // A 12 × 12 picture: left half red, right half blue → red and blue squares, nothing else.
-        let px: Vec<u8> = (0..144).flat_map(|i| if i % 12 < 6 { [200, 20, 20, 255] } else { [20, 20, 200, 255] }).collect();
-        let mut found: Vec<u32> = Vec::new();
-        for c in grid_colors(&px, 12, 12) {
-            if !found.iter().any(|o| close(*o, c)) {
-                found.push(c);
-            }
-        }
-        assert_eq!(found.len(), 2);
-        assert!(close(0xFF102030, 0xFF112131) && !close(0xFFFF0000, 0xFF0000FF));
-    }
-}
-
-
 fn worker() {
-    let q = &*QUEUE;
     loop {
-        let job = {
-            let mut jobs = q.jobs.lock().unwrap();
-            loop {
-                // Newest first: what's on screen right now.
-                if let Some(j) = jobs.pop() {
-                    break j;
-                }
-                jobs = q.cv.wait(jobs).unwrap();
-            }
-        };
+        // Newest first: what's on screen right now.
+        let Some(job) = QUEUE.cv.wait_while(QUEUE.jobs.lock().unwrap(), |jobs| jobs.is_empty()).unwrap().pop() else { continue };
         let px = fetch(&job).and_then(|bytes| decode(&bytes, job.size));
         let key = job.key;
         ui(move || arrived(key, px));
@@ -356,12 +278,10 @@ fn worker() {
 
 fn fetch(job: &Job) -> Option<Vec<u8>> {
     if let Some(b) = &job.base64 {
-        use base64::Engine;
-        return base64::engine::general_purpose::STANDARD.decode(b.trim()).ok();
+        return BASE64.decode(b.trim()).ok();
     }
     // Named by a hash of the whole key, like the Kotlin app (it shares this folder).
-    let name: String = Md5::digest(job.key.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-    let file = dir().join(format!("{name}.img"));
+    let file = dir().join(format!("{}.img", md5_hex(&job.key)));
     if let Ok(b) = std::fs::read(&file) {
         return Some(b);
     }
@@ -390,6 +310,35 @@ pub fn playlist_art_from_file(path: &std::path::Path) -> Option<String> {
     let img = img.to_rgb8();
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85).encode_image(&img).ok()?;
-    use base64::Engine;
-    Some(base64::engine::general_purpose::STANDARD.encode(out))
+    Some(BASE64.encode(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colors_for_link_bars() {
+        // Gray covers stay gray.
+        assert_eq!(tune(120, 120, 125), GRAY);
+        assert_eq!(tune(10, 10, 10), GRAY);
+        // A dull dark red becomes a vivid, bright red.
+        let c = tune(90, 30, 30);
+        let (r, g, b) = ((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        assert!(r >= 178 && g < r / 2 && g == b, "{r} {g} {b}");
+        // Pure colors keep their hue.
+        assert_eq!(tune(0, 0, 255), 0xFF0000FF);
+        assert_eq!(tune(0, 255, 0), 0xFF00FF00);
+        // Averaging: half red, half blue pixels make a purple.
+        let px: Vec<u8> = (0..4).flat_map(|i| if i % 2 == 0 { [255, 0, 0, 255] } else { [0, 0, 255, 255] }).collect();
+        assert_eq!(main_color(&px, 2, 2), tune(127, 0, 127));
+    }
+
+    #[test]
+    fn cover_swatches() {
+        // A 12 × 12 picture: left half red, right half blue → red and blue squares, nothing else.
+        let px: Vec<u8> = (0..144).flat_map(|i| if i % 12 < 6 { [200, 20, 20, 255] } else { [20, 20, 200, 255] }).collect();
+        assert_eq!(distinct(grid_colors(&px, 12, 12)).len(), 2);
+        assert!(close(0xFF102030, 0xFF112131) && !close(0xFFFF0000, 0xFF0000FF));
+    }
 }

@@ -1,57 +1,34 @@
-// The rows of a list page. A page is one lazy list of `Item`s; `kind` picks the look (the numbers
-// match `kind` in ui.rs). Only rows on screen exist, so a 20,000-song library scrolls lightly.
+// The rows of a list page. A page is one lazy list of `Item`s, and `kind` picks the look. Only rows
+// on screen exist, so a 20,000-song library scrolls lightly.
 import { Theme, Icons } from "theme.slint";
-import { Item, Tile, IconButton, FilledButton, TonalButton, TextButton, Chip, Artwork, OrderBadge } from "widgets.slint";
-import { Ui, Action, Choice } from "state.slint";
+import { IconButton, TextButton, Artwork, OrderBadge, Icon, Middle, MenuArea, LinkBar } from "widgets.slint";
+import { Item, Mark, RowKind } from "types.slint";
+import { Ui } from "state.slint";
+import { Drag, Movable, DragHandle } from "drag.slint";
+import { Header, Hero, ArtistHero } from "headers.slint";
+import { StatsHeader, Recap, Chart, HeatMap, Habits, LastFmImport, Share, EntityHero } from "stats.slint";
 
-/// Play and Shuffle (with its menu), then the page's own buttons.
-export component PlayShuffleRow inherits HorizontalLayout {
-    in property <[Action]> extras;
-    in property <bool> enabled: true;
-    in property <bool> favorite-shown;
-    in property <bool> favorite;
-    spacing: 10px;
-    alignment: start;
-    FilledButton { text: "Play"; icon: Icons.play; has-icon: true; enabled: root.enabled; clicked => { Ui.play-all(); } }
-    shuffle := TonalButton {
-        // Like the round button: shows the shuffle while this page's songs play.
-        text: Ui.hero-shuffle == 2 ? "Smart Shuffle" : Ui.hero-shuffle == 1 ? "Shuffle On" : "Shuffle";
-        icon: Ui.hero-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
-        has-icon: true;
-        has-drop: true;
-        enabled: root.enabled;
-        clicked => { Ui.shuffle-all(); }
-        drop-clicked => { Ui.shuffle-options(self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
+/// A row's title, with its star and where the song is.
+component TitleLine inherits HorizontalLayout {
+    in property <Item> item;
+    in property <length> size: 14px;
+    spacing: 4px;
+    Text {
+        text: item.title;
+        font-size: root.size;
+        overflow: elide;
+        color: item.playing ? Theme.accent : Theme.fg;
+        vertical-alignment: center;
+        horizontal-stretch: 0;
     }
-    if favorite-shown: IconButton {
-        y: (parent.height - self.height) / 2;
-        icon: root.favorite ? Icons.star : Icons.star-border;
-        tint: Theme.accent;
-        tooltip: root.favorite ? "Unfavorite" : "Favorite";
-        clicked => { Ui.hero-favorite-clicked(); }
+    if item.favorite: Icon { source: Icons.star; size: root.size - 2px; tint: Theme.accent; }
+    if item.mark != Mark.none: Icon {
+        source: item.mark == Mark.server ? Icons.cloud : item.mark == Mark.downloaded ? Icons.download-done : Icons.downloading;
+        size: 13px;
     }
-    for a in extras: IconButton {
-        y: (parent.height - self.height) / 2;
-        icon: Icons.list[a.icon];
-        tint: Theme.accent;
-        enabled: a.enabled;
-        tooltip: a.label;
-        clicked => { Ui.action(a.id, self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
-    }
+    Rectangle { horizontal-stretch: 1; }
 }
 
-component BackButton inherits IconButton {
-    fill: Theme.surface-variant;
-    icon: Icons.back;
-    tooltip: "Back";
-    tint: Theme.accent;
-    width: 36px;
-    height: 36px;
-    icon-size: 22px;
-    clicked => { Ui.back(); }
-}
-
-/// A song: linked-group bar, cover (or track number), title and artist, album, length, marks.
 /// The playlist page's columns (Song, Artist, Album): the same widths for the heads and the rows.
 global Columns {
     // Bar 16, cover 40, gaps 12 + 12 + 12, time 56, gap 8, ⋯ 32, handle 28, right padding 12.
@@ -83,6 +60,13 @@ component ColumnLink inherits Rectangle {
     }
 }
 
+component ColumnHead inherits Text {
+    font-size: 12px;
+    font-weight: 600;
+    color: Theme.secondary;
+    vertical-alignment: center;
+}
+
 /// The playlist page's column titles.
 component ColumnHeads inherits Rectangle {
     height: 30px;
@@ -90,212 +74,86 @@ component ColumnHeads inherits Rectangle {
         padding-left: 16px;
         padding-right: 12px;
         spacing: 0;
-        Text { width: 40px + 12px + Columns.song(root.width); text: "Song"; font-size: 12px; font-weight: 600; color: Theme.secondary; vertical-alignment: center; }
+        ColumnHead { width: 40px + 12px + Columns.song(root.width); text: "Song"; }
         Rectangle { width: 12px; }
-        Text { width: Columns.other(root.width); text: "Artist"; font-size: 12px; font-weight: 600; color: Theme.secondary; vertical-alignment: center; }
+        ColumnHead { width: Columns.other(root.width); text: "Artist"; }
         Rectangle { width: 12px; }
-        Text { width: Columns.other(root.width); text: "Album"; font-size: 12px; font-weight: 600; color: Theme.secondary; vertical-alignment: center; }
-        Text { width: 56px; text: "Time"; font-size: 12px; font-weight: 600; color: Theme.secondary; vertical-alignment: center; horizontal-alignment: right; }
+        ColumnHead { width: Columns.other(root.width); text: "Album"; }
+        ColumnHead { width: 56px; text: "Time"; horizontal-alignment: right; }
         Rectangle { horizontal-stretch: 1; }
     }
     Rectangle { x: 16px; y: parent.height - 1px; width: parent.width - 28px; height: 1px; background: Theme.outline; }
 }
 
+/// A song: linked-group bar, cover (or track number), title and artist, album, length, marks.
 component SongRow inherits Rectangle {
     in property <Item> item;
-    in property <bool> track-mode;
-    property <bool> ctrl;
-    property <bool> shift;
+    property <bool> track: item.kind == RowKind.track;
     // Playlists: Song, Artist and Album in columns, a line between rows.
-    property <bool> columns: Ui.page-columns && !track-mode;
-    height: columns ? 52px : track-mode && item.subtitle == "" ? 44px : 54px;
-    // The dragged song and the rest of its linked group follow the mouse together.
-    property <bool> dragging: Ui.drag-list == "page" && Ui.drag-from >= 0
-        && item.index >= Ui.drag-from && item.index < Ui.drag-from + Ui.drag-count;
-    z: dragging ? 10 : 0;
-    // While a block in this list is dragged past this row, it slides over to make room.
-    property <bool> shifting: Ui.drag-list == "page" && Ui.drag-from >= 0 && !dragging;
-    property <length> gap: !shifting ? 0px
-        : Ui.drag-delta > 0 && item.index >= Ui.drag-from + Ui.drag-count && item.index < Ui.drag-from + Ui.drag-count + Ui.drag-delta ? -Ui.drag-h * Ui.drag-count
-        : Ui.drag-delta < 0 && item.index < Ui.drag-from && item.index >= Ui.drag-from + Ui.drag-delta ? Ui.drag-h * Ui.drag-count
-        : 0px;
-    content := Rectangle {
-        y: (root.dragging ? Ui.drag-dy : 0px) + root.gap;
-        animate y { duration: root.shifting ? 120ms : 0ms; easing: ease-out; }
+    property <bool> columns: Ui.page-columns && !track;
+    height: columns ? 52px : track && item.subtitle == "" ? 44px : 54px;
+    Movable {
+        list: "page";
+        index: item.index;
         // 1 px taller than the row: at a scroll offset between two screen pixels the next row is
-        // drawn over it, and no dark seam is left between rows (or in a linked bar).
+        // drawn over it, and no dark seam is left between rows.
         height: root.height + 1px;
         border-radius: item.selected ? 0 : 10px;
-        background: item.selected ? Theme.selected-row : dragging ? Theme.container : touch.has-hover ? Theme.hover : transparent;
+        background: item.selected ? Theme.selected-row : touch.has-hover ? Theme.hover : transparent;
         animate background { duration: 110ms; }
-        drop-shadow-blur: dragging ? 12px : 0;
-        drop-shadow-color: #00000040;
         // A dragged song is drawn as a card that follows the mouse (in the list page, so it stays
         // when the list scrolls its row away); its own place is left empty.
-        opacity: dragging ? 0 : item.dimmed ? 0.38 : 1;
+        opacity: self.held ? 0 : item.dimmed ? 0.38 : 1;
         // Lit up for a moment when the page opened to point this song out; fades away slowly.
         Rectangle {
             background: Theme.accent.with-alpha(0.22);
             opacity: Ui.flash-row == item.index ? 1 : 0;
             animate opacity { duration: Ui.flash-row == item.index ? 200ms : 1200ms; easing: ease-out; }
         }
-        touch := TouchArea {
-            pointer-event(e) => {
-                if (e.kind == PointerEventKind.down) {
-                    root.ctrl = e.modifiers.control;
-                    root.shift = e.modifiers.shift;
-                    if (e.button == PointerEventButton.right) {
-                        Ui.row-menu(item.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                    }
-                }
-            }
-            clicked => { Ui.row-pressed(item.index, root.ctrl, root.shift); }
+        touch := MenuArea {
+            clicked => { Ui.row-pressed(item.index, self.shift); }
             double-clicked => { Ui.row-activated(item.index); }
+            menu(x, y) => { Ui.row-menu(item.index, x, y); }
         }
         HorizontalLayout {
             padding-right: 12px;
-            spacing: 0;
-            // The linked-group bar: rounded off and set in at its run's ends, so groups next to
-            // each other don't run together.
+            LinkBar { item: item; row-h: root.height; }
             Rectangle {
-                width: 16px;
-                property <bool> first: mod(item.cap, 2) == 1;
-                property <bool> last: item.cap >= 2;
-                Rectangle {
-                    x: 4px;
-                    width: 4px;
-                    y: parent.first ? 7px : 0px;
-                    // Into the next row's first pixel unless the run ends here (see the row's height).
-                    height: parent.height - self.y - (parent.last ? 8px : 0px);
-                    background: item.bar;
-                    border-top-left-radius: parent.first ? 2px : 0px;
-                    border-top-right-radius: parent.first ? 2px : 0px;
-                    border-bottom-left-radius: parent.last ? 2px : 0px;
-                    border-bottom-right-radius: parent.last ? 2px : 0px;
-                }
-            }
-            if track-mode: Rectangle {
-                width: 28px;
-                if item.playing: Image { source: Icons.graphic-eq; width: 16px; height: 16px; colorize: Theme.accent; }
-                if !item.playing: Text { text: item.track; color: Theme.secondary; font-size: 13px; }
-                if item.order > 0: OrderBadge { order: item.order; }
-            }
-            if !track-mode: Rectangle {
-                width: 40px;
-                Artwork { width: 40px; height: 40px; image: item.image; has-image: item.has-image; corner: 8px; }
-                if item.playing: Rectangle {
-                    width: 40px; height: 40px; border-radius: 8px; background: #00000066;
-                    Image { source: Icons.graphic-eq; width: 18px; height: 18px; colorize: white; }
-                }
+                width: track ? 28px : 40px;
+                if !track: Artwork { width: 40px; height: 40px; image: item.image; corner: 8px; }
+                if !track && item.playing: Rectangle { width: 40px; height: 40px; border-radius: 8px; background: #00000066; }
+                if item.playing: Image { source: Icons.graphic-eq; width: track ? 16px : 18px; height: self.width; colorize: track ? Theme.accent : white; }
+                if track && !item.playing: Text { text: item.track; color: Theme.secondary; font-size: 13px; }
                 if item.order > 0: OrderBadge { order: item.order; }
             }
             Rectangle { width: 12px; }
-            if !root.columns: VerticalLayout {
+            if !columns: Middle {
                 horizontal-stretch: 1;
-                alignment: center;
-                HorizontalLayout {
-                    spacing: 4px;
-                    Text {
-                        text: item.title;
-                        font-size: 14px;
-                        overflow: elide;
-                        color: item.playing ? Theme.accent : Theme.fg;
-                        horizontal-stretch: 0;
-                    }
-                    if item.favorite: Image { source: Icons.star; width: 12px; height: 12px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
-                    if item.mark > 0: Image {
-                        source: item.mark == 1 ? Icons.cloud : item.mark == 2 ? Icons.download-done : Icons.downloading;
-                        width: 13px; height: 13px; y: (parent.height - self.height) / 2;
-                        colorize: Theme.secondary;
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
+                TitleLine { item: item; }
                 if item.subtitle != "": Text { text: item.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
             }
-            if !root.columns && item.detail != "": Text {
-                horizontal-stretch: 0.7;
+            if !columns && item.detail != "": Text {
+                width: max(0px, parent.width * 0.3);
                 text: item.detail;
                 font-size: 13px;
                 color: Theme.secondary;
                 overflow: elide;
                 vertical-alignment: center;
-                width: max(0px, parent.width * 0.3);
             }
-            if root.columns: HorizontalLayout {
-                width: Columns.song(root.width);
-                spacing: 4px;
-                Text {
-                    text: item.title;
-                    font-size: 14px;
-                    overflow: elide;
-                    color: item.playing ? Theme.accent : Theme.fg;
-                    vertical-alignment: center;
-                    horizontal-stretch: 0;
-                }
-                if item.favorite: Image { source: Icons.star; width: 12px; height: 12px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
-                if item.mark > 0: Image {
-                    source: item.mark == 1 ? Icons.cloud : item.mark == 2 ? Icons.download-done : Icons.downloading;
-                    width: 13px; height: 13px; y: (parent.height - self.height) / 2;
-                    colorize: Theme.secondary;
-                }
-                Rectangle { horizontal-stretch: 1; }
-            }
-            if root.columns: Rectangle { width: 12px; }
-            if root.columns: ColumnLink { width: Columns.other(root.width); text: item.subtitle; clicked => { Ui.row-go(item.index, "artist"); } }
-            if root.columns: Rectangle { width: 12px; }
-            if root.columns: ColumnLink { width: Columns.other(root.width); text: item.detail; clicked => { Ui.row-go(item.index, "album"); } }
-            if root.columns: Rectangle { horizontal-stretch: 1; }
-            Text { text: item.time; font-size: 13px; color: Theme.secondary; width: root.columns ? 56px : 48px; vertical-alignment: center; horizontal-alignment: right; }
+            if columns: TitleLine { width: Columns.song(root.width); item: item; }
+            if columns: Rectangle { width: 12px; }
+            if columns: ColumnLink { width: Columns.other(root.width); text: item.subtitle; clicked => { Ui.row-go(item.index, "artist"); } }
+            if columns: Rectangle { width: 12px; }
+            if columns: ColumnLink { width: Columns.other(root.width); text: item.detail; clicked => { Ui.row-go(item.index, "album"); } }
+            if columns: Rectangle { horizontal-stretch: 1; }
+            Text { width: columns ? 56px : 48px; text: item.time; font-size: 13px; color: Theme.secondary; vertical-alignment: center; horizontal-alignment: right; }
             Rectangle { width: 8px; }
-            if root.columns: IconButton {
-                y: (parent.height - self.height) / 2;
-                icon: Icons.more;
-                tooltip: "More";
-                clicked => { Ui.row-menu(item.index, self.absolute-position.x, self.absolute-position.y + self.height); }
-            }
-            if item.handle: Rectangle {
-                width: 28px;
-                Image { source: Icons.drag; width: 20px; height: 20px; colorize: Theme.secondary; }
-                TouchArea {
-                    mouse-cursor: move;
-                    pointer-event(e) => {
-                        if (e.kind == PointerEventKind.down) {
-                            Ui.drag-list = "page";
-                            Ui.drag-count = Ui.drag-block(item.index);
-                            Ui.drag-delta = 0;
-                            Ui.drag-dy = 0;
-                            Ui.drag-scroll = 0;
-                            Ui.drag-h = root.height;
-                            Ui.drag-start-y = self.absolute-position.y + self.mouse-y;
-                            Ui.drag-pointer-y = Ui.drag-start-y;
-                            Ui.drag-grab = Ui.drag-start-y - root.absolute-position.y;
-                            Ui.drag-title = item.title;
-                            Ui.drag-subtitle = Ui.drag-count > 1 ? "\{item.subtitle} · and \{Ui.drag-count - 1} linked" : item.subtitle;
-                            Ui.drag-image = item.image;
-                            Ui.drag-has-image = item.has-image;
-                            Ui.drag-from = item.index;
-                        }
-                        if (e.kind == PointerEventKind.up && Ui.drag-list == "page" && Ui.drag-from >= 0) {
-                            // The move (and the redraw in the new order) first, then the drag lets go.
-                            Ui.row-moved(Ui.drag-from, Ui.drag-delta);
-                            Ui.drag-from = -1;
-                            Ui.drag-delta = 0;
-                            Ui.drag-dy = 0;
-                        }
-                    }
-                    moved => {
-                        if (self.pressed && Ui.drag-list == "page" && Ui.drag-from >= 0) {
-                            Ui.drag-pointer-y = self.absolute-position.y + self.mouse-y;
-                            Ui.drag-dy = Ui.drag-pointer-y - Ui.drag-start-y + Ui.drag-scroll;
-                            Ui.drag-delta = Ui.drag-snap(Ui.drag-dy / Ui.drag-h);
-                        }
-                    }
-                }
-            }
-            if !item.handle && (item.expanded || root.columns): Rectangle { width: 28px; }
+            if columns: Middle { IconButton { icon: Icons.more; tooltip: "More"; clicked-at(x, y) => { Ui.row-menu(item.index, x, y); } } }
+            if item.handle: DragHandle { list: "page"; item: item; row-h: root.height; }
+            if !item.handle && (item.expanded || columns): Rectangle { width: 28px; }
         }
         // Playlists: a line between rows, from under the cover to the right edge.
-        if root.columns: Rectangle { x: 16px; y: root.height - 1px; width: parent.width - 28px; height: 1px; background: Theme.outline.with-alpha(0.6); }
+        if columns: Rectangle { x: 16px; y: root.height - 1px; width: parent.width - 28px; height: 1px; background: Theme.outline.with-alpha(0.6); }
     }
 }
 
@@ -315,7 +173,7 @@ component TileRow inherits Rectangle {
             spacing: 0;
             Rectangle {
                 height: root.tile-w;
-                Artwork { width: parent.width; height: parent.height; image: t.image; has-image: t.has-image; corner: 14px; }
+                Artwork { width: parent.width; height: parent.height; image: t.image; corner: 14px; }
                 if t.favorite: Image { x: parent.width - 22px; y: 6px; source: Icons.star; width: 16px; height: 16px; colorize: white; }
                 if ta.has-hover: Rectangle { border-radius: 14px; background: #00000018; }
             }
@@ -323,14 +181,10 @@ component TileRow inherits Rectangle {
             Text { text: t.title; font-size: 14px; font-weight: 500; color: Theme.fg; overflow: elide; }
             Text { text: t.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
         }
-        ta := TouchArea {
+        ta := MenuArea {
             mouse-cursor: pointer;
             clicked => { Ui.tile-clicked(item.index, i); }
-            pointer-event(e) => {
-                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
-                    Ui.tile-menu(item.index, i, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                }
-            }
+            menu(x, y) => { Ui.tile-menu(item.index, i, x, y); }
         }
     }
 }
@@ -338,287 +192,32 @@ component TileRow inherits Rectangle {
 /// A clickable row with a picture: artists, albums and playlists in search, stats entries.
 component PictureRow inherits Rectangle {
     in property <Item> item;
-    in property <bool> round;
     in property <length> art: 44px;
-    in property <bool> chevron;
-    in property <string> rank;
-    in property <string> right;
-    in property <bool> right-accent;
     height: art + 12px;
     background: ta.has-hover ? Theme.hover : transparent;
     animate background { duration: 110ms; }
-    ta := TouchArea {
+    ta := MenuArea {
         mouse-cursor: pointer;
         clicked => { Ui.row-activated(item.index); }
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
-                Ui.row-menu(item.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
+        menu(x, y) => { Ui.row-menu(item.index, x, y); }
     }
     HorizontalLayout {
         padding-left: 20px;
         padding-right: 20px;
         spacing: 12px;
-        if rank != "": Text { text: rank; color: Theme.secondary; width: 16px; vertical-alignment: center; }
-        Artwork { y: 6px; width: art; height: art; image: item.image; has-image: item.has-image; round: root.round; corner: 8px; }
-        VerticalLayout {
-            alignment: center;
-            HorizontalLayout {
-                spacing: 4px;
-                Text { text: item.title; font-size: 15px; color: Theme.fg; overflow: elide; horizontal-stretch: 0; }
-                if item.favorite: Image { source: Icons.star; width: 13px; height: 13px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
-                Rectangle { horizontal-stretch: 1; }
-            }
+        if item.track != "": Text { text: item.track; color: Theme.secondary; width: 16px; vertical-alignment: center; }
+        Artwork { y: 6px; width: art; height: art; image: item.image; round: item.round; corner: 8px; }
+        Middle {
+            TitleLine { item: item; size: 15px; }
             if item.subtitle != "": Text { text: item.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
         }
-        if right != "": Text { text: right; font-size: 12px; color: right-accent ? Theme.accent : Theme.secondary; vertical-alignment: center; }
-        if chevron: Image { source: Icons.chevron; width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.secondary; }
+        if item.detail != "": Text { text: item.detail; font-size: 12px; color: item.dimmed ? Theme.secondary : Theme.accent; vertical-alignment: center; }
+        if item.kind == RowKind.ranked: Icon { source: Icons.chevron; }
     }
-}
-
-component HeaderChips inherits HorizontalLayout {
-    spacing: 8px;
-    for a in Ui.header-actions: Chip {
-        y: (parent.height - self.height) / 2;
-        text: a.label;
-        on: a.on;
-        drop: a.drop;
-        has-icon: a.icon > 0;
-        icon: Icons.list[a.icon];
-        clicked => { Ui.action(a.id, self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
-    }
-}
-
-/// A page's top: back arrow, large title, the page's chips (under the title in a small window);
-/// Play and Shuffle below when wanted.
-component Header inherits VerticalLayout {
-    padding-left: 20px;
-    padding-right: 16px;
-    padding-top: 16px;
-    padding-bottom: 8px;
-    spacing: 10px;
-    HorizontalLayout {
-        spacing: 8px;
-        if Ui.can-back: BackButton { y: (parent.height - self.height) / 2; }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text { text: Ui.header-title; font-size: 30px; font-weight: 700; color: Theme.fg; overflow: elide; }
-            if Ui.header-subtitle != "": Text { text: Ui.header-subtitle; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
-        }
-        if !Ui.tight: HeaderChips { }
-    }
-    if Ui.tight && Ui.header-actions.length > 0: HorizontalLayout {
-        alignment: start;
-        HeaderChips { }
-    }
-    if Ui.header-play: PlayShuffleRow { enabled: Ui.header-play-enabled; }
-}
-
-/// The buttons under an album's or a playlist's title, as in Apple Music: round Shuffle (grey, then
-/// accent while the page's songs shuffle, the sparkle for Smart; right-click for options), a Play pill and the star, then the page's own buttons on the right.
-component HeroButtons inherits HorizontalLayout {
-    spacing: 12px;
-    IconButton {
-        y: (parent.height - self.height) / 2;
-        width: 38px;
-        height: 38px;
-        fill: Theme.surface-variant;
-        icon: Ui.hero-shuffle == 2 ? Icons.sparkle : Icons.shuffle;
-        tint: Ui.hero-shuffle > 0 ? Theme.accent : Theme.secondary;
-        tooltip: Ui.hero-shuffle == 2 ? "Smart Shuffle On · Click to Turn Off" : Ui.hero-shuffle == 1 ? "Shuffle On · Click for Smart Shuffle" : "Shuffle (right-click for options)";
-        enabled: Ui.header-play-enabled;
-        clicked => { Ui.shuffle-all(); }
-        right-clicked(x, y) => { Ui.shuffle-options(x, y); }
-    }
-    FilledButton {
-        y: (parent.height - self.height) / 2;
-        height: 38px;
-        pill: true;
-        text: "Play";
-        icon: Icons.play;
-        has-icon: true;
-        enabled: Ui.header-play-enabled;
-        clicked => { Ui.play-all(); }
-    }
-    if Ui.hero-favorite-shown: IconButton {
-        y: (parent.height - self.height) / 2;
-        width: 38px;
-        height: 38px;
-        fill: Theme.surface-variant;
-        icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
-        tint: Ui.hero-favorite ? Theme.accent : Theme.fg;
-        tooltip: Ui.hero-favorite ? "Unfavorite" : "Favorite";
-        clicked => { Ui.hero-favorite-clicked(); }
-    }
-    Rectangle { horizontal-stretch: 1; }
-    for a in Ui.hero-actions: IconButton {
-        y: (parent.height - self.height) / 2;
-        width: 38px;
-        height: 38px;
-        fill: Theme.surface-variant;
-        icon: Icons.list[a.icon];
-        tint: Theme.fg;
-        enabled: a.enabled;
-        tooltip: a.label;
-        clicked => { Ui.action(a.id, self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
-    }
-}
-
-/// An album: big cover, title, artist, details, buttons.
-component Hero inherits VerticalLayout {
-    padding: 20px;
-    spacing: 16px;
-    HorizontalLayout {
-        spacing: Ui.tight ? 14px : 24px;
-        if Ui.can-back: VerticalLayout { BackButton { } Rectangle { } }
-        if Ui.hero-art == 1: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: Ui.tight ? 110px : 200px;
-                height: self.width;
-                border-radius: 20px;
-                background: Theme.accent-fill;
-                Image { source: Icons.star; width: parent.width / 2; height: self.width; colorize: white; }
-            }
-        }
-        if Ui.hero-art == 0: VerticalLayout { alignment: center; Artwork { width: Ui.tight ? 120px : 220px; height: self.width; image: Ui.hero-image; has-image: Ui.hero-has-image; corner: 18px; } }
-        VerticalLayout {
-            alignment: end;
-            spacing: 2px;
-            horizontal-stretch: 1;
-            Text { text: Ui.hero-title; font-size: 28px; font-weight: 700; color: Theme.fg; wrap: word-wrap; }
-            if Ui.hero-subtitle != "": Text {
-                text: Ui.hero-subtitle;
-                font-size: Ui.hero-subtitle-link ? 20px : 14px;
-                color: Ui.hero-subtitle-link ? Theme.accent : Theme.secondary;
-                wrap: word-wrap;
-                TouchArea { enabled: Ui.hero-subtitle-link; mouse-cursor: pointer; clicked => { Ui.hero-subtitle-clicked(); } }
-            }
-            if Ui.hero-description != "": Text { text: Ui.hero-description; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
-            if Ui.hero-detail != "": Text { text: Ui.hero-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
-            // Songs the playlist names that aren't in the library: click for the list.
-            if Ui.hero-missing != "": HorizontalLayout {
-                alignment: start;
-                Rectangle {
-                    height: 22px;
-                    width: missing-row.preferred-width;
-                    missing-row := HorizontalLayout {
-                        spacing: 2px;
-                        Text {
-                            text: Ui.hero-missing;
-                            font-size: 13px;
-                            color: missing-ta.has-hover ? Theme.accent.brighter(0.25) : Theme.accent;
-                            vertical-alignment: center;
-                        }
-                        Image { y: (parent.height - self.height) / 2; source: Icons.chevron; width: 16px; height: 16px; colorize: Theme.accent; }
-                    }
-                    missing-ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.hero-missing-clicked(); } }
-                }
-            }
-            if !Ui.tight: VerticalLayout { padding-top: 14px; HeroButtons { } }
-        }
-    }
-    if Ui.tight: HeroButtons { }
-}
-
-/// A playlist (or Favorite Songs), as in Apple Music: a big cover, the title beside it, round
-/// Shuffle, a Play pill and the star at the bottom, Edit and More on the right.
-component PlaylistHero inherits VerticalLayout {
-    padding: 20px;
-    padding-bottom: 16px;
-    spacing: 16px;
-    HorizontalLayout {
-        spacing: Ui.tight ? 14px : 24px;
-        if Ui.can-back: VerticalLayout { BackButton { } Rectangle { } }
-        if Ui.hero-art == 1: Rectangle {
-            width: Ui.tight ? 120px : 240px;
-            height: self.width;
-            border-radius: 18px;
-            background: Theme.accent-fill;
-            drop-shadow-blur: 18px;
-            drop-shadow-offset-y: 6px;
-            drop-shadow-color: #00000045;
-            Image { source: Icons.star; width: parent.width * 0.46; height: self.width; colorize: white; }
-        }
-        if Ui.hero-art == 0: Rectangle {
-            width: Ui.tight ? 120px : 240px;
-            height: self.width;
-            border-radius: 18px;
-            background: Theme.surface-variant;
-            drop-shadow-blur: 18px;
-            drop-shadow-offset-y: 6px;
-            drop-shadow-color: #00000045;
-            Artwork { width: parent.width; height: parent.height; image: Ui.hero-image; has-image: Ui.hero-has-image; corner: 18px; }
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 4px;
-            Rectangle { vertical-stretch: 1; }
-            Text { text: Ui.hero-title; font-size: 30px; font-weight: 700; color: Theme.fg; wrap: word-wrap; }
-            if Ui.hero-description != "": Text { text: Ui.hero-description; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
-            if Ui.hero-detail != "": Text { text: Ui.hero-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
-            if Ui.hero-missing != "": HorizontalLayout {
-                alignment: start;
-                Rectangle {
-                    height: 22px;
-                    width: missing-row.preferred-width;
-                    missing-row := HorizontalLayout {
-                        spacing: 2px;
-                        Text {
-                            text: Ui.hero-missing;
-                            font-size: 13px;
-                            color: missing-ta.has-hover ? Theme.accent.brighter(0.25) : Theme.accent;
-                            vertical-alignment: center;
-                        }
-                        Image { y: (parent.height - self.height) / 2; source: Icons.chevron; width: 16px; height: 16px; colorize: Theme.accent; }
-                    }
-                    missing-ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.hero-missing-clicked(); } }
-                }
-            }
-            Rectangle { vertical-stretch: 1; }
-            if !Ui.tight: HeroButtons { }
-        }
-    }
-    if Ui.tight: HeroButtons { }
-}
-
-/// An artist: the name centered under a big round picture.
-component ArtistHero inherits Rectangle {
-    height: lay.preferred-height;
-    lay := VerticalLayout {
-        padding-top: 16px;
-        padding-bottom: 14px;
-        spacing: 6px;
-        alignment: start;
-        HorizontalLayout {
-            alignment: center;
-            VerticalLayout { alignment: center; Artwork { width: 170px; height: 170px; image: Ui.hero-image; has-image: Ui.hero-has-image; round: true; } }
-        }
-        HorizontalLayout {
-            alignment: center;
-            spacing: 4px;
-            Text { text: Ui.hero-title; font-size: 34px; font-weight: 700; color: Theme.fg; }
-            VerticalLayout {
-                alignment: center;
-                IconButton {
-                    icon: Ui.hero-favorite ? Icons.star : Icons.star-border;
-                    tint: Theme.accent;
-                    tooltip: Ui.hero-favorite ? "Unfavorite" : "Favorite";
-                    clicked => { Ui.hero-favorite-clicked(); }
-                }
-            }
-        }
-        Text { text: Ui.hero-subtitle; color: Theme.secondary; horizontal-alignment: center; }
-        Rectangle { height: 6px; }
-        HorizontalLayout { alignment: center; PlayShuffleRow { extras: Ui.hero-actions; } }
-    }
-    if Ui.can-back: BackButton { x: 12px; y: 12px; }
 }
 
 /// Linked page: one song of a group, with buttons to move it earlier or later.
-component GroupSong inherits Rectangle {
+component GroupSongRow inherits Rectangle {
     in property <Item> item;
     height: 38px;
     Rectangle {
@@ -635,12 +234,13 @@ component GroupSong inherits Rectangle {
             Text { text: item.track; color: Theme.secondary; width: 20px; vertical-alignment: center; }
             Text { text: item.title; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
             Text { text: item.subtitle; color: Theme.secondary; font-size: 13px; overflow: elide; vertical-alignment: center; max-width: 200px; }
-            VerticalLayout { alignment: center; IconButton { icon: Icons.expand-less; tooltip: "Move Up"; enabled: mod(item.order, 2) == 1; clicked => { Ui.row-button(item.index, "up", 0, 0); } } }
-            IconButton { y: 3px; icon: Icons.expand-more; tooltip: "Move Down"; enabled: item.order >= 2; clicked => { Ui.row-button(item.index, "down", 0, 0); } }
+            Middle { IconButton { icon: Icons.expand-less; tooltip: "Move Up"; enabled: mod(item.order, 2) == 1; clicked => { Ui.row-button(item.index, "up"); } } }
+            Middle { IconButton { icon: Icons.expand-more; tooltip: "Move Down"; enabled: item.order >= 2; clicked => { Ui.row-button(item.index, "down"); } } }
         }
     }
 }
 
+/// Linked page: a group's name and color, and what can be done with it.
 component GroupTop inherits Rectangle {
     in property <Item> item;
     height: 58px;
@@ -659,21 +259,22 @@ component GroupTop inherits Rectangle {
             Rectangle {
                 width: 14px;
                 Rectangle { width: 14px; height: 14px; border-radius: 7px; background: item.bar; }
-                TouchArea { mouse-cursor: pointer; clicked => { Ui.row-button(item.index, "color", self.absolute-position.x, self.absolute-position.y + 20px); } }
+                TouchArea { mouse-cursor: pointer; clicked => { Ui.row-button(item.index, "color"); } }
             }
             VerticalLayout {
-                horizontal-stretch: 1;
                 alignment: center;
+                horizontal-stretch: 1;
                 Text { text: item.title; font-weight: 600; color: Theme.fg; overflow: elide; }
                 Text { text: item.subtitle; font-size: 12px; color: Theme.secondary; overflow: elide; }
             }
-            TextButton { y: (parent.height - self.height) / 2; text: "Rename…"; clicked => { Ui.row-button(item.index, "rename", 0, 0); } }
-            TextButton { y: (parent.height - self.height) / 2; text: "Color…"; clicked => { Ui.row-button(item.index, "color", self.absolute-position.x, self.absolute-position.y + self.height); } }
-            TextButton { y: (parent.height - self.height) / 2; text: "Unlink"; clicked => { Ui.row-button(item.index, "unlink", 0, 0); } }
+            Middle { TextButton { text: "Rename…"; clicked => { Ui.row-button(item.index, "rename"); } } }
+            Middle { TextButton { text: "Color…"; clicked => { Ui.row-button(item.index, "color"); } } }
+            Middle { TextButton { text: "Unlink"; clicked => { Ui.row-button(item.index, "unlink"); } } }
         }
     }
 }
 
+/// A section of the Linked page, folded out or not.
 component Heading inherits Rectangle {
     in property <Item> item;
     height: 52px;
@@ -687,324 +288,42 @@ component Heading inherits Rectangle {
         Text { text: item.title; font-size: 20px; font-weight: 700; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 0; }
         Text { text: item.subtitle; font-size: 13px; color: Theme.secondary; vertical-alignment: center; }
         Rectangle { horizontal-stretch: 1; }
-        VerticalLayout {
-            alignment: center;
-            Image {
-                // Two icons, not a rotation: the software renderer can't rotate.
-                source: item.expanded ? Icons.expand-more : Icons.chevron;
-                width: 22px;
-                height: 22px;
-                colorize: Theme.secondary;
-            }
-        }
+        // Two icons, not a rotation: the software renderer can't rotate.
+        Icon { source: item.expanded ? Icons.expand-more : Icons.chevron; size: 22px; }
     }
 }
 
-// ---------- Stats pieces ----------
-
-component Segmented inherits Rectangle {
-    in property <[Choice]> options;
-    in property <string> current;
-    callback picked(string);
-    height: 32px;
-    border-radius: 16px;
-    background: Theme.surface-variant;
-    min-width: lay.preferred-width;
-    lay := HorizontalLayout {
-        for o in options: Rectangle {
-            min-width: t.preferred-width + 24px;
-            border-radius: 16px;
-            background: o.id == current ? Theme.selection : ta.has-hover ? Theme.hover : transparent;
-            t := Text { text: o.label; font-size: 13px; color: Theme.fg; }
-            ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(o.id); } }
-        }
-    }
-}
-
-component StatsHeader inherits HorizontalLayout {
+/// "Add Music" at the end of a playlist.
+component AddMusic inherits Rectangle {
     in property <Item> item;
-    padding-left: 20px;
-    padding-right: 16px;
-    padding-top: 16px;
-    padding-bottom: 8px;
-    spacing: 12px;
-    if Ui.can-back: BackButton { y: (parent.height - self.height) / 2; }
-    Text { text: item.title; font-size: 30px; font-weight: 700; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
-    if item.expanded && Ui.stats-sources.length > 1: Segmented {
-        y: (parent.height - self.height) / 2;
-        options: Ui.stats-sources;
-        current: Ui.stats-source;
-        picked(id) => { Ui.stats-pick-source(id); }
-    }
-    if item.expanded: Segmented {
-        y: (parent.height - self.height) / 2;
-        options: Ui.stats-periods;
-        current: Ui.stats-period;
-        picked(id) => { Ui.stats-pick-period(id); }
-    }
-}
-
-component RecapPick inherits Rectangle {
-    in property <string> label;
-    in property <string> name;
-    in property <string> detail;
-    in property <image> image;
-    in property <bool> has-image;
-    in property <bool> round;
-    callback clicked();
-    border-radius: 10px;
-    background: ta.has-hover ? #ffffff18 : transparent;
-    height: 60px;
-    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    height: 48px;
+    background: ta.has-hover ? Theme.hover : transparent;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.row-activated(item.index); } }
     HorizontalLayout {
-        spacing: 12px;
-        Artwork { y: 2px; width: 56px; height: 56px; image: root.image; has-image: root.has-image; round: root.round; corner: 8px; }
-        VerticalLayout {
-            alignment: center;
-            Text { text: label; color: #ffffffe0; font-size: 12px; }
-            Text { text: name; color: white; font-size: 18px; font-weight: 700; overflow: elide; }
-            Text { text: detail; color: #ffffffe0; font-size: 12px; overflow: elide; }
-        }
-    }
-}
-
-component Recap inherits Rectangle {
-    height: lay.preferred-height + 16px;
-    Rectangle {
-        x: 20px;
-        y: 8px;
-        width: min(parent.width - 40px, 900px);
-        height: parent.height - 16px;
-        border-radius: 22px;
-        background: @linear-gradient(135deg, Theme.accent-fill 0%, Theme.accent-fill.mix(black, 0.68) 100%);
-        lay := VerticalLayout {
-            padding: 20px;
-            spacing: 10px;
-            Text { text: Ui.recap-title; color: #ffffffd9; font-size: 16px; font-weight: 600; }
-            HorizontalLayout {
-                for s in Ui.recap-stats: VerticalLayout {
-                    horizontal-stretch: 1;
-                    Text { text: s.value; color: white; font-size: 28px; font-weight: 700; overflow: elide; }
-                    Text { text: s.label; color: #ffffffe0; font-size: 12px; }
-                }
-            }
-            HorizontalLayout {
-                spacing: 16px;
-                padding-top: 4px;
-                if Ui.recap-artist != "": RecapPick {
-                    horizontal-stretch: 1;
-                    label: "Top artist";
-                    name: Ui.recap-artist;
-                    detail: Ui.recap-artist-detail;
-                    image: Ui.recap-artist-image;
-                    has-image: Ui.recap-artist-has-image;
-                    round: true;
-                    clicked => { Ui.recap-open(0); }
-                }
-                if Ui.recap-song != "": RecapPick {
-                    horizontal-stretch: 1;
-                    label: "Top song";
-                    name: Ui.recap-song;
-                    detail: Ui.recap-song-detail;
-                    image: Ui.recap-song-image;
-                    has-image: Ui.recap-song-has-image;
-                    clicked => { Ui.recap-open(1); }
-                }
-            }
-        }
-    }
-}
-
-/// Plays per bar. Drag across to pick one; click one too.
-component Chart inherits Rectangle {
-    height: lay.preferred-height;
-    lay := VerticalLayout {
         padding-left: 20px;
-        padding-right: 20px;
-        spacing: 4px;
-        Text { text: Ui.chart-top-text; font-size: 13px; font-weight: 700; color: Theme.fg; }
-        bars := Rectangle {
-            height: 180px;
-            width: min(root.width - 40px, 900px);
-            property <int> n: max(1, Ui.chart.length);
-            property <length> slot: self.width / n;
-            property <length> gap: slot > 6px ? slot * 0.18 : 0.5px;
-            for b[i] in Ui.chart: Rectangle {
-                x: i * bars.slot + bars.gap / 2;
-                width: max(1px, bars.slot - bars.gap);
-                height: parent.height * b.value;
-                y: parent.height - self.height;
-                border-radius: min(4px, bars.slot / 4);
-                background: Ui.chart-selected < 0 || Ui.chart-selected == i ? Theme.accent : Theme.accent.with-alpha(0.3);
-            }
-            Rectangle { y: parent.height - 1px; height: 1px; background: #8080804d; }
-            TouchArea {
-                mouse-cursor: pointer;
-                pointer-event(e) => {
-                    if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
-                        Ui.chart-select(max(0, min(bars.n - 1, floor(self.mouse-x / bars.slot))));
-                    }
-                }
-                moved => {
-                    if (self.pressed) { Ui.chart-select(max(0, min(bars.n - 1, floor(self.mouse-x / bars.slot)))); }
-                }
-            }
-        }
-        Text { text: Ui.chart-note; font-size: 11px; color: Theme.secondary; }
-        if Ui.chart-pick-open: Rectangle {
-            width: min(root.width - 40px, 900px);
-            height: 56px;
-            border-radius: 10px;
-            background: ta.has-hover ? Theme.outline : Theme.surface-variant;
-            ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.chart-open(); } }
-            HorizontalLayout {
-                padding: 12px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    Text { text: Ui.chart-pick-title; font-weight: 600; color: Theme.fg; }
-                    Text { text: Ui.chart-pick-detail; font-size: 13px; color: Theme.secondary; }
-                }
-                Text { text: "See top"; color: Theme.accent; vertical-alignment: center; }
-                Image { source: Icons.chevron; width: 20px; height: 20px; y: (parent.height - self.height) / 2; colorize: Theme.accent; }
-            }
-        }
-        if !Ui.chart-pick-open: Text { text: "Drag across the chart to see each bar; click one to see its top songs."; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
-        Rectangle { height: 8px; }
-    }
-}
-
-/// Weekday × hour squares, stronger for more plays. Click one for its count.
-component HeatMap inherits Rectangle {
-    property <[string]> days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    property <length> area: min(self.width - 40px, 900px) - 35px;
-    property <length> cell: (area - 23 * 3px) / 24;
-    height: 7 * (cell + 3px) + 44px;
-    for d in 7: Text {
-        x: 20px;
-        y: d * (root.cell + 3px) + (root.cell - self.height) / 2;
-        text: root.days[d];
-        font-size: 11px;
-        color: Theme.secondary;
-    }
-    for c in 168: Rectangle {
-        property <float> v: Ui.heat[c];
-        x: 55px + mod(c, 24) * (root.cell + 3px);
-        y: floor(c / 24) * (root.cell + 3px);
-        width: root.cell;
-        height: root.cell;
-        border-radius: 3px;
-        background: Ui.heat-counts[c] == 0 ? Theme.secondary.with-alpha(0.12) : Theme.accent.with-alpha(0.18 + 0.82 * v);
-        border-width: Ui.heat-selected == c ? 1.5px : 0;
-        border-color: Theme.fg;
-        TouchArea { clicked => { Ui.heat-select(c); } }
-    }
-    for l[i] in ["12 AM", "6 AM", "12 PM", "6 PM"]: Text {
-        x: 55px + i * 6 * (root.cell + 3px);
-        y: 7 * (root.cell + 3px);
-        text: l;
-        font-size: 11px;
-        color: Theme.secondary;
-    }
-    Text { x: 20px; y: 7 * (root.cell + 3px) + 18px; text: Ui.heat-text; font-size: 13px; color: Theme.secondary; }
-}
-
-component Habits inherits HorizontalLayout {
-    padding-left: 20px;
-    padding-right: 20px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-    for h in Ui.habits: VerticalLayout {
-        horizontal-stretch: 1;
-        max-width: 300px;
-        Text { text: h.value; font-size: 18px; font-weight: 700; color: Theme.accent; horizontal-alignment: center; }
-        Text { text: h.label; font-size: 12px; color: Theme.secondary; horizontal-alignment: center; }
-        if h.detail != "": Text { text: h.detail; font-size: 11px; color: Theme.secondary.with-alpha(0.7); horizontal-alignment: center; }
-    }
-}
-
-component LastFmImport inherits Rectangle {
-    height: lay.preferred-height;
-    lay := VerticalLayout {
-        padding: 20px;
-        spacing: 8px;
-        Text { text: "Last.fm"; font-size: 20px; font-weight: 700; color: Theme.fg; }
+        spacing: 10px;
         Rectangle {
-            width: min(root.width - 40px, 700px);
-            height: inner.preferred-height;
-            border-radius: 12px;
-            background: ta.has-hover && Ui.lastfm-import-enabled ? Theme.outline : Theme.surface-variant;
-            ta := TouchArea { enabled: Ui.lastfm-import-enabled; mouse-cursor: pointer; clicked => { Ui.lastfm-import(); } }
-            inner := HorizontalLayout {
-                padding: 16px;
-                spacing: 10px;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    Text { text: Ui.lastfm-import-title; font-size: 16px; color: Ui.lastfm-import-enabled ? Theme.accent : Theme.secondary.with-alpha(0.6); }
-                    Text { text: Ui.lastfm-import-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
-                }
-                if Ui.lastfm-import-busy: Text { text: "…"; color: Theme.secondary; vertical-alignment: center; }
-            }
+            width: 24px;
+            Rectangle { width: 22px; height: 22px; border-radius: 11px; background: Theme.accent-fill; }
+            Image { source: Icons.add; width: 18px; height: 18px; colorize: white; }
         }
+        Text { text: item.title; color: Theme.accent; vertical-alignment: center; }
     }
 }
 
-/// Plays in Linked Player vs elsewhere: a bar standing in for the phones' ring.
-component Share inherits Rectangle {
-    height: 70px;
-    HorizontalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
-        padding-top: 12px;
-        padding-bottom: 12px;
-        spacing: 16px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 160px;
-                height: 10px;
-                border-radius: 5px;
-                background: #8080804d;
-                clip: true;
-                Rectangle { x: 0; width: parent.width * Ui.share-fraction; background: Theme.accent; }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            Text { text: Ui.share-app; color: Theme.accent; }
-            Text { text: Ui.share-elsewhere; color: Theme.secondary; }
-        }
-    }
-}
-
-/// A song, artist or album's own stats page: picture, plays, first and last play.
-component EntityHero inherits HorizontalLayout {
+/// A line of text on its own.
+component Line inherits HorizontalLayout {
     in property <Item> item;
+    in property <length> above;
+    in property <length> below;
+    in property <length> size: 13px;
+    in property <int> weight: 400;
+    in property <color> tint: Theme.secondary;
     padding-left: 20px;
     padding-right: 20px;
-    spacing: 20px;
-    VerticalLayout { alignment: center; Artwork { width: 140px; height: 140px; image: Ui.hero-image; has-image: Ui.hero-has-image; round: item.mark == 1; corner: 10px; } }
-    VerticalLayout {
-        alignment: center;
-        spacing: 8px;
-        if item.subtitle != "": Text { text: item.subtitle; font-size: 18px; color: Theme.secondary; }
-        HorizontalLayout {
-            max-width: 500px;
-            for h in Ui.habits: VerticalLayout {
-                horizontal-stretch: 1;
-                Text { text: h.value; font-size: 18px; font-weight: 700; color: Theme.accent; horizontal-alignment: center; }
-                Text { text: h.label; font-size: 12px; color: Theme.secondary; horizontal-alignment: center; }
-            }
-        }
-        if item.detail != "": HorizontalLayout {
-            alignment: start;
-            TonalButton { text: item.detail; clicked => { Ui.row-button(item.index, "open", 0, 0); } }
-        }
-    }
-}
-
-component Pad inherits HorizontalLayout {
-    padding-left: 20px;
-    padding-right: 20px;
+    padding-top: above;
+    padding-bottom: below;
+    Text { text: item.title; font-size: root.size; font-weight: root.weight; color: root.tint; wrap: word-wrap; }
 }
 
 export component ItemRow inherits VerticalLayout {
@@ -1012,13 +331,14 @@ export component ItemRow inherits VerticalLayout {
     in property <int> row-index;
     in property <length> list-top;
     // Tells Rust once when this row becomes the one at the top of the list (for the pinned letter).
-    property <bool> at-top: self.absolute-position.y <= list-top + 1px && self.absolute-position.y + self.height > list-top + 1px;
-    changed at-top => { if (at-top) { Ui.page-top-row(row-index); } }
-    // A letter row coming up under the pinned letter pushes it out of the way.
     property <length> from-top: self.absolute-position.y - list-top;
+    property <bool> at-top: from-top <= 1px && from-top + self.height > 1px;
+    changed at-top => { if (at-top) { Ui.page-top-row(row-index); } }
+    init => { if (at-top) { Ui.page-top-row(row-index); } }
+    // A letter row coming up under the pinned letter pushes it out of the way.
     property <bool> pushing;
     changed from-top => {
-        if (item.kind == 3) {
+        if (item.kind == RowKind.letter) {
             if (from-top > 0 && from-top < 34px) {
                 pushing = true;
                 Ui.sticky-push = from-top - 34px;
@@ -1028,63 +348,31 @@ export component ItemRow inherits VerticalLayout {
             }
         }
     }
-    init => { if (at-top) { Ui.page-top-row(row-index); } }
-    if item.kind == 1 || item.kind == 2: SongRow { item: root.item; track-mode: item.kind == 2; }
-    if item.kind == 3: Pad {
-        padding-top: 12px;
-        padding-bottom: 4px;
-        Text { text: item.title; font-size: 13px; font-weight: 600; color: Theme.secondary; }
-    }
-    if item.kind == 4: TileRow { item: root.item; }
-    if item.kind == 5: PictureRow { item: root.item; round: true; }
-    if item.kind == 6: Pad {
-        padding-top: 18px;
-        padding-bottom: 6px;
-        Text { text: item.title; font-size: 20px; font-weight: 700; color: Theme.fg; }
-    }
-    if item.kind == 7: Pad {
-        padding-top: 12px;
-        padding-bottom: 12px;
-        Text { text: item.title; color: Theme.secondary; wrap: word-wrap; font-size: item.subtitle == "small" ? 13px : 14px; }
-    }
-    if item.kind == 8: Pad {
-        padding-top: 16px;
-        padding-bottom: 16px;
-        Text { text: item.title; font-size: 13px; color: Theme.secondary; }
-    }
-    if item.kind == 9: Heading { item: root.item; }
-    if item.kind == 10: GroupSong { item: root.item; }
-    if item.kind == 11: GroupTop { item: root.item; }
-    if item.kind == 12: Header { }
-    if item.kind == 13 && !Ui.page-columns: Hero { }
-    if item.kind == 13 && Ui.page-columns: PlaylistHero { }
-    if item.kind == 22: ColumnHeads { }
-    if item.kind == 14: ArtistHero { }
-    if item.kind == 15: Rectangle {
-        height: 48px;
-        background: ta15.has-hover ? Theme.hover : transparent;
-        ta15 := TouchArea { mouse-cursor: pointer; clicked => { Ui.row-activated(item.index); } }
-        HorizontalLayout {
-            padding-left: 20px;
-            spacing: 10px;
-            Rectangle {
-                width: 24px;
-                Rectangle { width: 22px; height: 22px; border-radius: 11px; background: Theme.accent-fill; }
-                Image { source: Icons.add; width: 18px; height: 18px; colorize: white; }
-            }
-            Text { text: item.title; color: Theme.accent; vertical-alignment: center; }
-        }
-    }
-    if item.kind == 16: PictureRow { item: root.item; art: 40px; }
-    if item.kind == 17: Rectangle { height: 10px; }
-    if item.kind == 19: PictureRow { item: root.item; round: item.mark == 1; rank: item.track; chevron: true; }
-    if item.kind == 20: PictureRow { item: root.item; art: 40px; right: item.detail; right-accent: item.favorite; }
-    if item.kind == 50: StatsHeader { item: root.item; }
-    if item.kind == 51: Recap { }
-    if item.kind == 52: Chart { }
-    if item.kind == 53: HeatMap { }
-    if item.kind == 54: Habits { }
-    if item.kind == 55: LastFmImport { }
-    if item.kind == 56: Share { }
-    if item.kind == 57: EntityHero { item: root.item; }
+    if item.kind == RowKind.song || item.kind == RowKind.track: SongRow { item: item; }
+    if item.kind == RowKind.tiles: TileRow { item: item; }
+    if item.kind == RowKind.letter: Line { item: item; above: 12px; below: 4px; weight: 600; }
+    if item.kind == RowKind.section: Line { item: item; above: 18px; below: 6px; size: 20px; weight: 700; tint: Theme.fg; }
+    if item.kind == RowKind.note: Line { item: item; above: 12px; below: 12px; size: 14px; }
+    if item.kind == RowKind.hint: Line { item: item; above: 12px; below: 12px; }
+    if item.kind == RowKind.footer: Line { item: item; above: 16px; below: 16px; }
+    if item.kind == RowKind.space: Rectangle { height: 10px; }
+    if item.kind == RowKind.artist || item.kind == RowKind.ranked: PictureRow { item: item; }
+    if item.kind == RowKind.picture || item.kind == RowKind.play: PictureRow { item: item; art: 40px; }
+    if item.kind == RowKind.add-music: AddMusic { item: item; }
+    if item.kind == RowKind.header: Header { }
+    if item.kind == RowKind.album-hero: Hero { }
+    if item.kind == RowKind.playlist-hero: Hero { playlist: true; }
+    if item.kind == RowKind.artist-hero: ArtistHero { }
+    if item.kind == RowKind.column-heads: ColumnHeads { }
+    if item.kind == RowKind.heading: Heading { item: item; }
+    if item.kind == RowKind.group-top: GroupTop { item: item; }
+    if item.kind == RowKind.group-song: GroupSongRow { item: item; }
+    if item.kind == RowKind.stats-header: StatsHeader { item: item; }
+    if item.kind == RowKind.recap: Recap { item: item; }
+    if item.kind == RowKind.chart: Chart { }
+    if item.kind == RowKind.heat: HeatMap { }
+    if item.kind == RowKind.habits: Habits { }
+    if item.kind == RowKind.lastfm: LastFmImport { }
+    if item.kind == RowKind.share: Share { }
+    if item.kind == RowKind.entity: EntityHero { item: item; }
 }

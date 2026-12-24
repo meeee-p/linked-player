@@ -4,10 +4,22 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.7 · iPhone 3.0.7 · Windows (Rust) 3.0.7** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.7 · iPhone 3.0.7 · Windows (Rust) 3.0.8** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.8 (simpler code inside; it should look and work as before)
+- [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, Settings and server sync all work as before.
+- [ ] Starting the app: Up Next opens at the queue, not somewhere in History, and stays where you scroll it while songs play.
+- [ ] A linked group's color window: all 12 color dots fit on one line.
+- [ ] Right-click Shuffle on an album: "Smart Shuffle (artists spread out)" can be read in full.
+- [ ] Escape closes "Edit Info…" and any open menu right away.
+- [ ] Edit Playlist shows the cover the playlist has now.
+- [ ] Stats has no "Search this playlist" box when you come from a playlist, and a song's own page there shows its cover.
+- [ ] Offline, playing or queuing songs that are only on your server says "Offline: none of these songs are on this PC."
+- [ ] Turning off a sleep timer during its last seconds brings the volume back up.
+- [ ] A song on your PC that plays the server's better copy still plays (from the PC) when the server fails.
 
 ### 3.0.7 (bug fixes)
 - [ ] Volume leveling: change it (Settings → Sound) while a song plays, and the next song has the new setting too. Quiet server songs are no louder than with leveling off.

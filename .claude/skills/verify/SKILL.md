@@ -11,7 +11,7 @@ something wasn't checked, say so.
 
 ## 1. Tests: `tools/dev/check.sh`
 
-- It runs the shared Kotlin tests, the Windows app's tests, the Android syntax pass and Music Tools' tests,
+- It runs the shared Kotlin tests, the Windows app's tests, a compile of it for Windows, the Android syntax pass and Music Tools' tests,
   and has to end with "All passed." After a change in `ios/`, also `tools/dev/check.sh iphone`.
 - New logic gets a test in `:core` (`core/src/jvmTest`) and/or beside the Rust code. A bug fix
   gets a test that would have caught it.
@@ -23,6 +23,9 @@ something wasn't checked, say so.
     data folder (never real data).
   - Run `start`, then `click X Y` / `right` / `type` / `key` to get to the change, `shot NAME`
     to see it, `mem` for memory and CPU, `log` for the app's output, then `stop`.
+  - For a change that touches many screens, or none on purpose: `tools/dev/windows-tour.py run OUT`
+    (every screen, a made-up server included, about a minute; `--light` too) for the old and the
+    new build, then `compare`, and look at each picture that differs.
   - Set `LP_SHOTS` to the scratchpad. Look at each screenshot yourself before sending it.
   - Use the change the way the owner would: the normal case first, then an empty list, a long
     name, and going back and forth.

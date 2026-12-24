@@ -3,6 +3,7 @@
 
 use crate::core::mirror;
 use crate::http::{agent, enc, BODY_LIMIT};
+use crate::json::{at, flag, int, list, some_text, text};
 use crate::model::{Song, StreamQuality};
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
@@ -23,41 +24,14 @@ pub struct ServerConfig {
     pub token: String,
 }
 
-pub type Res<T> = Result<T, String>;
+impl ServerConfig {
+    /// Names this server and user in what's kept for them.
+    pub fn owner(&self) -> String {
+        format!("{}|{}", self.url, self.user)
+    }
+}
 
-// Small helpers for reading the server's JSON.
-pub fn arr(v: Option<&Value>) -> Vec<&Value> {
-    match v {
-        Some(Value::Array(a)) => a.iter().collect(),
-        Some(o @ Value::Object(_)) => vec![o],
-        _ => vec![],
-    }
-}
-pub fn s(v: &Value, k: &str) -> String {
-    match v.get(k) {
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Number(n)) => n.to_string(),
-        Some(Value::Bool(b)) => b.to_string(),
-        _ => String::new(),
-    }
-}
-pub fn i(v: &Value, k: &str) -> i64 {
-    match v.get(k) {
-        Some(Value::Number(n)) => n.as_i64().or_else(|| n.as_f64().map(|f| f as i64)).unwrap_or(0),
-        Some(Value::String(s)) => s.parse().unwrap_or(0),
-        _ => 0,
-    }
-}
-pub fn b(v: &Value, k: &str) -> bool {
-    match v.get(k) {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s == "true",
-        _ => false,
-    }
-}
-fn or(a: String, b: impl FnOnce() -> String) -> String {
-    if a.trim().is_empty() { b() } else { a }
-}
+pub type Res<T> = Result<T, String>;
 
 pub fn md5_hex(text: &str) -> String {
     Md5::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
@@ -107,13 +81,11 @@ pub fn call_with(c: &ServerConfig, method: &str, params: &[(&str, &str)], post: 
     let body = res.body_mut().with_config().limit(BODY_LIMIT).read_to_vec().map_err(|_| UNREACHABLE.to_string())?;
     let mut root: Value = serde_json::from_slice(&body).map_err(|_| "That address isn't a Subsonic music server.".to_string())?;
     let root = root.get_mut("subsonic-response").map(Value::take).ok_or("That address isn't a Subsonic music server.")?;
-    if s(&root, "status") != "ok" {
-        let err = root.get("error").cloned().unwrap_or(Value::Null);
-        let code = i(&err, "code");
-        if code == 40 || code == 41 {
-            return Err("Wrong username or password.".into());
-        }
-        return Err(or(s(&err, "message"), || "The server returned an error.".into()));
+    if text(&root, "status") != "ok" {
+        return Err(match int(&root, "error/code") {
+            40 | 41 => "Wrong username or password.".into(),
+            _ => some_text(&root, "error/message").unwrap_or("The server returned an error.".into()),
+        });
     }
     Ok(root)
 }
@@ -130,9 +102,7 @@ pub fn post(c: &ServerConfig, method: &str, params: &[(&str, &str)]) -> Res<Valu
 /// until the missing files are purged): title, artist, album.
 pub fn song_name(c: &ServerConfig, id: &str) -> Option<(String, String, String)> {
     let root = call(c, "getSong", &[("id", id)]).ok()?;
-    let song = root.get("song")?;
-    let title = s(song, "title");
-    (!title.is_empty()).then(|| (title, s(song, "artist"), s(song, "album")))
+    Some((some_text(&root, "song/title")?, text(&root, "song/artist"), text(&root, "song/album")))
 }
 
 // ---------------- Server status ----------------
@@ -152,19 +122,19 @@ pub fn status(c: &ServerConfig) -> Res<Status> {
     let t0 = std::time::Instant::now();
     let ping = call(c, "ping", &[])?;
     let ping_ms = t0.elapsed().as_millis() as i64;
-    let scan = call(c, "getScanStatus", &[]).ok().and_then(|r| r.get("scanStatus").cloned()).unwrap_or(Value::Null);
-    let last = chrono::DateTime::parse_from_rfc3339(&s(&scan, "lastScan")).map(|d| d.timestamp_millis()).unwrap_or(0);
-    let mut software = s(&ping, "type");
-    if let Some(f) = software.get(..1) {
-        software = f.to_uppercase() + &software[1..];
+    let scan = call(c, "getScanStatus", &[]).unwrap_or_default();
+    let scan = at(&scan, "scanStatus");
+    let mut software = some_text(&ping, "type").unwrap_or("Subsonic server".into());
+    if let Some(first) = software.get_mut(..1) {
+        first.make_ascii_uppercase();
     }
     Ok(Status {
-        software: or(software, || "Subsonic server".into()),
-        version: s(&ping, "serverVersion"),
-        songs: i(&scan, "count"),
-        folders: i(&scan, "folderCount"),
-        last_scan: last,
-        scanning: b(&scan, "scanning"),
+        software,
+        version: text(&ping, "serverVersion"),
+        songs: int(scan, "count"),
+        folders: int(scan, "folderCount"),
+        last_scan: time(scan, "lastScan").map(|d| d.timestamp_millis()).unwrap_or(0),
+        scanning: flag(scan, "scanning"),
         ping_ms,
     })
 }
@@ -176,87 +146,76 @@ pub fn start_scan(c: &ServerConfig) -> Res<()> {
 
 // ---------------- Library ----------------
 
+const PAGE: usize = 500;
+
+/// Asks for one page after the other ([page] gets the offset and says how many came) until one isn't full.
+fn pages(mut page: impl FnMut(&str) -> Res<usize>) -> Res<()> {
+    let mut offset = 0;
+    while page(&offset.to_string())? >= PAGE {
+        offset += PAGE;
+    }
+    Ok(())
+}
+
 /// Every song on the server (an empty search returns everything on Navidrome).
 pub fn all_songs(c: &ServerConfig) -> Res<Vec<Song>> {
+    let size = PAGE.to_string();
     let mut out = Vec::new();
-    let mut offset = 0;
-    loop {
-        let off = offset.to_string();
-        let root = call(c, "search3", &[("query", ""), ("songCount", "500"), ("songOffset", &off), ("artistCount", "0"), ("albumCount", "0")])?;
-        let list = arr(root.get("searchResult3").and_then(|r| r.get("song")));
-        let n = list.len();
-        out.extend(list.into_iter().filter_map(song));
-        if n < 500 {
-            break;
-        }
-        offset += 500;
-    }
+    pages(|offset| {
+        let root = call(c, "search3", &[("query", ""), ("songCount", &size), ("songOffset", offset), ("artistCount", "0"), ("albumCount", "0")])?;
+        let songs = list(&root, "searchResult3/song");
+        out.extend(songs.iter().filter_map(|o| song(o)));
+        Ok(songs.len())
+    })?;
     if out.is_empty() {
         // Fallback: walk every album.
-        let mut album_offset = 0;
-        loop {
-            let off = album_offset.to_string();
-            let root = call(c, "getAlbumList2", &[("type", "alphabeticalByName"), ("size", "500"), ("offset", &off)])?;
-            let albums = arr(root.get("albumList2").and_then(|r| r.get("album")));
-            let n = albums.len();
-            for a in albums {
-                let id = s(a, "id");
-                if id.is_empty() {
-                    continue;
-                }
-                let album = call(c, "getAlbum", &[("id", &id)])?;
-                out.extend(arr(album.get("album").and_then(|a| a.get("song"))).into_iter().filter_map(song));
+        pages(|offset| {
+            let root = call(c, "getAlbumList2", &[("type", "alphabeticalByName"), ("size", &size), ("offset", offset)])?;
+            let albums = list(&root, "albumList2/album");
+            for id in albums.iter().filter_map(|a| some_text(a, "id")) {
+                out.extend(list(&call(c, "getAlbum", &[("id", &id)])?, "album/song").into_iter().filter_map(song));
             }
-            if n < 500 {
-                break;
-            }
-            album_offset += 500;
-        }
+            Ok(albums.len())
+        })?;
     }
     Ok(out)
 }
 
+fn time(o: &Value, path: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    chrono::DateTime::parse_from_rfc3339(&text(o, path)).ok()
+}
+
 fn song(o: &Value) -> Option<Song> {
-    if b(o, "isVideo") {
+    if flag(o, "isVideo") {
         return None;
     }
-    let id = s(o, "id");
-    if id.is_empty() {
-        return None;
-    }
-    let artist = or(s(o, "artist"), || "Unknown artist".into());
-    let first_album_artist = arr(o.get("albumArtists")).first().map(|a| s(a, "name")).unwrap_or_default();
-    let mut album_artist = or(first_album_artist, || s(o, "displayAlbumArtist"));
-    if album_artist == artist {
-        album_artist.clear();
-    }
-    let album = or(s(o, "album"), || "Unknown album".into());
-    let cover = s(o, "coverArt");
-    let path = s(o, "path");
-    let gain = |key: &str| o.get("replayGain").and_then(|g| g.get(key)).and_then(|v| v.as_f64()).filter(|g| g.is_finite());
+    let artist = some_text(o, "artist").unwrap_or("Unknown artist".into());
+    let album = some_text(o, "album").unwrap_or("Unknown album".into());
+    let album_artist = list(o, "albumArtists").first().and_then(|a| some_text(a, "name")).unwrap_or_else(|| text(o, "displayAlbumArtist"));
+    let gain = |key: &str| o["replayGain"][key].as_f64().filter(|g| g.is_finite());
     Some(Song {
-        title: or(s(o, "title"), || "Unknown title".into()),
-        album_id: or(s(o, "albumId"), || format!("album:{album}")),
+        id: some_text(o, "id")?,
+        title: some_text(o, "title").unwrap_or("Unknown title".into()),
+        album_id: some_text(o, "albumId").unwrap_or_else(|| format!("album:{album}")),
+        album_artist: if album_artist == artist { String::new() } else { album_artist },
         artist,
         album,
-        album_artist,
-        duration: i(o, "duration") as f64,
-        track: i(o, "track") as i32,
-        disc: i(o, "discNumber") as i32,
-        year: i(o, "year") as i32,
-        genre: s(o, "genre"),
-        created: chrono::DateTime::parse_from_rfc3339(&s(o, "created")).map(|d| d.timestamp()).unwrap_or(0),
-        cover_art: if cover.is_empty() { None } else { Some(cover) },
-        suffix: s(o, "suffix"),
-        bit_rate: i(o, "bitRate") as i32,
-        sample_rate: i(o, "samplingRate") as i32,
-        bit_depth: i(o, "bitDepth") as i32,
-        size: i(o, "size"),
+        duration: int(o, "duration") as f64,
+        track: int(o, "track") as i32,
+        disc: int(o, "discNumber") as i32,
+        year: int(o, "year") as i32,
+        genre: text(o, "genre"),
+        created: time(o, "created").map(|d| d.timestamp()).unwrap_or(0),
+        cover_art: some_text(o, "coverArt"),
+        suffix: text(o, "suffix"),
+        bit_rate: int(o, "bitRate") as i32,
+        sample_rate: int(o, "samplingRate") as i32,
+        bit_depth: int(o, "bitDepth") as i32,
+        size: int(o, "size"),
         path: None,
-        server_path: if path.is_empty() { None } else { Some(path) },
+        server_path: some_text(o, "path"),
         track_gain: gain("trackGain"),
         album_gain: gain("albumGain"),
-        id,
     })
 }
 
@@ -278,10 +237,15 @@ pub fn cover_url(c: &ServerConfig, cover_art: &str, size: u32) -> String {
     url(c, "getCoverArt", &[("id", cover_art), ("size", &size.to_string())])
 }
 
+/// The ids of the things under [path].
+fn ids<T: FromIterator<String>>(root: &Value, path: &str) -> T {
+    list(root, path).into_iter().filter_map(|o| some_text(o, "id")).collect()
+}
+
 /// Songs like this one (Navidrome asks Last.fm), as server ids.
 pub fn similar_songs(c: &ServerConfig, song_id: &str, count: usize) -> Res<Vec<String>> {
     let root = call(c, "getSimilarSongs", &[("id", song_id), ("count", &count.to_string())])?;
-    Ok(arr(root.get("similarSongs").and_then(|r| r.get("song"))).into_iter().map(|o| s(o, "id")).filter(|s| !s.is_empty()).collect())
+    Ok(ids(&root, "similarSongs/song"))
 }
 
 // ---------------- Hidden playlists (sync data, the shared Last.fm history) ----------------
@@ -289,13 +253,11 @@ pub fn similar_songs(c: &ServerConfig, song_id: &str, count: usize) -> Res<Vec<S
 static RENAMED_OLD: AtomicBool = AtomicBool::new(false);
 
 fn playlists(c: &ServerConfig) -> Res<Vec<Value>> {
-    let root = call(c, "getPlaylists", &[])?;
-    Ok(arr(root.get("playlists").and_then(|p| p.get("playlist"))).into_iter().cloned().collect())
+    Ok(list(&call(c, "getPlaylists", &[])?, "playlists/playlist").into_iter().cloned().collect())
 }
 
 fn owner_is_me(c: &ServerConfig, o: &Value) -> bool {
-    let owner = s(o, "owner");
-    owner.is_empty() || owner == c.user
+    some_text(o, "owner").is_none_or(|owner| owner == c.user)
 }
 
 /// Hidden playlists from before the rename ("Inorder Player …") get the new name, once.
@@ -304,16 +266,16 @@ pub fn rename_old_playlists(c: &ServerConfig) {
         return;
     }
     let Ok(list) = playlists(c) else { return };
-    let names: HashSet<String> = list.iter().map(|o| s(o, "name")).collect();
+    let names: HashSet<String> = list.iter().map(|o| text(o, "name")).collect();
     for o in &list {
-        let name = s(o, "name");
+        let name = text(o, "name");
         let Some(rest) = name.strip_prefix("Inorder Player ") else { continue };
         if !owner_is_me(c, o) {
             continue;
         }
         let renamed = format!("Linked Player {rest}");
         if !names.contains(&renamed) {
-            let _ = call(c, "updatePlaylist", &[("playlistId", &s(o, "id")), ("name", &renamed)]);
+            let _ = call(c, "updatePlaylist", &[("playlistId", &text(o, "id")), ("name", &renamed)]);
         }
     }
     RENAMED_OLD.store(true, Ordering::Relaxed);
@@ -324,33 +286,28 @@ pub fn playlists_named(c: &ServerConfig, prefix: &str) -> Res<HashMap<String, St
     rename_old_playlists(c);
     let mut out = HashMap::new();
     for o in playlists(c)? {
-        let name = s(&o, "name");
+        let name = text(&o, "name");
         if name.starts_with(prefix) && owner_is_me(c, &o) && !out.contains_key(&name) {
-            out.insert(name, s(&o, "id"));
+            out.insert(name, text(&o, "id"));
         }
     }
     Ok(out)
 }
 
 pub fn playlist_comment(c: &ServerConfig, id: &str) -> Res<String> {
-    let root = call(c, "getPlaylist", &[("id", id)])?;
-    Ok(root.get("playlist").map(|p| s(p, "comment")).unwrap_or_default())
+    Ok(text(&call(c, "getPlaylist", &[("id", id)])?, "playlist/comment"))
 }
 
-/// Saves [text] as a hidden playlist's description, making it (named [name]) if [id] is None. Returns its id.
-pub fn write_playlist_comment(c: &ServerConfig, id: Option<&str>, name: &str, text: &str) -> Res<String> {
+/// Saves [comment] as a hidden playlist's description, making it (named [name]) if [id] is None. Returns its id.
+pub fn write_playlist_comment(c: &ServerConfig, id: Option<&str>, name: &str, comment: &str) -> Res<String> {
     let pid = match id {
         Some(id) => id.to_string(),
-        None => {
-            let made = call(c, "createPlaylist", &[("name", name)])?.get("playlist").map(|p| s(p, "id")).unwrap_or_default();
-            if !made.is_empty() {
-                made
-            } else {
-                playlists_named(c, name)?.remove(name).ok_or("The server didn't make the playlist.")?
-            }
-        }
+        None => match some_text(&call(c, "createPlaylist", &[("name", name)])?, "playlist/id") {
+            Some(made) => made,
+            None => playlists_named(c, name)?.remove(name).ok_or("The server didn't make the playlist.")?,
+        },
     };
-    post(c, "updatePlaylist", &[("playlistId", &pid), ("comment", text), ("public", "false")])?;
+    post(c, "updatePlaylist", &[("playlistId", &pid), ("comment", comment), ("public", "false")])?;
     Ok(pid)
 }
 
@@ -363,16 +320,14 @@ pub fn delete_playlist(c: &ServerConfig, id: &str) -> Res<()> {
 /// What's starred on the server now: song ids, album ids.
 pub fn starred(c: &ServerConfig) -> Res<(HashSet<String>, HashSet<String>)> {
     let root = call(c, "getStarred2", &[])?;
-    let st = root.get("starred2");
-    let ids = |k: &str| arr(st.and_then(|x| x.get(k))).into_iter().map(|o| s(o, "id")).filter(|s| !s.is_empty()).collect();
-    Ok((ids("song"), ids("album")))
+    Ok((ids(&root, "starred2/song"), ids(&root, "starred2/album")))
 }
 
 pub fn own_playlists(c: &ServerConfig) -> Res<Vec<mirror::ServerPlaylist>> {
     Ok(playlists(c)?
         .iter()
         .filter(|o| owner_is_me(c, o))
-        .map(|o| mirror::ServerPlaylist { id: s(o, "id"), name: s(o, "name"), comment: s(o, "comment"), song_count: i(o, "songCount") as usize })
+        .map(|o| mirror::ServerPlaylist { id: text(o, "id"), name: text(o, "name"), comment: text(o, "comment"), song_count: int(o, "songCount") as usize })
         .collect())
 }
 
@@ -390,10 +345,8 @@ pub fn write_copied_playlist(c: &ServerConfig, w: &mirror::Write) -> Res<()> {
         call_with(c, "createPlaylist", &[("playlistId", server_id)], true, &songs)?;
         return Ok(());
     }
-    let id = call_with(c, "createPlaylist", &[("name", &w.name)], true, &songs)?.get("playlist").map(|p| s(p, "id")).unwrap_or_default();
-    if id.is_empty() {
-        return Err(format!("The server didn't make the playlist “{}”.", w.name));
-    }
+    let made = call_with(c, "createPlaylist", &[("name", &w.name)], true, &songs)?;
+    let id = some_text(&made, "playlist/id").ok_or_else(|| format!("The server didn't make the playlist “{}”.", w.name))?;
     post(c, "updatePlaylist", &[("playlistId", &id), ("comment", &format!("{}{}", mirror::MARK, w.app_id)), ("public", "false")])?;
     Ok(())
 }
@@ -405,10 +358,9 @@ pub fn rename_playlist(c: &ServerConfig, id: &str, name: &str) -> Res<()> {
 /// The sync playlist's id and description, or None if there isn't one yet.
 pub fn read_sync_data(c: &ServerConfig) -> Res<Option<(String, String)>> {
     let Some(id) = playlists_named(c, SYNC_PLAYLIST)?.remove(SYNC_PLAYLIST) else { return Ok(None) };
-    let text = playlist_comment(c, &id)?;
-    Ok(Some((id, text)))
+    playlist_comment(c, &id).map(|text| Some((id, text)))
 }
 
-pub fn write_sync_data(c: &ServerConfig, id: Option<&str>, text: &str) -> Res<String> {
-    write_playlist_comment(c, id, SYNC_PLAYLIST, text)
+pub fn write_sync_data(c: &ServerConfig, id: Option<&str>, data: &str) -> Res<String> {
+    write_playlist_comment(c, id, SYNC_PLAYLIST, data)
 }

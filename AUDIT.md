@@ -28,7 +28,7 @@ HISTORY, 3.0.7). CI plays songs through all of these faults with every build (`i
   this device" and isn't sent. When the server's song list came in during the sync, the song had a server name by
   the time the result was put in: it looked like one another device had taken out, and left its playlists,
   Favorites and links. Most likely right after connecting a server, or for songs just added to it. A sync now uses
-  one set of names from start to end (`Names`, `SyncKeys`, `SyncIds.once`; test in `sync.rs`).
+  one set of names from start to end (`Names`, `SyncKeys`, `SyncIds.once`; test in `sync/convert.rs`).
 - Your own songs and favorite albums could leave their playlists on every device when their server copy
   wasn't matched ("Hide copies" off, or the song gone from the server): all three apps now keep the server
   name they had, and your copy keeps its place in the list (`SyncNames` in :core, `songs_here` in Rust).

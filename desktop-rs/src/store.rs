@@ -189,17 +189,8 @@ pub mod prefs {
         }
     }
 
-    pub fn set_string(key: &str, v: Option<&str>) {
-        put(key, v.map(|s| Value::String(s.to_string())));
-    }
-    pub fn set_bool(key: &str, v: bool) {
-        put(key, Some(Value::Bool(v)));
-    }
-    pub fn set_long(key: &str, v: i64) {
-        put(key, Some(Value::from(v)));
-    }
-    pub fn set_double(key: &str, v: f64) {
-        put(key, Some(serde_json::Number::from_f64(v).map(Value::Number).unwrap_or(Value::Null)));
+    pub fn set(key: &str, v: impl Into<Value>) {
+        put(key, Some(v.into()));
     }
     pub fn remove(key: &str) {
         put(key, None);

@@ -1,8 +1,9 @@
 // The Settings and Server pages: grouped cards, as on the phones.
-import { ScrollView, Slider, Button } from "std-widgets.slint";
+import { ScrollView, Slider } from "std-widgets.slint";
 import { Theme, Icons } from "theme.slint";
-import { IconButton, FilledButton, TonalButton, TextButton, Chip, Card, SwitchRow, RadioRow, TextField } from "widgets.slint";
-import { Ui, Settings, Choice } from "state.slint";
+import { IconButton, FilledButton, TextButton, Chip, Card, SwitchRow, RadioRow, TextField, Middle } from "widgets.slint";
+import { Choice } from "types.slint";
+import { Settings } from "state.slint";
 
 component PageTitle inherits HorizontalLayout {
     in property <string> text;
@@ -17,6 +18,9 @@ component Note inherits Text {
     color: Theme.secondary;
     wrap: word-wrap;
 }
+
+/// Part of a card that's there only at times, spaced like the rest of it.
+component Part inherits VerticalLayout { spacing: 10px; }
 
 component Page inherits ScrollView {
     VerticalLayout {
@@ -99,11 +103,7 @@ export component SettingsPage inherits Page {
                 : "Shared mode: Windows mixes Linked Player with other sounds, and the volume slider, equalizer and volume leveling work.";
             HorizontalLayout {
                 Text { text: "Output"; color: Theme.fg; vertical-alignment: center; horizontal-stretch: 1; }
-                Chip {
-                    text: Settings.device;
-                    drop: true;
-                    clicked => { Ui.action("device", self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
-                }
+                Chip { text: Settings.device; drop: true; clicked-at(x, y) => { Settings.pick-device(x, y); } }
             }
             SwitchRow {
                 title: "Bit-perfect (exclusive mode)";
@@ -136,43 +136,33 @@ export component SettingsPage inherits Page {
                 checked: Settings.eq-per-device;
                 toggled(on) => { Settings.change-eq-per-device(on); }
             }
-            if Settings.eq-enabled && !Settings.bit-perfect: HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                Chip { text: "Graphic"; on: Settings.eq-mode == "graphic"; clicked => { Settings.change-eq-mode("graphic"); } }
-                Chip { text: "Headphone EQ"; on: Settings.eq-mode == "parametric"; clicked => { Settings.change-eq-mode("parametric"); } }
-            }
-            if Settings.eq-enabled && !Settings.bit-perfect && Settings.eq-mode == "graphic": HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-                for p[i] in Settings.eq-presets: Chip { text: p; clicked => { Settings.eq-preset(i); } }
-            }
-            if Settings.eq-enabled && !Settings.bit-perfect && Settings.eq-mode == "graphic": VerticalLayout {
-                spacing: 2px;
-                for g[i] in Settings.eq-gains: HorizontalLayout {
+            if Settings.eq-enabled && !Settings.bit-perfect: Part {
+                HorizontalLayout {
                     spacing: 8px;
-                    Text { text: Settings.eq-bands[i]; font-size: 12px; color: Theme.fg; width: 40px; vertical-alignment: center; }
-                    Slider {
-                        horizontal-stretch: 1;
-                        minimum: -12;
-                        maximum: 12;
-                        value: g;
-                        changed(v) => { Settings.eq-gain(i, v); }
-                    }
-                    Text {
-                        text: (g >= 0 ? "+" : "") + round(g * 10) / 10 + " dB";
-                        font-size: 12px;
-                        color: Theme.fg;
-                        width: 64px;
-                        vertical-alignment: center;
+                    alignment: start;
+                    Chip { text: "Graphic"; on: Settings.eq-mode == "graphic"; clicked => { Settings.change-eq-mode("graphic"); } }
+                    Chip { text: "Headphone EQ"; on: Settings.eq-mode == "parametric"; clicked => { Settings.change-eq-mode("parametric"); } }
+                }
+                if Settings.eq-mode == "graphic": HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for p[i] in Settings.eq-presets: Chip { text: p; clicked => { Settings.eq-preset(i); } }
+                }
+                if Settings.eq-mode == "graphic": VerticalLayout {
+                    spacing: 2px;
+                    for g[i] in Settings.eq-gains: HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: Settings.eq-bands[i]; font-size: 12px; color: Theme.fg; width: 40px; vertical-alignment: center; }
+                        Slider { horizontal-stretch: 1; minimum: -12; maximum: 12; value: g; changed(v) => { Settings.eq-gain(i, v); } }
+                        Text { text: (g >= 0 ? "+" : "") + round(g * 10) / 10 + " dB"; font-size: 12px; color: Theme.fg; width: 64px; vertical-alignment: center; }
                     }
                 }
-            }
-            if Settings.eq-enabled && !Settings.bit-perfect && Settings.eq-mode == "parametric": Note { text: Settings.eq-summary; color: Theme.fg; }
-            if Settings.eq-enabled && !Settings.bit-perfect && Settings.eq-mode == "parametric": HorizontalLayout {
-                alignment: start;
-                TextButton { text: "Paste a Profile…"; clicked => { Settings.eq-import(); } }
-                TextButton { text: "Open a File…"; clicked => { Ui.action("eq-file", 0, 0); } }
+                if Settings.eq-mode == "parametric": Note { text: Settings.eq-summary; color: Theme.fg; }
+                if Settings.eq-mode == "parametric": HorizontalLayout {
+                    alignment: start;
+                    TextButton { text: "Paste a Profile…"; clicked => { Settings.eq-paste(); } }
+                    TextButton { text: "Open a File…"; clicked => { Settings.eq-file(); } }
+                }
             }
         }
         Card {
@@ -180,7 +170,7 @@ export component SettingsPage inherits Page {
             footer: "Every song in these folders (and their subfolders) is in your library, like the songs on your phone.";
             for f[i] in Settings.folders: HorizontalLayout {
                 Text { text: f; font-size: 13px; color: Theme.fg; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-                VerticalLayout { alignment: center; IconButton { icon: Icons.close; tooltip: "Remove folder"; clicked => { Settings.remove-folder(i); } } }
+                Middle { IconButton { icon: Icons.close; tooltip: "Remove folder"; clicked => { Settings.remove-folder(i); } } }
             }
             HorizontalLayout {
                 spacing: 4px;
@@ -200,42 +190,33 @@ export component SettingsPage inherits Page {
             title: "Last.fm";
             footer: "Your whole Last.fm history can be brought into Stats, next to your plays in Linked Player.";
             if !Settings.lastfm-configured: Note { text: "This build has no Last.fm key, so scrobbling is off."; }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": Text { text: "Signed in as " + Settings.lastfm-user; font-weight: 600; color: Theme.fg; }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": Note { text: Settings.lastfm-pending; }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": SwitchRow {
-                title: "Love favorites on Last.fm";
-                detail: "Favoriting a song also marks it as loved on your profile.";
-                checked: Settings.love-favorites;
-                toggled(on) => { Settings.change-love-favorites(on); }
+            if Settings.lastfm-configured && Settings.lastfm-user != "": Part {
+                Text { text: "Signed in as " + Settings.lastfm-user; font-weight: 600; color: Theme.fg; }
+                Note { text: Settings.lastfm-pending; }
+                SwitchRow {
+                    title: "Love favorites on Last.fm";
+                    detail: "Favoriting a song also marks it as loved on your profile.";
+                    checked: Settings.love-favorites;
+                    toggled(on) => { Settings.change-love-favorites(on); }
+                }
+                Text { text: "Scrobble after playing"; color: Theme.fg; }
+                ChipRow { options: Settings.scrobble-percents; current: Settings.scrobble-percent; picked(id) => { Settings.change-scrobble("percent", id); } }
+                Text { text: "…or after"; color: Theme.fg; }
+                ChipRow { options: Settings.scrobble-minutes; current: Settings.scrobble-minute; picked(id) => { Settings.change-scrobble("minutes", id); } }
+                Text { text: "Skip songs this short or shorter"; color: Theme.fg; }
+                ChipRow { options: Settings.scrobble-shortest; current: Settings.scrobble-short; picked(id) => { Settings.change-scrobble("shortest", id); } }
+                Note { text: Settings.scrobble-note; font-size: 12px; }
+                HorizontalLayout {
+                    alignment: start;
+                    TextButton { text: "Sign Out"; clicked => { Settings.lastfm-sign-out(); } }
+                }
             }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": Text { text: "Scrobble after playing"; color: Theme.fg; }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": ChipRow {
-                options: Settings.scrobble-percents;
-                current: Settings.scrobble-percent;
-                picked(id) => { Settings.change-scrobble("percent", id); }
-            }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": Text { text: "…or after"; color: Theme.fg; }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": ChipRow {
-                options: Settings.scrobble-minutes;
-                current: Settings.scrobble-minute;
-                picked(id) => { Settings.change-scrobble("minutes", id); }
-            }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": Text { text: "Skip songs this short or shorter"; color: Theme.fg; }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": ChipRow {
-                options: Settings.scrobble-shortest;
-                current: Settings.scrobble-short;
-                picked(id) => { Settings.change-scrobble("shortest", id); }
-            }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": Note { text: Settings.scrobble-note; font-size: 12px; }
-            if Settings.lastfm-configured && Settings.lastfm-user != "": HorizontalLayout {
-                alignment: start;
-                TextButton { text: "Sign Out"; clicked => { Settings.lastfm-sign-out(); } }
-            }
-            if Settings.lastfm-configured && Settings.lastfm-user == "": Note { text: "Scrobble what you play, love your favorites, and see all your listening in Stats."; }
-            if Settings.lastfm-configured && Settings.lastfm-user == "": HorizontalLayout {
-                alignment: start;
-                spacing: 12px;
-                FilledButton { text: "Sign in with Last.fm"; enabled: !Settings.lastfm-busy; clicked => { Settings.lastfm-sign-in(); } }
+            if Settings.lastfm-configured && Settings.lastfm-user == "": Part {
+                Note { text: "Scrobble what you play, love your favorites, and see all your listening in Stats."; }
+                HorizontalLayout {
+                    alignment: start;
+                    FilledButton { text: "Sign in with Last.fm"; enabled: !Settings.lastfm-busy; clicked => { Settings.lastfm-sign-in(); } }
+                }
             }
             if Settings.lastfm-status != "": Note { text: Settings.lastfm-status; }
         }
@@ -263,6 +244,121 @@ export component SettingsPage inherits Page {
     }
 }
 
+/// No server yet: its address, and signing in.
+component ConnectCard inherits Card {
+    footer: "Your password isn't saved; the app keeps a secure token instead.";
+    Note { text: "Stream your own music from your Navidrome (or other Subsonic) server. At home, its local address works (like http://192.168.1.20:4533); away from home, use its Tailscale Funnel address (https://…ts.net)."; }
+    Text { text: "Server address"; font-size: 12px; color: Theme.secondary; }
+    TextField { text <=> Settings.url-input; placeholder-text: "https://…"; }
+    Text { text: "Username"; font-size: 12px; color: Theme.secondary; }
+    TextField { text <=> Settings.user-input; }
+    Text { text: "Password"; font-size: 12px; color: Theme.secondary; }
+    TextField { text <=> Settings.password-input; input-type: InputType.password; accepted => { Settings.connect(); } }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 12px;
+        FilledButton {
+            text: Settings.connecting ? "Connecting…" : "Connect";
+            enabled: !Settings.connecting && Settings.url-input != "" && Settings.user-input != "" && Settings.password-input != "";
+            clicked => { Settings.connect(); }
+        }
+    }
+    if Settings.connect-error != "": Note { text: Settings.connect-error; }
+}
+
+/// Who is connected, how the server is doing, offline mode.
+component Overview inherits VerticalLayout {
+    spacing: 16px;
+    Card {
+        Text { text: "Connected as " + Settings.server-user; font-weight: 600; color: Theme.fg; }
+        Note { text: Settings.server-name; }
+        Note { text: Settings.server-songs; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            FilledButton { text: Settings.library-syncing ? "Syncing…" : "Sync Now"; enabled: !Settings.library-syncing; clicked => { Settings.sync-library(); } }
+            TextButton { text: "Disconnect"; clicked => { Settings.disconnect(); } }
+        }
+        if Settings.library-status != "": Note { text: Settings.library-status; }
+    }
+    Card {
+        title: "Server Status";
+        footer: "Scan for New Music asks the server to look for songs you've uploaded (admin users only). Then Sync Now brings them in.";
+        HorizontalLayout {
+            spacing: 8px;
+            Middle { Rectangle { width: 10px; height: 10px; border-radius: 5px; background: Settings.status-color; } }
+            Text { text: Settings.status-title; color: Theme.fg; horizontal-stretch: 1; vertical-alignment: center; }
+            if Settings.status-checking: Note { text: "Checking…"; }
+        }
+        for l in Settings.status-lines: Note { text: l; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            TextButton { text: "Check Again"; clicked => { Settings.refresh-status(); } }
+            TextButton { text: "Scan for New Music"; clicked => { Settings.start-scan(); } }
+        }
+        if Settings.status-note != "": Note { text: Settings.status-note; }
+    }
+    Card {
+        title: "Offline Mode";
+        footer: "Only shows and plays songs on this PC (your folders and downloads). Turns on by itself while the server can't be reached.";
+        SwitchRow { title: "Offline mode"; detail: Settings.offline-note; checked: Settings.offline-on; toggled(on) => { Settings.change-offline(on); } }
+    }
+}
+
+/// What stays the same on every device.
+component SyncCard inherits Card {
+    title: "Sync";
+    footer: "Favorites, playlists, links, play counts and History stay the same as on your phones. They're kept on your server in a hidden playlist called “Linked Player sync data”, with a copy each day for a week (Earlier Versions) to bring back a playlist or favorites that lost songs.";
+    SwitchRow { title: "Keep in sync through the server"; checked: Settings.sync-enabled; toggled(on) => { Settings.change-sync(on); } }
+    if Settings.sync-enabled: Note { text: Settings.sync-status; color: Settings.sync-error ? #ff3b30 : Theme.secondary; }
+    if Settings.sync-enabled: HorizontalLayout {
+        alignment: start;
+        TextButton { text: "Sync Now"; enabled: !Settings.syncing; clicked => { Settings.sync-now(); } }
+        TextButton { text: "Earlier Versions…"; clicked => { Settings.sync-history(); } }
+    }
+    if Settings.sync-enabled: SwitchRow {
+        title: "Copy to Navidrome";
+        detail: "Favorites become stars and playlists ordinary playlists in Navidrome and other Subsonic apps. A one-way copy: changes made there don't come back, and links stay in Linked Player.";
+        checked: Settings.copy-to-navidrome;
+        toggled(on) => { Settings.change-copy-to-navidrome(on); }
+    }
+}
+
+/// How songs come over the network.
+component Streaming inherits VerticalLayout {
+    spacing: 16px;
+    Card {
+        title: "Streaming Quality";
+        footer: "Original sends each file as it is (FLAC stays FLAC). The others ask the server to convert to MP3, which uses less data.";
+        for q in Settings.qualities: RadioRow { text: q.label; selected: Settings.stream-quality == q.id; clicked => { Settings.change-stream-quality(q.id); } }
+    }
+    Card {
+        title: "Songs on This PC";
+        footer: "Play the better copy: when this PC's file is compressed (AAC or MP3) and your server has the song lossless, the server's copy plays instead, while streaming quality is Original.";
+        SwitchRow { title: "Hide server copies of songs on this PC"; detail: Settings.hidden-note; checked: Settings.hide-copies; toggled(on) => { Settings.change-hide-copies(on); } }
+        SwitchRow { title: "Play the better copy"; checked: Settings.better-copy; toggled(on) => { Settings.change-better-copy(on); } }
+    }
+}
+
+/// Songs kept on this PC.
+component DownloadsCard inherits Card {
+    title: "Downloads";
+    footer: "Downloaded songs play from this PC, without the server. Right-click a song or use the download button on an album.";
+    Text { text: "Save to: " + Settings.download-folder; font-size: 13px; color: Theme.fg; wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: start;
+        TextButton { text: "Change Folder…"; clicked => { Settings.change-download-folder(); } }
+        Note { text: Settings.download-count; vertical-alignment: center; }
+    }
+    Text { text: "Quality"; font-weight: 600; color: Theme.fg; }
+    for q in Settings.qualities: RadioRow {
+        text: q.id == "Original" ? "Original (as on the server)" : "MP3 " + q.label;
+        selected: Settings.download-quality == q.id;
+        clicked => { Settings.change-download-quality(q.id); }
+    }
+}
+
 export component ServerPage inherits Page {
     // One part at a time, so the page isn't one long list (like the phones' Server pages).
     property <string> tab: "overview";
@@ -270,112 +366,17 @@ export component ServerPage inherits Page {
     if Settings.connected: HorizontalLayout {
         padding-left: 20px;
         padding-right: 20px;
-        spacing: 8px;
-        alignment: start;
-        Chip { text: "Overview"; on: root.tab == "overview"; clicked => { root.tab = "overview"; } }
-        Chip { text: "Sync"; on: root.tab == "sync"; clicked => { root.tab = "sync"; } }
-        Chip { text: "Streaming"; on: root.tab == "streaming"; clicked => { root.tab = "streaming"; } }
-        Chip { text: "Downloads"; on: root.tab == "downloads"; clicked => { root.tab = "downloads"; } }
+        ChipRow {
+            options: [{ id: "overview", label: "Overview" }, { id: "sync", label: "Sync" }, { id: "streaming", label: "Streaming" }, { id: "downloads", label: "Downloads" }];
+            current: root.tab;
+            picked(id) => { root.tab = id; }
+        }
     }
     Column {
-        if !Settings.connected: Card {
-            footer: "Your password isn't saved; the app keeps a secure token instead.";
-            Note { text: "Stream your own music from your Navidrome (or other Subsonic) server. At home, its local address works (like http://192.168.1.20:4533); away from home, use its Tailscale Funnel address (https://…ts.net)."; }
-            Text { text: "Server address"; font-size: 12px; color: Theme.secondary; }
-            TextField { text <=> Settings.url-input; placeholder-text: "https://…"; }
-            Text { text: "Username"; font-size: 12px; color: Theme.secondary; }
-            TextField { text <=> Settings.user-input; }
-            Text { text: "Password"; font-size: 12px; color: Theme.secondary; }
-            TextField { text <=> Settings.password-input; input-type: InputType.password; accepted => { Settings.connect(); } }
-            HorizontalLayout {
-                alignment: start;
-                spacing: 12px;
-                FilledButton {
-                    text: Settings.connecting ? "Connecting…" : "Connect";
-                    enabled: !Settings.connecting && Settings.url-input != "" && Settings.user-input != "" && Settings.password-input != "";
-                    clicked => { Settings.connect(); }
-                }
-            }
-            if Settings.connect-error != "": Note { text: Settings.connect-error; }
-        }
-        if Settings.connected && root.tab == "overview": Card {
-            Text { text: "Connected as " + Settings.server-user; font-weight: 600; color: Theme.fg; }
-            Note { text: Settings.server-name; }
-            Note { text: Settings.server-songs; }
-            HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                FilledButton { text: Settings.library-syncing ? "Syncing…" : "Sync Now"; enabled: !Settings.library-syncing; clicked => { Settings.sync-library(); } }
-                TextButton { text: "Disconnect"; clicked => { Settings.disconnect(); } }
-            }
-            if Settings.library-status != "": Note { text: Settings.library-status; }
-        }
-        if Settings.connected && root.tab == "overview": Card {
-            title: "Server Status";
-            footer: "Scan for New Music asks the server to look for songs you've uploaded (admin users only). Then Sync Now brings them in.";
-            HorizontalLayout {
-                spacing: 8px;
-                VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: Settings.status-color; } }
-                Text { text: Settings.status-title; color: Theme.fg; horizontal-stretch: 1; vertical-alignment: center; }
-                if Settings.status-checking: Note { text: "Checking…"; }
-            }
-            for l in Settings.status-lines: Note { text: l; }
-            HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                TextButton { text: "Check Again"; clicked => { Settings.refresh-status(); } }
-                TextButton { text: "Scan for New Music"; clicked => { Settings.start-scan(); } }
-            }
-            if Settings.status-note != "": Note { text: Settings.status-note; }
-        }
-        if Settings.connected && root.tab == "sync": Card {
-            title: "Sync";
-            footer: "Favorites, playlists, links, play counts and History stay the same as on your phones. They're kept on your server in a hidden playlist called “Linked Player sync data”, with a copy each day for a week (Earlier Versions) to bring back a playlist or favorites that lost songs.";
-            SwitchRow { title: "Keep in sync through the server"; checked: Settings.sync-enabled; toggled(on) => { Settings.change-sync(on); } }
-            if Settings.sync-enabled: Note { text: Settings.sync-status; color: Settings.sync-error ? #ff3b30 : Theme.secondary; }
-            if Settings.sync-enabled: HorizontalLayout {
-                alignment: start;
-                TextButton { text: "Sync Now"; enabled: !Settings.syncing; clicked => { Settings.sync-now(); } }
-                TextButton { text: "Earlier Versions…"; clicked => { Settings.sync-history(); } }
-            }
-            if Settings.sync-enabled: SwitchRow {
-                title: "Copy to Navidrome";
-                detail: "Favorites become stars and playlists ordinary playlists in Navidrome and other Subsonic apps. A one-way copy: changes made there don't come back, and links stay in Linked Player.";
-                checked: Settings.copy-to-navidrome;
-                toggled(on) => { Settings.change-copy-to-navidrome(on); }
-            }
-        }
-        if Settings.connected && root.tab == "overview": Card {
-            title: "Offline Mode";
-            footer: "Only shows and plays songs on this PC (your folders and downloads). Turns on by itself while the server can't be reached.";
-            SwitchRow { title: "Offline mode"; detail: Settings.offline-note; checked: Settings.offline-on; toggled(on) => { Settings.change-offline(on); } }
-        }
-        if Settings.connected && root.tab == "streaming": Card {
-            title: "Streaming Quality";
-            footer: "Original sends each file as it is (FLAC stays FLAC). The others ask the server to convert to MP3, which uses less data.";
-            for q in Settings.qualities: RadioRow { text: q.label; selected: Settings.stream-quality == q.id; clicked => { Settings.change-stream-quality(q.id); } }
-        }
-        if Settings.connected && root.tab == "streaming": Card {
-            title: "Songs on This PC";
-            footer: "Play the better copy: when this PC's file is compressed (AAC or MP3) and your server has the song lossless, the server's copy plays instead, while streaming quality is Original.";
-            SwitchRow { title: "Hide server copies of songs on this PC"; detail: Settings.hidden-note; checked: Settings.hide-copies; toggled(on) => { Settings.change-hide-copies(on); } }
-            SwitchRow { title: "Play the better copy"; checked: Settings.better-copy; toggled(on) => { Settings.change-better-copy(on); } }
-        }
-        if Settings.connected && root.tab == "downloads": Card {
-            title: "Downloads";
-            footer: "Downloaded songs play from this PC, without the server. Right-click a song or use the download button on an album.";
-            Text { text: "Save to: " + Settings.download-folder; font-size: 13px; color: Theme.fg; wrap: word-wrap; }
-            HorizontalLayout {
-                alignment: start;
-                TextButton { text: "Change Folder…"; clicked => { Settings.change-download-folder(); } }
-                Note { text: Settings.download-count; vertical-alignment: center; }
-            }
-            Text { text: "Quality"; font-weight: 600; color: Theme.fg; }
-            for q in Settings.qualities: RadioRow {
-                text: q.id == "Original" ? "Original (as on the server)" : "MP3 " + q.label;
-                selected: Settings.download-quality == q.id;
-                clicked => { Settings.change-download-quality(q.id); }
-            }
-        }
+        if !Settings.connected: ConnectCard { }
+        if Settings.connected && root.tab == "overview": Overview { }
+        if Settings.connected && root.tab == "sync": SyncCard { }
+        if Settings.connected && root.tab == "streaming": Streaming { }
+        if Settings.connected && root.tab == "downloads": DownloadsCard { }
     }
 }

@@ -1,0 +1,103 @@
+// Dragging a song to a new place, in a playlist or in Up Next.
+import { Icons, Theme } from "theme.slint";
+import { Item } from "types.slint";
+
+/// The drag that's under way. It's kept here and not in the row, so the right song stays lifted even
+/// if the list hands its row to another song meanwhile.
+export global Drag {
+    /// Which list ("page" or "queue"), the first row that moves (-1: no drag), and how many go
+    /// along: in a playlist a linked group is dragged as one.
+    in-out property <string> list;
+    in-out property <int> from: -1;
+    in-out property <int> count: 1;
+    in-out property <length> row-h;
+    /// How far the mouse has moved it, and how many rows that is.
+    in-out property <length> dy;
+    in-out property <int> delta;
+    /// In the window: where the mouse was pressed, where it is now, and how far the list has
+    /// scrolled by itself since (it does when the mouse is near its top or bottom). Measured from
+    /// there, it doesn't matter which row the handle belongs to by now.
+    in-out property <length> start-y;
+    in-out property <length> pointer-y;
+    in-out property <length> scrolled;
+    /// Where in the row the mouse took hold, and what the floating card of a playlist's song shows.
+    in-out property <length> grab;
+    in-out property <string> title;
+    in-out property <string> subtitle;
+    in-out property <image> image;
+
+    /// A playlist's row is picked up: how many rows its block has.
+    callback block(int) -> int;
+    /// How many rows the block has passed, moved this many rows (whole groups are jumped over).
+    callback snap(float) -> int;
+    /// Row, how many rows away it was let go.
+    callback page-moved(int, int);
+    callback queue-moved(int, int);
+
+    pure public function holds(where: string, index: int) -> bool {
+        list == where && from >= 0 && index >= from && index < from + count
+    }
+    /// How far a row slides over to make room for the ones passing it.
+    pure public function gap(where: string, index: int) -> length {
+        list != where || from < 0 || holds(where, index) ? 0px
+            : delta > 0 && index >= from + count && index < from + count + delta ? -row-h * count
+            : delta < 0 && index < from && index >= from + delta ? row-h * count
+            : 0px
+    }
+    public function follow() {
+        dy = pointer-y - start-y + scrolled;
+        delta = list == "page" ? snap(dy / row-h) : round(dy / row-h);
+    }
+}
+
+/// A row's content: follows the mouse while it's dragged, slides over for another that is.
+export component Movable inherits Rectangle {
+    in property <string> list;
+    in property <int> index;
+    out property <bool> held: Drag.holds(list, index);
+    property <bool> passed: Drag.list == list && Drag.from >= 0 && !held;
+    y: (held ? Drag.dy : 0px) + Drag.gap(list, index);
+    animate y { duration: passed ? 120ms : 0ms; easing: ease-out; }
+}
+
+export component DragHandle inherits Rectangle {
+    in property <string> list;
+    in property <Item> item;
+    in property <length> row-h;
+    in property <color> tint: Theme.secondary;
+    width: 28px;
+    Image { source: Icons.drag; width: 20px; height: 20px; colorize: root.tint; }
+    TouchArea {
+        mouse-cursor: move;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                Drag.list = root.list;
+                Drag.count = root.list == "page" ? Drag.block(item.index) : 1;
+                Drag.row-h = root.row-h;
+                Drag.start-y = self.absolute-position.y + self.mouse-y;
+                Drag.pointer-y = Drag.start-y;
+                Drag.scrolled = 0;
+                Drag.dy = 0;
+                Drag.delta = 0;
+                Drag.grab = self.mouse-y;
+                Drag.title = item.title;
+                Drag.subtitle = Drag.count > 1 ? "\{item.subtitle} · and \{Drag.count - 1} linked" : item.subtitle;
+                Drag.image = item.image;
+                Drag.from = item.index;
+            }
+            if (e.kind == PointerEventKind.up && Drag.list == root.list && Drag.from >= 0) {
+                // The move (and the redraw in the new order) first, then the drag lets go.
+                if (root.list == "page") { Drag.page-moved(Drag.from, Drag.delta); } else { Drag.queue-moved(Drag.from, Drag.delta); }
+                Drag.from = -1;
+                Drag.delta = 0;
+                Drag.dy = 0;
+            }
+        }
+        moved => {
+            if (self.pressed && Drag.list == root.list && Drag.from >= 0) {
+                Drag.pointer-y = self.absolute-position.y + self.mouse-y;
+                Drag.follow();
+            }
+        }
+    }
+}

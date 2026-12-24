@@ -143,14 +143,15 @@ There's no phone, iPhone or emulator in the cloud container. Gradle can build th
 environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sdk ./gradlew
 :app:testDebugUnitTest`); otherwise only GitHub can. The `verify` skill has the full steps.
 
-- **`tools/dev/check.sh`** (about 30 s): the `:core` tests, `cargo test` for the Windows app, a
-  Kotlin syntax pass over the Android sources (unresolved references are expected there; only
+- **`tools/dev/check.sh`** (under a minute, about 4 the first time): the `:core` tests, `cargo test` for the
+  Windows app, a compile of it for real Windows (code under `#[cfg(windows)]` isn't seen otherwise), a Kotlin syntax pass over the Android sources (unresolved references are expected there; only
   syntax errors count) and Music Tools' tests. Run it before every push.
 - **`tools/dev/check.sh iphone`** when `ios/` changed: a syntax pass over the Swift code, and the iPhone's song
   downloads against a failing server. The first time it fetches the Swift compiler (1 GB, about 2 minutes);
   after that it's part of the plain `check.sh`.
 - **The Windows app** runs here under Xvfb: `tools/dev/windows-app.sh start|click|type|shot|stop`
-  against a made-up library (`tools/dev/fake-library.py`).
+  against a made-up library (`tools/dev/fake-library.py`). `tools/dev/windows-tour.py run OUT` takes pictures of
+  every screen in a minute, `compare OUT1 OUT2` says which differ (do it before and after a clean-up).
 - **The GitHub branch build** is the real compile and test of the Android app (unit tests in
   `app/src/test`, `shared/src/test`, `core/src/jvmTest`) and the iPhone app (compiled, and since 3.0.7
   started and played in a simulator by the `ios-play` job).
@@ -166,8 +167,8 @@ scrobbling, history, resume; `resolve()` picks phone copy → download → strea
 (Subsonic), `Ui.kt` / `LibraryUi.kt` / `NowPlaying.kt` / `SettingsUi.kt` / `StatsUi.kt` (screens).
 Phone songs have positive MediaStore ids, server songs **negative** FNV-1a hashes of their server
 id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift` (songs come in through
-`StreamCache` → `SongDownload` → `SongLoader`), `Views/`. Windows: `desktop-rs/src/app.rs`, `player.rs`,
-`sync.rs`, `src/ui/`; its screens are a crate of their own, `desktop-rs/ui/` (`*.slint`). Everything else:
+`StreamCache` → `SongDownload` → `SongLoader`), `Views/`. Windows: `desktop-rs/src/app/`, `player/`,
+`sync/`, `src/ui/`; its screens are a crate of their own, `desktop-rs/ui/` (`*.slint`). Everything else:
 `ARCHITECTURE.md`.
 
 ## Gotchas learned the hard way

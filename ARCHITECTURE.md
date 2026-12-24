@@ -21,28 +21,40 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   for HTTP, `lofty` for tags, `image` for covers, `windows-sys` for the title bar and media
   keys (`win32.rs`), `rfd` for folder pickers. `version` in `desktop-rs/Cargo.toml` is the version
   in About; BUILD comes from `GITHUB_RUN_NUMBER`, Last.fm keys from the env or `local.properties`.
-- **Layout:** `src/core/` is the Rust port of `:core` (linked shuffle, sync format + merge + path
+- **Layout (since 3.0.8):** `src/core/` is the Rust port of `:core` (linked shuffle, sync format + merge + path
   matching, history parts, sync history, stats, duplicates, mirror, audio format, debug text; unit
-  tests beside each, `cargo test`). Backend: `app.rs` (library state, favorites, playlists, links,
-  settings), `player.rs` (queue + mpv), `subsonic.rs`, `sync.rs`, `lastfm.rs`, `local_music.rs`,
-  `downloads.rs`, `artwork.rs` (cover workers, byte-capped cache), `equalizer.rs`, `offline.rs`,
-  `store.rs` (JSON files + prefs), `debug_log.rs`. UI glue in `src/ui/` (`mod.rs` routes and the
-  player bar, `pages.rs` every page as one lazy `Model`, `upnext.rs`, `stats.rs`, `settings.rs`,
-  `dialogs.rs`). **Threading:** UI state lives on the window thread; background work goes through
+  tests beside each, `cargo test`). Around it:
+
+  | Where | What's in it |
+  |---|---|
+  | `model.rs`, `store.rs`, `runtime.rs` | Songs, playlists, links…; JSON files + prefs (`write_in_order` keeps saves in order); threads, `notify`, snackbars |
+  | `app/` | `App`, the library in memory: `loading` (start, scans, server list), `library` (albums, artists, hidden copies), `edits` (favorites, playlists, links, Undo) |
+  | `player/` | `mod` (state, settings, resume), `queue` (play, Up Next, shuffle, radio), `engine` (mpv: loading, fallbacks, the event thread), `listen` (what counts as a play, sleep timer) |
+  | `sync/` | `mod` (when and how), `convert` (library ↔ shared document, the songs' server names), `days` (sync history), `navidrome` (Copy to Navidrome) |
+  | `lastfm/` | `mod` (sign-in, requests), `scrobbles` (queue, now playing, love), `history` (import, shared through the server) |
+  | `subsonic.rs`, `http.rs`, `json.rs` | The server's API; one HTTP client; reading loose JSON |
+  | `artwork.rs`, `color.rs`, `local_music.rs`, `downloads.rs`, `equalizer.rs`, `offline.rs`, `mpv.rs`, `win32.rs`, `debug_log.rs` | One job each, as named |
+  | `ui/` | `nav` + `route` (the open page, Back), `pages` + `stats` (build a page's rows), `page_row` + `lazy_list` (rows drawn as they scroll in), `upnext`, `now_playing`, `selection`, `reorder` (dragging), `menus`, `clicks`, `settings`, `look` (theme, glass, colors), `dialogs/` (one file per kind) |
+
+  The screens (`desktop-rs/ui/*.slint`): `types` (what Rust and the screens share: `Item`, `RowKind`, `Mark`,
+  `DialogKind`), `state` (globals `Ui`, `Settings`), `theme`, `widgets` (buttons, hover labels `TipArea`,
+  right-clicks `MenuArea`, sliders, `Entrance`, `StartAt`), `drag`, then one file per part of the window.
+  **Threading:** UI state lives on the window thread; background work goes through
   `runtime::bg_then`, changes are announced with `runtime::notify(changed::…)` bits and redrawn
   once per frame.
 - **Testing in the cloud container:** `cargo test`; the app runs under Xvfb with
   `SLINT_BACKEND=winit-software` (apt: xvfb, libxkbcommon-x11-0, libmpv2, xdotool, x11-utils,
   imagemagick), driven with `xdotool` and checked with screenshots, against a made-up library in a
-  temporary `APPDATA`. Windows itself is tested by a Claude session on the owner's PC that builds
+  temporary `APPDATA`: by hand with `tools/dev/windows-app.sh`, or all of it with `tools/dev/windows-tour.py`
+  (~95 pictures in about a minute, against `fake-server.py`; `compare` lists what differs between two builds). Windows itself is tested by a Claude session on the owner's PC that builds
   the branch and measures memory/CPU (`RUST_PORT_NOTES.md` → Measurements); it works on a copy of
   the data folder with sync off and Last.fm signed out.
 - **Look (3.0.3):** Liquid Glass without blur behind panels. `core/glass.rs` picks the playing cover's
   strongest colors (`palette`), lays them out as soft pools dark or light enough for text (`Field::pools`) and
-  draws them at the window's real size (`Field::draw`, on its own thread). `ui::refresh_wash` does this per
-  song, `window_sized` after a resize; `app.slint` fades from `Ui.wash-a` to `wash-b`. The sidebar, player bar
+  draws them at the window's real size (`Field::draw`, on its own thread). `ui/look.rs` does this per
+  song and after a resize; `app.slint` fades from `Ui.wash-a` to `wash-b`. The sidebar, player bar
   and Up Next are `GlassPanel`s, whose tint, edge, sheen and shadow are a picture too (`glass::panel`, made in
-  `ui::paint_glass`, which knows their sizes: keep it in step with `app.slint`). Cards are the plain `Glass`
+  `ui/look.rs`, which knows their sizes: keep it in step with `app.slint`). Cards are the plain `Glass`
   (`Theme.panel`). `look()` sets the accent colors, solid panels when Windows'
   "Transparency effects" are off (`win32::transparency`; `LP_SOLID=1` on Linux) and the color of the line around the window.
   `Ui.narrow` (window under 1080 px) and `Ui.tight` (that with Up Next open) slim things down.

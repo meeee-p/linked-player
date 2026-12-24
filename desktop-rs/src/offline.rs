@@ -25,7 +25,7 @@ pub fn active() -> bool {
 
 pub fn change_manual(on: bool) {
     MANUAL.with(|m| m.set(on));
-    prefs::set_bool("offline", on);
+    prefs::set("offline", on);
     crate::debug_log::info("network", if on { "Offline mode on" } else { "Offline mode off" });
     notify(changed::SERVER | changed::LIBRARY);
 }

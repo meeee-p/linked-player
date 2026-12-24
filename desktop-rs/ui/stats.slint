@@ -1,0 +1,279 @@
+// The parts of the Stats pages: the recap card, charts and numbers.
+import { Theme, Icons } from "theme.slint";
+import { TonalButton, Artwork, Icon, Middle, SlideArea } from "widgets.slint";
+import { Item, Choice, Habit } from "types.slint";
+import { Ui } from "state.slint";
+import { BackButton } from "headers.slint";
+
+component Segmented inherits Rectangle {
+    in property <[Choice]> options;
+    in property <string> current;
+    callback picked(string);
+    height: 32px;
+    border-radius: 16px;
+    background: Theme.surface-variant;
+    min-width: lay.preferred-width;
+    lay := HorizontalLayout {
+        for o in options: Rectangle {
+            min-width: t.preferred-width + 24px;
+            border-radius: 16px;
+            background: o.id == current ? Theme.selection : ta.has-hover ? Theme.hover : transparent;
+            t := Text { text: o.label; font-size: 13px; color: Theme.fg; }
+            ta := TouchArea { mouse-cursor: pointer; clicked => { root.picked(o.id); } }
+        }
+    }
+}
+
+/// The page's title, and which plays and what time the numbers are of.
+export component StatsHeader inherits HorizontalLayout {
+    in property <Item> item;
+    padding-left: 20px;
+    padding-right: 16px;
+    padding-top: 16px;
+    padding-bottom: 8px;
+    spacing: 12px;
+    if Ui.can-back: Middle { BackButton { } }
+    Text { text: item.title; font-size: 30px; font-weight: 700; color: Theme.fg; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+    if item.expanded && Ui.stats-sources.length > 1: Middle {
+        Segmented { options: Ui.stats-sources; current: Ui.stats-source; picked(id) => { Ui.stats-pick-source(id); } }
+    }
+    if item.expanded: Middle {
+        Segmented { options: Ui.stats-periods; current: Ui.stats-period; picked(id) => { Ui.stats-pick-period(id); } }
+    }
+}
+
+/// A top artist or song on the recap card: opens its page.
+component RecapPick inherits Rectangle {
+    in property <string> label;
+    in property <string> name;
+    in property <string> detail;
+    in property <image> image;
+    in property <bool> round;
+    callback clicked();
+    border-radius: 10px;
+    background: ta.has-hover ? #ffffff18 : transparent;
+    height: 60px;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        spacing: 12px;
+        Artwork { y: 2px; width: 56px; height: 56px; image: root.image; round: root.round; corner: 8px; }
+        Middle {
+            Text { text: label; color: #ffffffe0; font-size: 12px; }
+            Text { text: name; color: white; font-size: 18px; font-weight: 700; overflow: elide; }
+            Text { text: detail; color: #ffffffe0; font-size: 12px; overflow: elide; }
+        }
+    }
+}
+
+/// The accent-colored card at the top: the period's numbers, its top artist and song.
+export component Recap inherits Rectangle {
+    in property <Item> item;
+    height: lay.preferred-height + 16px;
+    Rectangle {
+        x: 20px;
+        y: 8px;
+        width: min(parent.width - 40px, 900px);
+        height: parent.height - 16px;
+        border-radius: 22px;
+        background: @linear-gradient(135deg, Theme.accent-fill 0%, Theme.accent-fill.mix(black, 0.68) 100%);
+        lay := VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            Text { text: Ui.recap-title; color: #ffffffd9; font-size: 16px; font-weight: 600; }
+            HorizontalLayout {
+                for s in Ui.recap-stats: VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: s.value; color: white; font-size: 28px; font-weight: 700; overflow: elide; }
+                    Text { text: s.label; color: #ffffffe0; font-size: 12px; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                padding-top: 4px;
+                for t[i] in item.tiles: RecapPick {
+                    horizontal-stretch: 1;
+                    label: i == 0 ? "Top artist" : "Top song";
+                    name: t.title;
+                    detail: t.subtitle;
+                    image: t.image;
+                    round: i == 0;
+                    clicked => { Ui.tile-clicked(item.index, i); }
+                }
+            }
+        }
+    }
+}
+
+/// Plays per bar. Drag across to pick one; click one too.
+export component Chart inherits Rectangle {
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 4px;
+        Text { text: Ui.chart-top-text; font-size: 13px; font-weight: 700; color: Theme.fg; }
+        bars := Rectangle {
+            height: 180px;
+            width: min(root.width - 40px, 900px);
+            property <int> n: max(1, Ui.chart.length);
+            property <length> slot: self.width / n;
+            property <length> gap: slot > 6px ? slot * 0.18 : 0.5px;
+            for b[i] in Ui.chart: Rectangle {
+                x: i * bars.slot + bars.gap / 2;
+                width: max(1px, bars.slot - bars.gap);
+                height: parent.height * b.value;
+                y: parent.height - self.height;
+                border-radius: min(4px, bars.slot / 4);
+                background: Ui.chart-selected < 0 || Ui.chart-selected == i ? Theme.accent : Theme.accent.with-alpha(0.3);
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: #8080804d; }
+            SlideArea { slid(at) => { Ui.chart-select(min(bars.n - 1, floor(at * bars.n))); } }
+        }
+        Text { text: Ui.chart-note; font-size: 11px; color: Theme.secondary; }
+        if Ui.chart-pick-open: Rectangle {
+            width: min(root.width - 40px, 900px);
+            height: 56px;
+            border-radius: 10px;
+            background: ta.has-hover ? Theme.outline : Theme.surface-variant;
+            ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.chart-open(); } }
+            HorizontalLayout {
+                padding: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: Ui.chart-pick-title; font-weight: 600; color: Theme.fg; }
+                    Text { text: Ui.chart-pick-detail; font-size: 13px; color: Theme.secondary; }
+                }
+                Text { text: "See top"; color: Theme.accent; vertical-alignment: center; }
+                Icon { source: Icons.chevron; tint: Theme.accent; }
+            }
+        }
+        if !Ui.chart-pick-open: Text { text: "Drag across the chart to see each bar; click one to see its top songs."; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
+        Rectangle { height: 8px; }
+    }
+}
+
+/// Weekday × hour squares, stronger for more plays. Click one for its count.
+export component HeatMap inherits Rectangle {
+    property <[string]> days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    property <length> area: min(self.width - 40px, 900px) - 35px;
+    property <length> cell: (area - 23 * 3px) / 24;
+    height: 7 * (cell + 3px) + 44px;
+    for d in 7: Text {
+        x: 20px;
+        y: d * (root.cell + 3px) + (root.cell - self.height) / 2;
+        text: root.days[d];
+        font-size: 11px;
+        color: Theme.secondary;
+    }
+    for c in 168: Rectangle {
+        property <float> v: Ui.heat[c];
+        x: 55px + mod(c, 24) * (root.cell + 3px);
+        y: floor(c / 24) * (root.cell + 3px);
+        width: root.cell;
+        height: root.cell;
+        border-radius: 3px;
+        background: Ui.heat-counts[c] == 0 ? Theme.secondary.with-alpha(0.12) : Theme.accent.with-alpha(0.18 + 0.82 * v);
+        border-width: Ui.heat-selected == c ? 1.5px : 0;
+        border-color: Theme.fg;
+        TouchArea { clicked => { Ui.heat-select(c); } }
+    }
+    for l[i] in ["12 AM", "6 AM", "12 PM", "6 PM"]: Text {
+        x: 55px + i * 6 * (root.cell + 3px);
+        y: 7 * (root.cell + 3px);
+        text: l;
+        font-size: 11px;
+        color: Theme.secondary;
+    }
+    Text { x: 20px; y: 7 * (root.cell + 3px) + 18px; text: Ui.heat-text; font-size: 13px; color: Theme.secondary; }
+}
+
+/// A big number (or a day) and what it is.
+component Figure inherits VerticalLayout {
+    in property <Habit> of;
+    horizontal-stretch: 1;
+    Text { text: of.value; font-size: 18px; font-weight: 700; color: Theme.accent; horizontal-alignment: center; }
+    Text { text: of.label; font-size: 12px; color: Theme.secondary; horizontal-alignment: center; }
+    if of.detail != "": Text { text: of.detail; font-size: 11px; color: Theme.secondary.with-alpha(0.7); horizontal-alignment: center; }
+}
+
+export component Habits inherits HorizontalLayout {
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    for h in Ui.habits: Figure { max-width: 300px; of: h; }
+}
+
+/// Brings the whole Last.fm history in.
+export component LastFmImport inherits Rectangle {
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        padding: 20px;
+        spacing: 8px;
+        Text { text: "Last.fm"; font-size: 20px; font-weight: 700; color: Theme.fg; }
+        Rectangle {
+            width: min(root.width - 40px, 700px);
+            height: inner.preferred-height;
+            border-radius: 12px;
+            background: ta.has-hover && Ui.lastfm-import-enabled ? Theme.outline : Theme.surface-variant;
+            ta := TouchArea { enabled: Ui.lastfm-import-enabled; mouse-cursor: pointer; clicked => { Ui.lastfm-import(); } }
+            inner := HorizontalLayout {
+                padding: 16px;
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: Ui.lastfm-import-title; font-size: 16px; color: Ui.lastfm-import-enabled ? Theme.accent : Theme.secondary.with-alpha(0.6); }
+                    Text { text: Ui.lastfm-import-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
+                }
+                if Ui.lastfm-import-busy: Text { text: "…"; color: Theme.secondary; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+/// Plays in Linked Player vs elsewhere: a bar standing in for the phones' ring.
+export component Share inherits Rectangle {
+    height: 70px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 16px;
+        Middle {
+            Rectangle {
+                width: 160px;
+                height: 10px;
+                border-radius: 5px;
+                background: #8080804d;
+                clip: true;
+                Rectangle { x: 0; width: parent.width * Ui.share-fraction; background: Theme.accent; }
+            }
+        }
+        Middle {
+            Text { text: Ui.share-app; color: Theme.accent; }
+            Text { text: Ui.share-elsewhere; color: Theme.secondary; }
+        }
+    }
+}
+
+/// A song, artist or album's own stats page: picture, plays, first and last play.
+export component EntityHero inherits HorizontalLayout {
+    in property <Item> item;
+    padding-left: 20px;
+    padding-right: 20px;
+    spacing: 20px;
+    Middle { Artwork { width: 140px; height: 140px; image: Ui.hero-image; round: item.round; corner: 10px; } }
+    Middle {
+        spacing: 8px;
+        if item.subtitle != "": Text { text: item.subtitle; font-size: 18px; color: Theme.secondary; }
+        HorizontalLayout {
+            max-width: 500px;
+            for h in Ui.habits: Figure { of: h; }
+        }
+        if item.detail != "": HorizontalLayout {
+            alignment: start;
+            TonalButton { text: item.detail; clicked => { Ui.row-button(item.index, "open"); } }
+        }
+    }
+}

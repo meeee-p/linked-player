@@ -1,0 +1,137 @@
+// The player bar along the top, and the pieces it shares with Now Playing.
+import { Theme, Icons } from "theme.slint";
+import { IconButton, Artwork, FlatBar, GlassPanel, Icon, Middle, Modes } from "widgets.slint";
+import { Ui } from "state.slint";
+
+/// The volume, between its two little speakers (fixed at full while bit-perfect).
+export component Volume inherits HorizontalLayout {
+    in property <color> base: Theme.fg;
+    in property <color> tint: Theme.secondary.with-alpha(0.6);
+    /// What's there instead of the bar while bit-perfect.
+    in property <string> note: "Bit-perfect";
+    in property <length> note-size: 11px;
+    in property <color> note-tint: Theme.secondary;
+    spacing: 8px;
+    Icon { source: Icons.volume-down; size: 18px; tint: root.tint; }
+    if Ui.np-bit-perfect: Text { horizontal-stretch: 1; text: root.note; font-size: root.note-size; color: root.note-tint; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+    if !Ui.np-bit-perfect: Middle {
+        horizontal-stretch: 1;
+        FlatBar {
+            base: root.base;
+            subtle: true;
+            value: Ui.np-volume;
+            changed(v) => { Ui.volume(v); }
+            released(v) => { Ui.volume(v); Ui.volume-done(); }
+        }
+    }
+    Icon { source: Icons.volume-up; size: 18px; tint: root.tint; }
+}
+
+/// Previous, play or pause, next.
+export component Transport inherits HorizontalLayout {
+    in property <color> tint: Theme.fg;
+    in property <length> button: 40px;
+    in property <length> icon: 28px;
+    in property <length> play-button: button;
+    in property <length> play-icon: icon;
+    Middle { IconButton { width: button; height: button; icon-size: root.icon; icon: Icons.previous; tint: root.tint; tooltip: "Previous"; clicked => { Ui.previous(); } } }
+    Middle { IconButton { width: play-button; height: play-button; icon-size: play-icon; icon: Ui.np-playing ? Icons.pause : Icons.play; tint: root.tint; tooltip: Ui.np-playing ? "Pause" : "Play"; clicked => { Ui.toggle-play(); } } }
+    Middle { IconButton { width: button; height: button; icon-size: root.icon; icon: Icons.next; tint: root.tint; tooltip: "Next"; clicked => { Ui.next(); } } }
+}
+
+/// The "now playing" box: cover, title, artist, progress.
+component NowBox inherits HorizontalLayout {
+    spacing: 12px;
+    Rectangle {
+        width: 52px;
+        Artwork { width: 52px; height: 52px; image: Ui.np-image; corner: 11px; }
+        TouchArea { enabled: Ui.np-has; mouse-cursor: pointer; clicked => { Ui.open-now-playing(); } }
+    }
+    if !Ui.np-has: Text { text: "Not Playing"; color: Theme.secondary; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+    if Ui.np-has: VerticalLayout {
+        horizontal-stretch: 1;
+        padding-top: 8px;
+        padding-bottom: 5px;
+        HorizontalLayout {
+            spacing: 4px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Text { text: Ui.np-title; font-size: 15px; font-weight: 600; color: Theme.fg; overflow: elide; }
+                Text {
+                    text: Ui.np-album-line;
+                    font-size: 12px;
+                    color: Theme.secondary;
+                    overflow: elide;
+                    TouchArea { mouse-cursor: pointer; clicked => { Ui.np-go("album"); } }
+                }
+            }
+            IconButton {
+                width: 26px;
+                height: 26px;
+                icon-size: 18px;
+                icon: Ui.np-favorite ? Icons.star : Icons.star-border;
+                tint: Ui.np-favorite ? Theme.accent : Theme.secondary;
+                tooltip: Ui.np-favorite ? "Unfavorite" : "Favorite";
+                clicked => { Ui.toggle-favorite(); }
+            }
+            IconButton {
+                width: 26px;
+                height: 26px;
+                icon: Icons.more;
+                tooltip: "Sleep Timer, Loop and More";
+                clicked-at(x, y) => { Ui.player-menu(x, y); }
+                if Ui.np-tools-on: Rectangle { x: parent.width - 8px; y: 1px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.accent; }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            Text { text: Ui.np-elapsed; font-size: 11px; color: Theme.secondary; width: 40px; vertical-alignment: center; }
+            FlatBar { horizontal-stretch: 1; value: Ui.np-position; loaded: Ui.np-loaded; released(v) => { Ui.seek(v); } }
+            Text { text: Ui.np-remaining; font-size: 11px; color: Theme.secondary; width: 46px; horizontal-alignment: right; vertical-alignment: center; }
+        }
+    }
+}
+
+export component PlayerBar inherits GlassPanel {
+    art: Ui.glass-bar;
+    height: 76px;
+    border-radius: 38px;
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 8px;
+        Middle {
+            IconButton {
+                icon: Modes.shuffle-icon(Ui.np-shuffle);
+                tint: Ui.np-shuffle > 0 ? Theme.accent : Theme.secondary;
+                tooltip: Modes.shuffle-tip(Ui.np-shuffle);
+                clicked => { Ui.toggle-shuffle(); }
+            }
+        }
+        Transport { spacing: 8px; play-button: 48px; play-icon: 36px; }
+        Middle {
+            IconButton {
+                icon: Modes.repeat-icon(Ui.np-repeat);
+                tint: Ui.np-repeat > 0 ? Theme.accent : Theme.secondary;
+                tooltip: "Repeat";
+                clicked => { Ui.cycle-repeat(); }
+            }
+        }
+        Rectangle { width: Ui.narrow ? 0px : 16px; }
+        Middle { horizontal-stretch: 1; NowBox { height: 72px; } }
+        Rectangle { width: Ui.narrow ? 0px : 16px; }
+        Volume { width: Ui.narrow ? 122px : 182px; }
+        Rectangle { width: 4px; }
+        Middle {
+            IconButton {
+                width: 38px;
+                height: 38px;
+                fill: Ui.upnext-open ? Theme.pill : transparent;
+                icon: Icons.queue;
+                tint: Ui.upnext-open ? Theme.accent : Theme.secondary;
+                tooltip: "Up Next";
+                clicked => { Ui.toggle-upnext(); }
+            }
+        }
+    }
+}

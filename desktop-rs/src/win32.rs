@@ -327,7 +327,7 @@ pub fn media_keys() {
                 }
                 have.iter().all(|h| *h)
             };
-            // Another app (the Kotlin Linked Player, a browser…) may hold them: try again every 10 s
+            // Another app (a browser…) may hold them: try again every 10 s
             // until it lets go.
             let mut timer = 0;
             if !take(&mut have) {
