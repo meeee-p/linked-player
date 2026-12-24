@@ -11,6 +11,11 @@ settings:
     SWIFT_VERSION: "5.0"
     LASTFM_API_KEY: ""
     LASTFM_API_SECRET: ""
+    # The shared Kotlin code, built by `./gradlew :core:linkReleaseFrameworkIosArm64`.
+    FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../core/build/bin/iosArm64/releaseFramework
+    # For the tests, in the simulator: `./gradlew :core:linkDebugFrameworkIosSimulatorArm64`.
+    "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/../core/build/bin/iosSimulatorArm64/debugFramework
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 targets:
   LinkedPlayer:
     type: application
@@ -21,14 +26,32 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.linkedplayer.app
         PRODUCT_NAME: LinkedPlayer
-        MARKETING_VERSION: "3.0.4"
+        MARKETING_VERSION: "3.0.7"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        # The shared Kotlin code, built by `./gradlew :core:linkReleaseFrameworkIosArm64`.
-        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../core/build/bin/iosArm64/releaseFramework
         OTHER_LDFLAGS: -framework LinkedCore -lc++
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         CODE_SIGNING_ALLOWED: NO
         INFOPLIST_FILE: LinkedPlayer/Info.plist
+  # Plays songs with the real app in a simulator (CI's ios-play job).
+  LinkedPlayerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: LinkedPlayerTests
+    dependencies:
+      - target: LinkedPlayer
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  LinkedPlayer:
+    build:
+      targets:
+        LinkedPlayer: all
+        LinkedPlayerTests: [test]
+    test:
+      targets: [LinkedPlayerTests]

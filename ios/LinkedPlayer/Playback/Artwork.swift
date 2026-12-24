@@ -31,7 +31,11 @@ final class ArtworkLoader {
             image = DeviceLibrary.artwork(song, size: CGFloat(size))
         }
         if image == nil, let url = AppModel.shared.coverURL(song, size: size > 300 ? 600 : 300) {
-            if let (data, _) = try? await session.data(from: url) { image = UIImage(data: data) }
+            if let (data, _) = try? await session.data(from: url) {
+                image = UIImage(data: data)
+                // An error text instead of a picture: don't keep it, so the cover is asked for again.
+                if image == nil { session.configuration.urlCache?.removeCachedResponse(for: URLRequest(url: url)) }
+            }
         }
         if let image { cache.setObject(image, forKey: k) }
         return image
@@ -60,7 +64,10 @@ struct ArtworkView: View {
             guard let song else { image = nil; return }
             let px = Int(size * UIScreen.main.scale)
             image = ArtworkLoader.shared.cached(song, size: px)
-            if image == nil { image = await ArtworkLoader.shared.image(for: song, size: px) }
+            if image == nil {
+                let loaded = await ArtworkLoader.shared.image(for: song, size: px)
+                if !Task.isCancelled { image = loaded } // another song's cover may be up by now
+            }
         }
     }
 }

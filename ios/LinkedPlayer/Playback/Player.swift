@@ -17,6 +17,8 @@ enum SongSource { case device, streaming, saved }
 /// The player: a queue of songs on AVQueuePlayer (the next song is always loaded behind the
 /// current one, so songs follow each other without a gap), the lock screen and Control Center,
 /// play counting (the shared rule), History, Last.fm, sleep timer, A–B loop and resume.
+/// Server songs come from [StreamCache], never from the network by Apple's player itself: that one stops
+/// for good at a lost connection, or at the end of a song the server just converted (3.0.7).
 @Observable
 @MainActor
 final class Player {
@@ -66,17 +68,18 @@ final class Player {
     private var inHistory = false
     private var nowPlayingSent = false
     private var triedFallback = Set<String>()
-    /// A stream that dropped partway through is picked up again where it was (see [recover]).
+    /// Where the song that's loading starts from (see [load]).
     private var resumeAt: Double? = nil
-    private var recoveringSongId: String? = nil
+    /// How often the playing song was picked up again, and the last item that was given up for that.
     private var recoveries = 0
-    private var lastRecovery = Date.distantPast
-    /// A seek the stream couldn't do (a converted stream can't jump): done once the song is saved.
-    private var seekWhenSaved: Double? = nil
+    private var recovered: AVPlayerItem? = nil
     private var startingSong: String? = nil
     private var startingAt = Date()
     private var waitingSince: Date? = nil
     private var statusObserver: NSKeyValueObservation?
+    /// Looks after the music while it's meant to play (see [keepWatch]).
+    private var guardian: Task<Void, Never>?
+    private let awake = StayAwake()
 
     private var timeObserver: Any?
     /// How often the player is checked: twice a second on screen, every 2 seconds in the
@@ -90,12 +93,19 @@ final class Player {
     /// What the playing item really plays (which copy, from where), and the same for the item
     /// loaded behind it. AVQueuePlayer moves on to that item by itself, without a gap.
     private var currentResolved: Resolved? = nil
+    private var playingItem: AVPlayerItem? = nil
     private var nextItem: AVPlayerItem? = nil
     private var nextItemIndex: Int? = nil
     private var nextItemSongId: String? = nil
     private var nextResolved: Resolved? = nil
     private var saveTask: Task<Void, Never>?
     private var artworkFor: String? = nil
+    /// Songs that couldn't play, one after another: after [maxFailed] it stops (the server is likely
+    /// down) instead of running through the whole queue.
+    private var failedInARow = 0
+    private static let maxFailed = 5
+    /// Playing when a call (or another app) interrupted: only then the music goes on after it.
+    private var playingBeforeInterruption = false
 
     private init() {
         av.actionAtItemEnd = .advance
@@ -115,6 +125,7 @@ final class Player {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    self.awake.on = self.isPlaying && status == .waitingToPlayAtSpecifiedRate
                     if status == .playing {
                         if let s = self.startingSong {
                             DebugLog.info("player", "Playing \(s), started in \(Int(Date().timeIntervalSince(self.startingAt) * 1000)) ms")
@@ -138,14 +149,12 @@ final class Player {
             let item = note.object as? AVPlayerItem
             MainActor.assumeIsolated { self?.itemEnded(item) }
         }
-        // A stream waiting for data (worth knowing when songs stop or skip).
-        NotificationCenter.default.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: nil, queue: .main) { [weak self] note in
-            MainActor.assumeIsolated {
-                guard let self, let item = note.object as? AVPlayerItem, item === self.av.currentItem, let song = self.current else { return }
-                DebugLog.warn("player", "Waiting for data at \(formatTime(self.position)) of \"\(song.title)\"")
-            }
+        StreamCache.onEnd = { [weak self] song in
+            guard let self, song === self.currentResolved?.incoming, song.done else { return }
+            self.source = .saved
+            self.buffered = self.duration
         }
-        // A stream that fails partway through (connection lost): picked up again where it was.
+        // A song that fails partway through: picked up again where it was.
         NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
             let item = note.object as? AVPlayerItem
             MainActor.assumeIsolated {
@@ -156,6 +165,12 @@ final class Player {
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let info = note.userInfo
             MainActor.assumeIsolated { self?.interrupted(info) }
+        }
+        // Headphones unplugged or out of reach: iOS stops the sound, the buttons follow.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
+            guard reason == .oldDeviceUnavailable else { return }
+            MainActor.assumeIsolated { if self?.isPlaying == true { self?.pause() } }
         }
     }
 
@@ -260,8 +275,7 @@ final class Player {
         guard queue.indices.contains(i) else { return }
         if i == index { seek(to: seconds); return }
         index = i
-        resumeAt = seconds > 1 ? seconds : nil
-        load(play: true)
+        load(play: true, at: seconds)
     }
 
     func removeFromUpNext(_ offsets: IndexSet) {
@@ -307,11 +321,19 @@ final class Player {
 
     func resume() {
         guard current != nil else { return }
-        if av.currentItem == nil { load(play: true); return }
-        activateSession()
-        av.play()
-        isPlaying = true
+        // Nothing loaded, or it failed to load: try (again).
+        if av.currentItem == nil || av.currentItem?.status == .failed { load(play: true); return }
+        startPlaying()
         updateNowPlaying()
+    }
+
+    private func startPlaying() {
+        // A sleep timer that ran out while the music was paused is over: it must not stop it now.
+        if let at = sleepAt, at.timeIntervalSinceNow <= 0 { sleepAt = nil; av.volume = levelVolume }
+        activateSession()
+        isPlaying = true
+        av.play()
+        keepWatch()
     }
 
     func pause() {
@@ -327,14 +349,24 @@ final class Player {
         if index + 1 < queue.count { target = index + 1 } else if repeatMode == .all { target = 0 } else { return }
         // The next song is already loaded behind this one: just move on to it.
         if nextItem != nil, nextItemIndex == target, target != index {
-            activateSession()
             av.advanceToNextItem()
-            av.play()
-            isPlaying = true
+            startPlaying()
             return
         }
         index = target
         load(play: true)
+    }
+
+    /// The song is over: on to the next one, or stay on it, ready to play again, when it was the last.
+    private func goOn() {
+        let more = nextIndex
+        if let more { index = more }
+        load(play: isPlaying && more != nil)
+    }
+
+    /// The song can't play: on to the next one (also with Repeat One), or stop when it was the last.
+    private func skipFailed() {
+        if index + 1 < queue.count || repeatMode == .all { next() } else { pause() }
     }
 
     /// Back to the start of the song, or the previous song in its first 3 seconds.
@@ -349,45 +381,14 @@ final class Player {
 
     func seek(to seconds: Double) {
         let t = max(0, seconds)
-        // A streamed song that has been saved since it started: play the saved file from there
-        // (seeking in a file is exact and needs no data).
-        if source == .streaming, let song = current, let saved = StreamCache.cached(playingFrom ?? song, streamQuality ?? model.currentQuality),
-           let current = av.currentItem {
-            let item = AVPlayerItem(asset: AVURLAsset(url: saved))
-            watch(item, song: song)
-            av.insert(item, after: current)
-            av.advanceToNextItem()
-            source = .saved
-            currentResolved = Resolved(url: saved, from: playingFrom ?? song, source: .saved, quality: streamQuality)
-        }
-        // A stream that can't jump there (the server converts it as it goes, so only what has
-        // arrived can be reached): save the whole song and jump once it's saved (seconds on Wi-Fi).
-        if source == .streaming, let item = av.currentItem, item.status == .readyToPlay {
-            let target = CMTime(seconds: t, preferredTimescale: 600)
-            let reachable = item.seekableTimeRanges.contains { $0.timeRangeValue.containsTime(target) }
-            // Back to the start (the restart and previous buttons): a fresh stream starts there.
-            if !reachable && t < 1 {
-                let keep = (startedAt, playedSeconds, counted, inHistory, nowPlayingSent)
-                let wasPlaying = isPlaying
-                load(play: wasPlaying)
-                (startedAt, playedSeconds, counted, inHistory, nowPlayingSent) = keep
-                startingSong = nil
-                return
-            }
-            if !reachable {
-                seekWhenSaved = t
-                saveCurrentSong()
-                model.showSnack("Jumps there once the song has loaded")
-                DebugLog.info("player", "Can't jump to \(formatTime(t)) in the stream of \"\(current?.title ?? "?")\" yet; saving it first")
-                return
-            }
-        }
+        // The server converts the song as it goes, and isn't there yet.
+        if let i = currentResolved?.incoming, i.converting, !i.done, t > i.part * duration { model.showSnack("Jumps there once the song has loaded") }
         av.currentItem?.cancelPendingSeeks()
         seekTarget = t
         position = t
         lastTick = t
-        // Streams: a little leeway lets the player start from the nearest point it can reach
-        // quickly, instead of fetching and decoding its way to the exact sample.
+        // A song that's still coming in: a little leeway lets the player start from the nearest point it
+        // can reach quickly, instead of fetching and decoding its way to the exact sample.
         let leeway = source == .streaming ? CMTime(seconds: 0.3, preferredTimescale: 600) : .zero
         av.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: leeway, toleranceAfter: leeway) { [weak self] _ in
             DispatchQueue.main.async {
@@ -401,30 +402,6 @@ final class Player {
             }
         }
         updateNowPlaying()
-    }
-
-    /// Saves the playing song in full (in the background). Seeking then plays from the saved file,
-    /// and a later drop picks up from it instead of the stream.
-    private func saveCurrentSong() {
-        guard let song = current else { return }
-        let from = playingFrom ?? song
-        let q = streamQuality ?? model.currentQuality
-        StreamCache.preload([from], quality: q, first: true, saved: { [weak self] saved in
-            guard let self, saved.id == from.id, self.current?.id == song.id else { return }
-            if let t = self.seekWhenSaved {
-                self.seekWhenSaved = nil
-                self.seek(to: t)
-            } else if self.source == .streaming, q != .original {
-                // Saved: play on from the file (same place) instead of the converted stream, which
-                // can drop and can't jump. seek() moves to the saved file by itself.
-                DebugLog.info("player", "\"\(song.title)\" saved; playing on from the file")
-                self.seek(to: self.playedPosition())
-            }
-        }, failed: { [weak self] failedSong, _ in
-            guard let self, failedSong.id == from.id, self.current?.id == song.id, self.seekWhenSaved != nil else { return }
-            self.seekWhenSaved = nil
-            self.model.showSnack("Couldn't load the whole song to jump there")
-        })
     }
 
     private func startTicking(_ interval: Double) {
@@ -475,21 +452,18 @@ final class Player {
     // MARK: Sleep timer and A–B loop
 
     func sleep(minutes: Int) {
+        cancelSleep() // also brings the volume back if the last timer was fading out
         sleepAt = Date().addingTimeInterval(Double(minutes) * 60)
-        sleepAtEndOfSong = false
-        sleepAtEndOfGroup = nil
     }
 
     func sleepAtEndOfThisSong() {
-        sleepAt = nil
-        sleepAtEndOfGroup = nil
+        cancelSleep()
         sleepAtEndOfSong = true
     }
 
     /// Stops after the playing song's linked group (as :core's `LinkedStart.stopsAfter`).
     func sleepAtEndOfThisGroup(_ songIds: [String]) {
-        sleepAt = nil
-        sleepAtEndOfSong = false
+        cancelSleep()
         sleepAtEndOfGroup = songIds
     }
 
@@ -523,8 +497,15 @@ final class Player {
 
     // MARK: Loading songs into AVQueuePlayer
 
-    /// What actually plays for a song: the file, which copy it is, where from, at what quality.
-    private struct Resolved { let url: URL; let from: Song; let source: SongSource; let quality: StreamQuality? }
+    /// What actually plays for a song: which copy it is, where from, at what quality, and its file (or
+    /// the song as it comes in).
+    private struct Resolved {
+        let from: Song
+        let source: SongSource
+        let quality: StreamQuality?
+        var url: URL? = nil
+        var incoming: StreamCache.Incoming? = nil
+    }
 
     /// An iPhone song plays from the iPhone, unless the server has a better (lossless) copy and
     /// "Play the better copy" is on; a server song plays from the cache, else streams. [fallback]:
@@ -533,23 +514,21 @@ final class Player {
         if song.isDevice {
             if !fallback, let server = model.betterServerCopy(song), let r = stream(server, fallback: false) { return r }
             guard let a = song.assetURL, let u = URL(string: a) else { return nil }
-            return Resolved(url: u, from: song, source: .device, quality: nil)
+            return Resolved(from: song, source: .device, quality: nil, url: u)
         }
         return stream(song, fallback: fallback)
     }
 
     private func stream(_ song: Song, fallback: Bool) -> Resolved? {
         let q: StreamQuality = fallback ? .high : model.currentQuality
-        if let saved = StreamCache.cached(song, q) { return Resolved(url: saved, from: song, source: .saved, quality: q) }
-        guard let c = model.server, let u = Subsonic.streamURL(c, songId: song.id, quality: q) else { return nil }
-        return Resolved(url: u, from: song, source: .streaming, quality: q)
+        if let saved = StreamCache.cached(song, q) { return Resolved(from: song, source: .saved, quality: q, url: saved) }
+        guard let i = StreamCache.stream(song, q) else { return nil }
+        return Resolved(from: song, source: .streaming, quality: q, incoming: i)
     }
 
     private func makeItem(_ song: Song, fallback: Bool = false) -> (AVPlayerItem, Resolved)? {
-        guard let r = resolve(song, fallback: fallback) else { return nil }
-        let item = AVPlayerItem(asset: AVURLAsset(url: r.url))
-        item.preferredForwardBufferDuration = 0
-        return (item, r)
+        guard let r = resolve(song, fallback: fallback), let asset = r.incoming?.loader.asset() ?? r.url.map({ AVURLAsset(url: $0) }) else { return nil }
+        return (AVPlayerItem(asset: asset), r)
     }
 
     /// The song that plays after this one (the same song again with Repeat One).
@@ -559,30 +538,31 @@ final class Player {
         return repeatMode == .all && !queue.isEmpty ? 0 : nil
     }
 
-    /// Puts the current song (and the next behind it) into the player.
-    private func load(play: Bool) {
+    /// Puts the current song (and the next behind it) into the player, to start [at] seconds in.
+    private func load(play: Bool, at start: Double = 0) {
         guard let song = current else { return }
+        resumeAt = start > 1 ? start : nil
         clearNext()
+        if !play { av.pause() } // at the end of the queue the player is still going: the next thing put in would start
         av.removeAllItems()
         itemObservers = []
         let fallback = triedFallback.contains(song.id)
         guard let made = makeItem(song, fallback: fallback) else {
             model.showSnack("Can't play \(song.title): no server connected")
+            isPlaying = false
+            position = 0
+            duration = song.duration
+            updateNowPlaying()
             return
         }
         let (item, r) = made
         watch(item, song: song)
         currentResolved = r
+        playingItem = item
         av.insert(item, after: nil)
         queueNext(after: item)
         startedSong(song)
-        if play {
-            activateSession()
-            av.play()
-            isPlaying = true
-        } else {
-            isPlaying = false
-        }
+        if play { startPlaying() } else { isPlaying = false }
         updateNowPlaying()
         saveSoon()
     }
@@ -610,6 +590,15 @@ final class Player {
         nextItemIndex = n
         nextItemSongId = queue[n].id
         nextResolved = r
+        loadAhead()
+    }
+
+    /// The playing song comes in first, then the next two, so they start at once and a connection that
+    /// goes away for a while isn't heard.
+    private func loadAhead() {
+        let ahead = upNext.prefix(2).filter { !$0.isDevice && $0.id != nextItemSongId }
+            .map { resolve($0, fallback: triedFallback.contains($0.id))?.incoming }
+        StreamCache.load(([currentResolved?.incoming, nextResolved?.incoming] + ahead).compactMap { $0 })
     }
 
     private func clearNext() {
@@ -619,59 +608,60 @@ final class Player {
         nextResolved = nil
     }
 
-    /// If a song can't be played (an original file iPhones can't play), it plays as MP3 instead.
+    /// Songs that start and songs that can't: one that can't be played (an original file iPhones can't
+    /// play) plays as MP3 instead, else it's skipped.
     private func watch(_ item: AVPlayerItem, song: Song) {
         let obs = item.observe(\.status, options: [.new]) { [weak self] item, _ in
-            if item.status == .readyToPlay {
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self, item === self.av.currentItem, let t = self.resumeAt else { return }
-                        self.resumeAt = nil
-                        self.seek(to: t)
-                    }
-                }
-                return
-            }
-            guard item.status == .failed else { return }
+            let status = item.status
+            guard status != .unknown else { return }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    // It had been playing: the connection dropped, the file is fine. Carry on.
-                    if item === self.av.currentItem, self.current?.id == song.id, self.playedPosition() > 3 {
-                        self.recover(song, reason: item.error?.localizedDescription)
-                        return
-                    }
-                    DebugLog.warn("player", "\"\(song.title)\" couldn't play: \(item.error?.localizedDescription ?? "unknown error")")
-                    if !self.triedFallback.contains(song.id) {
-                        self.triedFallback.insert(song.id)
-                        if item === self.nextItem {
-                            self.nextItemSongId = nil
-                            self.rebuildNext()
-                        } else if self.current?.id == song.id { self.load(play: true) }
-                    } else if self.current?.id == song.id {
-                        self.model.showSnack("Couldn't play \(song.title)")
-                        self.next()
-                    }
+                    if status == .failed { self.failed(item, song); return }
+                    guard item === self.playingItem else { return }
+                    self.failedInARow = 0
+                    guard let t = self.resumeAt else { return }
+                    self.resumeAt = nil
+                    self.seek(to: t)
                 }
             }
         }
         itemObservers.append(obs)
     }
 
-    /// A song played to its end. Moving on to the next one is done by AVQueuePlayer itself (no
-    /// gap, nothing reloaded) and noticed in [currentItemChanged]; here only the sleep timer and
-    /// the end of the queue need handling.
-    private func itemEnded(_ item: AVPlayerItem?) {
-        guard let item, item === av.currentItem || av.currentItem == nil else { return }
-        // A stream that "ended" well before the song does: the server or the connection stopped
-        // sending. Pick it up again instead of skipping to the next song (or starting over).
-        if source == .streaming, let song = current, song.duration > 30 {
-            let at = playedPosition()
-            if at > 3 && at < song.duration - 10 && at < song.duration * 0.92 {
-                recover(song, reason: nil)
-                return
+    private func failed(_ item: AVPlayerItem, _ song: Song) {
+        let isNext = item === nextItem
+        guard isNext || item === playingItem else { return }
+        // It had been playing: the file is fine. Carry on.
+        if !isNext, playedPosition() > 3 { recover(song, reason: item.error?.localizedDescription); return }
+        DebugLog.warn("player", "\"\(song.title)\" couldn't play: \(item.error?.localizedDescription ?? "unknown error")")
+        let again = triedFallback.insert(song.id).inserted
+        if isNext {
+            av.remove(item)
+            clearNext()
+            // When its MP3 can't play either, it gets one more chance in its turn, and is skipped then.
+            if again { rebuildNext() }
+        } else if again {
+            load(play: isPlaying, at: resumeAt ?? 0)
+        } else {
+            failedInARow += 1
+            if failedInARow >= Self.maxFailed {
+                failedInARow = 0
+                DebugLog.error("player", "Stopped: \(Self.maxFailed) songs in a row couldn't play")
+                model.showSnack("Stopped: these songs can't be played right now")
+                pause()
+            } else {
+                model.showSnack("Couldn't play \(song.title)")
+                if isPlaying { skipFailed() }
             }
         }
+    }
+
+    /// A song played to its end. Moving on to the next one is done by AVQueuePlayer itself (no
+    /// gap, nothing reloaded) and noticed in [currentItemChanged]; here only the sleep timer and
+    /// a missing next song need handling.
+    private func itemEnded(_ item: AVPlayerItem?) {
+        guard let item, item === playingItem else { return }
         if sleepAtEndOfSong || (sleepAtEndOfGroup.map(groupEndsHere) ?? false) {
             sleepAtEndOfSong = false
             sleepAtEndOfGroup = nil
@@ -680,14 +670,9 @@ final class Player {
             updateNowPlaying()
             save()
         }
+        // Nothing behind it: the end of the queue, or the next song wouldn't load earlier.
         if nextItem == nil {
-            // End of the queue: stay on the last song, ready to play it again.
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self.isPlaying = false
-                    self.load(play: false)
-                }
-            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { if item === self.playingItem { self.goOn() } } }
         }
     }
 
@@ -696,6 +681,9 @@ final class Player {
               queue.indices.contains(n) else { return }
         index = n
         currentResolved = nextResolved
+        playingItem = now
+        if now.status == .readyToPlay { failedInARow = 0 } // else [watch] hears of it
+        itemObservers.removeFirst(max(0, itemObservers.count - 1))
         clearNext()
         if let song = current {
             startedSong(song)
@@ -730,6 +718,8 @@ final class Player {
         scrobbled = false
         inHistory = false
         nowPlayingSent = false
+        recoveries = 0
+        seekTarget = nil
         position = 0
         duration = song.duration
         buffered = 0
@@ -744,24 +734,7 @@ final class Player {
         // The iPhone's own files: find out their format for the quality badge.
         if source == .device { Task { await model.probe(song) } }
         clearLoop()
-        seekWhenSaved = nil
-        // A converted stream (MP3) can't jump around: save it whole now so seeking works soon.
-        if source == .streaming, (streamQuality ?? .original) != .original { saveCurrentSong() }
-        // Download the next songs now, so they start at once and play again without data.
-        let upcoming = Array(upNext.prefix(2))
-        if !upcoming.isEmpty {
-            StreamCache.preload(upcoming, quality: model.currentQuality) { [weak self] saved in self?.savedAhead(saved) }
-        }
-    }
-
-    /// A song saved ahead of time. If it's the one loaded behind the playing song as a stream,
-    /// load the file instead: otherwise the same song would be downloaded twice (once saved, once
-    /// streamed), which costs data and battery.
-    private func savedAhead(_ song: Song) {
-        guard nextItemSongId == song.id, nextResolved?.source == .streaming,
-              let next = nextItem, next !== av.currentItem else { return }
-        nextItemSongId = nil
-        rebuildNext()
+        loadAhead()
     }
 
     /// Where the playing song is now (the player's own clock, else the last tick).
@@ -770,31 +743,96 @@ final class Player {
         return max(t.isFinite ? t : 0, position)
     }
 
-    /// The playing stream dropped partway through: load the same song again and go on from a
-    /// couple of seconds before where it stopped. It still counts as one play (scrobble, History).
-    /// After three drops of the same song in a row, it moves on.
+    /// The playing song failed or stood still partway through: load it again and go on from a couple of
+    /// seconds before. It still counts as one play (scrobble, History). After three times in the same song, it moves on.
     private func recover(_ song: Song, reason: String?) {
-        // The same drop can be reported twice (the item fails and says it couldn't reach the end).
-        guard current?.id == song.id, Date().timeIntervalSince(lastRecovery) > 2 else { return }
-        lastRecovery = Date()
-        if recoveringSongId == song.id { recoveries += 1 } else { recoveringSongId = song.id; recoveries = 1 }
+        // The same failure can be reported twice (the item fails and says it couldn't reach the end).
+        guard current?.id == song.id, recovered !== playingItem else { return }
+        recovered = playingItem
+        recoveries += 1
+        let at = max(0, playedPosition() - 2)
         guard recoveries <= 3 else {
-            model.showSnack("Couldn't keep streaming \(song.title)")
-            DebugLog.error("player", "Gave up on \"\(song.title)\" after 3 drops")
-            next()
+            model.showSnack("Couldn't keep playing \(song.title)")
+            DebugLog.error("player", "Gave up on \"\(song.title)\" at \(formatTime(at)) after 3 tries")
+            skipFailed()
             return
         }
-        let at = max(0, playedPosition() - 2)
-        // Save it whole too, so another drop (or a jump) plays from the file.
-        saveCurrentSong()
-        let keep = (startedAt, playedSeconds, counted, inHistory, nowPlayingSent)
-        resumeAt = at > 1 ? at : nil
-        load(play: true)
-        (startedAt, playedSeconds, counted, inHistory, nowPlayingSent) = keep
+        DebugLog.warn("player", "\"\(song.title)\" stopped at \(formatTime(at)) (\(streamQuality?.rawValue ?? "iPhone file"))\(reason.map { ": " + $0 } ?? ""); picked up again (\(recoveries) of 3)")
+        reload(at: at)
+    }
+
+    /// Loads the playing song again, to go on at [at] as the same play.
+    private func reload(at: Double) {
+        let keep = (startedAt, playedSeconds, counted, scrobbled, inHistory, nowPlayingSent, recoveries)
+        load(play: isPlaying, at: at)
+        (startedAt, playedSeconds, counted, scrobbled, inHistory, nowPlayingSent, recoveries) = keep
         position = at
         lastTick = at
-        model.showSnack("The stream dropped at \(formatTime(at)), picked up again")
-        DebugLog.warn("player", "Stream of \"\(song.title)\" dropped at \(formatTime(at)) (\(streamQuality?.rawValue ?? "?") quality)\(reason.map { ": " + $0 } ?? ""); picked up again (\(recoveries) of 3)")
+    }
+
+    // MARK: When the music stands still
+
+    /// Looks every 2 seconds whether music that should be playing is. Nothing else would notice when it
+    /// isn't: the player's ticks stop with the music, and Apple's player can wait forever without a word.
+    private func keepWatch() {
+        guardian?.cancel()
+        guardian = Task { [weak self] in
+            var place = -2.0, item: AVPlayerItem? = nil, since = Date(), told = false
+            while let self, self.isPlaying, !Task.isCancelled {
+                let time = self.av.currentTime().seconds
+                let now = time.isFinite ? time : -1 // without a song there's no time
+                if now != place || self.av.currentItem !== item {
+                    (place, item, since, told) = (now, self.av.currentItem, Date(), false)
+                } else {
+                    self.stoodStill(for: Date().timeIntervalSince(since), told: &told)
+                }
+                self.checkSleep()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            if !Task.isCancelled { self?.awake.on = false }
+        }
+    }
+
+    /// The music hasn't moved for [seconds].
+    private func stoodStill(for seconds: Double, told: inout Bool) {
+        guard let song = current, seconds >= 2 else { return }
+        if av.currentItem == nil { // it ran out of songs without a word
+            DebugLog.warn("player", "Nothing was playing after \"\(song.title)\"")
+            goOn()
+            return
+        }
+        if av.timeControlStatus == .paused { // a phone call, or another app has the sound: the button follows
+            DebugLog.info("player", "Paused by the iPhone")
+            isPlaying = false
+            updateNowPlaying()
+            return
+        }
+        // Is there something to play? Apple's player may hold out for more when the song comes in slowly.
+        let loaded = av.currentItem?.loadedTimeRanges.last?.timeRangeValue.end.seconds ?? 0
+        let coming = currentResolved?.incoming.map { !$0.done } ?? false
+        if coming, loaded < (seekTarget ?? position) + 5 || seconds < 45 {
+            if song.isDevice, seconds >= 5 { // the iPhone has a copy of its own
+                DebugLog.warn("player", "The server's copy of \"\(song.title)\" doesn't come; playing the iPhone's")
+                triedFallback.insert(song.id)
+                reload(at: position)
+            } else if seconds >= 600 {
+                DebugLog.error("player", "Stopped: nothing came from the server for 10 minutes")
+                model.showSnack("Stopped: your server can't be reached")
+                pause()
+            } else if seconds >= 6, !told {
+                told = true
+                DebugLog.warn("player", "Waiting for the server at \(formatTime(position)) of \"\(song.title)\"")
+                model.showSnack("Waiting for your server. The music goes on by itself.")
+            }
+        } else if seconds >= 10 {
+            let why = "\(av.reasonForWaitingToPlay?.rawValue ?? "no reason"), rate \(av.rate), error \(av.currentItem?.error?.localizedDescription ?? "none")"
+            if position > duration - 3, duration > 10 {
+                DebugLog.error("player", "\"\(song.title)\" didn't end by itself (\(why))")
+                goOn()
+            } else {
+                recover(song, reason: "stood still (\(why))")
+            }
+        }
     }
 
     // MARK: Every half second
@@ -805,12 +843,11 @@ final class Player {
         if let target = seekTarget { position = target; lastTick = target; return }
         let t = av.currentTime().seconds
         if t.isFinite { position = t }
+        // While a converted song comes in, its player only knows a guess ([SongLoader]): the library knows better.
+        let guessed = currentResolved?.incoming.map { $0.quality != .original } ?? false
         let d = item.duration.seconds
-        duration = d.isFinite && d > 0 ? d : song.duration
-        if let range = item.loadedTimeRanges.last?.timeRangeValue {
-            let end = (range.start + range.duration).seconds
-            if end.isFinite { buffered = end }
-        }
+        duration = d.isFinite && d > 0 && !(guessed && song.duration > 0) ? d : song.duration
+        if let i = currentResolved?.incoming { buffered = i.part * duration }
         guard isPlaying else { lastTick = position; return }
         let delta = position - lastTick
         if delta > 0 && delta < max(2, tickInterval * 3) { playedSeconds += delta }
@@ -835,19 +872,22 @@ final class Player {
         }
         // A–B loop
         if let a = loopA, let b = loopB, position >= b { seek(to: a) }
-        // Sleep timer, fading out over the last 10 seconds.
-        if let at = sleepAt {
-            let left = at.timeIntervalSinceNow
-            if left <= 0 {
-                sleepAt = nil
-                pause()
-                av.volume = levelVolume
-            } else if left < 10 {
-                av.volume = levelVolume * Float(left / 10)
-            }
-        }
+        checkSleep()
         // Where you are, for resuming: every 30 seconds (and at every pause and song change).
         if Date().timeIntervalSince(lastSaved) > 30 { save() }
+    }
+
+    /// The sleep timer, fading out over its last 10 seconds.
+    private func checkSleep() {
+        guard let at = sleepAt else { return }
+        let left = at.timeIntervalSinceNow
+        if left <= 0 {
+            sleepAt = nil
+            pause()
+            av.volume = levelVolume
+        } else if left < 10 {
+            av.volume = levelVolume * Float(left / 10)
+        }
     }
 
     // MARK: Audio session, interruptions
@@ -863,9 +903,10 @@ final class Player {
     private func interrupted(_ info: [AnyHashable: Any]?) {
         guard let raw = info?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         if type == .began {
+            playingBeforeInterruption = isPlaying
             isPlaying = false
             updateNowPlaying()
-        } else if let opts = info?[AVAudioSessionInterruptionOptionKey] as? UInt,
+        } else if playingBeforeInterruption, let opts = info?[AVAudioSessionInterruptionOptionKey] as? UInt,
                   AVAudioSession.InterruptionOptions(rawValue: opts).contains(.shouldResume) {
             resume()
         }
@@ -926,6 +967,8 @@ final class Player {
         var repeatMode: RepeatMode
         var shuffle: QueueShuffle
         var playlistId: String?
+        /// The queue before it was shuffled, for turning shuffle off.
+        var original: [String]?
     }
 
     private func saveSoon() {
@@ -938,7 +981,8 @@ final class Player {
 
     private func save() {
         lastSaved = Date()
-        let saved = Saved(ids: queue.map(\.id), index: index, position: position, repeatMode: repeatMode, shuffle: shuffle, playlistId: playlistId)
+        let saved = Saved(ids: queue.map(\.id), index: index, position: position, repeatMode: repeatMode, shuffle: shuffle, playlistId: playlistId,
+                          original: unshuffled?.map(\.id))
         Files.save(saved, "queue.json")
     }
 
@@ -947,14 +991,19 @@ final class Player {
         guard !restored, queue.isEmpty else { return }
         restored = true
         guard let saved = Files.load(Saved.self, "queue.json"), !saved.ids.isEmpty else { return }
-        let songs = saved.ids.compactMap { model.song($0) }
+        let found = saved.ids.map { model.song($0) }
+        let songs = found.compactMap { $0 }
         guard !songs.isEmpty else { return }
+        // Songs that are gone shift the rest: find the saved song's place again. Its position only
+        // counts for that song.
+        let spot = SavedPlace.shared.resumeAt(kept: found.map { KotlinBoolean(bool: $0 != nil) }, index: Int32(max(0, saved.index)))
         queue = songs
-        index = min(max(0, saved.index), songs.count - 1)
+        index = Int(spot.index)
+        unshuffled = saved.original?.compactMap { model.song($0) }
         repeatMode = saved.repeatMode
         shuffle = saved.shuffle
         playlistId = saved.playlistId
         load(play: false)
-        if saved.position > 0 { seek(to: saved.position) }
+        if spot.same && saved.position > 0 { seek(to: saved.position) }
     }
 }

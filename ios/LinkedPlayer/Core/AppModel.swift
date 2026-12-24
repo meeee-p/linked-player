@@ -246,9 +246,12 @@ final class AppModel {
         guard let c = server, !librarySyncing else { return }
         librarySyncing = true
         if !quiet { libraryStatus = "Syncing…" }
+        defer { librarySyncing = false }
         do {
             let t0 = Date()
             let found = try await Subsonic.allSongs(c)
+            // Disconnected (or connected to another server) meanwhile: these aren't its songs.
+            guard server == c else { return }
             serverSongs = found
             DebugLog.info("server", "Library synced: \(found.count) songs in \(Int(Date().timeIntervalSince(t0))) s")
             Files.save(found, "server_library.json")
@@ -258,10 +261,10 @@ final class AppModel {
             Task { await probeDeviceCopies() }
             if !quiet { libraryStatus = "Up to date: \(songCount(found.count))." }
         } catch {
+            guard server == c else { return }
             libraryStatus = error.localizedDescription
             DebugLog.warn("server", "Library sync failed: \(error.localizedDescription)")
         }
-        librarySyncing = false
     }
 
     func connect(url: String, user: String, password: String) async {
@@ -273,6 +276,8 @@ final class AppModel {
             if let old = server, old.url != c.url || old.user != c.user { forgetServerSongs() }
             server = c
             SyncEngine.reset()
+            // The song list of the server before this one may still be on its way.
+            while librarySyncing { try await Task.sleep(nanoseconds: 200_000_000) }
             await syncLibrary()
             await SyncEngine.shared.sync(self)
         } catch {
@@ -615,7 +620,8 @@ final class AppModel {
             var seen = Set<String>()
             s.playlists[i].songIds = s.playlists[i].songIds.map { $0 == oldId ? newId : $0 }.filter { seen.insert($0).inserted }
             for g in s.playlists[i].groups.indices {
-                s.playlists[i].groups[g].songIds = s.playlists[i].groups[g].songIds.map { $0 == oldId ? newId : $0 }
+                var linked = Set<String>()
+                s.playlists[i].groups[g].songIds = s.playlists[i].groups[g].songIds.map { $0 == oldId ? newId : $0 }.filter { linked.insert($0).inserted }
             }
         }
         showSnack("Replaced")

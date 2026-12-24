@@ -194,11 +194,15 @@ final class LastFmClient {
         Task { await flush() }
     }
 
-    /// Sends waiting scrobbles, 50 at a time.
-    /// Sends the queue, 50 at a time. What happens on a Last.fm error is the shared rule
+    private var flushing = false
+
+    /// Sends the waiting scrobbles, 50 at a time (one run at a time: two would send the same ones
+    /// twice and drop others). What happens on a Last.fm error is the shared rule
     /// (`ScrobbleRules` in :core, the same on Android and Windows).
     func flush() async {
-        guard isSignedIn else { return }
+        guard isSignedIn, !flushing else { return }
+        flushing = true
+        defer { flushing = false }
         var singles = 0 // after a batch with a bad scrobble in it: sent one at a time, to find it
         while !queue.isEmpty {
             let batch = Array(queue.prefix(singles > 0 ? 1 : 50))

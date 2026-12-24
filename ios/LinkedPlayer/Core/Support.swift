@@ -26,7 +26,10 @@ final class NetworkState: @unchecked Sendable {
                 : path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.cellular) ? "mobile data" : "other"
             if kind != self?.lastKind { self?.lastKind = kind; DebugLog.info("network", "On \(kind)") }
             let none = path.status != .satisfied
-            Task { @MainActor in AppModel.shared.noConnection = none }
+            Task { @MainActor in
+                AppModel.shared.noConnection = none
+                if !none { StreamCache.hurry() }
+            }
         }
         monitor.start(queue: DispatchQueue(label: "network"))
     }
