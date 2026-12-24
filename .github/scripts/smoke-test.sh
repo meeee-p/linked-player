@@ -1,10 +1,10 @@
 #!/bin/bash
-# Installs the phone app on the emulator, opens it, and checks it is still running and didn't
+# Installs the phone app ($1, the APK) on the emulator, opens it, and checks it is still running and didn't
 # crash. Also starts the playback service through the app. Saves a screenshot and the log.
 set -u
 PKG=com.linkedplayer.app
 mkdir -p smoke
-adb install -r -g app/build/outputs/apk/debug/app-debug.apk || exit 1
+adb install -r -g "$1" || exit 1
 adb logcat -c
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1
 sleep 20

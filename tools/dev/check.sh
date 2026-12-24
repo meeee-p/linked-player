@@ -1,18 +1,22 @@
 #!/bin/bash
-# Checks what can be checked without a phone, a Mac or Google's Maven (which the cloud
-# container can't reach), in a few minutes, before anything goes to GitHub:
+# Checks what can be checked without a phone or a Mac, in a few minutes, before anything goes to GitHub:
 #   kotlin  the shared :core tests (core/src/jvmTest), compiled with the stand-alone Kotlin compiler
 #   rust    the Windows app's tests (cargo test in desktop-rs)
 #   syntax  a syntax pass over the Android app, :shared and :core (unresolved names are expected
 #           without the Android SDK; only real syntax mistakes are reported)
-# Usage: tools/dev/check.sh [kotlin] [rust] [syntax]   (none = all three, run side by side)
-# Exit code 0 = everything passed. The iPhone app (Swift) can only be checked by CI's Mac build.
+#   tools   the Music Tools' tests
+#   iphone  a syntax pass over the iPhone app, and its song downloads against a server that fails in
+#           every way (ios/playback-tests). Needs the Swift compiler: asked for by name, it's fetched
+#           (about 1 GB, from Docker's official swift image); without it this one is left out.
+# Usage: tools/dev/check.sh [kotlin] [rust] [syntax] [tools] [iphone]   (none = all, side by side)
+# Exit code 0 = everything passed. Whether the iPhone app compiles and plays, only CI's Mac can tell.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/linked-player-check
 JARS=$CACHE/jars
 mkdir -p "$JARS"
-WANT=${*:-kotlin rust syntax}
+SWIFTC=$(command -v swiftc || echo "$CACHE/swift/usr/bin/swiftc")
+WANT=${*:-kotlin rust syntax tools $([ -x "$SWIFTC" ] && echo iphone)}
 want() { [[ " $WANT " == *" $1 "* ]]; }
 
 # The compiler and libraries, pinned. Kotlin 2.0.21 is what Gradle 8.14's own copy is; it reads
@@ -95,6 +99,36 @@ run_syntax() {
   echo "No syntax errors in $(echo "$files" | wc -l) Kotlin files."
 }
 
+run_tools() { python3 "$ROOT/tools/test_music_tools.py" 2>&1 | tail -20; return "${PIPESTATUS[0]}"; }
+
+# Docker's official swift image has the whole compiler; only its files are used, not Docker.
+fetch_swift() {
+  local hub=https://registry-1.docker.io/v2/library/swift arch=amd64 token digest
+  [ "$(uname -m)" = aarch64 ] && arch=arm64
+  echo "Fetching the Swift compiler (about 1 GB)…"
+  token=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/swift:pull" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+  get() { curl -fsSL -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json" "$hub/$1"; }
+  digest=$(get manifests/6.2 | python3 -c "import json,sys; print(next(m['digest'] for m in json.load(sys.stdin)['manifests'] if m['platform']['architecture']=='$arch'))") || return 1
+  digest=$(get "manifests/$digest" | python3 -c "import json,sys; print(max(json.load(sys.stdin)['layers'], key=lambda l: l['size'])['digest'])") || return 1
+  rm -rf "$CACHE/swift.part"; mkdir -p "$CACHE/swift.part"
+  get "blobs/$digest" | tar xz -C "$CACHE/swift.part" && mv "$CACHE/swift.part" "$CACHE/swift"
+}
+
+run_iphone() {
+  [ -x "$SWIFTC" ] || fetch_swift || { echo "Couldn't fetch the Swift compiler"; return 1; }
+  local files; files=$(find "$ROOT/ios" -name '*.swift')
+  "$SWIFTC" -parse $files || return 1
+  echo "No syntax errors in $(echo "$files" | wc -l) Swift files."
+  "$SWIFTC" -swift-version 5 "$ROOT/ios/LinkedPlayer/Playback/SongDownload.swift" "$ROOT/ios/playback-tests/download/main.swift" \
+    -o "$WORK/download-test" > "$WORK/swift.txt" 2>&1 || { grep -A3 error "$WORK/swift.txt" | head -30; return 1; }
+  python3 "$ROOT/ios/playback-tests/server.py" 0 > "$WORK/server.txt" & local server=$!
+  for _ in $(seq 50); do grep -q port "$WORK/server.txt" && break; sleep 0.1; done
+  "$WORK/download-test" "$(sed -n 's/^port //p' "$WORK/server.txt")"
+  local ok=$?
+  kill $server
+  return $ok
+}
+
 if want kotlin || want syntax; then
   command -v java >/dev/null || { echo "Java is needed for the Kotlin checks."; exit 1; }
   fetch_jars || exit 1
@@ -102,14 +136,14 @@ fi
 
 start=$SECONDS
 pids=()
-for job in kotlin rust syntax; do
+for job in kotlin rust syntax tools iphone; do
   want $job || continue
   ( run_$job > "$WORK/$job.out" 2>&1; echo $? > "$WORK/$job.code" ) &
   pids+=($!)
 done
 wait "${pids[@]}"
 
-for job in kotlin rust syntax; do
+for job in kotlin rust syntax tools iphone; do
   want $job || continue
   code=$(cat "$WORK/$job.code")
   if [ "$code" = 0 ]; then echo "== $job: passed"; else echo "== $job: FAILED"; FAILED+=($job); fi

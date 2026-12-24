@@ -2504,7 +2504,7 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "linked-player"
-version = "3.0.6"
+version = "3.0.7"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -2512,6 +2512,7 @@ dependencies = [
  "flate2",
  "image",
  "libloading 0.9.1",
+ "linked-player-screens",
  "lofty",
  "md-5",
  "open",
@@ -2522,13 +2523,20 @@ dependencies = [
  "serde",
  "serde_json",
  "slint",
- "slint-build",
  "unicode-normalization",
  "ureq",
  "uuid",
  "walkdir",
  "windows-sys 0.59.0",
  "winresource",
+]
+
+[[package]]
+name = "linked-player-screens"
+version = "0.0.0"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

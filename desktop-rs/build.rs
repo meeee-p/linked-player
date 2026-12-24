@@ -1,4 +1,4 @@
-// Compiles the Slint UI, writes the build info (version, build number, Last.fm keys from the
+// Writes the build info (version, build number, Last.fm keys from the
 // GitHub secrets, never from the repository) and, on Windows, the app icon.
 use std::{env, fs, path::Path};
 
@@ -23,9 +23,6 @@ fn secret(name: &str) -> String {
 }
 
 fn main() {
-    let style = slint_build::CompilerConfiguration::new().with_style("fluent".into());
-    slint_build::compile_with_config("ui/app.slint", style).expect("Slint UI");
-
     let out = env::var("OUT_DIR").unwrap();
     let build = env::var("GITHUB_RUN_NUMBER").unwrap_or_else(|_| "0".into());
     let info = format!(
@@ -36,6 +33,8 @@ fn main() {
         secret("LASTFM_API_SECRET"),
     );
     fs::write(Path::new(&out).join("build_info.rs"), info).unwrap();
+    println!("cargo:rerun-if-changed=../local.properties");
+    println!("cargo:rerun-if-changed=icon.ico");
     println!("cargo:rerun-if-env-changed=GITHUB_RUN_NUMBER");
     println!("cargo:rerun-if-env-changed=LASTFM_API_KEY");
     println!("cargo:rerun-if-env-changed=LASTFM_API_SECRET");

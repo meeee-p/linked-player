@@ -28,8 +28,7 @@ mod build_info {
     include!(concat!(env!("OUT_DIR"), "/build_info.rs"));
 }
 
-slint::include_modules!();
-
+use linked_player_screens::*; // the screens (ui/*.slint)
 use slint::ComponentHandle;
 use store::prefs;
 

@@ -1,0 +1,18 @@
+# The Windows app's screens (the .slint files here), compiled as a library of their own: Slint turns
+# them into 15 MB of Rust, which is most of what the app is made of. This way that only compiles
+# again when a screen changes, and beside the rest of the app when both do.
+[package]
+name = "linked-player-screens"
+version = "0.0.0"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+slint = { workspace = true }
+
+[build-dependencies]
+slint-build = "1.19"

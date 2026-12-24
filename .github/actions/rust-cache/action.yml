@@ -1,0 +1,32 @@
+name: Rust and its cache
+description: >-
+  Installs Rust and brings back the compiled libraries of the Windows app, so only the app itself is
+  compiled. Used by build-apk.yml (every build) and warm-caches.yml (which fills the cache on main:
+  a branch can only use main's caches and its own).
+outputs:
+  hit:
+    description: '"true" when every library was already compiled.'
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Rust
+      id: rust
+      shell: bash
+      working-directory: desktop-rs
+      run: |
+        rustup toolchain install stable --profile minimal && rustup default stable && cargo --version
+        # What the compiled libraries depend on: the compiler, the library versions (without the
+        # app's own version number, which changes with every release) and the build settings.
+        key=$({ rustc -V; sed '/^name = "linked-player"/,/^$/d' Cargo.lock; sed -n '/^\[profile/,$p' Cargo.toml; } | sha256sum | cut -c1-20)
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+    - name: Compiled libraries
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          desktop-rs/target
+        key: rust-win-v3-${{ steps.rust.outputs.key }}
+        restore-keys: rust-win-v3-

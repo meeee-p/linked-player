@@ -24,7 +24,8 @@ say so in the report. Where these steps differ from older notes in CLAUDE.md, th
 - It must end with "All passed." Fix what fails before anything goes to GitHub, so a mistake
   never costs a GitHub wait.
 - New pure logic gets a test, in `:core` (`core/src/jvmTest`) and/or beside the Rust code.
-- The iPhone app (Swift) can't be checked here. CI's Mac build is its check.
+- The iPhone app (Swift): `tools/dev/check.sh iphone` finds typing mistakes and tests its downloads. Whether it
+  compiles, starts and plays, CI's Mac jobs show (`ios`, `ios-play`).
 - Never skip, delete or weaken a test to make it pass.
 
 ## 3. Code review

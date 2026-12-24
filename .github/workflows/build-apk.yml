@@ -13,8 +13,9 @@ permissions:
   actions: read # to find and download the files a branch build made (see "changes")
 
 jobs:
-  # Which apps this push changed, so only those are built again (the others are carried over from
-  # the last release). Shared code and the build setup count for every app that uses them.
+  # Which apps changed since the last release, so only those are built again (the others are carried
+  # over from it). Not since the last push: a push whose build failed made no release, and its
+  # changes would be left out of the next one. Shared code and the build setup count for every app that uses them.
   # Run workflow builds everything.
   #
   # Reusing a branch build: changes are built and tested on a branch first (Run workflow), and main
@@ -29,6 +30,7 @@ jobs:
       phone: ${{ steps.check.outputs.phone }}
       ios: ${{ steps.check.outputs.ios }}
       windows_rs: ${{ steps.check.outputs.windows_rs }}
+      any: ${{ contains(steps.check.outputs.*, 'true') }}
       reuse_id: ${{ steps.reuse.outputs.id }}
       reuse_number: ${{ steps.reuse.outputs.number }}
     steps:
@@ -37,13 +39,12 @@ jobs:
           fetch-depth: 0
       - id: check
         env:
-          BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           all() { for app in phone ios windows_rs; do echo "$app=true" >> "$GITHUB_OUTPUT"; done; }
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then all; exit 0; fi
-          from="${BASE:-$BEFORE}"
-          # A new branch or an unknown starting point: build everything to be safe.
+          from="${BASE:-$(git tag --list 'build-*' --merged HEAD --sort=-creatordate | head -n 1)}"
+          # An unknown starting point: build everything to be safe.
           if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then all; exit 0; fi
           files=$(git diff --name-only "$from" HEAD)
           echo "$files"
@@ -52,7 +53,7 @@ jobs:
           has() { echo "$files" | grep -qE "$1"; }
           if has "$setup|^app/|^shared/"; then echo "phone=true"; else echo "phone=false"; fi >> "$GITHUB_OUTPUT"
           if has "$setup|^ios/"; then echo "ios=true"; else echo "ios=false"; fi >> "$GITHUB_OUTPUT"
-          # The Rust preview of the Windows app uses none of the Kotlin code, only its own folder.
+          # The Windows app uses none of the Kotlin code, only its own folder.
           if has '^desktop-rs/|^\.github/'; then echo "windows_rs=true"; else echo "windows_rs=false"; fi >> "$GITHUB_OUTPUT"
       - id: reuse
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -77,7 +78,7 @@ jobs:
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
   # The phone app: unit tests first (a broken linked shuffle, file names, stats… stops the release),
-  # then the signed release APK. (The watch app, wear/, is no longer built: see CLAUDE.md.)
+  # then the signed release APK.
   build:
     needs: changes
     if: needs.changes.outputs.phone == 'true' && needs.changes.outputs.reuse_id == ''
@@ -97,16 +98,11 @@ jobs:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
-          chmod +x gradlew
-          ./gradlew :shared:testDebugUnitTest :core:jvmTest :app:testDebugUnitTest --stacktrace
-          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :core:jvmTest :shared:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release.apk LinkedPlayer.apk
-
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
         with:
           name: android-release
-          if-no-files-found: ignore
           path: LinkedPlayer.apk
 
   # The iPhone app (ios/, see PLATFORM_DIFFERENCES.md): the shared Kotlin code as a framework, then the
@@ -124,9 +120,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - name: Shared Kotlin code for iOS
-        run: |
-          chmod +x gradlew
-          ./gradlew :core:linkReleaseFrameworkIosArm64 --stacktrace
+        run: ./gradlew :core:linkReleaseFrameworkIosArm64 --stacktrace
       - name: Build the iPhone app
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
@@ -150,6 +144,49 @@ jobs:
           name: ios-release
           path: LinkedPlayer.ipa
 
+  # Plays songs with the real iPhone app, in a simulator, from a made-up server that drops, stalls and
+  # converts like the real thing (ios/playback-tests). It also shows whether the app starts at all.
+  # A red mark here means "look before installing".
+  ios-play:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true' && needs.changes.outputs.reuse_id == ''
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Shared Kotlin code, and a simulator starting up meanwhile
+        run: |
+          brew install xcodegen > /dev/null &
+          phone=$(xcrun simctl list devices available | sed -n 's/^ *iPhone.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -n 1)
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone" &
+          ./gradlew :core:linkDebugFrameworkIosSimulatorArm64 --stacktrace
+          wait
+      - name: Play
+        run: |
+          python3 ios/playback-tests/server.py 8099 > server.log &
+          cd ios
+          xcodegen generate
+          ok=0
+          xcodebuild test -project LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" \
+            CODE_SIGNING_ALLOWED=NO > ../test.log 2>&1 || ok=1
+          grep -E "error:|Heard|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " ../test.log | awk '!seen[$0]++' | head -100
+          if [ $ok = 1 ]; then # what the app and the server saw, from the first test on
+            echo "== the app"; sed -n '/Test Suite/,$p' ../test.log | cut -c1-300 | tail -n 400
+            echo "== the server"; cut -c1-200 ../server.log | tail -n 300
+          fi
+          exit $ok
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-play
+          path: "*.log"
+
   # The Rust preview of the Windows app (desktop-rs/, see RUST_PORT_NOTES.md): its tests, the
   # release exe, and a per-user MSI "Linked Player (Rust preview)" that installs beside the Kotlin
   # app (its own folder and upgrade code; both read the same %APPDATA%\Linked Player).
@@ -164,20 +201,8 @@ jobs:
         working-directory: desktop-rs
     steps:
       - uses: actions/checkout@v7
-      - name: Rust
-        run: rustup toolchain install stable --profile minimal && rustup default stable && cargo --version
-      - name: Cache Rust builds
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            desktop-rs/target
-          # v2: also holds the dev profile the tests now build with.
-          key: rust-win-v2-${{ hashFiles('desktop-rs/Cargo.lock') }}
-          restore-keys: |
-            rust-win-v2-
-            rust-win-
+      - uses: ./.github/actions/rust-cache
+        id: rust
       - name: Get libmpv (one pinned build, checked by its SHA-256)
         # To move to a newer libmpv: pick a release on github.com/shinchiro/mpv-winbuild-cmake,
         # set the three values below (the .7z's SHA-256 is on the release page), and build.
@@ -204,43 +229,41 @@ jobs:
           7z x -o../mpv/out "../mpv/$MPV_FILE" > /dev/null
           mkdir -p pkg
           cp ../mpv/out/libmpv-2.dll pkg/
-      - name: Test
-        # The dev profile: the tests check logic, not speed, and compiling the whole app a second
-        # time with the release profile's link-time optimization took about 3 minutes.
-        env:
-          CARGO_INCREMENTAL: "0"
-        run: cargo test
-      - name: Build
+      - name: Test and build
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
-          cargo build --release
+          dotnet tool install --global wix --version 5.0.2 > /dev/null & # for the next step
+          bash ../.github/scripts/windows-build.sh
+          wait
           cp target/release/linked-player.exe icon.ico pkg/
           ls -la pkg
       - name: Package
         run: |
-          dotnet tool install --global wix --version 5.0.2
           version=$(sed -n 's/^version = "\([0-9]*\)\.\([0-9]*\).*/\1.\2/p' Cargo.toml | head -n 1)
           wix build -arch x64 -d "Version=$version.${GITHUB_RUN_NUMBER}" -d Src=pkg installer/preview.wxs -o ../LinkedPlayer-Rust-Preview.msi
           ls -la ../LinkedPlayer-Rust-Preview.msi
+      # New library versions: keep them compiled for this branch's next build (main's own copy comes
+      # from warm-caches.yml).
+      - name: Tidy up for the cache
+        if: steps.rust.outputs.hit != 'true'
+        run: bash ../.github/scripts/windows-build.sh tidy
       - uses: actions/upload-artifact@v7
         with:
           name: windows-rs-release
           path: LinkedPlayer-Rust-Preview.msi
 
-  # Publishes the release from main with all three apps: the ones built now, and for the others the
-  # newest earlier release's copy (the notes say which). The watch app and the Kotlin Windows app are
-  # no longer built or attached; the notes link the last release that has each. Nothing changed in any app (docs only): no
-  # release. A failed build stops it, except the iPhone app's, which adds a note instead.
+  # Publishes the release from main with all three apps: the ones that changed (built now, or taken from
+  # the branch build), and for the others the newest earlier release's copy (the notes say which).
+  # Nothing changed in any app (docs only): no release. A build that failed: no release either; run
+  # it again, or the next push makes one with everything in it.
   release:
     needs: [changes, build, ios, windows-rs]
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
-      (needs.build.result == 'success' || needs.ios.result == 'success' || needs.windows-rs.result == 'success' ||
-       (needs.changes.outputs.reuse_id != '' && (needs.changes.outputs.phone == 'true' ||
-        needs.changes.outputs.ios == 'true' || needs.changes.outputs.windows_rs == 'true')))
+      needs.changes.outputs.any == 'true' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     env:
       # The build number this release carries: the branch build's when its files are reused.
@@ -250,33 +273,17 @@ jobs:
         with:
           fetch-depth: 0 # the whole history, so the release notes can list commits since the last release
       - uses: actions/download-artifact@v8
-        if: needs.changes.outputs.reuse_id == ''
-        continue-on-error: true
         with:
-          name: android-release
-      - uses: actions/download-artifact@v8
-        if: needs.changes.outputs.reuse_id == ''
-        continue-on-error: true
-        with:
-          name: ios-release
-      - uses: actions/download-artifact@v8
-        if: needs.changes.outputs.reuse_id == ''
-        continue-on-error: true
-        with:
-          name: windows-rs-release
-      - name: Take the files the branch build made
-        if: needs.changes.outputs.reuse_id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ needs.changes.outputs.reuse_id }}
-          PHONE: ${{ needs.changes.outputs.phone }}
-          IOS: ${{ needs.changes.outputs.ios }}
-          WINDOWS: ${{ needs.changes.outputs.windows_rs }}
+          run-id: ${{ needs.changes.outputs.reuse_id || github.run_id }}
+          github-token: ${{ github.token }}
+          pattern: "*-release"
+          merge-multiple: true
+      - name: Keep only the apps that changed
+        # (A branch build makes all three; the others are carried over below, with their own build number.)
         run: |
-          # Only the apps this push changed; the others are carried over below, as usual.
-          [ "$PHONE" = true ] && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n android-release
-          [ "$IOS" = true ] && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n ios-release
-          [ "$WINDOWS" = true ] && gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n windows-rs-release
+          [ "${{ needs.changes.outputs.phone }}" = true ] || rm -f LinkedPlayer.apk
+          [ "${{ needs.changes.outputs.ios }}" = true ] || rm -f LinkedPlayer.ipa
+          [ "${{ needs.changes.outputs.windows_rs }}" = true ] || rm -f LinkedPlayer-Rust-Preview.msi
           ls -la *.apk *.ipa *.msi 2>/dev/null || true
       - name: Release notes
         run: |
@@ -361,16 +368,6 @@ jobs:
           { sed '/^### What.s new/,$d' release-notes.md; cat versions.md; sed -n '/^### What.s new/,$p' release-notes.md; } > notes.tmp
           mv notes.tmp release-notes.md
           cat release-notes.md
-      - name: Note a failed iPhone build
-        if: needs.ios.result == 'failure' || needs.ios.result == 'cancelled'
-        run: |
-          echo "" >> release-notes.md
-          echo "(The iPhone app's build failed: LinkedPlayer.ipa is the previous one.)" >> release-notes.md
-      - name: Note a failed Rust preview build
-        if: needs.windows-rs.result == 'failure' || needs.windows-rs.result == 'cancelled'
-        run: |
-          echo "" >> release-notes.md
-          echo "(The Windows Rust preview's build failed: LinkedPlayer-Rust-Preview.msi is the previous one, if there is one.)" >> release-notes.md
       - name: Publish to Releases
         uses: softprops/action-gh-release@v3
         with:
@@ -383,7 +380,8 @@ jobs:
             LinkedPlayer-Rust-Preview.msi
           make_latest: true
 
-  # Android's code checker, as a report (it doesn't stop a release), when the phone app changed. Download "lint-reports" from the run's page and open the HTML files.
+  # Android's code checker, as a report (it doesn't stop a release), when the phone app changed.
+  # Download "lint-reports" from the run's page and open the HTML files.
   lint:
     needs: changes
     if: needs.changes.outputs.phone == 'true' && needs.changes.outputs.reuse_id == ''
@@ -396,9 +394,7 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
       - name: Lint
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:lintDebug :shared:lintDebug --stacktrace
+        run: ./gradlew :app:lintDebug :shared:lintDebug --stacktrace
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -407,34 +403,22 @@ jobs:
             app/build/reports/lint-results-debug.html
             shared/build/reports/lint-results-debug.html
 
-  # Starts the phone app on an Android emulator and fails if it crashes on launch (when the phone
-  # app changed). It runs beside the release (a red mark here means "look before installing").
+  # Starts the phone app (the release APK, as it gets installed) on an Android emulator and fails if
+  # it crashes on launch. A red mark here means "look before installing".
   smoke:
-    needs: changes
-    if: needs.changes.outputs.phone == 'true' && needs.changes.outputs.reuse_id == ''
+    needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
-      - name: Make room on the runner
-        # The emulator needs about 7 GB free; the runner ships with tools this job doesn't use.
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift "$AGENT_TOOLSDIRECTORY"
-          df -h /
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/download-artifact@v8
         with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v6
+          name: android-release
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Build the debug app
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace
       - name: Launch on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -444,7 +428,7 @@ jobs:
           cores: 4
           disk-size: 3G
           disable-animations: true
-          script: bash .github/scripts/smoke-test.sh
+          script: bash .github/scripts/smoke-test.sh LinkedPlayer.apk
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -11,8 +11,8 @@ something wasn't checked, say so.
 
 ## 1. Tests: `tools/dev/check.sh`
 
-- It runs the shared Kotlin tests, the Windows app's tests and the Android syntax pass, and has to
-  end with "All passed."
+- It runs the shared Kotlin tests, the Windows app's tests, the Android syntax pass and Music Tools' tests,
+  and has to end with "All passed." After a change in `ios/`, also `tools/dev/check.sh iphone`.
 - New logic gets a test in `:core` (`core/src/jvmTest`) and/or beside the Rust code. A bug fix
   gets a test that would have caught it.
 
