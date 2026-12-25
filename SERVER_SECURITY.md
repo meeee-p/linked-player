@@ -90,7 +90,7 @@ and 0.65 fixed ten smaller ones. Get 0.66 or newer.
    sudo reboot
    ```
 
-3. Check the version. If it's older than 0.66, Arch doesn't have it yet: update again in a few days.
+3. Check the version. Arch has had 0.66 since 23 December 2026, so it should say 0.66 or newer.
 
    ```sh
    navidrome --version
