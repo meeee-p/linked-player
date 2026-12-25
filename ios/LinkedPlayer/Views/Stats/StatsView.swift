@@ -75,7 +75,7 @@ private struct StatsView: View {
                     } header: {
                         SectionTitle("Plays")
                     } footer: {
-                        Text("Drag across the chart to see each bar; tap one to see its top songs.")
+                        Text("Tap a bar to see how many plays it has, and its top songs.")
                     }
                     TopSections(songs: st.topSongs, artists: st.topArtists, albums: st.topAlbums, source: data.source)
                     Section {

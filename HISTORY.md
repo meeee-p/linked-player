@@ -25,7 +25,9 @@ file name) before changing something that has a story; new notes go at the top, 
   - Search finds several words in any order, as on Android.
   - In Select and Edit a tap on a song played it: the row is a button, and the button won over the list's own picking. Links
     were made in the list's order, not in the order picked, as the page says.
-  - Stats didn't scroll from its chart: `chartXSelection`'s own gesture takes every drag. It has a gesture of its own now.
+  - The bar under the list while selecting let taps through to the song below it: glass isn't something you can tap.
+  - Stats didn't scroll from its chart: `chartXSelection` takes every drag (so did a hold-then-drag gesture of our own). A
+    tap picks a bar now.
 
 ## Android: simpler code inside (3.0.9, Dec 2026)
 

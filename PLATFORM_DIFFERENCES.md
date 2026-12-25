@@ -88,7 +88,7 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
 | Now Playing | Full-screen overlay sliding up, background tinted from the cover | Full screen, zooming out of the mini player (iOS 26 zoom transition), blurred cover behind; pull down to close. Same layout and Up Next. |
 | Song to song (gapless) | ExoPlayer, gapless | AVQueuePlayer with the next song loaded behind; the move to it is left to the player (2.1: nothing is reloaded at the change, which caused a stutter in 2.0). Skipping to an already-loaded song uses `advanceToNextItem`. |
 | Syncing plays | Android 2.12 / Windows 1.6 / iPhone 2.10: plays and History sync 15 minutes after a song (library changes still after 30 s), to leave the connection to the music | Same; songs come in one at a time, the playing one first |
-| Stats charts | Drawn with Canvas | Swift Charts (`chartXSelection` for dragging). |
+| Stats charts | Drawn with Canvas; tap a bar or drag across them | Swift Charts; tap a bar (dragging would stop the page from scrolling there). |
 
 ## Same on both
 

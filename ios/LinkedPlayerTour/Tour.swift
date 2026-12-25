@@ -29,12 +29,12 @@ final class TourSongs: Tour {
             artist-down         >1
             albums              ^ | Albums
             albums-down         >1
-            albums-menu         Filter
-            albums-year         Year (Newest)
             album               ^ | Albums | Orbit
             album-down          >1
             album-menu          More
             album-song-menu     ! | ~Orbit II
+            albums-menu         ^ | Albums | Filter
+            albums-year         Year (Newest)
             album-single        ^ | Albums | >1 | Paper Planes
             linked              ^ | Linked
             linked-down         >1
@@ -46,6 +46,7 @@ final class TourSongs: Tour {
             duplicates          ^ | Duplicates
             search              ^ | Search
             search-found        =or
+            songs-select-link   ^ | Songs | Select | Polar Night | Glow | Link
         """)
     }
 }
@@ -79,6 +80,7 @@ final class TourTabs: Tour {
     func testTour() {
         tour("""
             stats               ^ | Stats
+            stats-bar           .50,78
             stats-down          >1
             stats-tops          >2
             stats-more          >3
@@ -168,7 +170,9 @@ class Tour: XCTestCase {
         switch step.first {
         case "^":
             app.terminate()
-            app.launchArguments = rest.split(separator: " ").map(String.init)
+            // (Set each time: before 3.0.10 the app kept what it was started with.)
+            let given = rest.split(separator: " ").map(String.init)
+            app.launchArguments = ["-theme", "Light", "-accent", "Red"] + given
             app.launch()
             Thread.sleep(forTimeInterval: 1.5) // the library and the covers come in
         case ":":
@@ -217,7 +221,9 @@ class Tour: XCTestCase {
         repeat {
             for rule in rules {
                 let found = app.descendants(matching: .any).matching(rule).allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
-                if let it = last ? found.last : found.first { return it }
+                // The bars at the bottom come last: what's playing there can be called the same.
+                let above = found.filter { $0.frame.midY < app.frame.height * 0.82 }
+                if let it = last ? found.last : above.first ?? found.first { return it }
             }
             Thread.sleep(forTimeInterval: 0.3)
         } while Date() < end
