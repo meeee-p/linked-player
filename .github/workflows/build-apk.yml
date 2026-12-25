@@ -208,19 +208,16 @@ jobs:
       - name: Play
         if: inputs.tour == ''
         env:
-          PLAY: ${{ inputs.play }}
           # (xcodebuild takes no "1 time".)
           TIMES: ${{ inputs.play != '' && inputs.play != '1' && format('-test-iterations {0}', inputs.play) || '' }}
         run: |
           python3 ios/playback-tests/server.py 8099 > server.log &
-          # Only when looking into something: it slows the app down a little.
-          [ -z "$PLAY" ] || python3 ios/playback-tests/holdups.py watch "$RUNNER_TEMP/samples" &
           (cd ios && xcodegen generate)
           ok=0
           xcodebuild test -project ios/LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" $TIMES \
             CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || ok=1
           grep -E "error:|Heard|Held up|Stood still|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " test.log | awk '!seen[$0]++' | head -100
-          [ -z "$PLAY" ] || python3 ios/playback-tests/holdups.py show "$RUNNER_TEMP/samples" test.log
+          sed -n '/^== held up/,/^==$/p' test.log | cut -c1-200 | head -300 # what the app was doing when it didn't react (MainWatch)
           if [ $ok = 1 ]; then # what the app and the server saw, from the first test on
             echo "== the app"; sed -n '/Test Suite/,$p' test.log | cut -c1-300 | tail -n 400
             echo "== the server"; cut -c1-200 server.log | tail -n 300

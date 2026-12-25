@@ -1,9 +1,19 @@
 import Foundation
 
+extension Playlist {
+    /// Favorite Songs' id, where songs play from a playlist.
+    static let favorites = "favorites"
+}
+
 extension UserLists {
     var sortedPlaylists: [Playlist] { state.playlists.filter(\.favorite) + state.playlists.filter { !$0.favorite } }
 
     func playlist(_ id: String) -> Playlist? { state.playlists.first { $0.id == id } }
+
+    /// The name of the playlist songs play from.
+    func playlistName(_ id: String?) -> String? {
+        id == Playlist.favorites ? "Favorite Songs" : id.flatMap(playlist)?.name
+    }
 
     func changePlaylist(_ id: String, _ f: (inout Playlist) -> Void) {
         change { s in

@@ -12,6 +12,7 @@ final class PlaybackTests: XCTestCase {
     private var run = ""
 
     override func setUp() async throws {
+        _ = MainWatch.shared
         run = String(UUID().uuidString.prefix(8))
         SongDownload.quiet = 3
         StreamCache.clear()

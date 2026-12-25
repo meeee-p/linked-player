@@ -8,19 +8,19 @@ struct SearchView: View {
     @State private var query = ""
 
     var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let search = SearchText(query)
         List {
-            if q.isEmpty {
+            if search.isEmpty {
                 Text("Search your library: songs, artists, albums and playlists.").foregroundStyle(.secondary)
             } else {
-                let artists = model.library.artists.filter { $0.name.lowercased().contains(q) }.prefix(8)
-                let albums = model.library.albums.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }.prefix(12)
-                let songs = Array(model.library.songs.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }.prefix(60))
-                let playlists = model.lists.state.playlists.filter { $0.name.lowercased().contains(q) }
+                let artists = Array(model.library.artists.lazy.filter { search.finds($0.name) }.prefix(8))
+                let albums = Array(model.library.albums.lazy.filter { search.finds($0.title, $0.artist) }.prefix(12))
+                let songs = Array(model.library.songs.lazy.filter { search.finds($0.title, $0.artist) }.prefix(60))
+                let playlists = model.lists.state.playlists.filter { search.finds($0.name) }
                 if !artists.isEmpty {
                     Section("Artists") {
-                        ForEach(Array(artists)) { a in
-                            Button { open(.artist(a.name)) } label: {
+                        ForEach(artists) { a in
+                            Button { ui.open(.artist(a.name)) } label: {
                                 HStack(spacing: 12) { ArtworkView(song: a.songs.first, size: 44, corner: 22); Text(a.name) }
                             }.buttonStyle(.plain)
                         }
@@ -28,8 +28,8 @@ struct SearchView: View {
                 }
                 if !albums.isEmpty {
                     Section("Albums") {
-                        ForEach(Array(albums)) { a in
-                            Button { open(.album(a.id)) } label: {
+                        ForEach(albums) { a in
+                            Button { ui.open(.album(a.id)) } label: {
                                 HStack(spacing: 12) {
                                     ArtworkView(song: a.songs.first, size: 44)
                                     VStack(alignment: .leading) { Text(a.title).lineLimit(1); Text(a.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
@@ -41,7 +41,7 @@ struct SearchView: View {
                 if !playlists.isEmpty {
                     Section("Playlists") {
                         ForEach(playlists) { p in
-                            Button { open(.playlist(p.id)) } label: {
+                            Button { ui.open(.playlist(p.id)) } label: {
                                 HStack(spacing: 12) { PlaylistArtView(playlist: p, size: 44); Text(p.name) }
                             }.buttonStyle(.plain)
                         }
@@ -59,10 +59,5 @@ struct SearchView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Search")
         .searchable(text: $query, prompt: "Songs, artists, albums")
-    }
-
-    private func open(_ route: Route) {
-        ui.tab = .library
-        ui.libraryPath.append(route)
     }
 }

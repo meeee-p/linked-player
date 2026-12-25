@@ -53,9 +53,10 @@ struct PlayQueue {
     /// (Places in [upNext].)
     mutating func remove(_ offsets: IndexSet) {
         let gone = IndexSet(offsets.map { $0 + index + 1 })
-        let ids = Set(gone.map { songs[$0].id })
+        for i in gone { // (a song can be queued twice)
+            if let at = unshuffled?.firstIndex(where: { $0.id == songs[i].id }) { unshuffled?.remove(at: at) }
+        }
         songs.remove(atOffsets: gone)
-        unshuffled?.removeAll { ids.contains($0.id) }
     }
 
     /// (Places in [upNext].)

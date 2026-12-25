@@ -13,8 +13,7 @@ struct MissingSongsView: View {
 
     private var ids: [String] {
         guard let p = model.lists.playlist(playlistId) else { return [] }
-        var seen = Set<String>()
-        return p.songIds.filter { seen.insert($0).inserted && model.library.song($0) == nil }
+        return p.songIds.unique().filter { model.library.song($0) == nil }
     }
 
     var body: some View {

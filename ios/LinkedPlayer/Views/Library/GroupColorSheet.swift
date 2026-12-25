@@ -1,20 +1,4 @@
 import SwiftUI
-import UIKit
-
-/// "#RRGGBB" text to and from group colors (signed 32-bit ARGB, like Android).
-enum HexColor {
-    static func parse(_ text: String) -> Int? {
-        var t = text.trimmingCharacters(in: .whitespaces)
-        if t.hasPrefix("#") { t.removeFirst() }
-        if t.count == 3 { t = t.map { "\($0)\($0)" }.joined() }
-        if t.count == 8 { t = String(t.dropFirst(2)) }
-        guard t.count == 6, let v = Int(t, radix: 16) else { return nil }
-        let full = 0xFF00_0000 | v
-        return full >= 0x8000_0000 ? full - 0x1_0000_0000 : full
-    }
-
-    static func format(_ argb: Int) -> String { String(format: "#%06X", argb & 0xFFFFFF) }
-}
 
 /// Pick a linked group's color: automatic (album art), colors from the group's covers, presets,
 /// any color (the system color picker: wheel, spectrum and sliders), or a typed or pasted hex code.
@@ -50,19 +34,19 @@ struct GroupColorSheet: View {
                 Section("Colors") { swatches(presets) }
                 Section("Any color") {
                     ColorPicker("Color wheel", selection: Binding(
-                        get: { chosen.map(colorOf) ?? .accentColor },
-                        set: { pick(argb($0)) }
+                        get: { chosen.map(GroupColor.color) ?? .accentColor },
+                        set: { pick(GroupColor.argb($0)) }
                     ), supportsOpacity: false)
                     HStack {
-                        Circle().fill(chosen.map(colorOf) ?? .clear).overlay(Circle().stroke(.secondary.opacity(0.4)))
+                        Circle().fill(chosen.map(GroupColor.color) ?? .clear).overlay(Circle().stroke(.secondary.opacity(0.4)))
                             .frame(width: 28, height: 28)
                         TextField("Hex code, like #FF9500", text: $hex)
                             .font(.body.monospaced())
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
-                            .onChange(of: hex) { _, text in if let v = HexColor.parse(text) { chosen = v } }
+                            .onChange(of: hex) { _, text in if let v = GroupColor.parse(text) { chosen = v } }
                         Button {
-                            if let text = UIPasteboard.general.string, let v = HexColor.parse(text) { pick(v) }
+                            if let text = UIPasteboard.general.string, let v = GroupColor.parse(text) { pick(v) }
                         } label: { Image(systemName: "doc.on.clipboard") }
                             .buttonStyle(.borderless)
                     }
@@ -81,7 +65,7 @@ struct GroupColorSheet: View {
             }
             .task {
                 chosen = group.color
-                if let c = group.color { hex = HexColor.format(c) }
+                if let c = group.color { hex = GroupColor.hex(c) }
                 fromArt = await GroupColors.suggestions(for: model.library.songs(group.songIds))
             }
         }
@@ -90,18 +74,14 @@ struct GroupColorSheet: View {
 
     private func pick(_ v: Int) {
         chosen = v
-        hex = HexColor.format(v)
-    }
-
-    private func colorOf(_ c: Int) -> Color {
-        Color(red: Double((c >> 16) & 0xFF) / 255, green: Double((c >> 8) & 0xFF) / 255, blue: Double(c & 0xFF) / 255)
+        hex = GroupColor.hex(v)
     }
 
     private func swatches(_ colors: [Color]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
                 ForEach(Array(colors.enumerated()), id: \.offset) { _, c in
-                    let v = argb(c)
+                    let v = GroupColor.argb(c)
                     Button { pick(v) } label: {
                         Circle().fill(c).frame(width: 34, height: 34)
                             .overlay { if chosen == v { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }

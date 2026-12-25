@@ -14,6 +14,19 @@ func matchKey(_ s: String) -> String {
     return String(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
 }
 
+/// What's typed in a search box: every word has to be somewhere in the text, in any case (as on Android).
+struct SearchText {
+    private let words: [String]
+    init(_ typed: String) { words = typed.lowercased().split(whereSeparator: \.isWhitespace).map(String.init) }
+
+    var isEmpty: Bool { words.isEmpty }
+
+    func finds(_ text: String...) -> Bool {
+        let all = text.joined(separator: " ").lowercased()
+        return words.allSatisfy { all.contains($0) }
+    }
+}
+
 func songCount(_ n: Int) -> String { n == 1 ? "1 song" : "\(n) songs" }
 func playCount(_ n: Int) -> String { n == 1 ? "1 play" : "\(n) plays" }
 
