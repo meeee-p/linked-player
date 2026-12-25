@@ -26,17 +26,21 @@ final class PlaybackTests: XCTestCase {
     /// Plays [songs] and gives how many seconds were heard of each, until the queue ends.
     private func listen(_ songs: [Song], within limit: Double, _ during: (Double) -> Void = { _ in }) async -> [Double] {
         var heard = Array(repeating: 0.0, count: songs.count)
-        var last = (-1, 0.0)
+        var last = (index: -1, position: 0.0, at: 0.0)
+        var longest = 0.0
         let start = Date()
         player.play(songs)
         while Date().timeIntervalSince(start) < limit, player.isPlaying {
             try? await Task.sleep(nanoseconds: 100_000_000)
-            let now = (player.index, player.position)
-            if now.0 == last.0, now.1 > last.1, now.1 - last.1 < 1.5 { heard[now.0] += now.1 - last.1 }
+            let now = (index: player.index, position: player.position, at: Date().timeIntervalSince(start))
+            // Moving on further than the time that passed is a jump, not music. (A busy Mac can look seconds late.)
+            let moved = now.position - (now.index == last.index ? last.position : 0)
+            if moved > 0, moved < now.at - last.at + 1 { heard[now.index] += moved }
+            longest = max(longest, now.at - last.at)
             last = now
-            during(Date().timeIntervalSince(start))
+            during(now.at)
         }
-        print("Heard \(zip(songs, heard).map { "\($0.title): \(String(format: "%.1f", $1)) s" }) in \(Int(Date().timeIntervalSince(start))) s")
+        print("Heard \(zip(songs, heard).map { "\($0.title): \(String(format: "%.1f", $1)) s" }) in \(Int(Date().timeIntervalSince(start))) s, looking at least every \(String(format: "%.1f", longest)) s")
         print(DebugLog.text())
         XCTAssertFalse(player.isPlaying, "Still not at the end of the queue after \(limit) s: at \(player.position) of \(player.current?.title ?? "-")")
         return heard

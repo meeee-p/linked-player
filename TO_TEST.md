@@ -395,6 +395,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Turning the phone, or coming back to the app, keeps Now Playing open. Back closes it before the page beneath.
 - [ ] Linking or unlinking songs in Up Next shows the new order right away.
 - [ ] Undo after taking a song out of a playlist (or Favorites) puts back that song only: what you changed since stays.
+- [ ] Songs you've picked in Add Music stay picked when a sync changes that playlist meanwhile.
 - [ ] Recently Added has the newest songs from your server first (their dates could be up to 11 days off).
 - [ ] Songs sorted by artist: a song without a year stays with the rest of its album.
 - [ ] "Play the better copy" also counts Apple Lossless (.m4a) songs on your server, and the download window calls them lossless.
