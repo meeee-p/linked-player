@@ -212,15 +212,18 @@ jobs:
         run: |
           python3 ios/playback-tests/server.py 8099 > server.log &
           (cd ios && xcodegen generate)
-          # "4", or "4 testSkipsWhatCantPlay". The app starts again each time: some things only happen once a start.
-          # (xcodebuild takes no "1 time".)
+          # "4", or "4 testSkipsWhatCantPlay". From the second time on the simulator is wiped first: some of what
+          # holds the app up happens only once, on a phone that has just started.
           read -r times only <<< "$PLAY"
-          args=()
-          [ "${times:-1}" -gt 1 ] && args+=(-test-iterations "$times" -test-repetition-relaunch-enabled YES)
+          args=(-project ios/LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" CODE_SIGNING_ALLOWED=NO)
           [ -n "$only" ] && args+=("-only-testing:LinkedPlayerTests/PlaybackTests/$only")
           ok=0
-          xcodebuild test -project ios/LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" ${args[@]+"${args[@]}"} \
-            CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || ok=1
+          xcodebuild build-for-testing "${args[@]}" > test.log 2>&1 || ok=1
+          for i in $(seq "${times:-1}"); do
+            [ $ok = 1 ] && break
+            [ "$i" = 1 ] || { xcrun simctl shutdown "$PHONE"; xcrun simctl erase "$PHONE"; xcrun simctl boot "$PHONE"; }
+            xcodebuild test-without-building "${args[@]}" >> test.log 2>&1 || ok=1
+          done
           grep -E "error:|Heard|Held up|Stood still|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " test.log | awk '!seen[$0]++' | head -100
           sed -n '/^== held up/,/^==$/p' test.log | cut -c1-200 | head -300 # what the app was doing when it didn't react (MainWatch)
           if [ $ok = 1 ]; then # what the app and the server saw, from the first test on
