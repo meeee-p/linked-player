@@ -47,6 +47,7 @@ final class TourSongs: Tour {
             search              ^ | Search
             search-found        =or
             songs-select-link   ^ | Songs | Select | Polar Night | Glow | Link
+            songs-linked        :3
         """)
     }
 }

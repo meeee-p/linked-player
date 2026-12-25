@@ -93,8 +93,7 @@ struct SongRow: View {
         let base = colors.map { solidRows ? $0.page : Color.clear }
         guard let g = group else { return base.map { AnyView($0) } }
         let same = { (id: String?) in id.map { model.lists.group(of: $0, playlistId: playlistId)?.id == g.id } ?? false }
-        let color = groupColor(g, model)
-        return AnyView(LinkBarBackground(color: colors?.bar(color) ?? color, grouped: grouped, base: base,
+        return AnyView(LinkBarBackground(group: g, model: model, colors: colors, grouped: grouped, base: base,
                                          first: around.map { !same($0.0) } ?? false,
                                          last: around.map { !same($0.1) } ?? false))
     }
@@ -110,7 +109,11 @@ func neighbors(_ songs: [Song], _ i: Int) -> (String?, String?) {
 /// first and last song it stops short with rounded ends, so two groups next to each other show a
 /// gap between them (as on Windows).
 struct LinkBarBackground: View {
-    let color: Color
+    /// (It looks up its color itself. That comes from the cover a moment after linking, and a list that's just
+    /// leaving Select doesn't take a second new background for a row: one song's bar stayed red.)
+    let group: LinkGroup
+    let model: AppModel
+    var colors: PageColors? = nil
     var grouped = false
     /// Behind the bar, on a page with its own colors.
     var base: Color? = nil
@@ -118,9 +121,10 @@ struct LinkBarBackground: View {
     var last = false
 
     var body: some View {
+        let color = groupColor(group, model)
         ZStack(alignment: .leading) {
             base ?? (grouped ? Color(.secondarySystemGroupedBackground) : Color(.systemBackground))
-            LinkBar(color: color, width: 4, first: first, last: last).padding(.leading, 6)
+            LinkBar(color: colors?.bar(color) ?? color, width: 4, first: first, last: last).padding(.leading, 6)
         }
     }
 }
