@@ -17,11 +17,13 @@ final class MainWatch: @unchecked Sendable {
         precondition(Thread.isMainThread)
         main = pthread_self()
         frames.initialize(repeating: nil, count: Int(maxFrames))
+        answers.initialize(to: 0)
         _ = backtrace(frames, 1) // the first time takes a while
         // (Xcode's debugger lets this signal through.)
         signal(SIGPROF) { _ in
             let count = backtrace(frames, maxFrames)
             backtrace_symbols_fd(frames, count, STDOUT_FILENO)
+            answers.pointee += 1
         }
         Thread.detachNewThread { [self] in watch() }
     }
@@ -36,8 +38,12 @@ final class MainWatch: @unchecked Sendable {
             told = Date()
             print("== held up since \(String(format: "%.1f", since.timeIntervalSince1970)), now \(String(format: "%.1f", told.timeIntervalSince1970)):")
             fflush(stdout)
+            // Usually it answers at once. While it waits for the system itself (a file that's still on the disk),
+            // it only does afterwards, from the same place.
+            let before = answers.pointee
             pthread_kill(main, SIGPROF)
-            usleep(100_000)
+            while answers.pointee == before { usleep(20_000) }
+            print("Answered after \(String(format: "%.1f", Date().timeIntervalSince(told))) s")
             print("==")
             fflush(stdout)
         }
@@ -45,4 +51,5 @@ final class MainWatch: @unchecked Sendable {
 }
 
 private let maxFrames: Int32 = 120
+private let answers = UnsafeMutablePointer<Int>.allocate(capacity: 1)
 private let frames = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 120)
