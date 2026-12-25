@@ -23,6 +23,9 @@ file name) before changing something that has a story; new notes go at the top, 
   - Big files (the library, the server's songs, the queue) were written on the main thread; a playlist's own picture was
     decoded again at every redraw.
   - Search finds several words in any order, as on Android.
+  - In Select and Edit a tap on a song played it: the row is a button, and the button won over the list's own picking. Links
+    were made in the list's order, not in the order picked, as the page says.
+  - Stats didn't scroll from its chart: `chartXSelection`'s own gesture takes every drag. It has a gesture of its own now.
 
 ## Android: simpler code inside (3.0.9, Dec 2026)
 

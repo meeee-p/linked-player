@@ -248,6 +248,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Edit a playlist with songs that can't be found: dragging a song moves that song, and the missing ones stay where they are. The same in Favorite Songs.
 - [ ] Search with two words in any order, like "glow kepler", finds the song.
 - [ ] The same song twice in Up Next: removing one, then turning shuffle off, keeps the other.
+- [ ] Songs → Select (or a playlist → Edit): tapping anywhere on a song picks it instead of playing it. Link then puts them in the order you picked them.
+- [ ] Stats: a swipe that starts on the Plays chart scrolls the page. Tap a bar, or hold and drag, to see its number.
 
 ### 3.0.9 (two small fixes)
 - [ ] Songs sorted by artist: a song without a year stays with the rest of its album.
