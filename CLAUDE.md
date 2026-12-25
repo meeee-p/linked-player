@@ -45,9 +45,9 @@ APKs and publishes them as Releases; the owner installs from there.
   - `verify`: how a change is checked before it's called done (tests, the Windows app on a
     virtual screen with `tools/dev/windows-app.sh`, screenshots of every visual change, phone
     screens through the owner's PC when they agree, a list of what couldn't be checked).
-  - `make-a-skill`: when the owner wants a job done the same way every time.
-  - The owner's skills for every project (`how-we-work`, `new-app`, `design`) are in their Claude
-    account; their sources and ZIPs are in `global-skills/` (remake a ZIP after editing one).
+  - The owner's skills for every project are in their Claude account: `how-we-work`, `check-changes` and
+    `ship-changes` (the general rules that `verify` and `release` here build on), `new-app`, `design`,
+    `home-server` and `make-a-skill`. Their sources are in the private repo `meeee-p/my-claude-skills`.
 - The owner asks in plain language, often several things at once and mid-task, tests on their
   devices from the GitHub release, and reports what's off. They want an **Apple Music feel**
   (the `design` skill: Cupertino with Liquid Glass, on Android since 3.0.1, on Windows since 3.0.2), changes that keep
