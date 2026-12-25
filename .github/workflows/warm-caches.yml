@@ -1,6 +1,6 @@
 name: Keep the build caches ready
 
-# main never compiles anything itself (it takes the files its branch build made), and a branch can
+# main never compiles anything itself (a release takes the files a branch build made), and a branch can
 # only use main's caches and its own. So without this, every new branch compiled all the libraries
 # again (the Windows app: 23 minutes instead of 6). This fills the caches on main when what they
 # hold changes, and twice a week, because GitHub drops a cache nobody used for 7 days.
@@ -13,7 +13,10 @@ on:
       - gradle/**
       - "*.gradle.kts"
       - gradle.properties
-      - .github/**
+      - .github/actions/**
+      - .github/scripts/**
+      - .github/workflows/build-apk.yml
+      - .github/workflows/warm-caches.yml
   schedule:
     - cron: "41 3 * * 1,4"
   workflow_dispatch:

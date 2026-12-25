@@ -12,9 +12,6 @@ Answer any of these whenever you like; nothing below is blocked on them except t
       circles since 3.0.4. Android still shows them as plain icons.
 - [ ] **Windows album pages in the cover's colors too?** The phones have them since 3.0.4; the Windows app
       takes the playing song's colors for the whole window instead.
-- [ ] **Upload the skills to your Claude account** (claude.ai → Customize → Skills): the seven ZIPs from the
-      private `my-claude-skills` repository. Then start a new session in any project and ask "what skills do
-      you have?" to check they arrived.
 - [ ] **Opus 192 as a streaming quality?** Android, the watch and Windows can play Opus; the iPhone
       can't (Apple's player doesn't play the Ogg Opus files Navidrome makes), so it stays on MP3.
       Add "Opus 192 kbps" to the quality choices on Android/Windows (and the watch's copies)?
@@ -28,14 +25,17 @@ Answer any of these whenever you like; nothing below is blocked on them except t
       music automatically"): the watcher service and/or the Windows "Check music" shortcut;
       optional phone notifications with ntfy. It now also checks cover art and tags: copy
       `music_tags.py` next to `check_music_names.py`.
-- [ ] **Set up the nightly Navidrome backup** (SERVER_SETUP.md → "Backing up Navidrome"): a week of
-      daily copies of `navidrome.db`, and a phone warning when a disk is nearly full.
 - [ ] **Rename the Rust Windows app?** The Kotlin Windows app is no longer built (Dec 2026), so the
       Rust one is now the Windows app, but it still installs as "Linked Player (Rust preview)".
       Should it become plain "Linked Player" (an installer that also removes the old Kotlin app)?
       Until then, uninstall the Kotlin app yourself once you're happy with the Rust one.
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
+
+- [ ] **A private signing key for the Android app?** Today's key is in this public repository, so anyone could make a file
+      that your phone accepts as a Linked Player update, if you installed it. It's safe as long as you only install from
+      this repository's Releases. A private key means a careful change-over, so your phone keeps taking updates
+      without a reinstall.
 
 ## Asked for on Dec 4 (being built)
 Each moves to TO_TEST.md as it's released.
@@ -58,9 +58,6 @@ Each moves to TO_TEST.md as it's released.
       "surviving power cuts" section (start on boot, disk checks).
 
 ## Suggestions from Claude (not asked for yet)
-- [ ] **Pictures of the Android app without a phone:** the cloud can now build it and draw its real screens
-      with a made-up library (done by hand for 3.0.1). Make it a tool in `tools/dev/`, so every Android
-      change comes with pictures.
 - [ ] **Shorter Windows builds:** run the Windows app's tests on a separate Linux machine at
       the same time as the Windows build (they're plain logic). The Windows job would go from
       about 10 to about 8 minutes, and it's usually the last one to finish.

@@ -19,8 +19,8 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   to femtovg/OpenGL at the next start, prefs `rsGpuDrawing`; `SLINT_BACKEND` wins), libmpv through
   `libloading` (`mpv.rs`; `libmpv-2.dll` next to the exe, `libmpv.so.2` on Linux), `ureq` + rustls
   for HTTP, `lofty` for tags, `image` for covers, `windows-sys` for the title bar and media
-  keys (`win32.rs`), `rfd` for folder pickers. `version` in `desktop-rs/Cargo.toml` is the version
-  in About; BUILD comes from `GITHUB_RUN_NUMBER`, Last.fm keys from the env or `local.properties`.
+  keys (`win32.rs`), `rfd` for folder pickers. `version` in `desktop-rs/Cargo.toml` (each build
+  puts the real one in) is the version in About; BUILD comes from `GITHUB_RUN_NUMBER`, Last.fm keys from the env or `local.properties`.
 - **Layout (since 3.0.8):** `src/core/` is the Rust port of `:core` (linked shuffle, sync format + merge + path
   matching, history parts, sync history, stats, duplicates, mirror, audio format, debug text; unit
   tests beside each, `cargo test`). Around it:
@@ -180,7 +180,7 @@ SwiftUI, iOS 26, Swift 5 language mode; the Xcode project is made by XcodeGen fr
   `sync_base.json`, `queue.json`, `scrobble_queue.json`, `lastfm_history.json`, `debug.log`; settings in UserDefaults.
 - **Checking it:** it compiles only on GitHub's Mac. In the cloud container, `tools/dev/check.sh iphone` finds typing
   mistakes and tests `SongDownload` (keep that file free of Apple-only things). On the Mac: `ios/LinkedPlayerTests` plays
-  songs from a server that fails on purpose (`gh workflow run build-apk.yml --ref BRANCH -f play=N` for only that, N
+  songs from a server that fails on purpose (its `play` input for only that, N
   times) and prints what the app was doing whenever it didn't react for a while (`MainWatch`);
   `tools/dev/iphone-tour.py run OUT` takes a picture of every screen there, `compare OUT1 OUT2` lists what differs
   between two builds (the stops are in `ios/LinkedPlayerTour/Tour.swift`).
@@ -417,14 +417,14 @@ and position where it helps.
 ## Dependencies
 
 All versions are in `gradle/libs.versions.toml`, which is the truth (the numbers here can be
-behind; Media3 is 1.11 since Android 2.8). Compose BOM 2026.11.01 (Material3, material-icons-extended), Room 2.8.5 (with KSP), activity-compose 1.9.3, core-ktx
-1.15.0, Media3 1.5.1 (exoplayer, session, datasource, database), Guava 33.8.0-android, palette
+behind; Media3 is 1.11 since Android 2.8). Compose BOM 2026.12.00 (Material3, material-icons-extended), Room 2.8.5 (with KSP), activity-compose 1.9.3, core-ktx
+1.20.0, Media3 1.11 (exoplayer, session, datasource, database), Guava 33.8.0-android, palette
 1.1.0, jaudiotagger 3.0.1 (tag writing; `TagOptionSingleton.setAndroid(true)` and proguard
 keep/dontwarn rules), sh.calvin reorderable 3.1.0 (drag to reorder; lazy lists only), play-services-wearable
 20.0.1, androidx.browser 1.10.0 (Chrome custom tab for Last.fm sign-in).
 ## Build, CI and testing in detail (as written before the Dec 2026 trim)
 
-- Gradle 9.8.1 wrapper, AGP 9.4.1, Kotlin 2.4.21 (Compose compiler plugin), KSP 2.3 (Room), JDK 17,
+- Gradle 9.9.4 wrapper, AGP 9.5.3, Kotlin 2.5.0 (Compose compiler plugin), KSP 2.3 (Room), JDK 17,
   compileSdk 37.1 (`compileSdk { version = release(37) { minorApiLevel = 1 } }`, needed by
   Compose 1.13), targetSdk 35 (kept, so Android's runtime behaviour doesn't change). Phone
   `minSdk 26`.
@@ -447,37 +447,22 @@ keep/dontwarn rules), sh.calvin reorderable 3.1.0 (drag to reorder; lazy lists o
   signing key match. Don't change the key.
 - **Versions of libraries and plugins** are all in `gradle/libs.versions.toml` (the version
   catalog; modules use `libs.…` and `alias(libs.plugins.…)`). Add new dependencies there.
-- **CI:** `.github/workflows/build-apk.yml` runs on every push to `main` (and on pull requests,
-  e.g. Dependabot's, without releasing). **Only the apps that changed are built:** `changes`
-  (Linux) compares the push with the previous commit: `app/` and `shared/` → phone, `ios/` →
-  iPhone, `desktop-rs/` → Windows, and `core/`, `gradle/`, root Gradle files, `gradlew` → phone and
-  iPhone, `.github/` → all three (Run workflow → all). `build` (Linux, if the phone changed: unit
-  tests of `:shared`, `:core` and `:app`, then the release APK), `ios` (macos-26, if the iPhone
-  app changed: the `:core` iOS framework, XcodeGen, `xcodebuild`, an unsigned `LinkedPlayer.ipa`;
-  fails unless the log says BUILD SUCCEEDED, printing its `error:` lines), `release` (main only:
-  writes the release notes, and for each app not built this time (the Windows app included, job
-  `windows-rs`, see below) downloads the newest earlier
-  release's file with `gh release download`, listed under "Not rebuilt (no changes)"; the watch APK
-  and the Kotlin Windows MSI aren't attached any more, the notes link the last release that has
-  each ("No longer updated"); no release
-  when no app changed; a failed `build` stops it, a failed `ios` adds a note), `lint` (if the phone
-  changed), `smoke` (if the phone app changed). The repository was made public (Nov 2026) so
-  Actions minutes are free; the Mac build used to use up the private allowance (macOS minutes count
-  about 10×). **A push to `main` reuses the branch build of the same commit** (Dec 2026): when a successful
-  Run workflow build of that exact commit still has its three files, `changes` sets `reuse_id`,
-  building/lint/smoke are skipped, and `release` downloads its files (only for the apps the push
-  changed) and tags the release `build-<that run's number>` (the number inside the apps); it only
-  does this when that number is above the last `build-*` tag. Otherwise main builds as before.
-  The Windows job runs its tests in the dev profile (the release profile's LTO made them ~3 min).
-  A branch can be built by hand with Run workflow
-  (`gh workflow run build-apk.yml --ref <branch>`): it builds and tests but only `main` publishes
-  a release, which is how a big upgrade can be tried before it reaches `main`. It uses
+- **CI:** `.github/workflows/build-apk.yml` builds a branch when it's started by hand (the release skill has the commands), and Dependabot's pull requests. It publishes nothing. **Only the apps that changed since the last release
+  are built:** `tools/release/changed-apps.sh` has the rules. `build` (Linux: unit tests of `:shared`, `:core` and `:app`,
+  then the release APK), `ios` (macos-26: the `:core` iOS framework, XcodeGen, `xcodebuild`, an unsigned
+  `LinkedPlayer.ipa`; fails unless the log says BUILD SUCCEEDED, printing its `error:` lines), `windows-rs`, `lint` and
+  `smoke`. Each app's files are kept for 90 days, with a `version.txt` beside them. The repository was made public
+  (Nov 2026) so Actions minutes are free; the Mac build used to use up the private allowance (macOS minutes count
+  about 10×).
+- **Releases** (since Dec 2026 a step of their own): `.github/workflows/release.yml` runs `tools/release/publish.sh` when
+  `released.txt` goes up on `main`. It takes the newest passed build with the same apps and that version, takes the apps
+  that didn't change over from the last release (their version and build number come from its "Latest versions" table),
+  and tags it `build-<that build's number>`, the number inside the apps. It never builds. Up to 3.0.11, every push to
+  `main` that changed an app published a release.
+- The Windows job runs its tests in the dev profile (the release profile's LTO made them ~3 min). It uses
   `gradle/actions/setup-gradle@v6`, whose caching is a proprietary component; the owner accepted
-  Gradle's terms of use for it (Nov 2026). Three jobs:
-  - `build`: `./gradlew testDebugUnitTest` (all modules' unit tests; a failure stops the release),
-    `assembleRelease`, copies `app-release.apk` → `LinkedPlayer.apk`, writes release notes from the commit subjects since the previous
-    `build-*` tag ("What's new"), and publishes a GitHub Release tagged `build-<run_number>`
-    (marked latest). Commit subjects are what the owner reads there: keep them plain.
+  Gradle's terms of use for it (Nov 2026). Commit
+  subjects are the "What's new" the owner reads: keep them plain.
   - Release notes start with a **"Latest versions"** table (each app's version and the build it
     was made in, read with `git show <tag>:<file>` from the build each file came from), so the owner
     can check every device's About screen against it.
@@ -497,22 +482,14 @@ keep/dontwarn rules), sh.calvin reorderable 3.1.0 (drag to reorder; lazy lists o
   host is blocked); read the job logs instead.
 - **Version:** `versionCode` is the GitHub Actions run number (`GITHUB_RUN_NUMBER`, so it always
   goes up and equals the `build-N` tag; local builds get 1). **Since 3.0.0 (Dec 2026) all three
-  apps share one version number** `x.y.z`: each release takes the highest of the three, adds 1 to
-  the last digit and gives it to every app the release rebuilds; the others keep theirs (details in
-  the release skill). Phone `versionName` in `app/build.gradle.kts`, iPhone `MARKETING_VERSION` in
-  `ios/project.yml`, Windows `version` in `desktop-rs/Cargo.toml`. About shows "Version 3.0.0
-  (build N)". Before 3.0.0: Android 1.x–2.23, iPhone 1.0–2.21, Windows (Rust) 2.0–2.5.2.
+  apps share one version number** `x.y.z`. Each build puts the last released one plus 1 into the apps' files
+  (`tools/release/next-version.sh --set`), which only hold a stand-in, 0.0.0. An app that didn't change in a release
+  keeps the version it had. About shows "Version 3.0.0 (build N)". Before 3.0.0: Android 1.x–2.23, iPhone 1.0–2.21, Windows (Rust) 2.0–2.5.2.
 - **Secrets:** Last.fm API key/secret come from GitHub secrets `LASTFM_API_KEY` /
   `LASTFM_API_SECRET` (or `local.properties` locally) into `BuildConfig`. Never commit them.
-- **Commit messages:** a short summary line, a body explaining what changed and why, then these
-  trailers:
-  ```
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-  Claude-Session: https://claude.ai/code/session_01JbjUysiCUfiY5thiMvpns4
-  ```
+- **Commit messages:** a short summary line, a body explaining what changed and why, then the trailers the session gives.
   (Use whatever attribution your current session specifies, if it differs.)
-- Useful commands: `gh run list -R meeee-p/linked-player -L 1`, `gh run watch <id> --exit-status`,
-  `gh run view <id> --log-failed`, `gh api repos/meeee-p/linked-player/releases/latest -q .html_url`.
+- The latest release: `gh api repos/meeee-p/linked-player/releases/latest -q .html_url`. The release skill has the other commands.
 
 ### Testing reality
 
@@ -538,7 +515,7 @@ There has been no device or emulator in the loop. Changes are checked three ways
    test dependency) because Android's is only a stub off the device. Pure tests can also be run in the container: download
    junit + hamcrest from Maven Central (reachable), compile the shared sources and the test with
    the embeddable compiler (`-cp kotlin-stdlib:junit.jar`), and run `org.junit.runner.JUnitCore`.
-3. **The CI build** (compile errors show in `gh run view <id> --log-failed`, grep for `e: `).
+3. **The CI build** (compile errors are in the job's log, grep for `e: `).
 
 Real behaviour is confirmed by the owner on their phone and watch. When adding pure logic, put
 it somewhere testable (`:shared` or a plain object) and add a test.

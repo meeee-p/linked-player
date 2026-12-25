@@ -9,6 +9,10 @@ Current versions: **Android 3.0.11 · iPhone 3.0.11 · Windows (Rust) 3.0.11** (
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
+### 3.0.12 (not released yet; only the number changed)
+- [ ] Starts and plays as before, and About says 3.0.12.
+- [ ] Signing in to your server: copy the username and the password from 1Password, and paste each with Ctrl+V. Tab goes from one to the next.
+
 ### 3.0.11 (one line of text)
 - [ ] Starts and plays as before: this release is about the iPhone app. Server (in the sidebar), when not connected, now says to use the Tailscale address (no more Funnel).
 
@@ -248,6 +252,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.12 (not released yet: logins from 1Password, newer libraries)
+- [ ] Server tab, when not connected: tap Username or Password. The keyboard offers your 1Password login, and it fills in both.
+- [ ] Settings → Last.fm → Use username and password instead: the same with your Last.fm login.
+- [ ] A normal day with it: playing, shuffling, linking, playlists, Stats and server sync all work as before.
+
 ### 3.0.11 (simpler code inside; it should look and work as before)
 - [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, Settings, Last.fm and server sync all work as before. Your settings, queue and sign-ins are still there after the update.
 - [ ] Up Next: remove, move and link songs, also right when the next song starts: the songs you picked are the ones that change.
@@ -410,6 +419,13 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.12 (not released yet: logins from 1Password, newer libraries)
+- [ ] Server tab, when not connected: tap Username or Password. 1Password offers your login, and it fills in both.
+- [ ] Settings → Last.fm → Sign in with username and password instead: the same with your Last.fm login.
+- [ ] After signing in with a login that 1Password doesn't have yet, it offers to save it. Leaving the page without signing in, it doesn't.
+- [ ] If connecting fails, what you typed is still there, so you can fix the address and try again.
+- [ ] A normal day with it: playing, shuffling, linking, playlists, Stats, the widget, Android Auto and server sync all work as before.
 
 ### 3.0.11 (nothing new here)
 - [ ] Starts and plays as before: this release is about the iPhone app, and only the number changed here.
@@ -641,10 +657,10 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] A two-disc album where one track's name has no disc number now suggests adding it (from the disc tag), instead of removing it from the others.
 - [ ] On the PC: **Check music on this PC.bat** (set `LOCAL` to your Lossless folder first) checks the PC's music and opens a report in the browser; it no longer says "Not in the Lossless folder" for every album. Click a problem type to show only those, search, and Copy a suggested name.
 - [ ] The name check also lists albums with no cover, small covers and tags that don't match the names (copy the new `music_tags.py` next to `check_music_names.py`).
-- [ ] Nightly Navidrome backup (`backup-navidrome` + its timer): `/var/backups/navidrome` gets one copy a day, 7 kept.
 
 ## Confirmed on a device
 - `Upload music.bat` mirrors the PC's Lossless folder to the server (Dec 2026).
+- The nightly Navidrome backup makes its copies in `/var/backups/navidrome` (Dec 2026).
 - The file name check runs on the server; nested album folders being flagged is fine (Dec 2026).
 - Navidrome's Report Real Path is on (Dec 2026).
 

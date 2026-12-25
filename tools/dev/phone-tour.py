@@ -3,7 +3,7 @@
 screen and takes a picture of each, to see that a change to the code left them alone: tour before,
 tour after, compare. The stops are in app/src/test/java/com/linkedplayer/app/PhoneTour.kt.
 
-  phone-tour.py run OUT [--only Songs|Lists|Tabs|Playing|Dark|New]   about 3 minutes for all of them
+  phone-tour.py run OUT [--only Songs|Lists|Tabs|Playing|Dark|New|Login]   about 3 minutes for all
   phone-tour.py compare OUT1 OUT2                                    lists the pictures that differ
 
 Needs the Android SDK (ANDROID_HOME, /opt/android-sdk by default). What Gradle said is in OUT/log.txt."""

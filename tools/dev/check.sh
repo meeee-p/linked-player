@@ -7,10 +7,11 @@
 #   syntax  a syntax pass over the Android app, :shared and :core (unresolved names are expected
 #           without the Android SDK; only real syntax mistakes are reported)
 #   tools   the Music Tools' tests
+#   release the release scripts, in a made-up project (tools/release/test_publish.sh)
 #   iphone  a syntax pass over the iPhone app, and its song downloads against a server that fails in
 #           every way (ios/playback-tests). Needs the Swift compiler: asked for by name, it's fetched
 #           (about 1 GB, from Docker's official swift image); without it this one is left out.
-# Usage: tools/dev/check.sh [kotlin] [rust] [windows] [syntax] [tools] [iphone]   (none = all, side by side)
+# Usage: tools/dev/check.sh [kotlin] [rust] [windows] [syntax] [tools] [release] [iphone]   (none = all, side by side)
 # Exit code 0 = everything passed. Whether the iPhone app compiles and plays, only CI's Mac can tell.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -18,13 +19,14 @@ CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/linked-player-check
 JARS=$CACHE/jars
 mkdir -p "$JARS"
 SWIFTC=$(command -v swiftc || echo "$CACHE/swift/usr/bin/swiftc")
-WANT=${*:-kotlin rust windows syntax tools $([ -x "$SWIFTC" ] && echo iphone)}
+WANT=${*:-kotlin rust windows syntax tools release $([ -x "$SWIFTC" ] && echo iphone)}
 want() { [[ " $WANT " == *" $1 "* ]]; }
 
 # The compiler and libraries, pinned. Kotlin 2.0.21 is what Gradle 8.14's own copy is; it reads
 # the project's code fine (the project builds with 2.4 on CI).
 KV=2.0.21
 MAVEN=https://repo1.maven.org/maven2
+MIRROR=https://maven-central.storage-download.googleapis.com/maven2 # Google's copy: Maven now and then refuses cloud machines
 LIBS=(
   "org/jetbrains/kotlin/kotlin-compiler-embeddable/$KV/kotlin-compiler-embeddable-$KV.jar"
   "org/jetbrains/kotlin/kotlin-stdlib/$KV/kotlin-stdlib-$KV.jar"
@@ -47,7 +49,7 @@ fetch_jars() {
     # Gradle's bundled copy, when the machine has one, saves the biggest download.
     local g; g=$(ls /opt/gradle-*/lib/"$(basename "$p")" 2>/dev/null | head -1)
     if [ -n "$g" ]; then cp "$g" "$f"; continue; fi
-    curl -fsSL --retry 3 -o "$f.part" "$MAVEN/$p" && mv "$f.part" "$f" || { echo "Couldn't download $p"; return 1; }
+    { curl -fsSL -o "$f.part" "$MAVEN/$p" 2>/dev/null || curl -fsSL --retry 3 -o "$f.part" "$MIRROR/$p"; } && mv "$f.part" "$f" || { echo "Couldn't download $p"; return 1; }
   done
 }
 cp_of() { local out=""; for n in "$@"; do out+="$(ls "$JARS"/$n-*.jar | head -1):"; done; echo "${out%:}"; }
@@ -114,6 +116,11 @@ run_syntax() {
 
 run_tools() { python3 "$ROOT/tools/test_music_tools.py" 2>&1 | tail -20; return "${PIPESTATUS[0]}"; }
 
+run_release() {
+  local f; for f in "$ROOT"/tools/release/*.sh "$ROOT"/tools/dev/*.sh "$ROOT"/.github/scripts/*.sh; do bash -n "$f" || return 1; done
+  "$ROOT/tools/release/test_publish.sh"
+}
+
 # Docker's official swift image has the whole compiler; only its files are used, not Docker.
 fetch_swift() {
   local hub=https://registry-1.docker.io/v2/library/swift arch=amd64 token digest
@@ -157,14 +164,14 @@ fi
 
 start=$SECONDS
 pids=()
-for job in kotlin rust windows syntax tools iphone; do
+for job in kotlin rust windows syntax tools release iphone; do
   want $job || continue
   ( run_$job > "$WORK/$job.out" 2>&1; echo $? > "$WORK/$job.code" ) &
   pids+=($!)
 done
 wait "${pids[@]}"
 
-for job in kotlin rust windows syntax tools iphone; do
+for job in kotlin rust windows syntax tools release iphone; do
   want $job || continue
   code=$(cat "$WORK/$job.code")
   if [ "$code" = 0 ]; then echo "== $job: passed"; else echo "== $job: FAILED"; FAILED+=($job); fi

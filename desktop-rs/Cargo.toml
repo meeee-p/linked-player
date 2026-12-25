@@ -1,7 +1,7 @@
-# (The version comes first in this file: the release notes read it from here.)
+# (The version is only a stand-in: each build puts the next release's number in, see tools/release/next-version.sh.)
 [package]
 name = "linked-player"
-version = "3.0.11"
+version = "0.0.0"
 edition = "2021"
 description = "Linked Player for Windows: music player that keeps linked songs together"
 publish = false

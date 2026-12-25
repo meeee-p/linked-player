@@ -93,13 +93,12 @@ private fun SignIn(server: ServerState) {
                 url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Server address") }, placeholder = { Text("http://100.64.0.1:4533") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), singleLine = true,
             )
-            OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
-            PasswordField(password) { password = it }
+            LoginFields(user, { user = it }, password, { password = it }) { server.address != null }
             Spacer(Modifier.height(10.dp))
             PillButton(
                 "Connect", Icons.Filled.Cloud, Modifier.fillMaxWidth(),
                 enabled = !server.busy && url.isNotBlank() && user.isNotBlank() && password.isNotBlank()
-            ) { server.connect(url, user, password); password = "" }
+            ) { server.connect(url, user, password) }
             StatusLine(server)
             Text(
                 "Your password isn't saved; the app keeps a secure token instead.",

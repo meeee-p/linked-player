@@ -12,7 +12,8 @@ wasn't checked.
 
 ## 1. Tests: `tools/dev/check.sh`
 
-- It runs the shared Kotlin tests, the Windows app's tests, a compile of it for Windows, the Android syntax pass and Music Tools' tests,
+- In a fresh session, run `tools/dev/setup.sh` first: it installs the tools.
+- It runs the shared Kotlin tests, the Windows app's tests, a compile of it for Windows, the Android syntax pass, Music Tools' tests and the release scripts' tests,
   and has to end with "All passed." After a change in `ios/`, also `tools/dev/check.sh iphone`.
 - Tests go in `:core` (`core/src/jvmTest`) and/or beside the Rust code.
 
@@ -31,7 +32,8 @@ wasn't checked.
   programs they call (fake WinSCP / rsgain / ssh scripts on `PATH`). Drive them with Playwright
   (`require('playwright')`, already installed).
 - **Android app:** `tools/dev/phone-tour.py run OUT` opens it on a made-up phone and takes pictures of every screen
-  (under 2 minutes; `--only Songs|Lists|Tabs|Playing|Dark|New` for a part). `compare OUT1 OUT2` says which differ from
+  (under 2 minutes; `--only Songs|Lists|Tabs|Playing|Dark|New` for a part, `--only Login` to check that 1Password can fill in
+  the login). `compare OUT1 OUT2` says which differ from
   the old build's: look at each. New screens get a stop in `app/src/test/…/PhoneTour.kt`. Real playing can't be heard here.
 - **iPhone:** it can't run here, but GitHub's Mac takes pictures of every screen: `tools/dev/iphone-tour.py run OUT`
   (push first; about half an hour, `--only PART` for less) and `compare OUT1 OUT2`. Look at each that differs. New
@@ -83,7 +85,7 @@ wasn't checked.
 
 ## 7. Then the GitHub build
 
-- The branch build (release skill, "Build the branch") is the last check. Android gets its tests and the
+- The branch build (release skill, "Build the branch") is the last check, for the apps that changed. Android gets its tests and the
   emulator start check; the iPhone app gets compiled; the Windows app gets its tests and MSI.
 - If GitHub can't find a Mac ("not acquired by Runner … capacity"), it's not the change's fault.
   Re-run just that job:

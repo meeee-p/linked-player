@@ -115,54 +115,9 @@ tailscale serve status            # shows something like https://yourmachine.you
 
 Then use that `https://…ts.net` address in the app instead. (You may need to enable HTTPS certificates once in the Tailscale admin console, under DNS.)
 
-### Optional: reach it without Tailscale (Tailscale Funnel)
-
-**Not recommended** unless a device really can't use Tailscale: it puts Navidrome's login page on the
-open internet.
-
-Funnel makes that same `https://…ts.net` address work from anywhere on the internet, not just on
-devices signed in to Tailscale. That's what lets a device that can't run Tailscale (like the
-watch, once it can stream) reach your server. Your phone can keep using Tailscale as before.
-
-**Before you turn it on:** anyone who finds the address can reach Navidrome's login page, so:
-
-- Use a long, unique password for your Navidrome account (and any other accounts on it).
-- Keep Navidrome updated (`sudo pacman -Syu`).
-- Navidrome already slows down repeated wrong passwords (5 tries per 20 seconds by default).
-
-**Turn it on:**
-
-```sh
-sudo tailscale funnel --bg 4533
-tailscale funnel status           # shows https://yourmachine.your-tailnet.ts.net (Funnel on)
-```
-
-The first time, it may print a link instead and wait: open the link on your phone or another
-computer, sign in to Tailscale, and allow Funnel for this machine (it also turns on HTTPS
-certificates if they're off). Then run the command again.
-
-To check it works, turn off Tailscale on your phone (or use mobile data with Tailscale off) and
-open the address in the phone's browser: you should see the Navidrome login page.
-
-**In the app:** use the `https://…ts.net` address as the server address. It's the same address
-with or without Tailscale: when Tailscale is on, the phone goes straight to the machine; when it's
-off, it goes through Funnel.
-
-**Good to know:**
-
-- Funnel traffic goes through Tailscale's servers, so it can be slower than a direct connection.
-  If Original (lossless) streams stall away from home, pick 320 kbps for mobile data in the app.
-- Funnel only works on ports 443, 8443 and 10000; the command above uses 443 (the normal https).
-- It keeps running after a restart, like `tailscale serve`.
-
-**Turn it off again** (back to Tailscale-only):
-
-```sh
-sudo tailscale serve --bg 4533    # the same address, now for your own devices only
-tailscale funnel status           # should no longer say "Funnel on"
-```
-
-[SERVER_SECURITY.md](SERVER_SECURITY.md) has the full steps, and how to secure the rest of the server.
+**Keep it private.** Tailscale can also open an address to the whole internet (Funnel). Leave that off: anyone could
+reach Navidrome's login page. [SERVER_SECURITY.md](SERVER_SECURITY.md) says how to check that it's off, how to turn it off, and
+how to secure the rest of the server.
 
 ## Keep it running
 
@@ -530,7 +485,6 @@ copies of the sync data on the server too (Server tab → Sync → **Earlier ver
 ## Troubleshooting
 
 - **App says it can't reach the server:** check that Tailscale is on, on both devices (`tailscale status` on the machine), and that the machine is awake. Open the same address in your phone's browser; you should see the Navidrome login page.
-- **Funnel address doesn't open without Tailscale:** run `tailscale funnel status` on the machine; it should say Funnel is on. If it only lists the address without Funnel, run `sudo tailscale funnel --bg 4533` again and follow the link it prints. New Funnel addresses can take a few minutes to start working.
 - **Connected, but no songs:** run `journalctl -u navidrome -e`. "permission denied" means step 2 needs redoing for your folder.
 - **Plays counted twice on Last.fm:** Navidrome can also scrobble to Last.fm itself. Turn it off in Navidrome or in the app, not both.
 

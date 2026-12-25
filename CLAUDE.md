@@ -40,8 +40,8 @@ APKs and publishes them as Releases; the owner installs from there.
 ## How we work
 
 - **Skills** (`.claude/skills/`) say how the owner wants recurring jobs done; follow them:
-  - `release`: every change that's ready becomes a release this way (check, code review, one
-    shared version number, docs, branch build, ask "Should I merge it to `main`?", merge, report).
+  - `release`: how a change that's ready is merged (check, code review, docs, branch build, ask "Should I merge it
+    to `main`?"), and how a release is made, only when the owner asks for one. Two separate steps.
   - `verify`: how a change is checked before it's called done (tests, the Windows app on a
     virtual screen with `tools/dev/windows-app.sh`, screenshots of every visual change, phone
     screens through the owner's PC when they agree, a list of what couldn't be checked).
@@ -81,8 +81,8 @@ APKs and publishes them as Releases; the owner installs from there.
 - **Server sync must never wipe a playlist** (see the gotcha below): keep `SyncMerge.guardRemovals`
   and the hand-removal records working, and test any change to the merge in `LibrarySyncTest` and
   `sync_tests.rs`.
-- Work on a `claude/…` branch; **merging to `main` needs the owner's OK each time** (main
-  publishes a release). No pull requests unless asked.
+- Work on a `claude/…` branch; **merging to `main` needs the owner's OK each time.** It publishes nothing:
+  a release is a step of its own, and needs the owner to say "release". No pull requests unless asked.
 - **Commit messages:** a short plain summary line (the owner reads them as the release's "What's
   new"), a body saying what changed and why, then the attribution trailers the session gives.
 
@@ -101,54 +101,48 @@ APKs and publishes them as Releases; the owner installs from there.
   - `desktop-rs/`: the Windows app (Rust + Slint 1.19 + libmpv); see `ARCHITECTURE.md` and
     `RUST_PORT_NOTES.md`. Installs as "Linked Player (Rust preview)".
 - **Toolchain:** Gradle wrapper, AGP 9 (built-in Kotlin: no `kotlin-android` plugin, no
-  `kotlinOptions`; JVM 17 from `compileOptions`), Kotlin 2.4, KSP (Room), JDK 17, compileSdk 37.1,
+  `kotlinOptions`; JVM 17 from `compileOptions`), Kotlin 2.5, KSP (Room), JDK 17, compileSdk 37.1,
   targetSdk 35 (kept on purpose), phone minSdk 26. Every library and plugin version is in
   `gradle/libs.versions.toml`; add new ones there. Release builds are minified (R8,
   `android.r8.strictFullModeForKeepRules=false`); the APK is about 3 MB.
-- **CI** (`.github/workflows/build-apk.yml`): builds only the apps that changed (`changes` job:
-  `app/` `shared/` → phone, `ios/` → iPhone, `desktop-rs/` → Windows, `core/` `gradle/` root Gradle
-  files → phone and iPhone, `.github/` → all), compared with the last release. Jobs: `build` (all unit
+- **CI** (`.github/workflows/build-apk.yml`): started by hand on a branch, builds only the apps that
+  changed since the last release (`tools/release/changed-apps.sh` decides). It publishes nothing. Jobs: `build` (all unit
   tests and the APK, in one Gradle run), `ios` (macos-26: the `:core` framework, `xcodebuild`, an unsigned
   `LinkedPlayer.ipa`), `ios-play` (the real iPhone app in a simulator, playing from a server that fails on
   purpose: `ios/LinkedPlayerTests`, `ios/playback-tests/server.py`), `windows-rs` (`cargo test` in the dev
   profile beside the release build, pinned libmpv checked by SHA-256, WiX →
-  `LinkedPlayer-Rust-Preview.msi`), `lint` (a report only), `smoke` (the release APK on an API 34 emulator with
-  `monkey`), and `release` (main only: notes with a "Latest versions" table and "What's new" from the commit
-  subjects, the unchanged apps' files carried over from the last release, tag `build-<N>`). A red `smoke` or
-  `ios-play` doesn't stop a release; it means "look before installing".
-  - **Caches:** a branch can only use `main`'s and its own, and `main` mostly reuses branch builds, so
+  `LinkedPlayer-Rust-Preview.msi`), `lint` (a report), and `smoke` (the release APK on an API 34 emulator with
+  `monkey`). A release only uses a build in which everything passed.
+  - **Releases** (`release.yml`, `tools/release/publish.sh`): when `tools/release/released.txt` goes up on `main`, the
+    files of the newest fitting branch build are published as `build-<N>`, with a "Latest versions" table and "What's
+    new" from the commit subjects. Apps that didn't change are taken over from the last release.
+  - **Caches:** a branch can only use `main`'s and its own, and `main` is never built, so
     `warm-caches.yml` fills them on `main` (when libraries or build settings change, and twice a week). Without it
     the Windows build takes 23 minutes.
-  - **A push to `main` reuses the branch build of the same commit** (`gh workflow run
-    build-apk.yml --ref <branch>`) when it still has its three files and its run number is above
-    the last `build-*` tag; otherwise main builds everything itself.
   - When the iOS job is cancelled because GitHub had no Mac, re-run it:
     `gh api -X POST repos/meeee-p/linked-player/actions/runs/<id>/rerun-failed-jobs`.
   - CI artifacts can't be downloaded from the cloud container (blob storage is blocked); read the
     job logs (`gh api repos/meeee-p/linked-player/actions/jobs/<job id>/logs`).
   - Dependabot opens weekly Gradle and monthly Actions updates as pull requests; fold ones that
     touch neighbouring lines into one commit.
-- **Versions:** all three apps share one number `x.y.z` since 3.0.0 (the release skill says how
-  it goes up): phone `versionName` in `app/build.gradle.kts`, iPhone `MARKETING_VERSION` in
-  `ios/project.yml`, Windows `version` in `desktop-rs/Cargo.toml` (then `cargo update -p
-  linked-player --offline`). The build number is the Actions run number (`versionCode`, the
+- **Versions:** all three apps share one number `x.y.z` since 3.0.0. Each build works it out by itself: the last released
+  one plus 1 (`tools/release/next-version.sh`). The 0.0.0 in the apps' files is a stand-in: never raise it by hand. An app
+  that didn't change in a release keeps the version it had. The build number is the Actions run number (`versionCode`, the
   `build-N` tag). About shows "Version 3.0.0 (build N)". Release link:
   `https://github.com/meeee-p/linked-player/releases/tag/build-N`.
-- Useful: `gh run list -R meeee-p/linked-player -L 1`, `gh run watch <id> --exit-status`,
-  `gh run view <id> --log-failed` (grep `e: ` for Kotlin errors, `error:` for Swift).
+- In a job's log, grep `e: ` for Kotlin errors, `error:` for Swift. The release skill has the commands.
 
 ## Checking a change here
 
-There's no phone, iPhone or emulator in the cloud container. Gradle can build the Android app here when the
-environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sdk ./gradlew
-:app:testDebugUnitTest`); otherwise only GitHub can. The `verify` skill has the full steps.
+There's no phone, iPhone or emulator in the cloud container. After `tools/dev/setup.sh`, Gradle can build and test the
+Android app here (`./gradlew :app:testDebugUnitTest`). The `verify` skill has the full steps.
 
 - **The Android screens** can be drawn here too, without a phone: `tools/dev/phone-tour.py run OUT` (~110 pictures of
-  every screen, under 2 minutes; add a part's name for less), `compare OUT1 OUT2`. Do it before and after a clean-up.
-
-- **`tools/dev/check.sh`** (under a minute, about 4 the first time): the `:core` tests, `cargo test` for the
+  every screen, under 2 minutes; add a part's name for less), `compare OUT1 OUT2`. Do it before and after a clean-up. `--only Login` checks that 1Password can fill in the login.
+- **`tools/dev/setup.sh`** first in a fresh session: it installs the tools (under a minute).
+- **`tools/dev/check.sh`** (under a minute, about 11 the first time): the `:core` tests, `cargo test` for the
   Windows app, a compile of it for real Windows (code under `#[cfg(windows)]` isn't seen otherwise), a Kotlin syntax pass over the Android sources (unresolved references are expected there; only
-  syntax errors count) and Music Tools' tests. Run it before every push.
+  syntax errors count), Music Tools' tests and the release scripts' tests. Run it before every push.
 - **`tools/dev/check.sh iphone`** when `ios/` changed: a syntax pass over the Swift code, and the iPhone's song
   downloads against a failing server. The first time it fetches the Swift compiler (1 GB, about 2 minutes);
   after that it's part of the plain `check.sh`.
@@ -156,8 +150,8 @@ environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sd
   against a made-up library (`tools/dev/fake-library.py`). `tools/dev/windows-tour.py run OUT` takes pictures of
   every screen in a minute, `compare OUT1 OUT2` says which differ (do it before and after a clean-up).
 - **The iPhone's screens** can be seen from GitHub's Mac: `tools/dev/iphone-tour.py run OUT` (~95 pictures of the pushed
-  branch, about half an hour), `compare OUT1 OUT2`. Only the playing test, N times: `gh workflow run build-apk.yml --ref
-  BRANCH -f play=N` (`-f 'play=N testName'` for one test; from the second time on the simulator is wiped first). It also
+  branch, about half an hour), `compare OUT1 OUT2`. Only the playing test, N times: `gh api -X POST
+  repos/meeee-p/linked-player/actions/workflows/build-apk.yml/dispatches -f ref=BRANCH -f 'inputs[play]=N'` (`N testName` for one test; from the second time on the simulator is wiped first). It also
   prints what the app was doing whenever it didn't react for a while. An older version's pictures: `--at COMMIT`.
 - **The GitHub branch build** is the real compile and test of the Android app (unit tests in
   `app/src/test`, `shared/src/test`, `core/src/jvmTest`) and the iPhone app (compiled, and since 3.0.7
@@ -264,7 +258,7 @@ screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `playe
 
 - `README.md`: feature overview and setup.
 - `SERVER_SETUP.md`: Navidrome + Tailscale on Arch Linux without a web browser (pacman, the
-  ProtectHome override, setfacl, `tailscale serve`, optional **Tailscale Funnel** public https,
+  ProtectHome override, setfacl, `tailscale serve`,
   CLI user creation, scanning, troubleshooting).
 - `SERVER_SECURITY.md`: turning Funnel off and securing the home server (updates, Tailscale account,
   open ports, SSH keys, firewall).

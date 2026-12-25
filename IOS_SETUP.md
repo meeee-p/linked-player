@@ -1,6 +1,6 @@
 # SideStore on your iPhone (from a Windows PC)
 
-There's no iPhone version of Linked Player yet. When there is, it won't be on the App Store, so
+Linked Player for the iPhone isn't on the App Store, so
 it goes on the iPhone through **SideStore**: an app that installs other apps using a free Apple
 Account, the same way developers try out their own apps. This guide sets SideStore up once, so
 the iPhone is ready.
@@ -84,10 +84,10 @@ SideStore is set up. 🎉
 - Don't delete LocalDevVPN, and don't let another VPN or a DNS ad-blocker take over while
   refreshing (switch them off for the refresh).
 
-## Installing Linked Player (later)
+## Installing Linked Player
 
-Once there's an iPhone build, each GitHub release will have an **LinkedPlayer.ipa** next to
-the Android files. On the iPhone:
+Each GitHub release has a **LinkedPlayer.ipa** next to
+the Android file. On the iPhone:
 
 1. Open the release page in Safari and tap **LinkedPlayer.ipa** to download it (it lands in the
    Files app, under Downloads).

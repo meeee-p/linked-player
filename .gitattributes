@@ -1,0 +1,2 @@
+# Shell scripts also run on GitHub's Windows machine, which would otherwise give them Windows line endings.
+*.sh text eol=lf

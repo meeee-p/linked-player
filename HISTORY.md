@@ -4,6 +4,18 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Merging and releasing apart, and logins from 1Password (3.0.12, Dec 2026)
+
+- **A merge publishes nothing any more.** The owner wants to merge when something is ready, and release when they say so.
+  Builds carry the next version by themselves, so a release needs no build: it hands out the files of a finished one.
+  `tools/release/` has the scripts, with a test. A branch build now makes only the apps that changed.
+- **Logins:** the username and password fields say what they are (Android `LoginFields`, iPhone `textContentType`). On Android
+  the password stays in its field until signing in worked: Android offers to save what's in it when the fields go away,
+  and it used to be emptied right after the tap. `phone-tour.py --only Login` tries it with a stand-in password manager.
+- **`tools/dev/setup.sh`** gets a fresh machine ready. `check.sh` stopped there when Maven Central refused a download;
+  it now asks Google's copy too.
+- Libraries: Kotlin 2.5.0, Compose BOM 2026.12.00, core-ktx 1.20.0, org.json 20261213, Gradle 9.9.4.
+
 ## iPhone: simpler code inside (3.0.11, Dec 2026)
 
 - The last stage of the clean-up. The app looks and works the same; ARCHITECTURE.md → "The iPhone app" has the new map.

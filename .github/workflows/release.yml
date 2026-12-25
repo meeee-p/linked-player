@@ -1,0 +1,29 @@
+name: Release
+# Publishes Linked Player when the number in released.txt goes up on main. It builds nothing: it takes the files that
+# were already built on a branch. A merge leaves that number alone, so it publishes nothing.
+on:
+  push:
+    branches: [main]
+    paths: [tools/release/released.txt]
+  workflow_dispatch: # to try again after a release that failed
+
+permissions:
+  contents: write
+  actions: read # to find and download the branch build's files
+
+concurrency:
+  group: release
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history, to compare builds and list what's new
+      - name: Publish the build that's already there
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/release/publish.sh

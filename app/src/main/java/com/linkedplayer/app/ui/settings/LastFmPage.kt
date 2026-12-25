@@ -3,7 +3,6 @@ package com.linkedplayer.app.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -18,8 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linkedplayer.app.state.AppViewModel
@@ -154,20 +151,12 @@ private fun WebSignIn(lastFm: LastFmState, usePassword: () -> Unit) {
 private fun PasswordSignIn(lastFm: LastFmState, useWebsite: () -> Unit) {
     var user by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Username") }, singleLine = true)
-    Spacer(Modifier.height(8.dp))
-    PasswordField(password) { password = it }
+    LoginFields(user, { user = it }, password, { password = it }, gap = 8.dp) { lastFm.user != null }
     Spacer(Modifier.height(16.dp))
     PillButton(
         "Log in", Icons.AutoMirrored.Filled.Login, Modifier.fillMaxWidth(), enabled = !lastFm.busy && user.isNotBlank() && password.isNotBlank()
-    ) { lastFm.login(user, password); password = "" }
+    ) { lastFm.login(user, password) }
     Spacer(Modifier.height(8.dp))
     SmallPrint("Your password is only sent to Last.fm to sign in. It isn't saved on your phone.")
     OtherWay("Sign in through the Last.fm website instead", useWebsite)
 }
-
-@Composable
-internal fun PasswordField(password: String, onChange: (String) -> Unit) = OutlinedTextField(
-    password, onChange, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
-    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-)

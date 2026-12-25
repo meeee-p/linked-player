@@ -2,6 +2,7 @@ package com.linkedplayer.app
 
 import android.Manifest
 import android.app.Application
+import android.app.assist.AssistStructure
 import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -18,14 +19,27 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
+import android.text.InputType
+import android.util.SparseArray
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewStructure
 import android.view.WindowManager
+import android.view.autofill.AutofillManager
+import android.view.autofill.AutofillValue
 import android.view.inspector.WindowInspector
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -44,18 +58,24 @@ import com.linkedplayer.app.state.AppViewModel
 import com.linkedplayer.app.stats.PlayLog
 import com.linkedplayer.app.stats.PlayStat
 import com.linkedplayer.app.stats.PlayStats
+import com.linkedplayer.app.ui.settings.LoginFields
 import java.io.File
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAutofillManager
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
@@ -406,4 +426,74 @@ class FakeMedia : ContentProvider() {
             listOf("Aurora Lane", "Kepler").flatMap { a -> File(System.getProperty("tour.library")!!, a).walkTopDown().filter { it.extension == "flac" }.sorted() }
         }
     }
+}
+
+/** Not pictures: whether a password manager (1Password) can fill in the login on both pages, and offers to save it only when it worked. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi", shadows = [AskedToSave::class])
+class PhoneTourLogin {
+    @get:Rule(order = 0) val known = object : ExternalResource() {
+        override fun before() = shadowOf(ApplicationProvider.getApplicationContext<Application>().packageManager)
+            .addActivityIfNotPresent(ComponentName(ApplicationProvider.getApplicationContext(), ComponentActivity::class.java)).let {}
+    }
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
+    private var user by mutableStateOf("")
+    private var password by mutableStateOf("")
+    private var showing by mutableStateOf(true)
+    private var worked = false
+
+    private fun show() {
+        rule.setContent { if (showing) Column { LoginFields(user, { user = it }, password, { password = it }) { worked } } }
+        rule.waitForIdle()
+        AskedToSave.answers.clear()
+    }
+
+    /** What the password manager gets to see, the way Android itself asks for it: each field's hint, inner type and id. */
+    private fun seen(): Map<String, AssistStructure.ViewNode> {
+        fun <T> make(c: Class<T>) = c.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        val root = make(AssistStructure.ViewNode::class.java)
+        val builder = Class.forName("android.app.assist.AssistStructure\$ViewNodeBuilder").declaredConstructors.single { it.parameterCount == 3 }
+            .apply { isAccessible = true }.newInstance(make(AssistStructure::class.java), root, false) as ViewStructure
+        screen().onProvideAutofillVirtualStructure(builder, 0)
+        val found = mutableMapOf<String, AssistStructure.ViewNode>()
+        fun walk(n: AssistStructure.ViewNode) { n.autofillHints?.forEach { found[it] = n }; for (i in 0 until n.childCount) walk(n.getChildAt(i)) }
+        return found.also { walk(root) }
+    }
+
+    private fun screen(): View {
+        fun find(v: View): View? = if (v.javaClass.simpleName == "AndroidComposeView") v
+            else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        return find(rule.activity.window.decorView)!!
+    }
+
+    @Test fun fillsInBoth() {
+        show()
+        val fields = seen()
+        assertEquals(setOf("username", "password"), fields.keys)
+        assertEquals(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, fields.getValue("password").inputType)
+        val sent = SparseArray<AutofillValue>()
+        sent.put(fields.getValue("username").id, AutofillValue.forText("rosie")); sent.put(fields.getValue("password").id, AutofillValue.forText("made up"))
+        rule.runOnUiThread { screen().autofill(sent) }
+        rule.waitForIdle()
+        assertEquals("rosie" to "made up", user to password)
+    }
+
+    @Test fun leavingDoesntSave() {
+        show(); showing = false; rule.waitForIdle()
+        assertEquals("cancel", AskedToSave.answers.first()) // after this there's nothing left to save
+    }
+
+    @Test fun signingInSaves() {
+        show(); user = "rosie"; password = "made up"; rule.waitForIdle()
+        worked = true; showing = false; rule.waitForIdle()
+        assertEquals(listOf("commit"), AskedToSave.answers)
+    }
+}
+
+/** Writes down what Android's side of the password manager is told. */
+@Implements(AutofillManager::class)
+class AskedToSave : ShadowAutofillManager() {
+    @Implementation fun commit() { answers += "commit" }
+    @Implementation fun cancel() { answers += "cancel" }
+    companion object { val answers = mutableListOf<String>() }
 }

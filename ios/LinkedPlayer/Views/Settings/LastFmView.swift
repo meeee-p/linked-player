@@ -56,8 +56,8 @@ struct LastFmView: View {
                 }
                 Section {
                     DisclosureGroup("Use username and password instead", isExpanded: $usePassword) {
-                        TextField("Username", text: $user).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        SecureField("Password", text: $password)
+                        TextField("Username", text: $user).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        SecureField("Password", text: $password).textContentType(.password)
                         Button("Sign In") { Task { await lastfm.signIn(user: user, password: password); password = "" } }
                             .disabled(user.isEmpty || password.isEmpty || lastfm.busy)
                     }

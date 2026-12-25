@@ -1,13 +1,16 @@
 name: Build APK
+# Builds and tests the apps on a branch and keeps the files. It publishes nothing: a release (release.yml) hands out
+# what was built here. A push to main builds nothing.
 
 on:
-  push:
-    branches: [main]
-  # Dependabot's update pull requests are built and tested too, and other branches can be built
-  # by hand (Run workflow); only main publishes a release.
+  # Dependabot's update pull requests are built and tested; other branches are built by hand (Run workflow).
   pull_request:
   workflow_dispatch:
     inputs:
+      all: # also the apps that didn't change since the last release
+        description: "Build all three apps, also the ones that didn't change"
+        type: boolean
+        default: false
       play: # only the iPhone's playing test, this many times, to look into something: gh … -f 'inputs[play]=4'
         description: "Only the iPhone's playing test, this many times (and one test's name, for only that one)"
         default: ""
@@ -16,30 +19,17 @@ on:
         default: ""
 
 permissions:
-  contents: write
-  actions: read # to find and download the files a branch build made (see "changes")
+  contents: read
 
 jobs:
-  # Which apps changed since the last release, so only those are built again (the others are carried
-  # over from it). Not since the last push: a push whose build failed made no release, and its
-  # changes would be left out of the next one. Shared code and the build setup count for every app that uses them.
-  # Run workflow builds everything.
-  #
-  # Reusing a branch build: changes are built and tested on a branch first (Run workflow), and main
-  # is then moved up to that exact commit. Building it a second time would only repeat the same
-  # work, so when a successful Run workflow build of this very commit still has its files, main
-  # takes them from there (reuse_id) and skips building, linting and the emulator test (they passed
-  # on the branch). The release is then tagged with that build's number, which is the number
-  # baked into the apps (Android's versionCode, the iPhone's and Windows' build number).
+  # Which apps changed since the last release: only those are built, and a release takes the others over from the one
+  # before. Compared with the last release, not the last push, so nothing that was merged in between is left out.
   changes:
     runs-on: ubuntu-latest
     outputs:
       phone: ${{ steps.check.outputs.phone }}
       ios: ${{ steps.check.outputs.ios }}
-      windows_rs: ${{ steps.check.outputs.windows_rs }}
-      any: ${{ contains(steps.check.outputs.*, 'true') }}
-      reuse_id: ${{ steps.reuse.outputs.id }}
-      reuse_number: ${{ steps.reuse.outputs.number }}
+      windows_rs: ${{ steps.check.outputs.windows }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,52 +37,28 @@ jobs:
       - id: check
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          PLAY: ${{ inputs.play }}${{ inputs.tour }}
+          ONLY: ${{ inputs.play }}${{ inputs.tour }}
+          ALL: ${{ inputs.all }}
         run: |
-          all() { for app in phone ios windows_rs; do echo "$app=true" >> "$GITHUB_OUTPUT"; done; }
-          if [ -n "$PLAY" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then all; exit 0; fi
-          from="${BASE:-$(git tag --list 'build-*' --merged HEAD --sort=-creatordate | head -n 1)}"
-          # An unknown starting point: build everything to be safe.
-          if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then all; exit 0; fi
-          files=$(git diff --name-only "$from" HEAD)
-          echo "$files"
-          # What everything is built from: the shared Kotlin code, versions, Gradle, the workflow.
-          setup='^(core/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew|\.github/)'
-          has() { echo "$files" | grep -qE "$1"; }
-          if has "$setup|^app/|^shared/"; then echo "phone=true"; else echo "phone=false"; fi >> "$GITHUB_OUTPUT"
-          if has "$setup|^ios/"; then echo "ios=true"; else echo "ios=false"; fi >> "$GITHUB_OUTPUT"
-          # The Windows app uses none of the Kotlin code, only its own folder.
-          if has '^desktop-rs/|^\.github/'; then echo "windows_rs=true"; else echo "windows_rs=false"; fi >> "$GITHUB_OUTPUT"
-      - id: reuse
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The newest successful Run workflow build of this exact commit (a branch build) that has all
-          # three files (they're kept 90 days; a run of only the playing test has none).
-          id=
-          while read -r run nr; do
-            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" -q '.artifacts[] | select(.expired == false) | .name' < /dev/null || true)
-            missing=
-            for name in android-release ios-release windows-rs-release; do echo "$names" | grep -qx "$name" || missing="$missing $name"; done
-            if [ -z "$missing" ]; then id=$run; number=$nr; break; fi
-            echo "Build $nr has no$missing."
-          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=20" \
-            -q '.workflow_runs | sort_by(.run_number) | reverse | .[] | "\(.id) \(.run_number)"' || true)
-          if [ -z "$id" ]; then echo "No branch build of this commit to use: building it here."; exit 0; fi
-          # Android only installs an update with a higher build number than the one installed.
-          last=$(git tag --list 'build-*' | sed 's/^build-//' | sort -n | tail -n 1)
-          if [ -n "$last" ] && [ "$number" -le "$last" ]; then echo "Build $number is older than build-$last: building here."; exit 0; fi
-          echo "Using the files from build $number (run $id), made from this same commit."
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-          echo "number=$number" >> "$GITHUB_OUTPUT"
+          if [ -n "$ONLY" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          from=${BASE:-build-$(git tag --list 'build-*' --merged HEAD | sed 's/^build-//' | sort -n | tail -n 1)}
+          [ "$ALL" != true ] || from=
+          apps=$(tools/release/changed-apps.sh "$from")
+          for app in $apps; do echo "$app=true" >> "$GITHUB_OUTPUT"; done
+          if [ -n "$apps" ]; then echo "::notice::Building: "$apps; else echo "::notice::No app has changed since $from, so there's nothing to build."; fi
+          tools/release/next-version.sh > version.txt
+      - uses: actions/upload-artifact@v7 # a release checks this
+        if: inputs.play == '' && inputs.tour == ''
+        with:
+          name: version
+          path: version.txt
+          retention-days: 90
 
   # The phone app: unit tests first (a broken linked shuffle, file names, stats… stops the release),
   # then the signed release APK.
   build:
     needs: changes
-    if: needs.changes.outputs.phone == 'true' && needs.changes.outputs.reuse_id == ''
+    if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -104,6 +70,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - run: tools/release/next-version.sh --set
       - name: Test and build
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
@@ -111,16 +78,19 @@ jobs:
         run: |
           ./gradlew :core:jvmTest :shared:testDebugUnitTest :app:testReleaseUnitTest :app:assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release.apk LinkedPlayer.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2" dump badging LinkedPlayer.apk \
+            | grep "versionCode='$GITHUB_RUN_NUMBER' versionName='$(tools/release/next-version.sh)'"
       - uses: actions/upload-artifact@v7
         with:
           name: android-release
           path: LinkedPlayer.apk
+          retention-days: 90 # so a later release still finds it; the longest GitHub allows
 
   # The iPhone app (ios/, see PLATFORM_DIFFERENCES.md): the shared Kotlin code as a framework, then the
   # Swift app, packed as an unsigned .ipa that SideStore signs on the phone (see IOS_SETUP.md).
   ios:
     needs: changes
-    if: needs.changes.outputs.ios == 'true' && inputs.play == '' && inputs.tour == '' && needs.changes.outputs.reuse_id == ''
+    if: needs.changes.outputs.ios == 'true' && inputs.play == '' && inputs.tour == ''
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -140,6 +110,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
+      - run: tools/release/next-version.sh --set
       - name: Shared Kotlin code for iOS
         run: ./gradlew :core:linkReleaseFrameworkIosArm64 --stacktrace
       - name: Build the iPhone app
@@ -159,18 +130,21 @@ jobs:
           grep -q "BUILD SUCCEEDED" xcodebuild.log
           mkdir -p Payload
           cp -R build/Release-iphoneos/LinkedPlayer.app Payload/
+          for key in CFBundleShortVersionString CFBundleVersion; do plutil -extract $key raw Payload/LinkedPlayer.app/Info.plist; done | tee /dev/stderr \
+            | diff - <(../tools/release/next-version.sh; echo "$GITHUB_RUN_NUMBER")
           zip -qry ../LinkedPlayer.ipa Payload
       - uses: actions/upload-artifact@v7
         with:
           name: ios-release
           path: LinkedPlayer.ipa
+          retention-days: 90 # so a later release still finds it; the longest GitHub allows
 
   # Plays songs with the real iPhone app, in a simulator, from a made-up server that drops, stalls and
   # converts like the real thing (ios/playback-tests). It also shows whether the app starts at all.
   # A red mark here means "look before installing".
   ios-play:
     needs: changes
-    if: needs.changes.outputs.ios == 'true' && needs.changes.outputs.reuse_id == ''
+    if: needs.changes.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -190,6 +164,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6
+      - run: tools/release/next-version.sh --set
       - name: Shared Kotlin code, and a simulator starting up meanwhile
         run: |
           brew install xcodegen ${{ inputs.tour != '' && 'ffmpeg' || '' }} > /dev/null &
@@ -245,9 +220,11 @@ jobs:
   # app (its own folder and upgrade code; both read the same %APPDATA%\Linked Player).
   windows-rs:
     needs: changes
-    if: needs.changes.outputs.windows_rs == 'true' && needs.changes.outputs.reuse_id == ''
+    if: needs.changes.outputs.windows_rs == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
+    permissions:
+      contents: write # to keep a copy of libmpv, see below
     defaults:
       run:
         shell: bash
@@ -256,6 +233,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/rust-cache
         id: rust
+      - run: ../tools/release/next-version.sh --set
       - name: Get libmpv (one pinned build, checked by its SHA-256)
         # To move to a newer libmpv: pick a release on github.com/shinchiro/mpv-winbuild-cmake,
         # set the three values below (the .7z's SHA-256 is on the release page), and build.
@@ -306,138 +284,13 @@ jobs:
         with:
           name: windows-rs-release
           path: LinkedPlayer-Rust-Preview.msi
-
-  # Publishes the release from main with all three apps: the ones that changed (built now, or taken from
-  # the branch build), and for the others the newest earlier release's copy (the notes say which).
-  # Nothing changed in any app (docs only): no release. A build that failed: no release either; run
-  # it again, or the next push makes one with everything in it.
-  release:
-    needs: [changes, build, ios, windows-rs]
-    if: >-
-      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      needs.changes.outputs.any == 'true' &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-latest
-    env:
-      # The build number this release carries: the branch build's when its files are reused.
-      NUM: ${{ needs.changes.outputs.reuse_number || github.run_number }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # the whole history, so the release notes can list commits since the last release
-      - uses: actions/download-artifact@v8
-        with:
-          run-id: ${{ needs.changes.outputs.reuse_id || github.run_id }}
-          github-token: ${{ github.token }}
-          pattern: "*-release"
-          merge-multiple: true
-      - name: Keep only the apps that changed
-        # (A branch build makes all three; the others are carried over below, with their own build number.)
-        run: |
-          [ "${{ needs.changes.outputs.phone }}" = true ] || rm -f LinkedPlayer.apk
-          [ "${{ needs.changes.outputs.ios }}" = true ] || rm -f LinkedPlayer.ipa
-          [ "${{ needs.changes.outputs.windows_rs }}" = true ] || rm -f LinkedPlayer-Rust-Preview.msi
-          ls -la *.apk *.ipa *.msi 2>/dev/null || true
-      - name: Release notes
-        run: |
-          # The commit subjects since the previous release, newest first.
-          prev=$(git tag --list 'build-*' --sort=-creatordate | head -n 1)
-          {
-            echo "Download **LinkedPlayer.apk** below on your phone to install or update."
-            echo "**LinkedPlayer.ipa** is the iPhone app (install it with SideStore; see IOS_SETUP.md)."
-            echo "**LinkedPlayer-Rust-Preview.msi** is the Windows app (run it to install or update; see WINDOWS_SETUP.md and RUST_PORT_NOTES.md)."
-            echo
-            echo "### What's new"
-            if [ -n "$prev" ]; then
-              git log --no-merges --format='- %s' "$prev"..HEAD
-            else
-              git log --no-merges --format='- %s' -n 20
-            fi
-            echo
-            echo "Built from ${GITHUB_SHA}."
-          } > release-notes.md
-      - name: Carry over the apps that didn't change, and list each app's version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tags=$(gh release list -R "$GITHUB_REPOSITORY" -L 40 --json tagName -q '.[].tagName')
-          carried=""
-          declare -A from
-          for file in LinkedPlayer.apk LinkedPlayer.ipa LinkedPlayer-Rust-Preview.msi; do
-            if [ -f "$file" ]; then from[$file]="build-${NUM}"; continue; fi
-            for tag in $tags; do
-              if gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$file" 2>/dev/null; then
-                carried="$carried\n- $file is unchanged, from $tag."
-                from[$file]="$tag"
-                break
-              fi
-            done
-          done
-          if [ -n "$carried" ]; then
-            printf "\n### Not rebuilt (no changes)%b\n" "$carried" >> release-notes.md
-          fi
-          # The apps that are no longer updated: a link to the last release that has each.
-          old=""
-          for pair in "LinkedPlayer-Watch.apk|the Wear OS watch app" "LinkedPlayer-Windows.msi|the Kotlin Windows app"; do
-            file="${pair%%|*}"; what="${pair#*|}"
-            for tag in $tags; do
-              if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "$file"; then
-                old="$old\n- $file ($what) is in [$tag](https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag)."
-                break
-              fi
-            done
-          done
-          if [ -n "$old" ]; then
-            printf "\n### No longer updated%b\n" "$old" >> release-notes.md
-          fi
-
-          # Each app's version and the build it was made in (what its About screen shows), so
-          # you can check you're up to date on each device. Read from the source at that build.
-          version_of() {
-            local ref="$1" path="$2" pattern="$3"
-            [ "$ref" = "build-${NUM}" ] && ref=HEAD
-            # (Never stops the release: an unreadable file just shows "?".)
-            { git show "$ref:$path" 2>/dev/null | sed -n "s/.*${pattern}\"\([^\"]*\)\".*/\1/p" | head -n 1; } || true
-          }
-          row() {
-            local name="$1" file="$2" path="$3" pattern="$4" tag="${from[$2]:-}"
-            if [ -z "$tag" ]; then echo "| $name | not built yet | |"; return; fi
-            local v; v=$(version_of "$tag" "$path" "$pattern")
-            local note=""; [ "$tag" = "build-${NUM}" ] && note=" (new)"
-            echo "| $name | ${v:-?} | ${tag#build-}$note |"
-          }
-          {
-            echo "### Latest versions"
-            echo "Check each device's About screen against this: version and build should match."
-            echo
-            echo "| App | Version | Build |"
-            echo "|---|---|---|"
-            row "Android phone" LinkedPlayer.apk app/build.gradle.kts 'versionName = '
-            row "iPhone" LinkedPlayer.ipa ios/project.yml 'MARKETING_VERSION: '
-            row "Windows" LinkedPlayer-Rust-Preview.msi desktop-rs/Cargo.toml 'version = '
-            echo
-          } > versions.md
-          # Right below the download lines, above "What's new".
-          { sed '/^### What.s new/,$d' release-notes.md; cat versions.md; sed -n '/^### What.s new/,$p' release-notes.md; } > notes.tmp
-          mv notes.tmp release-notes.md
-          cat release-notes.md
-      - name: Publish to Releases
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: build-${{ env.NUM }}
-          name: Linked Player (build ${{ env.NUM }})
-          body_path: release-notes.md
-          files: |
-            LinkedPlayer.apk
-            LinkedPlayer.ipa
-            LinkedPlayer-Rust-Preview.msi
-          make_latest: true
+          retention-days: 90 # so a later release still finds it; the longest GitHub allows
 
   # Android's code checker, as a report (it doesn't stop a release), when the phone app changed.
   # Download "lint-reports" from the run's page and open the HTML files.
   lint:
     needs: changes
-    if: needs.changes.outputs.phone == 'true' && needs.changes.outputs.reuse_id == ''
+    if: needs.changes.outputs.phone == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
