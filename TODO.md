@@ -32,11 +32,6 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
-- [ ] **A private signing key for the Android app?** Today's key is in this public repository, so anyone could make a file
-      that your phone accepts as a Linked Player update, if you installed it. It's safe as long as you only install from
-      this repository's Releases. A private key means a careful change-over, so your phone keeps taking updates
-      without a reinstall.
-
 ## Asked for on Dec 4 (being built)
 Each moves to TO_TEST.md as it's released.
 
@@ -138,6 +133,8 @@ No longer updated (Dec 2026): it isn't built any more, and its last version stay
 The phone keeps its side of the watch features.
 
 ## Decided against (for now)
+- **A private signing key for the Android app:** the owner keeps the one that has been in this repository since day
+  one (Dec 2026). It's a one-off exception for this app only: a new app's key goes in GitHub secrets.
 - **One row for a linked group on Now Playing** (song boxes sized by length that fill as the group
   plays, in place of the boxes plus the group bar): the owner prefers the two rows (Dec 2026).
 - **iPhone: left out by choice.** Downloads, equalizer, volume leveling, smooth volume, tag

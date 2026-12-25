@@ -74,7 +74,8 @@ APKs and publishes them as Releases; the owner installs from there.
   new app that doesn't update the old one).
 - **Signing:** every Android build signs with the committed `app/debug.keystore` (password
   `android`, alias `androiddebugkey`), on purpose, so updates install over each other. Don't
-  change the key. The Windows MSI's UpgradeCode (`desktop-rs/installer/preview.wxs`) is kept for
+  change the key, or suggest a private one: the owner decided to keep it (Dec 2026), as a one-off
+  exception for this app only. The Windows MSI's UpgradeCode (`desktop-rs/installer/preview.wxs`) is kept for
   the same reason.
 - **Secrets:** the Last.fm key and secret come from GitHub secrets `LASTFM_API_KEY` /
   `LASTFM_API_SECRET` (or `local.properties` locally). Never commit them.
