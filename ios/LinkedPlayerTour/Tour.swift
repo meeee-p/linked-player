@@ -193,7 +193,7 @@ class Tour: XCTestCase {
         case "<":
             app.navigationBars.buttons.firstMatch.tap()
         case "!":
-            at(0.5, 0.04).tap()
+            at(0.1, 0.5).tap()
         case "=":
             let field = [app.searchFields.firstMatch, app.textFields.firstMatch].first { $0.waitForExistence(timeout: 2) }
             guard let field else { return false }
@@ -220,7 +220,7 @@ class Tour: XCTestCase {
         let end = Date().addingTimeInterval(5)
         repeat {
             for rule in rules {
-                let found = app.descendants(matching: .any).matching(rule).allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+                let found = app.descendants(matching: .any).matching(rule).allElementsBoundByIndex.filter { $0.exists && !$0.frame.isEmpty && app.frame.contains($0.frame.origin) && $0.isHittable }
                 // The bars at the bottom come last: what's playing there can be called the same.
                 let above = found.filter { $0.frame.midY < app.frame.height * 0.82 }
                 if let it = last ? found.last : above.first ?? found.first { return it }

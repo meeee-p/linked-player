@@ -99,9 +99,10 @@ struct PlaysChart: View {
                 RuleMark(x: .value("When", b.start, unit: unit.component))
                     .foregroundStyle(.clear)
                     .annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                        Text("\(b.plays)").font(.caption.bold())
+                        // (See-through materials come out black in a chart.)
+                        Text("\(b.plays)").font(.caption.bold()).foregroundStyle(.white)
                             .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.thinMaterial, in: Capsule())
+                            .background(model.settings.accent.color, in: .capsule)
                     }
             }
         }

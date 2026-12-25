@@ -27,7 +27,7 @@ file name) before changing something that has a story; new notes go at the top, 
     were made in the list's order, not in the order picked, as the page says.
   - The bar under the list while selecting let taps through to the song below it: glass isn't something you can tap.
   - Stats didn't scroll from its chart: `chartXSelection` takes every drag (so did a hold-then-drag gesture of our own). A
-    tap picks a bar now.
+    tap picks a bar now. The number above it was black on black: see-through materials come out black in a chart.
 
 ## Android: simpler code inside (3.0.9, Dec 2026)
 
