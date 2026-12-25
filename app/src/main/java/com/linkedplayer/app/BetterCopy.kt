@@ -2,6 +2,7 @@ package com.linkedplayer.app
 
 import android.content.Context
 import android.net.ConnectivityManager
+import androidx.core.content.edit
 
 /**
  * "Play the better copy": when a song is on the phone as a compressed file (MP3, AAC…) and the
@@ -13,13 +14,11 @@ import android.net.ConnectivityManager
  * a copy when a song starts never has to open a file.
  */
 object BetterCopy {
-    private val LOSSLESS = setOf("flac", "alac", "wav", "aif", "aiff", "wv", "ape", "dsf", "dff")
-
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("better_copy", Context.MODE_PRIVATE)
 
     fun enabled(context: Context): Boolean = prefs(context).getBoolean("enabled", true)
 
-    fun setEnabled(context: Context, on: Boolean) = prefs(context).edit().putBoolean("enabled", on).apply()
+    fun setEnabled(context: Context, on: Boolean) = prefs(context).edit { putBoolean("enabled", on) }
 
     /** Phone song id → true if its file is compressed (lossy). */
     @Volatile private var lossy: Map<Long, Boolean>? = null
@@ -37,11 +36,11 @@ object BetterCopy {
 
     private fun save(context: Context, map: Map<Long, Boolean>) {
         lossy = map
-        prefs(context).edit().putString("files", map.entries.joinToString(",") { "${it.key}:${if (it.value) 1 else 0}" }).apply()
+        prefs(context).edit { putString("files", map.entries.joinToString(",") { "${it.key}:${if (it.value) 1 else 0}" }) }
     }
 
     private fun serverIsLossless(context: Context, serverId: Long): Boolean =
-        RemoteLibrary.track(context, serverId)?.suffix?.lowercase() in LOSSLESS
+        RemoteLibrary.track(context, serverId)?.lossless == true
 
     /**
      * The server song to stream instead of the phone's copy of [id] (a phone song, or a server song

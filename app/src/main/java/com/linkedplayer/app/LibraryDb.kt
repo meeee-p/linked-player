@@ -11,6 +11,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import org.json.JSONArray
@@ -171,8 +173,8 @@ abstract class LibraryDatabase : RoomDatabase() {
 }
 
 /** 1 → 2: linked groups get a name column (empty = the automatic name). Keeps every link. */
-private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
-    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE link_groups ADD COLUMN name TEXT")
     }
 }

@@ -17,10 +17,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material3.*
@@ -41,7 +39,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Editing tags (a song, an album) and the Missing Info page.
-// (Split out of LibraryUi.kt; the pages are opened through LibraryNav routes.)
 
 // ---------------- Metadata editor ----------------
 
@@ -86,43 +83,33 @@ internal fun EditSongDialog(song: Song, onDismiss: () -> Unit, onSave: (TagEdit)
     val trackError = if (track.isBlank() || (track.length <= 3 && track.all { it.isDigit() })) null else "Use a number"
     val valid = titleError == null && yearError(year) == null && trackError == null
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit info") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                TagField("Title", title, { title = it }, titleError)
-                TagField("Artist", artist, { artist = it })
-                TagField("Album", album, { album = it })
-                TagField("Album artist", albumArtist, { albumArtist = it })
-                TagField("Genre", genre, { genre = it })
-                Row {
-                    Box(Modifier.weight(1f)) { TagField("Year", year, { year = it }, yearError(year), number = true) }
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.weight(1f)) { TagField("Track", track, { track = it }, trackError, number = true) }
-                }
-                Text(
-                    "Changes are saved into the music file, so other apps see them too.",
-                    fontSize = 13.sp, color = Secondary
-                )
-            }
-        },
-        confirmButton = {
-            RedTextButton("Save", enabled = valid) {
-                val edit = TagEdit(
-                    title = changed(song.title, title),
-                    artist = changed(oldArtist, artist),
-                    album = changed(oldAlbum, album),
-                    albumArtist = changed(song.albumArtist, albumArtist),
-                    year = changed(oldYear, year),
-                    track = changed(oldTrack, track),
-                    genre = changed(song.genre, genre),
-                )
-                if (edit == TagEdit()) onDismiss() else onSave(edit)
-            }
-        },
-        dismissButton = { RedTextButton("Cancel", onClick = onDismiss) }
-    )
+    FormDialog("Edit info", "Save", onDismiss, {
+        val edit = TagEdit(
+            title = changed(song.title, title),
+            artist = changed(oldArtist, artist),
+            album = changed(oldAlbum, album),
+            albumArtist = changed(song.albumArtist, albumArtist),
+            year = changed(oldYear, year),
+            track = changed(oldTrack, track),
+            genre = changed(song.genre, genre),
+        )
+        if (edit == TagEdit()) onDismiss() else onSave(edit)
+    }, enabled = valid) {
+        TagField("Title", title, { title = it }, titleError)
+        TagField("Artist", artist, { artist = it })
+        TagField("Album", album, { album = it })
+        TagField("Album artist", albumArtist, { albumArtist = it })
+        TagField("Genre", genre, { genre = it })
+        Row {
+            Box(Modifier.weight(1f)) { TagField("Year", year, { year = it }, yearError(year), number = true) }
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.weight(1f)) { TagField("Track", track, { track = it }, trackError, number = true) }
+        }
+        Text(
+            "Changes are saved into the music file, so other apps see them too.",
+            fontSize = 13.sp, color = Secondary
+        )
+    }
 }
 
 @Composable
@@ -135,32 +122,22 @@ internal fun EditAlbumDialog(album: Album, onDismiss: () -> Unit, onSave: (TagEd
     var albumArtist by remember { mutableStateOf(oldAlbumArtist) }
     var year by remember { mutableStateOf(oldYear) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit album") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                TagField("Album", title, { title = it })
-                TagField("Album artist", albumArtist, { albumArtist = it })
-                TagField("Year", year, { year = it }, yearError(year), number = true)
-                Text(
-                    (if (album.songs.size == 1) "Saved into the song on this album." else "Saved into all ${album.songs.size} songs on this album."),
-                    fontSize = 13.sp, color = Secondary
-                )
-            }
-        },
-        confirmButton = {
-            RedTextButton("Save", enabled = yearError(year) == null) {
-                val edit = TagEdit(
-                    album = changed(oldTitle, title),
-                    albumArtist = changed(oldAlbumArtist, albumArtist),
-                    year = changed(oldYear, year),
-                )
-                if (edit == TagEdit()) onDismiss() else onSave(edit)
-            }
-        },
-        dismissButton = { RedTextButton("Cancel", onClick = onDismiss) }
-    )
+    FormDialog("Edit album", "Save", onDismiss, {
+        val edit = TagEdit(
+            album = changed(oldTitle, title),
+            albumArtist = changed(oldAlbumArtist, albumArtist),
+            year = changed(oldYear, year),
+        )
+        if (edit == TagEdit()) onDismiss() else onSave(edit)
+    }, enabled = yearError(year) == null) {
+        TagField("Album", title, { title = it })
+        TagField("Album artist", albumArtist, { albumArtist = it })
+        TagField("Year", year, { year = it }, yearError(year), number = true)
+        Text(
+            (if (album.songs.size == 1) "Saved into the song on this album." else "Saved into all ${album.songs.size} songs on this album."),
+            fontSize = 13.sp, color = Secondary
+        )
+    }
 }
 
 /**

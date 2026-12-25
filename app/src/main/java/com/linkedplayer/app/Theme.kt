@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 
 /** Accent colors to pick from in Settings → Appearance. Red is Apple Music's; Purple is the app icon's. */
@@ -43,7 +44,7 @@ object Accent {
 
     fun set(context: Context, value: AccentChoice) {
         choice = value
-        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("accent", value.name).apply()
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit { putString("accent", value.name) }
         NowPlayingWidget.refresh(context) // its Shuffle button uses the accent too
     }
 }

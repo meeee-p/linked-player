@@ -101,8 +101,8 @@ fn fresh_order<R: Rng>(blocks: Vec<Vec<usize>>, last: &[i64], artist: impl Fn(&V
 }
 
 /// Shuffles [ids] (with [artists] alongside) keeping [groups] together and in order; earlier groups
-/// win. [last_played] (epoch seconds, 0 = never; empty = not known) runs alongside [ids]: Smart
-/// Shuffle then leans towards songs not heard in a while (see `fresh_order`).
+/// win. [last_played] (epoch seconds, 0 = never) runs alongside [ids]: Smart Shuffle leans towards
+/// songs not heard in a while (see `fresh_order`).
 pub fn linked_shuffle_ids(ids: &[String], artists: &[String], groups: &[Vec<String>], smart: bool, last_played: &[i64]) -> Vec<String> {
     linked_shuffle_with(ids, artists, groups, smart, last_played, &mut rand::rng())
 }
@@ -136,33 +136,10 @@ pub fn linked_shuffle_with<R: Rng>(
     let order: Vec<usize> = if !smart {
         blocks.shuffle(rng);
         blocks.into_iter().flatten().collect()
-    } else if !last_played.is_empty() {
+    } else {
         // A block was last heard when its most recently played song was.
         let last: Vec<i64> = blocks.iter().map(|b| b.iter().map(|&i| last_played.get(i).copied().unwrap_or(0)).max().unwrap_or(0)).collect();
         fresh_order(blocks, &last, artist_key, rng).into_iter().flatten().collect()
-    } else {
-        let mut by_artist: Vec<(String, Vec<Vec<usize>>)> = Vec::new();
-        let mut at: HashMap<String, usize> = HashMap::new();
-        for b in blocks {
-            let key = artist_key(&b);
-            let i = *at.entry(key.clone()).or_insert_with(|| {
-                by_artist.push((key, Vec::new()));
-                by_artist.len() - 1
-            });
-            by_artist[i].1.push(b);
-        }
-        let mut placed: Vec<(f64, Vec<usize>)> = Vec::new();
-        for (_, mut list) in by_artist {
-            list.shuffle(rng);
-            let k = list.len() as f64;
-            let offset = rng.random::<f64>() / k;
-            for (i, block) in list.into_iter().enumerate() {
-                let jitter = (rng.random::<f64>() - 0.5) * 0.2 / k;
-                placed.push((i as f64 / k + offset + jitter, block));
-            }
-        }
-        placed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-        placed.into_iter().flat_map(|(_, b)| b).collect()
     };
     order.into_iter().map(|i| ids[i].clone()).collect()
 }

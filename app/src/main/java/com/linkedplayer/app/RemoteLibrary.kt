@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import com.linkedplayer.shared.AudioFormat
 import java.io.File
 import java.io.IOException
 import org.json.JSONArray
@@ -36,7 +37,10 @@ data class RemoteTrack(
     /** ReplayGain (dB) Navidrome read from the file's tags; still applies when the stream is converted and loses them. */
     val trackGain: Double? = null,
     val albumGain: Double? = null,
-)
+) {
+    val codec: String get() = AudioFormat.codec(suffix, bitDepth, bitRate)
+    val lossless: Boolean get() = AudioFormat.isLossless(suffix, bitDepth, bitRate)
+}
 
 /**
  * The music server this phone is connected to: which one, how songs are streamed from it, and its

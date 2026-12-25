@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -232,19 +230,12 @@ internal fun FavoritesPage(page: LibraryPage) {
 /** The links that only apply inside one playlist: recolor, reorder, unlink. */
 @Composable
 private fun PlaylistGroupsDialog(vm: AppViewModel, playlist: Playlist, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Linked in \"${playlist.name}\"") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (playlist.groups.isEmpty()) Text(
-                    "No links in this playlist yet. Long-press songs in the playlist, tap them in order, then tap ⋯ and Link in this playlist. " +
-                        "These links only apply in this playlist, so the same songs can be grouped differently elsewhere.",
-                    fontSize = 14.sp, color = Secondary
-                )
-                playlist.groups.forEachIndexed { i, group -> GroupCard(vm, group, vm.groupColor(vm.lists.groups.size + i, group), playlist) }
-            }
-        },
-        confirmButton = { RedTextButton("Done", onClick = onDismiss) }
-    )
+    DoneDialog("Linked in \"${playlist.name}\"", onDismiss) {
+        if (playlist.groups.isEmpty()) Text(
+            "No links in this playlist yet. Long-press songs in the playlist, tap them in order, then tap ⋯ and Link in this playlist. " +
+                "These links only apply in this playlist, so the same songs can be grouped differently elsewhere.",
+            fontSize = 14.sp, color = Secondary
+        )
+        playlist.groups.forEachIndexed { i, group -> GroupCard(vm, group, vm.groupColor(vm.lists.groups.size + i, group), playlist) }
+    }
 }

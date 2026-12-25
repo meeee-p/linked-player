@@ -30,54 +30,46 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun FileNameDialog(current: String, sample: Song, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Download file names") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it }, singleLine = true,
-                    textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Preview", fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 10.dp))
-                Text(
-                    "Music/Linked Player/" + DownloadNames.build(sample, text.ifBlank { DownloadNames.DEFAULT }) + ".flac",
-                    fontSize = 14.sp, fontFamily = FontFamily.Monospace
-                )
-                Text("Tags (tap to add)", fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-                DownloadNames.tokens.forEach { (token, label) ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { text += token }.padding(vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(token, fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(130.dp))
-                        Text(label, fontSize = 14.sp, color = Secondary)
-                    }
-                }
-                Text(
-                    "/ starts a new folder. Anything in [ ] is left out when a tag inside is empty, so [{disc}-] only appears on albums with disc numbers. The file type is added for you.",
-                    fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 8.dp)
-                )
-                Text("Presets", fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-                DownloadNames.presets.forEach { (label, template) ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { text = template }.padding(vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        if (text.trim() == template) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    }
-                }
-                Text(
-                    "Applies to new downloads. Songs already downloaded keep their names.",
-                    fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 10.dp)
-                )
+    FormDialog("Download file names", "Save", onDismiss, { onSave(text) }) {
+        OutlinedTextField(
+            value = text, onValueChange = { text = it }, singleLine = true,
+            textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text("Preview", fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 10.dp))
+        Text(
+            "Music/Linked Player/" + DownloadNames.build(sample, text.ifBlank { DownloadNames.DEFAULT }) + ".flac",
+            fontSize = 14.sp, fontFamily = FontFamily.Monospace
+        )
+        Text("Tags (tap to add)", fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+        DownloadNames.tokens.forEach { (token, label) ->
+            Row(
+                Modifier.fillMaxWidth().clickable { text += token }.padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(token, fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(130.dp))
+                Text(label, fontSize = 14.sp, color = Secondary)
             }
-        },
-        confirmButton = { RedTextButton("Save") { onSave(text) } },
-        dismissButton = { RedTextButton("Cancel", onClick = onDismiss) }
-    )
+        }
+        Text(
+            "/ starts a new folder. Anything in [ ] is left out when a tag inside is empty, so [{disc}-] only appears on albums with disc numbers. The file type is added for you.",
+            fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 8.dp)
+        )
+        Text("Presets", fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+        DownloadNames.presets.forEach { (label, template) ->
+            Row(
+                Modifier.fillMaxWidth().clickable { text = template }.padding(vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                if (text.trim() == template) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            }
+        }
+        Text(
+            "Applies to new downloads. Songs already downloaded keep their names.",
+            fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 10.dp)
+        )
+    }
 }
 
 /**

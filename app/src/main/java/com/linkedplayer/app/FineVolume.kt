@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import kotlin.math.ceil
+import kotlin.math.log10
 import kotlin.math.pow
 
 /**
@@ -37,7 +38,7 @@ object FineVolume {
     /** The bar position for the phone's current [step] and the current trim. */
     fun level(step: Int, max: Int): Float {
         if (step <= 0 || factor >= 1f) return step.toFloat() / max
-        val within = if (step == 1) factor else (1f + 20f * kotlin.math.log10(factor.coerceAtLeast(1e-4f)) / stepDb(max)).coerceIn(0f, 1f)
+        val within = if (step == 1) factor else (1f + 20f * log10(factor.coerceAtLeast(1e-4f)) / stepDb(max)).coerceIn(0f, 1f)
         return ((step - 1) + within) / max
     }
 }

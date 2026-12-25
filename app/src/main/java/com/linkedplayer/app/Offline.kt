@@ -9,6 +9,8 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import com.linkedplayer.shared.DebugLog
 import kotlin.concurrent.thread
 
 /**
@@ -48,14 +50,14 @@ object Offline {
                 }
                 if (kind != lastKind) {
                     lastKind = kind
-                    com.linkedplayer.shared.DebugLog.info("network", "On $kind")
+                    DebugLog.info("network", "On $kind")
                 }
             }
-            override fun onAvailable(network: Network) { main.post { if (noNetwork) com.linkedplayer.shared.DebugLog.info("network", "Connected again"); noNetwork = false } }
+            override fun onAvailable(network: Network) { main.post { if (noNetwork) DebugLog.info("network", "Connected again"); noNetwork = false } }
             override fun onLost(network: Network) {
                 main.post {
                     noNetwork = cm.activeNetwork == null
-                    if (noNetwork) { com.linkedplayer.shared.DebugLog.info("network", "No connection: offline mode"); refreshCache(app) }
+                    if (noNetwork) { DebugLog.info("network", "No connection: offline mode"); refreshCache(app) }
                 }
             }
         })
@@ -64,7 +66,7 @@ object Offline {
 
     fun changeManual(context: Context, on: Boolean) {
         manual = on
-        context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("offline", on).apply()
+        context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE).edit { putBoolean("offline", on) }
         if (on) refreshCache(context)
     }
 

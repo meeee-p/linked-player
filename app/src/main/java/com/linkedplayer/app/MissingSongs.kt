@@ -1,5 +1,6 @@
 package com.linkedplayer.app
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,22 +13,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * A playlist's songs that can't be found (deleted, moved or retagged): what each was, as far as
  * anything still says, with Remove, and Replace when the library has a song by that name. Same as
- * the Windows app's list (2.2.0) and the iPhone's.
+ * the Windows and iPhone apps' list.
  */
 object MissingSongs {
-    data class Missing(
-        val id: Long,
-        val name: Triple<String, String, String>? = null,
-        val plays: Int = 0,
-        val lastPlaySec: Long = 0,
-        val replace: Song? = null,
-    )
+    /** [name]: its title, artist and album, if anything still says. */
+    class Missing(val id: Long, val name: Triple<String, String, String>? = null, val plays: Int = 0, val lastPlaySec: Long = 0)
 
     /** The playlist's song ids that aren't in the library. */
     fun ids(vm: AppViewModel, playlist: Playlist): List<Long> =
@@ -37,31 +36,22 @@ object MissingSongs {
      * Names for [ids]: a play of the song here matched to the scrobble sent for it (within 5 s, as
      * Stats joins them), then the server for ids it may still know (up to 200). Blocks.
      */
-    fun lookUp(context: android.content.Context, ids: List<Long>): Map<Long, Missing> {
-        val log = PlayLog.read(context).filter { it.songId in ids.toSet() }
+    fun lookUp(context: Context, ids: List<Long>): Map<Long, Missing> {
+        val plays = PlayLog.read(context).groupBy({ it.songId }, { it.startedSec })
         val history = ScrobbleHistory.read(context).sortedBy { it.time }
         val times = history.map { it.time }
-        val out = HashMap<Long, Missing>()
-        for (id in ids) {
-            val starts = log.filter { it.songId == id }.map { it.startedSec }
-            var name: Triple<String, String, String>? = null
-            for (t in starts) {
-                // The first scrobble at or after t - 5 s; it's this play's if within 5 s of it.
-                val i = times.binarySearch(t - 5).let { if (it < 0) -it - 1 else it }
-                val h = history.getOrNull(i)?.takeIf { it.time <= t + 5 } ?: continue
-                name = Triple(h.title, h.artist, h.album)
-                break
-            }
-            out[id] = Missing(id, name, starts.size, starts.maxOrNull() ?: 0)
+        /** The scrobble of the play that started at [start]. */
+        fun scrobble(start: Long): Triple<String, String, String>? {
+            val next = times.binarySearch(start - 5).let { if (it < 0) -it - 1 else it }
+            return history.getOrNull(next)?.takeIf { it.time <= start + 5 }?.let { Triple(it.title, it.artist, it.album) }
         }
+        val server = RemoteLibrary.server(context)
         var asked = 0
-        for (id in ids) {
-            if (out[id]?.name != null || asked >= 200) continue
-            val serverId = RemoteLibrary.serverIdEverSeen(context, id) ?: continue
-            asked++
-            RemoteLibrary.server(context)?.songName(serverId)?.let { out[id] = out[id]!!.copy(name = it) }
+        fun fromServer(id: Long) = RemoteLibrary.serverIdEverSeen(context, id)?.takeIf { server != null && asked++ < 200 }?.let { server?.songName(it) }
+        return ids.associateWith { id ->
+            val starts = plays[id].orEmpty()
+            Missing(id, starts.firstNotNullOfOrNull(::scrobble) ?: fromServer(id), starts.size, starts.maxOrNull() ?: 0)
         }
-        return out
     }
 
     /** A library song with the same title and artist (a file that was retagged or moved). */
@@ -127,7 +117,7 @@ private fun MissingRow(m: MissingSongs.Missing, replace: Song?, onRemove: () -> 
     var sub = sub0
     if (m.plays > 0) {
         val played = if (m.plays == 1) "played once" else "played ${m.plays} times"
-        val last = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(m.lastPlaySec * 1000))
+        val last = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(m.lastPlaySec * 1000))
         sub = listOf(sub, "$played, last $last").filter { it.isNotBlank() }.joinToString(" · ")
     }
     if (replace != null) sub = "In your library: ${replace.album} · $sub"

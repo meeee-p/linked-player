@@ -10,11 +10,9 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
@@ -95,94 +93,84 @@ internal fun GroupColorPickerDialog(current: Int?, songIds: List<Long>, onPick: 
         chosen = argb
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Group color") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                // Automatic
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(null) }.padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Automatic (from album art)", fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (current == null && chosen == null) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
-                }
+    FormDialog("Group color", "Done", onDismiss, { if (chosen != null && chosen != current) onPick(chosen) else onDismiss() }) {
+        // Automatic
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(null) }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Text("Automatic (from album art)", fontSize = 16.sp, modifier = Modifier.weight(1f))
+            if (current == null && chosen == null) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+        }
 
-                if (fromArt.isNotEmpty()) {
-                    PickerLabel("From the album cover")
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(fromArt) { argb -> Swatch(argb, chosen == argb) { pick(argb) } }
-                    }
-                }
-
-                PickerLabel("Colors")
-                PickerColors.chunked(6).forEach { row ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        row.forEach { argb -> Swatch(argb, chosen == argb) { pick(argb) } }
-                    }
-                }
-
-                PickerLabel("Any color")
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    ColorWheel(hue, sat, bright, Modifier.size(200.dp)) { h, s ->
-                        hue = h; sat = s
-                        fromWheel()
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Brightness", fontSize = 13.sp, color = Secondary)
-                Slider(
-                    value = bright, onValueChange = { bright = it; fromWheel() }, valueRange = 0.2f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bright))),
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                    )
-                )
-
-                // Hex code: type or paste.
-                val clipboard = LocalClipboardManager.current
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape)
-                            .background(chosen?.let { Color(it) } ?: Color.Transparent)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    OutlinedTextField(
-                        value = hex,
-                        onValueChange = { text ->
-                            hex = text.take(9)
-                            HexColor.parse(text)?.let { argb ->
-                                val out = FloatArray(3)
-                                android.graphics.Color.colorToHSV(argb, out)
-                                hue = out[0]; sat = out[1]; bright = out[2]
-                                chosen = argb
-                            }
-                        },
-                        label = { Text("Hex code") },
-                        singleLine = true,
-                        isError = HexColor.parse(hex) == null,
-                        textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
-                        trailingIcon = {
-                            IconButton(onClick = {
-                                val pasted = clipboard.getText()?.text.orEmpty()
-                                HexColor.parse(pasted)?.let { pick(it) }
-                            }) { Icon(Icons.Filled.ContentPaste, contentDescription = "Paste") }
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+        if (fromArt.isNotEmpty()) {
+            PickerLabel("From the album cover")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(fromArt) { argb -> Swatch(argb, chosen == argb) { pick(argb) } }
             }
-        },
-        confirmButton = {
-            RedTextButton("Done") { if (chosen != null && chosen != current) onPick(chosen) else onDismiss() }
-        },
-        dismissButton = { RedTextButton("Cancel", onClick = onDismiss) },
-    )
+        }
+
+        PickerLabel("Colors")
+        PickerColors.chunked(6).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                row.forEach { argb -> Swatch(argb, chosen == argb) { pick(argb) } }
+            }
+        }
+
+        PickerLabel("Any color")
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ColorWheel(hue, sat, bright, Modifier.size(200.dp)) { h, s ->
+                hue = h; sat = s
+                fromWheel()
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("Brightness", fontSize = 13.sp, color = Secondary)
+        Slider(
+            value = bright, onValueChange = { bright = it; fromWheel() }, valueRange = 0.2f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, bright))),
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+            )
+        )
+
+        // Hex code: type or paste.
+        val clipboard = LocalClipboardManager.current
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape)
+                    .background(chosen?.let { Color(it) } ?: Color.Transparent)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            )
+            Spacer(Modifier.width(10.dp))
+            OutlinedTextField(
+                value = hex,
+                onValueChange = { text ->
+                    hex = text.take(9)
+                    HexColor.parse(text)?.let { argb ->
+                        val out = FloatArray(3)
+                        android.graphics.Color.colorToHSV(argb, out)
+                        hue = out[0]; sat = out[1]; bright = out[2]
+                        chosen = argb
+                    }
+                },
+                label = { Text("Hex code") },
+                singleLine = true,
+                isError = HexColor.parse(hex) == null,
+                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
+                trailingIcon = {
+                    IconButton(onClick = {
+                        val pasted = clipboard.getText()?.text.orEmpty()
+                        HexColor.parse(pasted)?.let { pick(it) }
+                    }) { Icon(Icons.Filled.ContentPaste, contentDescription = "Paste") }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
 
 @Composable

@@ -32,11 +32,11 @@ class CoreLogicTest {
     }
 
     @Test fun shuffleKeepsLinkedGroupsTogetherAndInOrder() {
-        repeat(200) { seed -> assertGroupsIntact(LinkedShuffle.shuffle(songs, groups, Random(seed))) }
+        repeat(200) { seed -> assertGroupsIntact(LinkedShuffle.shuffle(songs, groups, smart = false, random = Random(seed))) }
     }
 
     @Test fun smartShuffleKeepsLinkedGroupsTogetherAndInOrder() {
-        repeat(200) { seed -> assertGroupsIntact(LinkedShuffle.shuffle(songs, groups, Random(seed), spreadArtists = true)) }
+        repeat(200) { seed -> assertGroupsIntact(LinkedShuffle.shuffle(songs, groups, smart = true, random = Random(seed))) }
     }
 
     @Test fun smartShuffleSpreadsArtists() {
@@ -44,7 +44,7 @@ class CoreLogicTest {
         val plain = songs.filter { it.id !in setOf(3L, 5L, 6L, 7L, 12L, 20L) }
         var repeats = 0
         repeat(50) { seed ->
-            val r = LinkedShuffle.shuffle(plain, emptyList(), Random(seed), spreadArtists = true)
+            val r = LinkedShuffle.shuffle(plain, emptyList(), smart = true, random = Random(seed))
             repeats += r.zipWithNext().count { (a, b) -> a.artist == b.artist }
         }
         assertTrue("same artist back to back $repeats times in 50 shuffles", repeats < 50 * 3)
@@ -110,20 +110,6 @@ class CoreLogicTest {
         assertEquals("3 songs", songCount(3))
         assertEquals("3 songs, 10 minutes", playlistLengthText(listOf(song(1), song(2), song(3))))
         assertEquals("1 song, 1 hour 5 minutes", playlistLengthText(listOf(song(1, durationMs = 65 * 60_000L))))
-    }
-
-    @Test fun listeningStatsCountThePeriod() {
-        val byId = songs.associateBy { it.id }
-        val log = listOf(
-            PlayLog.Entry(1, 100, 200), PlayLog.Entry(1, 200, 200), PlayLog.Entry(2, 300, 200),
-            PlayLog.Entry(5, 50, 200), // before the period
-            PlayLog.Entry(999, 400, 100), // not in the library: counted in time, not in tops
-        )
-        val r = ListeningStats.compute(log, fromSec = 100, songs = byId)
-        assertEquals(4, r.plays)
-        assertEquals(700L, r.seconds)
-        assertEquals(1L to 2, r.topSongs.first())
-        assertEquals(2, r.artistCount)
     }
 
     @Test fun importedEqReadsSignedGains() {

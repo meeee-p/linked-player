@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import android.content.Context
+import androidx.core.content.edit
 import com.linkedplayer.shared.ScrobbleChoices
 import com.linkedplayer.shared.countsAsScrobble
 
@@ -17,7 +18,7 @@ object ScrobbleTiming {
     fun shortest(c: Context) = prefs(c).getInt("scrobbleMinLength", ScrobbleChoices.DEFAULT_SHORTEST_SEC)
 
     fun save(c: Context, percent: Int, minutes: Int, shortest: Int) {
-        prefs(c).edit().putInt("scrobblePercent", percent).putInt("scrobbleMinutes", minutes).putInt("scrobbleMinLength", shortest).apply()
+        prefs(c).edit { putInt("scrobblePercent", percent).putInt("scrobbleMinutes", minutes).putInt("scrobbleMinLength", shortest) }
     }
 
     fun counts(c: Context, playedMs: Long, lengthMs: Long): Boolean =

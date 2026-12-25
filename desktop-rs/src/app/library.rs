@@ -157,7 +157,15 @@ pub fn sort_songs(mut list: Vec<SongRef>, sort: SongSort) -> Vec<SongRef> {
     match sort {
         SongSort::Title => list.sort_by_cached_key(|s| name_key(&s.title)),
         SongSort::Recent => list.sort_by_key(|s| std::cmp::Reverse(s.created)),
-        SongSort::Artist => list.sort_by_cached_key(|s| (name_key(s.library_artist()), s.year, name_key(&s.album), s.disc, s.track)),
+        SongSort::Artist => {
+            // The album's year, not the song's: one without a year would leave its album.
+            let mut years: HashMap<String, i32> = HashMap::new();
+            for s in &list {
+                let year = years.entry(s.album_id.clone()).or_default();
+                *year = (*year).max(s.year);
+            }
+            list.sort_by_cached_key(|s| (name_key(s.library_artist()), years[&s.album_id], name_key(&s.album), s.disc, s.track));
+        }
     }
     list
 }
@@ -226,6 +234,12 @@ mod tests {
         assert_eq!(albums, ["Yaks 2010", "The Zebras 1999", "The Zebras 2001"]);
         let first: Vec<&str> = a.artists[1].songs.iter().map(|s| s.title.as_str()).collect();
         assert_eq!((a.artists[1].name.as_str(), first), ("The Zebras", vec!["C", "A", "B"]));
+        // A song without a year stays in its album.
+        let mut no_year = (*song("5", "E", "The Zebras", 2001, 3)).clone();
+        no_year.year = 0;
+        a.server_songs.push(Arc::new(no_year));
+        let by_artist = sort_songs(a.server_songs.clone(), SongSort::Artist);
+        assert_eq!(by_artist.iter().map(|s| s.title.as_str()).collect::<String>(), "DCABE");
         let newest = sort_albums(a.albums.clone(), AlbumSort::Newest);
         assert_eq!(newest[0].year, 2010);
     }

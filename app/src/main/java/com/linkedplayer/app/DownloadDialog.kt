@@ -1,5 +1,6 @@
 package com.linkedplayer.app
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -24,11 +25,11 @@ private class DownloadOptions(
     val unchanged: Map<StreamQuality, Int>,
 )
 
-private fun describe(context: android.content.Context, songs: List<Song>): DownloadOptions {
+private fun describe(context: Context, songs: List<Song>): DownloadOptions {
     val tracks = songs.mapNotNull { RemoteLibrary.track(context, it.id) }
     val formats = tracks.groupingBy { it.suffix.uppercase().ifBlank { "?" } }.eachCount()
         .entries.sortedByDescending { it.value }.map { it.key }
-    val lossless = tracks.isNotEmpty() && tracks.all { Downloads.isLossless(it) }
+    val lossless = tracks.isNotEmpty() && tracks.all { it.lossless }
     val detail = when {
         lossless -> {
             val depths = tracks.map { it.bitDepth }.filter { it > 0 }.distinct()

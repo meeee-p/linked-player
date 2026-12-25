@@ -83,10 +83,6 @@ pub fn find(items: &[Item], tolerance: i32) -> Vec<Group> {
     out
 }
 
-pub fn is_variant(title: &str) -> bool {
-    DIFFERENT.is_match(title)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,6 +107,5 @@ mod tests {
         let g = find(&[i("1", "Hello", "The Band feat. Guest", "X", 200), i("2", "hello!", "Band", "X", 200)], 3);
         assert_eq!(g.len(), 1);
         assert_eq!(title_key("Heroes [Remastered]"), "heroes");
-        assert!(is_variant("Heroes - Live at Wembley"));
     }
 }

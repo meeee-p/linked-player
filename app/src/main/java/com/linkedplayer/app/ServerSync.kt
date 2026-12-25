@@ -72,12 +72,12 @@ object ServerSync {
     /** A random id for this install, so a device can tell its own writes from another's. */
     private fun deviceId(context: Context): String {
         val p = prefs(context)
-        return p.getString("device", null) ?: UUID.randomUUID().toString().also { p.edit().putString("device", it).apply() }
+        return p.getString("device", null) ?: UUID.randomUUID().toString().also { p.edit { putString("device", it) } }
     }
 
     /** Forgets the last sync (a different server or user, or disconnecting). */
     fun reset(context: Context) {
-        prefs(context).edit().remove("lastSynced").remove("lastError").apply()
+        prefs(context).edit { remove("lastSynced").remove("lastError") }
         baseFile(context).delete()
         pendingRestore = null
         SyncIds.forgetPhoneKeys(context) // another server has its own names for the songs
@@ -111,9 +111,7 @@ object ServerSync {
             if (error != null) DebugLog.warn("sync", error, result.exceptionOrNull())
             else DebugLog.info("sync", "Synced with the server in ${System.currentTimeMillis() - t0} ms")
             val now = System.currentTimeMillis()
-            prefs(app).edit().apply {
-                if (error == null) putLong("lastSynced", now).remove("lastError") else putString("lastError", error)
-            }.apply()
+            prefs(app).edit { if (error == null) putLong("lastSynced", now).remove("lastError") else putString("lastError", error) }
             main.post {
                 syncing = false
                 if (error == null) { lastSynced = now; lastError = null } else lastError = error
@@ -211,12 +209,12 @@ object ServerSync {
         for ((id, name) in plan.renames) server.renamePlaylist(id, name)
         for (id in plan.deletes) runCatching { server.deletePlaylist(id) }
         val ids = data.playlists.map { it.id }.toSet()
-        p.edit()
-            .putString("copyHash|$key", hash)
-            .putStringSet("copySongs|$key", data.favorites.toSet())
-            .putStringSet("copyAlbums|$key", data.favoriteAlbums.toSet())
-            .putString("copyWritten|$key", JSONObject(written.filterKeys { it in ids }).toString())
-            .apply()
+        p.edit {
+            putString("copyHash|$key", hash)
+            putStringSet("copySongs|$key", data.favorites.toSet())
+            putStringSet("copyAlbums|$key", data.favoriteAlbums.toSet())
+            putString("copyWritten|$key", JSONObject(written.filterKeys { it in ids }).toString())
+        }
         if (!plan.isEmpty) DebugLog.info("sync",
             "Copied to Navidrome in ${System.currentTimeMillis() - t0} ms: ${plan.star.size + plan.starAlbums.size} starred, " +
                 "${plan.unstar.size + plan.unstarAlbums.size} unstarred, ${plan.writes.size} playlists written, ${plan.deletes.size} removed")

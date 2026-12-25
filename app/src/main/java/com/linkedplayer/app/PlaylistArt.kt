@@ -2,6 +2,7 @@ package com.linkedplayer.app
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,9 +10,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.*
@@ -23,6 +22,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,7 +59,7 @@ object PlaylistArt {
     }
 
     /** Decoded images by "id:version", so lists don't decode the same file again and again. */
-    private val cache = object : android.util.LruCache<String, ImageBitmap>(24) {}
+    private val cache = object : LruCache<String, ImageBitmap>(24) {}
 
     fun load(context: Context, playlist: Playlist, sizePx: Int): ImageBitmap? {
         val key = "${playlist.id}:${playlist.artVersion}:${if (sizePx > 300) "big" else "small"}"
@@ -85,7 +85,7 @@ internal fun PlaylistArtwork(playlist: Playlist, size: Dp, corner: Dp = 6.dp) {
         return
     }
     val ctx = LocalContext.current
-    val sizePx = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val sizePx = with(LocalDensity.current) { size.roundToPx() }
     val image by produceState<ImageBitmap?>(null, playlist.id, playlist.artVersion) {
         value = withContext(Dispatchers.IO) { runCatching { PlaylistArt.load(ctx, playlist, sizePx) }.getOrNull() }
     }
@@ -143,57 +143,47 @@ internal fun EditPlaylistDialog(vm: AppViewModel, playlist: Playlist, onDismiss:
     }
     val hasCustom = chosen != null || (playlist.artVersion != 0L && !removeArt)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit playlist") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val picked = chosen?.preview
-                    when {
-                        picked != null -> Image(
-                            picked, contentDescription = "New image", contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(8.dp))
-                        )
-                        removeArt -> Artwork(playlist.songIds.firstOrNull(), 96.dp, corner = 8.dp)
-                        else -> PlaylistArtwork(playlist, 96.dp, corner = 8.dp)
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        OutlinedButton(
-                            onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            enabled = !busy,
-                        ) {
-                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (hasCustom) "Change image" else "Choose image")
-                        }
-                        if (hasCustom) {
-                            RedTextButton("Use song artwork", fontSize = 14) { chosen = null; removeArt = true }
-                        }
-                    }
+    FormDialog("Edit playlist", "Save", onDismiss, {
+        vm.lists.editPlaylist(playlist.id, name, description, chosen?.jpeg, removeArt)
+        onDismiss()
+    }, enabled = name.isNotBlank() && !busy) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val picked = chosen?.preview
+            when {
+                picked != null -> Image(
+                    picked, contentDescription = "New image", contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(96.dp).clip(RoundedCornerShape(8.dp))
+                )
+                removeArt -> Artwork(playlist.songIds.firstOrNull(), 96.dp, corner = 8.dp)
+                else -> PlaylistArtwork(playlist, 96.dp, corner = 8.dp)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    enabled = !busy,
+                ) {
+                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (hasCustom) "Change image" else "Choose image")
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it }, label = { Text("Name") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = description, onValueChange = { description = it }, label = { Text("Description") },
-                    placeholder = { Text("What's this playlist for?") },
-                    minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth()
-                )
+                if (hasCustom) {
+                    RedTextButton("Use song artwork", fontSize = 14) { chosen = null; removeArt = true }
+                }
             }
-        },
-        confirmButton = {
-            RedTextButton("Save", enabled = name.isNotBlank() && !busy) {
-                vm.lists.editPlaylist(playlist.id, name, description, chosen?.jpeg, removeArt)
-                onDismiss()
-            }
-        },
-        dismissButton = { RedTextButton("Cancel", onClick = onDismiss) }
-    )
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = name, onValueChange = { name = it }, label = { Text("Name") },
+            singleLine = true, modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = description, onValueChange = { description = it }, label = { Text("Description") },
+            placeholder = { Text("What's this playlist for?") },
+            minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth()
+        )
+    }
 }

@@ -57,7 +57,4 @@ object Duplicates {
         }
         return out.sortedWith(compareBy({ nameKey(it.title) }, { nameKey(it.artist) }))
     }
-
-    /** Whether a title is a different take (live, remix, …): shown on the page so it's clear why two stay apart. */
-    fun isVariant(title: String): Boolean = different.containsMatchIn(title)
 }

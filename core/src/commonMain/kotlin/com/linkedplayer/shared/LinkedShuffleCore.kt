@@ -16,16 +16,14 @@ fun songCount(n: Int): String = if (n == 1) "1 song" else "$n songs"
 fun playCount(n: Int): String = if (n == 1) "1 play" else "$n plays"
 
 /**
- * The app's signature shuffle, for any kind of song (the phone's and the watch's): each linked
- * group plays back to back in its saved order, as one block.
+ * The app's signature shuffle: each linked group plays back to back in its saved order, as one block.
  *
  * - [groups]: song ids per group, earlier groups win when a song is in two (put a playlist's own
  *   links before library-wide ones). Ids not in [items] are skipped; the rest still stay together.
  * - Every item appears exactly once.
- * - [smart]: each artist's blocks are spaced evenly through the list (random start, a little
- *   jitter), so the same artist rarely plays twice in a row. A block counts as its first song's artist.
- *   With [lastPlayedSec] (when each song last played, epoch seconds, 0 = never), smart also leans
- *   towards what you haven't heard in a while: see [ShuffleFreshness].
+ * - [smart]: the same artist rarely plays twice in a row (a block counts as its first song's artist),
+ *   and what you haven't heard in a while comes first more often: see [ShuffleFreshness].
+ *   [lastPlayedSec]: when each song last played (epoch seconds, 0 = never).
  */
 fun <T> linkedShuffle(
     items: List<T>,
@@ -34,13 +32,13 @@ fun <T> linkedShuffle(
     artist: (T) -> String,
     smart: Boolean,
     random: Random = Random.Default,
-    lastPlayedSec: ((T) -> Long)? = null,
+    lastPlayedSec: (T) -> Long = { 0L },
 ): List<T> {
     val byId = items.associateBy(id)
     val used = HashSet<Long>()
     val blocks = ArrayList<List<T>>()
     for (group in groups) {
-        val members = group.mapNotNull { gid -> if (gid in used) null else byId[gid] }
+        val members = group.distinct().mapNotNull { gid -> if (gid in used) null else byId[gid] }
         if (members.isNotEmpty()) {
             members.forEach { used.add(id(it)) }
             blocks.add(members)
@@ -48,31 +46,14 @@ fun <T> linkedShuffle(
     }
     for (item in items) if (used.add(id(item))) blocks.add(listOf(item))
 
-    if (!smart) {
-        blocks.shuffle(random)
-        return blocks.flatten()
-    }
-    if (lastPlayedSec != null) {
-        // A block was last heard when its most recently played song was.
-        val last = blocks.map { b -> b.maxOf(lastPlayedSec) }
-        return ShuffleFreshness.order(blocks, last, { nameKey(artist(it.first())) }, random).flatten()
-    }
-    val byArtist = blocks.groupBy { nameKey(artist(it.first())) }
-    val placed = ArrayList<Pair<Double, List<T>>>(blocks.size)
-    for ((_, artistBlocks) in byArtist) {
-        val shuffled = artistBlocks.shuffled(random)
-        val k = shuffled.size
-        val offset = random.nextDouble() / k
-        shuffled.forEachIndexed { i, block ->
-            val jitter = (random.nextDouble() - 0.5) * 0.2 / k
-            placed.add((i.toDouble() / k + offset + jitter) to block)
-        }
-    }
-    return placed.sortedBy { it.first }.flatMap { it.second }
+    if (!smart) return blocks.shuffled(random).flatten()
+    // A block was last heard when its most recently played song was.
+    val last = blocks.map { b -> b.maxOf(lastPlayedSec) }
+    return ShuffleFreshness.order(blocks, last, { nameKey(artist(it.first())) }, random).flatten()
 }
 
 /**
- * Smart Shuffle with play times: songs you haven't heard in a while come first more often, artists
+ * Smart Shuffle's order: songs you haven't heard in a while come first more often, artists
  * stay spread out, and every press still gives a new order. Built for long playlists that get
  * reshuffled after a hundred or two songs: the whole playlist comes round in about one and a half to
  * two times the fewest shuffles possible, where a plain shuffle leaves some songs waiting for weeks.
@@ -229,9 +210,6 @@ fun linkedShuffleIds(
 ): List<String> {
     val index = ids.withIndex().associate { (i, id) -> id to i.toLong() }
     val numbered = groups.map { g -> g.mapNotNull { index[it] } }
-    val last: ((Int) -> Long)? = if (lastPlayedSec.isEmpty()) null else { i -> lastPlayedSec.getOrElse(i) { 0L } }
-    return linkedShuffle(
-        ids.indices.toList(), numbered, { it.toLong() }, { artists.getOrElse(it) { "" } }, smart,
-        lastPlayedSec = last,
-    ).map { ids[it] }
+    return linkedShuffle(ids.indices.toList(), numbered, { it.toLong() }, { artists.getOrElse(it) { "" } }, smart) { lastPlayedSec.getOrElse(it) { 0L } }
+        .map { ids[it] }
 }

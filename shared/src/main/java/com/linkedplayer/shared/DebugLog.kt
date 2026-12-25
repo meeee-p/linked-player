@@ -9,7 +9,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * The debug log (phone and watch): errors and warnings, one line each, in `filesDir/debug.log`,
+ * The debug log: errors and warnings, one line each, in `filesDir/debug.log`,
  * kept for [DebugText.MAX_DAYS] days / [DebugText.MAX_LINES] lines, secrets taken out
  * ([DebugText.redact]). Settings → About → Copy debug log puts it on the clipboard.
  */
@@ -56,14 +56,6 @@ object DebugLog {
         }.getOrDefault("?")
         return "== $app $version · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} ==\n" +
             body.ifBlank { "(nothing logged)\n" }
-    }
-
-    /** The newest part of the log, at most [maxBytes] (for sending from the watch to the phone). */
-    fun tail(context: Context, app: String, maxBytes: Int): String {
-        val all = text(context, app)
-        if (all.length <= maxBytes) return all
-        val cut = all.takeLast(maxBytes)
-        return "== $app (newest part only) ==\n" + cut.substringAfter('\n')
     }
 
     fun clear(context: Context) {

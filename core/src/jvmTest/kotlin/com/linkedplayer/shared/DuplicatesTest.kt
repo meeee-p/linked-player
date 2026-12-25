@@ -29,6 +29,5 @@ class DuplicatesTest {
         val g = Duplicates.find(listOf(i("1", "Hello", "The Band feat. Guest"), i("2", "hello!", "Band")))
         assertEquals(1, g.size)
         assertEquals("heroes", Duplicates.titleKey("Heroes [Remastered]"))
-        assertTrue(Duplicates.isVariant("Heroes - Live at Wembley"))
     }
 }

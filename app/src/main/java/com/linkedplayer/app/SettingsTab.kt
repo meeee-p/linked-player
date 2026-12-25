@@ -216,8 +216,8 @@ private fun BackupPage(vm: AppViewModel) {
 
     /** Runs [work] in the background, also when you leave this page meanwhile, then [after] with whether it worked. */
     fun inBackground(work: () -> Boolean, after: (Boolean) -> Unit) {
-        vm.viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching(work).getOrDefault(false) }
+        vm.background(work) {
+            val ok = it.getOrDefault(false)
             folder = Backup.autoFolder(ctx)
             last = Backup.lastBackup(ctx)
             after(ok)

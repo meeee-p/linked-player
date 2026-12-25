@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import com.linkedplayer.shared.LinkedNames
 import com.linkedplayer.shared.songCount
 
@@ -57,7 +58,7 @@ internal fun LinkedPage(page: LibraryPage) = GlassPage(bar = { BackBar(page) }, 
         item(key = "header-$key") {
             SectionHeader(title, groups.size, open) {
                 folded = if (key in folded) folded - key else folded + key
-                prefs.edit().putStringSet("linkedCollapsed", folded).apply()
+                prefs.edit { putStringSet("linkedCollapsed", folded) }
             }
         }
         if (open) items(groups, key = { key + it.id }) { group ->
@@ -205,24 +206,16 @@ internal fun GroupCard(vm: AppViewModel, group: LinkGroup, color: Color, playlis
 @Composable
 private fun RenameGroupDialog(name: String?, automatic: String, onRename: (String?) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(name.orEmpty()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Rename Linked Group") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text(automatic, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
-                Spacer(Modifier.height(8.dp))
-                Text("Leave it empty to name the group after its songs.", fontSize = 13.sp, color = Secondary)
-                if (name != null) {
-                    Spacer(Modifier.height(4.dp))
-                    RedTextButton("Use Automatic Name", fontSize = 14) { onRename(null); onDismiss() }
-                }
-            }
-        },
-        confirmButton = { RedTextButton("Rename") { onRename(text); onDismiss() } },
-        dismissButton = { RedTextButton("Cancel", onClick = onDismiss) },
-    )
+    FormDialog("Rename Linked Group", "Rename", onDismiss, { onRename(text); onDismiss() }) {
+        OutlinedTextField(
+            text, { text = it }, Modifier.fillMaxWidth(), singleLine = true,
+            placeholder = { Text(automatic, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        )
+        Spacer(Modifier.height(8.dp))
+        Text("Leave it empty to name the group after its songs.", fontSize = 13.sp, color = Secondary)
+        if (name != null) {
+            Spacer(Modifier.height(4.dp))
+            RedTextButton("Use Automatic Name", fontSize = 14) { onRename(null); onDismiss() }
+        }
+    }
 }

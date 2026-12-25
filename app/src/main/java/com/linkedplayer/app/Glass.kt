@@ -2,7 +2,9 @@ package com.linkedplayer.app
 
 import android.content.Context
 import android.os.Build
+import android.util.LruCache
 import android.view.WindowManager
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -264,7 +266,7 @@ internal fun Modifier.glassCircle(): Modifier = size(44.dp).glass(CircleShape)
 /** A background made from a cover ([ArtColors.picture]), stretched over the space it's given. Fades in when ready. */
 @Composable
 internal fun ColorWash(wash: ImageBitmap?, modifier: Modifier = Modifier) {
-    androidx.compose.animation.Crossfade(wash, modifier, animationSpec = tween(600), label = "wash") { w ->
+    Crossfade(wash, modifier, animationSpec = tween(600), label = "wash") { w ->
         if (w != null) Image(w, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High)
         else Box(Modifier.fillMaxSize())
     }
@@ -317,7 +319,7 @@ internal object PageTone {
 }
 
 /** Colors of the last few pages, so going back to one doesn't flash the plain background first. */
-private val recentLooks = android.util.LruCache<List<Any?>, CoverLook>(12)
+private val recentLooks = LruCache<List<Any?>, CoverLook>(12)
 
 /** The colors for a page; null until they're ready, or when there's no cover (the page then stays plain). */
 @Composable

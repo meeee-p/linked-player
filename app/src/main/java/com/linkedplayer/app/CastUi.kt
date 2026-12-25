@@ -2,8 +2,6 @@ package com.linkedplayer.app
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CastConnected
@@ -43,54 +41,47 @@ internal fun CastDialog(onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Cast.search(ctx) }
     val active = Cast.active
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Play on") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                DeviceRow(Icons.Filled.PhoneAndroid, "This phone", null, selected = active == null, busy = false) {
-                    Cast.choose(null)
-                    onDismiss()
-                }
-                Cast.devices.forEach { d ->
-                    DeviceRow(
-                        Icons.Filled.Speaker, d.name, d.model.takeIf { it.isNotBlank() && it != d.name },
-                        selected = active?.id == d.id, busy = Cast.connecting?.id == d.id,
-                    ) { Cast.choose(d) }
-                }
-                Spacer(Modifier.height(8.dp))
-                if (Cast.searching) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Looking for players on your Wi-Fi…", fontSize = 14.sp, color = Secondary)
-                    }
-                } else {
-                    TextButton(onClick = { Cast.search(ctx) }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Search again")
-                    }
-                }
-                Cast.message?.let {
-                    Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
-                }
-                if (!Cast.searching && Cast.devices.isEmpty()) {
-                    Text(
-                        "No players found. Put the player on the same Wi-Fi as your phone and turn on " +
-                            "DLNA in its settings.",
-                        fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-                Text(
-                    "Songs play from your phone over the Wi-Fi, so keep the app's music on the phone's network. " +
-                        "The equalizer and volume leveling only work on the phone.",
-                    fontSize = 12.sp, color = Secondary, modifier = Modifier.padding(top = 10.dp)
-                )
+    DoneDialog("Play on", onDismiss) {
+        DeviceRow(Icons.Filled.PhoneAndroid, "This phone", null, selected = active == null, busy = false) {
+            Cast.choose(null)
+            onDismiss()
+        }
+        Cast.devices.forEach { d ->
+            DeviceRow(
+                Icons.Filled.Speaker, d.name, d.model.takeIf { it.isNotBlank() && it != d.name },
+                selected = active?.id == d.id, busy = Cast.connecting?.id == d.id,
+            ) { Cast.choose(d) }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (Cast.searching) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                Text("Looking for players on your Wi-Fi…", fontSize = 14.sp, color = Secondary)
             }
-        },
-        confirmButton = { RedTextButton("Done", onClick = onDismiss) },
-    )
+        } else {
+            TextButton(onClick = { Cast.search(ctx) }) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Search again")
+            }
+        }
+        Cast.message?.let {
+            Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (!Cast.searching && Cast.devices.isEmpty()) {
+            Text(
+                "No players found. Put the player on the same Wi-Fi as your phone and turn on " +
+                    "DLNA in its settings.",
+                fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+        Text(
+            "Songs play from your phone over the Wi-Fi, so keep the app's music on the phone's network. " +
+                "The equalizer and volume leveling only work on the phone.",
+            fontSize = 12.sp, color = Secondary, modifier = Modifier.padding(top = 10.dp)
+        )
+    }
 }
 
 @Composable

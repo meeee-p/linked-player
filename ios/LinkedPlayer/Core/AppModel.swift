@@ -688,10 +688,12 @@ final class AppModel {
         case .title: return list.sorted { nameKey($0.title) < nameKey($1.title) }
         case .recent: return list.sorted { $0.created > $1.created }
         case .artist:
-            return list.sorted {
-                (nameKey($0.libraryArtist), $0.year, nameKey($0.album), $0.disc, $0.track) <
-                    (nameKey($1.libraryArtist), $1.year, nameKey($1.album), $1.disc, $1.track)
-            }
+            // The album's year, not the song's: one without a year would leave its album.
+            var years: [String: Int] = [:]
+            for s in list { years[s.albumId] = max(years[s.albumId] ?? 0, s.year) }
+            return list.map { (key: (nameKey($0.libraryArtist), years[$0.albumId] ?? 0, nameKey($0.album), $0.disc, $0.track), song: $0) }
+                .sorted { $0.key < $1.key }
+                .map(\.song)
         }
     }
 
@@ -730,12 +732,15 @@ final class AppModel {
     func probeDeviceCopies() async {
         let candidates = deviceSongs.filter { d in
             guard deviceAudio[d.id] == nil, let sid = serverCopyOfDevice[d.id], let s = serverById[sid] else { return false }
-            return Self.losslessSuffixes.contains(s.suffix.lowercased())
+            return Self.isLossless(s)
         }
         for song in candidates { await probe(song) }
     }
 
-    static let losslessSuffixes: Set<String> = ["flac", "alac", "wav", "aiff", "aif", "ape", "wv", "dsf", "dff"]
+    /// (An .m4a file can be Apple Lossless too.)
+    private static func isLossless(_ s: Song) -> Bool {
+        AudioFormat.shared.isLossless(suffix: s.suffix, bitDepth: Int32(s.bitDepth), bitRate: Int32(s.bitRate))
+    }
 
     /// For an iPhone song: its server copy when that's lossless, the iPhone's file is compressed,
     /// "Play the better copy" is on and the streaming quality right now is Original.

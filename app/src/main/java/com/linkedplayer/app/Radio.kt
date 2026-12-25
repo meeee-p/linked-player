@@ -35,5 +35,5 @@ private fun AppViewModel.likeIt(seed: Song): List<Song> {
     val pool = songs.filter { s ->
         s.id != seed.id && (Sorting.nameKey(s.libraryArtist) == artist || (seed.genre.isNotBlank() && s.genre.equals(seed.genre, ignoreCase = true)))
     }
-    return LinkedShuffle.shuffle(pool, lists.groups, spreadArtists = true).take(60)
+    return LinkedShuffle.shuffle(pool, lists.groups, smart = true).take(60)
 }

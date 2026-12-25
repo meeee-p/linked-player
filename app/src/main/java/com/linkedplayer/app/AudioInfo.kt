@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.net.Uri
 import kotlin.math.roundToInt
 
 /** How good a file sounds, from best to worst. Drives the badge color. */
@@ -112,7 +113,7 @@ object AudioInfoReader {
     /** The phone file's own details (not cached; for [BetterCopy.scan]). Blocks. */
     fun probeFile(context: Context, song: Song): AudioInfo? = try { probe(context, song) } catch (e: Exception) { null }
 
-    private fun probe(context: Context, song: Song, uri: android.net.Uri = song.uri): AudioInfo? {
+    private fun probe(context: Context, song: Song, uri: Uri = song.uri): AudioInfo? {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, uri, null)
@@ -165,24 +166,22 @@ object AudioInfoReader {
     /** A streamed song: the server's file details, or the converted stream if a lower quality is set. */
     private fun remote(context: Context, song: Song): AudioInfo? {
         val t = RemoteLibrary.track(context, song.id) ?: return null
-        val codec = com.linkedplayer.shared.AudioFormat.codec(t.suffix, t.bitDepth, t.bitRate)
-        val lossless = com.linkedplayer.shared.AudioFormat.isLossless(t.suffix, t.bitDepth, t.bitRate)
         val rate = if (t.sampleRate > 0) t.sampleRate else 44_100
         val quality = RemoteLibrary.currentQuality(context)
-        if (quality != StreamQuality.Original && (lossless || t.bitRate > quality.kbps)) {
+        if (Downloads.convertible(t, quality)) {
             return AudioInfo("MP3", false, rate, null, t.channels, quality.kbps, null)
         }
-        return AudioInfo(codec, lossless, rate, t.bitDepth.takeIf { it > 0 } ?: (if (lossless) 16 else null), t.channels, t.bitRate.takeIf { it > 0 }, t.size.takeIf { it > 0 })
+        return AudioInfo(t.codec, t.lossless, rate, t.bitDepth.takeIf { it > 0 } ?: (if (t.lossless) 16 else null), t.channels, t.bitRate.takeIf { it > 0 }, t.size.takeIf { it > 0 })
     }
 
-    private fun fileSize(context: Context, uri: android.net.Uri): Long? = try {
+    private fun fileSize(context: Context, uri: Uri): Long? = try {
         context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length.takeIf { n -> n > 0 } }
     } catch (e: Exception) {
         null
     }
 
     /** Reads bits per sample from a FLAC file's STREAMINFO header (skipping an ID3 tag if there is one). */
-    private fun flacBitDepth(context: Context, uri: android.net.Uri): Int? {
+    private fun flacBitDepth(context: Context, uri: Uri): Int? {
         val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
             val head = ByteArray(10)
             if (input.read(head) != 10) return null

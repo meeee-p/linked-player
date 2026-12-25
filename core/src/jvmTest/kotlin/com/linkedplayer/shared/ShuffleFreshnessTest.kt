@@ -99,10 +99,9 @@ class ShuffleFreshnessTest {
     }
 
     @Test
-    fun withoutPlayTimesSmartShuffleIsUnchanged() {
-        val items = (1L..25L).toList()
-        val before = linkedShuffle(items, emptyList(), { it }, { "A${it % 3}" }, smart = true, random = Random(7))
-        val equal = linkedShuffle(items, emptyList(), { it }, { "A${it % 3}" }, smart = true, random = Random(7), lastPlayedSec = null)
-        assertEquals(before, equal)
+    fun aSongTwiceInAGroupPlaysOnce() {
+        val out = linkedShuffle((1L..5L).toList(), listOf(listOf(2L, 4L, 2L)), { it }, { "A" }, smart = false, random = Random(7))
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), out.sorted())
+        assertEquals(4L, out[out.indexOf(2L) + 1])
     }
 }

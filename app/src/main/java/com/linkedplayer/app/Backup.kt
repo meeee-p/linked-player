@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Base64
+import androidx.core.content.edit
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -137,7 +138,7 @@ object Backup {
         val json = toJson(context)
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) }
             ?: throw IllegalStateException("Couldn't write the file")
-        meta(context).edit().putLong("last", System.currentTimeMillis()).apply()
+        meta(context).edit { putLong("last", System.currentTimeMillis()) }
     }
 
     fun read(context: Context, uri: Uri) {
@@ -170,7 +171,7 @@ object Backup {
         if (tree != null) {
             context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
-        meta(context).edit().putString("folder", tree?.toString()).apply()
+        meta(context).edit { putString("folder", tree?.toString()) }
     }
 
     /** "Documents/Backups" for a picked folder. */

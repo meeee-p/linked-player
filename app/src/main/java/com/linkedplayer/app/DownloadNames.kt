@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import android.content.Context
+import androidx.core.content.edit
 
 /**
  * Builds download file names from a song's tags with a template such as
@@ -39,7 +40,7 @@ object DownloadNames {
     fun template(context: Context): String = prefs(context).getString("nameTemplate", null) ?: DEFAULT
 
     fun setTemplate(context: Context, template: String) {
-        prefs(context).edit().putString("nameTemplate", template.trim().ifBlank { DEFAULT }).apply()
+        prefs(context).edit { putString("nameTemplate", template.trim().ifBlank { DEFAULT }) }
     }
 
     /** Characters Android doesn't allow in file names. */

@@ -33,19 +33,23 @@ object Sorting {
     val trackOrder: Comparator<Song> =
         compareBy<Song>({ it.disc }, { it.trackNumber }, { nameKey(it.title) })
 
-    fun sortSongs(songs: List<Song>, sort: SongSort): List<Song> {
-        val cmp: Comparator<Song> = when (sort) {
-            // Artist, then album year, then album name, then the album's track order.
-            SongSort.Artist -> compareBy<Song>(
-                { nameKey(it.libraryArtist) }, { yearKey(it.year) }, { nameKey(it.album) }, { it.albumId }
-            ).then(trackOrder)
-
-            SongSort.Title -> compareBy<Song>({ nameKey(it.title) }, { nameKey(it.libraryArtist) })
-
-            SongSort.RecentlyAdded -> compareByDescending<Song> { it.dateAdded }.then(trackOrder)
+    fun sortSongs(songs: List<Song>, sort: SongSort): List<Song> = when (sort) {
+        // Artist, then the album's year and name, then the album's track order.
+        SongSort.Artist -> {
+            // The album's year, not the song's: one without a year would leave its album.
+            val years = HashMap<Long, Int>()
+            for (s in songs) years.merge(s.albumId, s.year, ::maxOf)
+            songs.sortedByKeys({ nameKey(it.libraryArtist) }, { yearKey(years.getValue(it.albumId)) }, { nameKey(it.album) }, { it.albumId }, { it.track }, { nameKey(it.title) })
         }
-        return songs.sortedWith(cmp)
+        SongSort.Title -> songs.sortedByKeys({ nameKey(it.title) }, { nameKey(it.libraryArtist) })
+        SongSort.RecentlyAdded -> songs.sortedWith(compareByDescending<Song> { it.dateAdded }.then(trackOrder))
     }
+
+    /** Sorted by [keys], the first one first. Each is worked out once per item: making name keys over and over is slow. */
+    private fun <T> List<T>.sortedByKeys(vararg keys: (T) -> Comparable<*>): List<T> =
+        map { item -> item to keys.map { it(item) } }
+            .sortedWith { (_, a), (_, b) -> a.indices.firstNotNullOfOrNull { i -> compareValues(a[i], b[i]).takeIf { it != 0 } } ?: 0 }
+            .map { it.first }
 
     fun sortAlbums(albums: List<Album>, sort: AlbumSort): List<Album> = when (sort) {
         AlbumSort.YearNewest -> albums.sortedWith(compareBy({ if (it.year > 0) -it.year else Int.MAX_VALUE }, { nameKey(it.artist) }, { nameKey(it.title) }))

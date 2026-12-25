@@ -8,6 +8,8 @@ import android.os.Environment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import com.linkedplayer.shared.DebugLog
 import org.json.JSONObject
 
 /**
@@ -57,7 +59,7 @@ object Downloads {
     private fun save(context: Context) {
         val json = JSONObject()
         ids.forEach { (song, dl) -> json.put(song.toString(), dl) }
-        prefs(context).edit().putString("ids", json.toString()).apply()
+        prefs(context).edit { putString("ids", json.toString()) }
     }
 
     val pendingCount: Int get() = states.values.count { it == State.Pending }
@@ -97,8 +99,8 @@ object Downloads {
             val was = states[song]
             if (was != st && st != State.Pending && was != null) {
                 val title = RemoteLibrary.songs(context).firstOrNull { it.id == song }?.title ?: song.toString()
-                if (st == State.Done) com.linkedplayer.shared.DebugLog.info("download", "Downloaded \"$title\"")
-                else com.linkedplayer.shared.DebugLog.warn("download", "Download of \"$title\" failed")
+                if (st == State.Done) DebugLog.info("download", "Downloaded \"$title\"")
+                else DebugLog.warn("download", "Download of \"$title\" failed")
             }
         }
         states = out
@@ -119,7 +121,7 @@ object Downloads {
         load(context)
         val dm = manager(context)
         var started = 0
-        com.linkedplayer.shared.DebugLog.info("download", "Asked to download ${songs.size} songs at ${quality.name}")
+        DebugLog.info("download", "Asked to download ${songs.size} songs at ${quality.name}")
         val newIds = ids.toMutableMap()
         val template = DownloadNames.template(context)
         for (song in songs) {
@@ -166,14 +168,9 @@ object Downloads {
 
     fun removeAll(context: Context) = remove(context, ids.keys.toList())
 
-    private val losslessSuffixes = setOf("flac", "alac", "wav", "aif", "aiff", "wv", "ape")
-
     /** Whether downloading [t] at [quality] makes a smaller MP3 (lossless, or a higher bitrate than chosen). */
     fun convertible(t: RemoteTrack, quality: StreamQuality): Boolean =
-        quality != StreamQuality.Original &&
-            (t.suffix.lowercase() in losslessSuffixes || t.suffix.lowercase() == "m4a" && t.bitRate > 400 || t.bitRate > quality.kbps)
-
-    fun isLossless(t: RemoteTrack) = t.suffix.lowercase() in losslessSuffixes
+        quality != StreamQuality.Original && (t.lossless || t.bitRate > quality.kbps)
 
     /** Rough download size in bytes of [songs] at [quality]. */
     fun estimateBytes(context: Context, songs: List<Song>, quality: StreamQuality): Long =

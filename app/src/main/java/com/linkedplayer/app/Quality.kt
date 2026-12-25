@@ -104,57 +104,50 @@ private fun Fact(label: String, value: String, color: Color = Color.Unspecified)
 /** What the quality badge opens: the file's details, how playing it went, and what the colors mean. */
 @Composable
 internal fun QualityDialog(info: AudioInfo, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Audio quality") },
-        text = {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(info.tier.color()))
-                    Spacer(Modifier.width(8.dp))
-                    Text(info.tier.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Text(info.tier.explanation, fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
-                Text(AudioFormat.describe(info.codec), fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(bottom = 12.dp))
-                info.details.forEach { (label, value) -> Fact(label, value) }
-                if (!info.lossless && info.mp3EquivalentKbps != null && info.codec != "MP3") {
-                    Text(
-                        "${info.codec} at ${info.kbps} kbps sounds about like ${info.mp3EquivalentKbps} kbps MP3.",
-                        fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-                HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                // Glitches while playing this song, to help track down crackles or gaps.
-                Text("This song so far", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                listOf(
-                    "Audio dropouts" to PlaybackHealth.dropouts,
-                    "Waits for data" to PlaybackHealth.waits,
-                    "Connection retries" to PlaybackHealth.connectionErrors,
-                ).forEach { (label, n) -> Fact(label, n.toString(), if (n > 0) AccentColor else Color.Unspecified) }
+    DoneDialog("Audio quality", onDismiss) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(12.dp).clip(CircleShape).background(info.tier.color()))
+            Spacer(Modifier.width(8.dp))
+            Text(info.tier.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Text(info.tier.explanation, fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+        Text(AudioFormat.describe(info.codec), fontSize = 14.sp, color = Secondary, modifier = Modifier.padding(bottom = 12.dp))
+        info.details.forEach { (label, value) -> Fact(label, value) }
+        if (!info.lossless && info.mp3EquivalentKbps != null && info.codec != "MP3") {
+            Text(
+                "${info.codec} at ${info.kbps} kbps sounds about like ${info.mp3EquivalentKbps} kbps MP3.",
+                fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        // Glitches while playing this song, to help track down crackles or gaps.
+        Text("This song so far", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        listOf(
+            "Audio dropouts" to PlaybackHealth.dropouts,
+            "Waits for data" to PlaybackHealth.waits,
+            "Connection retries" to PlaybackHealth.connectionErrors,
+        ).forEach { (label, n) -> Fact(label, n.toString(), if (n > 0) AccentColor else Color.Unspecified) }
+        Text(
+            "Dropouts are tiny gaps when the phone was too busy to keep the sound going. " +
+                "Waits are pauses while more of a streamed song arrives.",
+            fontSize = 12.sp, color = Secondary, modifier = Modifier.padding(top = 4.dp)
+        )
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        QualityTier.entries.forEach { tier ->
+            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(tier.color()))
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    "Dropouts are tiny gaps when the phone was too busy to keep the sound going. " +
-                        "Waits are pauses while more of a streamed song arrives.",
-                    fontSize = 12.sp, color = Secondary, modifier = Modifier.padding(top = 4.dp)
+                    when (tier) {
+                        QualityTier.Lossless -> "CD quality or better (lossless)"
+                        QualityTier.High -> "High: about 256 kbps MP3 or better"
+                        QualityTier.Medium -> "Medium: between 128 and 256 kbps MP3"
+                        QualityTier.Low -> "Low: 128 kbps MP3 or worse"
+                    },
+                    fontSize = 13.sp, color = Secondary
                 )
-                HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                QualityTier.entries.forEach { tier ->
-                    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(tier.color()))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            when (tier) {
-                                QualityTier.Lossless -> "CD quality or better (lossless)"
-                                QualityTier.High -> "High: about 256 kbps MP3 or better"
-                                QualityTier.Medium -> "Medium: between 128 and 256 kbps MP3"
-                                QualityTier.Low -> "Low: 128 kbps MP3 or worse"
-                            },
-                            fontSize = 13.sp, color = Secondary
-                        )
-                    }
-                }
             }
-        },
-        confirmButton = { RedTextButton("Done", onClick = onDismiss) }
-    )
+        }
+    }
 }
 

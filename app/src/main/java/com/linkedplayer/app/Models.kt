@@ -60,10 +60,9 @@ const val UNKNOWN_ARTIST = "Unknown artist"
 const val UNKNOWN_ALBUM = "Unknown album"
 
 /**
- * A set of songs that must always play back to back, in this order.
- * [color] is a custom bar color (ARGB); null means automatic (album art or the default set).
+ * A linked group: songs that always play back to back, in this order. [color] is a color chosen for its bar
+ * (ARGB), and [name] a name given by hand; null is the automatic one (the album art's color, [LinkedNames]).
  */
-/** A linked group; [name] is one given by hand (null = the automatic one, [com.linkedplayer.shared.LinkedNames]). */
 data class LinkGroup(val id: String, val songIds: List<Long>, val color: Int? = null, val name: String? = null)
 
 /** The library-wide links' songs, for code without a view model (starting a list from a linked song). Kept current by [UserLists]. */
@@ -114,7 +113,7 @@ object MusicRepository {
         val phone = loadSongs(context)
         val server = RemoteLibrary.songs(context)
         val hide = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("hideStreamingCopies", true)
-        val (songs, hidden) = if (hide) Dedup.merge(phone, server) else (phone + server) to 0
+        val (songs, hidden) = if (hide) Dedup.merge(phone, server) else { Dedup.showAll(); (phone + server) to 0 }
         return Library(phone, server, songs, hidden)
     }
 

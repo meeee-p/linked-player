@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import android.content.Context
+import androidx.core.content.edit
 import com.linkedplayer.shared.HistoryItem
 import com.linkedplayer.shared.HistoryShare
 import java.io.File
@@ -56,7 +57,7 @@ object ScrobbleHistory {
         if (p.getString("user", null) != user) {
             // Another account: start over.
             file(context).delete()
-            p.edit().clear().putString("user", user).apply()
+            p.edit { clear().putString("user", user) }
         }
         val newest = p.getLong("newest", 0L)
         val fresh = client.scrobblesSince(if (newest > 0) newest + 1 else 0L, progress)
@@ -66,11 +67,11 @@ object ScrobbleHistory {
         if (fresh.isNotEmpty()) {
             append(context, fresh)
         }
-        p.edit()
-            .putLong("newest", maxOf(newest, fresh.lastOrNull()?.time ?: 0L))
-            .putInt("count", p.getInt("count", 0) + fresh.size)
-            .putLong("lastImport", System.currentTimeMillis())
-            .apply()
+        p.edit {
+            putLong("newest", maxOf(newest, fresh.lastOrNull()?.time ?: 0L))
+            putInt("count", p.getInt("count", 0) + fresh.size)
+            putLong("lastImport", System.currentTimeMillis())
+        }
         return fresh.size
     }
 
@@ -100,12 +101,12 @@ object ScrobbleHistory {
         if (items.isEmpty()) return 0
         file(context).delete()
         append(context, items.map { Scrobble(it.time, it.artist, it.title, it.album) })
-        prefs(context).edit()
-            .putString("user", user)
-            .putLong("newest", items.last().time)
-            .putInt("count", items.size)
-            .putString("shared", HistoryShare.parts(user, items).joinToString(",") { "${it.part}:${it.items.size}" })
-            .apply()
+        prefs(context).edit {
+            putString("user", user)
+            putLong("newest", items.last().time)
+            putInt("count", items.size)
+            putString("shared", HistoryShare.parts(user, items).joinToString(",") { "${it.part}:${it.items.size}" })
+        }
         return items.size
     }
 
@@ -128,7 +129,7 @@ object ScrobbleHistory {
             val name = HistoryShare.nameFor(part.part)
             server.writeHidden(existing[name], name, Packed.pack(PACK, HistoryShare.encode(part)))
             shared[part.part] = part.items.size
-            p.edit().putString("shared", shared.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
+            p.edit { putString("shared", shared.entries.joinToString(",") { "${it.key}:${it.value}" }) }
         }
     }
 }

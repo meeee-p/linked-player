@@ -1,7 +1,11 @@
 package com.linkedplayer.app
 
 import android.content.Context
+import com.linkedplayer.shared.DebugText
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Saves the details of a crash so the app can show them on the next launch. */
 object CrashLog {
@@ -13,9 +17,9 @@ object CrashLog {
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
                 // Written straight away (the app is about to close).
-                java.io.File(app.filesDir, "debug.log").appendText(
-                    com.linkedplayer.shared.DebugText.line(
-                        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()), 'E', "crash",
+                File(app.filesDir, "debug.log").appendText(
+                    DebugText.line(
+                        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()), 'E', "crash",
                         error.stackTraceToString().take(500)
                     ) + "\n"
                 )

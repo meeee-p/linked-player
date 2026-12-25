@@ -2,6 +2,7 @@ package com.linkedplayer.app
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.net.Uri
@@ -42,7 +43,7 @@ class ArtProvider : ContentProvider() {
         fun uri(songId: Long): Uri = Uri.parse("content://$AUTHORITY/song/$songId")
 
         /** Drops cached art, e.g. after album art is changed in the app. */
-        fun clear(context: android.content.Context) {
+        fun clear(context: Context) {
             File(context.cacheDir, "auto-art").listFiles()?.forEach { it.delete() }
         }
     }

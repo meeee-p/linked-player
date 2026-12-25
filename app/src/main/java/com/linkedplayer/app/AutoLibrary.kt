@@ -91,11 +91,11 @@ class AutoLibrary(private val context: Context) {
         val d = data()
         return when {
             id == "tab:songs" -> Sorting.sortSongs(d.songs, songSort())
-            id == "smart:fav" -> d.favorites.mapNotNull { d.byId[it] }
+            id == "smart:fav" -> d.favorites.mapNotNull(::song)
             id == "smart:recent" -> d.songs.sortedByDescending { it.dateAdded }.take(100)
             id.startsWith("album:") -> d.albums.firstOrNull { it.id.toString() == id.removePrefix("album:") }?.songs
             id.startsWith("artist:") -> d.artists.firstOrNull { it.name == id.removePrefix("artist:") }?.songs
-            id.startsWith("playlist:") -> d.playlists.firstOrNull { it.id == id.removePrefix("playlist:") }?.songIds?.mapNotNull { d.byId[it] }
+            id.startsWith("playlist:") -> d.playlists.firstOrNull { it.id == id.removePrefix("playlist:") }?.songIds?.mapNotNull(::song)
             else -> null
         }
     }
@@ -131,37 +131,37 @@ class AutoLibrary(private val context: Context) {
         if (id.startsWith("shuffle:")) {
             val ctx = id.removePrefix("shuffle:")
             val songs = songsFor(ctx) ?: return null
-            return ToPlay(shuffled(songs, ctx), queuedAs = songs, playlistId = playlistId(ctx))
+            return shuffled(songs, ctx)
         }
         val (ctx, song) = songFor(id) ?: return d.byId[id.toLongOrNull()]?.let { ToPlay(listOf(it)) }
         val songs = songsFor(ctx) ?: listOf(song)
         return ToPlay(songs, songs.indexOfFirst { it.id == song.id }.coerceAtLeast(0), playlistId = playlistId(ctx))
     }
 
-    private fun shuffled(songs: List<Song>, ctx: String): List<Song> {
-        val d = data()
-        val playlistGroups = playlistId(ctx)?.let { id -> d.playlists.firstOrNull { it.id == id }?.groups }.orEmpty()
+    private fun shuffled(songs: List<Song>, ctx: String): ToPlay {
+        val playlist = playlistId(ctx)
+        val links = data().playlists.firstOrNull { it.id == playlist }?.groups.orEmpty() + data().groups
         val smart = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("smartShuffle", true)
-        return LinkedShuffle.shuffle(songs, playlistGroups + d.groups, spreadArtists = smart)
+        return ToPlay(LinkedShuffle.shuffle(songs, links, smart, PlayStats.load(context)), queuedAs = songs, playlistId = playlist)
     }
 
     /** "Play X" by voice: an artist, album, playlist or song whose name matches. */
-    fun forVoice(query: String): List<Song> {
+    fun forVoice(query: String): ToPlay {
         val d = data()
-        val q = query.trim().lowercase()
+        val q = query.trim()
+        fun String.isIt() = equals(q, ignoreCase = true)
         if (q.isEmpty()) return shuffled(d.songs, "tab:songs")
-        d.artists.firstOrNull { it.name.lowercase() == q }?.let { return shuffled(it.songs, "artist:${it.name}") }
-        d.albums.firstOrNull { it.title.lowercase() == q }?.let { return it.songs }
-        d.playlists.firstOrNull { it.name.lowercase() == q }?.let { p -> return p.songIds.mapNotNull { d.byId[it] } }
-        return search(query)
+        d.artists.firstOrNull { it.name.isIt() }?.let { return shuffled(it.songs, "artist:${it.name}") }
+        d.albums.firstOrNull { it.title.isIt() }?.let { return ToPlay(it.songs) }
+        d.playlists.firstOrNull { it.name.isIt() }?.let { return ToPlay(it.songIds.mapNotNull(::song), playlistId = it.id) }
+        return ToPlay(search(q))
     }
 
     fun search(query: String): List<Song> {
-        val q = query.trim().lowercase()
+        val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        return data().songs.filter {
-            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q) || it.album.lowercase().contains(q)
-        }.sortedBy { if (it.title.lowercase().startsWith(q)) 0 else 1 }.take(100)
+        return data().songs.filter { s -> listOf(s.title, s.artist, s.album).any { it.contains(q, ignoreCase = true) } }
+            .sortedByDescending { it.title.startsWith(q, ignoreCase = true) }.take(100)
     }
 
     fun searchItems(query: String): List<MediaItem> = search(query).map { songItem(it, "search") }
@@ -172,7 +172,7 @@ class AutoLibrary(private val context: Context) {
         if (!id.startsWith("play:")) return null
         val body = id.removePrefix("play:")
         val ctx = body.substringBeforeLast('|')
-        val song = body.substringAfterLast('|').toLongOrNull()?.let { data().byId[it] } ?: return null
+        val song = body.substringAfterLast('|').toLongOrNull()?.let(::song) ?: return null
         return ctx to song
     }
 

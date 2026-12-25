@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import com.linkedplayer.shared.StatsPlay
+import java.util.Arrays
 
 /**
  * Listening Stats over everything: Last.fm scrobbles from any app, joined with the plays counted
@@ -57,7 +58,7 @@ object CombinedStats {
         val starts = LongArray(sortedApp.size) { sortedApp[it].startedSec }
         val used = BooleanArray(starts.size)
         fun claim(t: Long): Boolean {
-            var i = java.util.Arrays.binarySearch(starts, t - SAME_PLAY_SEC).let { if (it < 0) -it - 1 else it }
+            var i = Arrays.binarySearch(starts, t - SAME_PLAY_SEC).let { if (it < 0) -it - 1 else it }
             // binarySearch may land on any of several equal starts: step back to the first.
             while (i > 0 && starts[i - 1] >= t - SAME_PLAY_SEC) i--
             while (i < starts.size && starts[i] <= t + SAME_PLAY_SEC) {

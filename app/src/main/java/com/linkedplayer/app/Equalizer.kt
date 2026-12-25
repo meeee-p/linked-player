@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import kotlin.math.ln
 import kotlin.math.sqrt
 import org.json.JSONArray
@@ -220,17 +221,17 @@ object EqSettings {
                 .put("preset", preset)
                 .put("activeProfile", activeProfileId ?: ""))
         }
-        prefs(context).edit()
-            .putBoolean("perDevice", perDevice)
-            .putString("devices", deviceSetups.toString())
-            .putBoolean("enabled", enabled)
-            .putInt("bands", bandCount)
-            .putString("gains10", JSONArray(gains10.map { it.toDouble() }).toString())
-            .putString("gains15", JSONArray(gains15.map { it.toDouble() }).toString())
-            .putString("preset", preset)
-            .putString("profiles", JSONArray(profiles.map { it.toJson() }).toString())
-            .putString("activeProfile", activeProfileId)
-            .apply()
+        prefs(context).edit {
+            putBoolean("perDevice", perDevice)
+            putString("devices", deviceSetups.toString())
+            putBoolean("enabled", enabled)
+            putInt("bands", bandCount)
+            putString("gains10", JSONArray(gains10.map { it.toDouble() }).toString())
+            putString("gains15", JSONArray(gains15.map { it.toDouble() }).toString())
+            putString("preset", preset)
+            putString("profiles", JSONArray(profiles.map { it.toJson() }).toString())
+            putString("activeProfile", activeProfileId)
+        }
         onChange?.invoke()
     }
 }

@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import androidx.core.content.edit
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.log10
@@ -252,7 +253,7 @@ object LoudnessStore {
                 if (e.albumLufs != null) a.put(e.albumLufs) else a.put(JSONObject.NULL)
                 json.put(id.toString(), a)
             }
-            prefs(context).edit().putString("entries", json.toString()).apply()
+            prefs(context).edit { putString("entries", json.toString()) }
             cache = HashMap(entries)
         }
     }

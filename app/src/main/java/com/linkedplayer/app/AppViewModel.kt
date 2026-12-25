@@ -179,11 +179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun linkedShuffle(list: List<Song>, smart: Boolean = settings.smartShuffle, playlist: Playlist? = null): List<Song> {
         if (smart != settings.smartShuffle) settings.smartShuffle = smart
-        val stats = playStats
-        return LinkedShuffle.shuffle(
-            list, lists.allGroups(playlist?.id), spreadArtists = smart,
-            lastPlayedSec = { s -> (stats[s.id] ?: stats[Dedup.canonical(s.id)])?.lastPlayed ?: 0L },
-        )
+        return LinkedShuffle.shuffle(list, lists.allGroups(playlist?.id), smart, playStats)
     }
 
     // ---- Editing tags ----

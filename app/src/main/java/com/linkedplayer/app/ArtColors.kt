@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
 import com.linkedplayer.shared.CoverColors
@@ -91,25 +92,25 @@ object ArtColors {
     }
 
     /** A cover shrunk to the size [CoverColors] works with, as plain 0xRRGGBB pixels. */
-    fun small(cover: android.graphics.Bitmap): IntArray {
+    fun small(cover: Bitmap): IntArray {
         val side = CoverColors.SIDE
         // Covers can sit in graphics memory, where their pixels can't be read: copy those first.
-        val plain = if (cover.config == android.graphics.Bitmap.Config.ARGB_8888) cover else cover.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        val plain = if (cover.config == Bitmap.Config.ARGB_8888) cover else cover.copy(Bitmap.Config.ARGB_8888, false)
         val pixels = IntArray(side * side)
-        android.graphics.Bitmap.createScaledBitmap(plain, side, side, true).getPixels(pixels, 0, side, 0, 0, side, side)
+        Bitmap.createScaledBitmap(plain, side, side, true).getPixels(pixels, 0, side, 0, 0, side, side)
         for (i in pixels.indices) pixels[i] = pixels[i] and 0xFFFFFF
         return pixels
     }
 
     /** [CoverColors]' background as a picture, to be stretched over the page. */
-    fun picture(pixels: IntArray): android.graphics.Bitmap {
+    fun picture(pixels: IntArray): Bitmap {
         val side = CoverColors.SIDE
-        return android.graphics.Bitmap.createBitmap(
-            IntArray(pixels.size) { 0xFF000000.toInt() or pixels[it] }, side, side, android.graphics.Bitmap.Config.ARGB_8888
+        return Bitmap.createBitmap(
+            IntArray(pixels.size) { 0xFF000000.toInt() or pixels[it] }, side, side, Bitmap.Config.ARGB_8888
         )
     }
 
     /** Now Playing's background from a song's cover, or null if there's none. Slow: call off the main thread. */
-    fun nowPlaying(context: Context, songId: Long): android.graphics.Bitmap? =
+    fun nowPlaying(context: Context, songId: Long): Bitmap? =
         ArtLoader.load(context, songId, 200)?.let { picture(CoverColors.nowPlaying(small(it))) }
 }

@@ -35,13 +35,6 @@ internal fun indexLetter(name: String): Char {
     return if (c in 'A'..'Z') c else '#'
 }
 
-/** For each letter, the position of the first item filed under it. */
-internal fun <T> letterPositions(items: List<T>, name: (T) -> String): Map<Char, Int> {
-    val out = HashMap<Char, Int>()
-    items.forEachIndexed { i, item -> out.putIfAbsent(indexLetter(name(item)), i) }
-    return out
-}
-
 /**
  * Apple Music-style A–Z bar along the right edge. Tap or slide along it to jump; [onJump] gets
  * the position of the first item for that letter (or the next letter that has items). A large

@@ -9,6 +9,8 @@ import android.content.Intent
 import android.view.KeyEvent
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.edit
+import androidx.media3.session.MediaButtonReceiver
 import kotlin.concurrent.thread
 
 /**
@@ -40,7 +42,7 @@ class NowPlayingWidget : AppWidgetProvider() {
             val app = context.applicationContext
             val p = prefs(app)
             val same = p.getLong("songId", 0L) == (songId ?: 0L) && p.getBoolean("playing", false) == playing && p.getString("title", null) == title
-            p.edit().putLong("songId", songId ?: 0L).putString("title", title).putString("artist", artist).putBoolean("playing", playing).apply()
+            p.edit { putLong("songId", songId ?: 0L).putString("title", title).putString("artist", artist).putBoolean("playing", playing) }
             if (same || ids(app).isEmpty()) return
             render(app, songId, title, artist, playing)
         }
@@ -78,7 +80,7 @@ class NowPlayingWidget : AppWidgetProvider() {
 
         private fun mediaButton(context: Context, keyCode: Int): PendingIntent {
             val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
-                .setComponent(ComponentName(context, androidx.media3.session.MediaButtonReceiver::class.java))
+                .setComponent(ComponentName(context, MediaButtonReceiver::class.java))
                 .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
             return PendingIntent.getBroadcast(context, keyCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }

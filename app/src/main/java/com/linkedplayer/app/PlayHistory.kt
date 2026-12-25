@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import org.json.JSONArray
 
 /**
@@ -71,7 +72,7 @@ object PlayHistory {
         entries = emptyList()
         current = null
         clearedAt = System.currentTimeMillis()
-        prefs(context).edit().putLong("clearedAt", clearedAt).apply()
+        prefs(context).edit { putLong("clearedAt", clearedAt) }
         save(context)
         onCleared?.invoke()
     }
@@ -86,7 +87,7 @@ object PlayHistory {
         if (playing != null) current = entries.firstOrNull { it.songId == playing.songId && it.at == playing.at }
         if (syncedClearedAt > clearedAt) {
             clearedAt = syncedClearedAt
-            prefs(context).edit().putLong("clearedAt", clearedAt).apply()
+            prefs(context).edit { putLong("clearedAt", clearedAt) }
         }
         save(context)
     }
@@ -94,6 +95,6 @@ object PlayHistory {
     private fun save(context: Context) {
         val arr = JSONArray()
         entries.forEach { arr.put(JSONArray().put(it.songId).put(it.at)) }
-        prefs(context).edit().putString("entries", arr.toString()).apply()
+        prefs(context).edit { putString("entries", arr.toString()) }
     }
 }

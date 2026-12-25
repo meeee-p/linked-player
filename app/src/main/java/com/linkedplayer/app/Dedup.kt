@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import java.text.Normalizer
+import kotlin.math.abs
 
 /**
  * Hides server songs that are also on the phone, so the library doesn't list them twice.
@@ -41,11 +42,16 @@ object Dedup {
 
     private fun artistKeys(song: Song) = setOf(key(song.artist), key(song.libraryArtist)) - ""
 
+    /** Copies aren't hidden: no song stands for another. */
+    fun showAll() {
+        phoneCopy = emptyMap()
+        serverCopies = emptyMap()
+    }
+
     /** Returns the merged library and how many server songs were hidden. */
     fun merge(local: List<Song>, remote: List<Song>): Pair<List<Song>, Int> {
         if (local.isEmpty() || remote.isEmpty()) {
-            phoneCopy = emptyMap()
-            serverCopies = emptyMap()
+            showAll()
             return (local + remote) to 0
         }
         val byTitleAlbum = local.groupBy { key(it.title) + "\u0000" + key(it.album) }
@@ -60,7 +66,7 @@ object Dedup {
             val rArtists = artistKeys(r)
             val copy = candidates.firstOrNull { l ->
                 (artistKeys(l) intersect rArtists).isNotEmpty() &&
-                    (l.durationMs <= 0 || r.durationMs <= 0 || kotlin.math.abs(l.durationMs - r.durationMs) <= 4_000)
+                    (l.durationMs <= 0 || r.durationMs <= 0 || abs(l.durationMs - r.durationMs) <= 4_000)
             }
             if (copy != null) {
                 hidden++

@@ -14,11 +14,14 @@ import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.TaskCompletionSource
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.ChannelClient
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import com.linkedplayer.shared.WearPaths
 import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -39,8 +42,8 @@ class WearBridge : WearableListenerService() {
     private val main = Handler(Looper.getMainLooper())
 
     /** The watch telling us what it's playing on its own (see [WatchRemote]). */
-    override fun onMessageReceived(event: com.google.android.gms.wearable.MessageEvent) {
-        if (event.path == com.linkedplayer.shared.WearPaths.WATCH_STATE) WatchRemote.onMessage(String(event.data))
+    override fun onMessageReceived(event: MessageEvent) {
+        if (event.path == WearPaths.WATCH_STATE) WatchRemote.onMessage(String(event.data))
     }
 
     override fun onRequest(nodeId: String, path: String, request: ByteArray): Task<ByteArray> {
@@ -72,7 +75,7 @@ class WearBridge : WearableListenerService() {
                     path == WatchSync.MANIFEST_PATH -> WatchSync.writeManifest(applicationContext, o)
                     path.startsWith(WatchSync.FILE_PREFIX) -> {
                         val id = path.removePrefix(WatchSync.FILE_PREFIX).toLongOrNull()
-                        if (id != null) WatchSync.writeSong(applicationContext, id, o) else java.io.DataOutputStream(o).writeInt(-1)
+                        if (id != null) WatchSync.writeSong(applicationContext, id, o) else DataOutputStream(o).writeInt(-1)
                     }
                 }
             }

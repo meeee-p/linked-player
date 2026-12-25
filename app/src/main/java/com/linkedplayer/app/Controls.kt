@@ -1,6 +1,9 @@
 package com.linkedplayer.app
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -80,13 +83,13 @@ internal fun CenterMessage(text: String, action: String? = null, onAction: () ->
 }
 
 /** Opens [url] in a Chrome custom tab (or any browser), on top of the app. */
-internal fun openInBrowser(context: android.content.Context, url: String) {
-    val uri = android.net.Uri.parse(url)
+internal fun openInBrowser(context: Context, url: String) {
+    val uri = Uri.parse(url)
     try {
-        androidx.browser.customtabs.CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
+        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
     } catch (e: Exception) {
         runCatching {
-            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 }

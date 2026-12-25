@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.linkedplayer.shared.WearPaths
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
@@ -68,7 +69,7 @@ object WatchRemote {
     }
 
     /** Asks the watch what it's playing (when the app opens). */
-    fun refresh(context: Context) = request(context, com.linkedplayer.shared.WearPaths.WATCH_GET_STATE, "")
+    fun refresh(context: Context) = request(context, WearPaths.WATCH_GET_STATE, "")
 
     /** toggle, next, prev, fav, or jump:<n> (n songs after the playing one). */
     fun control(context: Context, action: String) {
@@ -76,7 +77,7 @@ object WatchRemote {
         if (action == "toggle") state?.let { s ->
             state = State(s.hasSong, s.songId, s.title, s.artist, !s.playing, s.positionNow(), s.durationMs, System.currentTimeMillis(), s.favorite, s.queue)
         }
-        request(context, com.linkedplayer.shared.WearPaths.WATCH_CONTROL, action)
+        request(context, WearPaths.WATCH_CONTROL, action)
     }
 
     private fun request(context: Context, path: String, arg: String) {

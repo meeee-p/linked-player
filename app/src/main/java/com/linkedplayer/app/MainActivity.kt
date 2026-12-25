@@ -1,6 +1,7 @@
 package com.linkedplayer.app
 
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -8,9 +9,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.linkedplayer.shared.DebugLog
 import com.linkedplayer.shared.LinkedStart
 
 class MainActivity : ComponentActivity() {
@@ -38,7 +41,7 @@ class MainActivity : ComponentActivity() {
     private fun logStartup() {
         val ctx = applicationContext
         val server = RemoteLibrary.server(ctx) != null
-        com.linkedplayer.shared.DebugLog.info("app", "Started " + listOf(
+        DebugLog.info("app", "Started " + listOf(
             "server " + if (server) "connected" else "not set up",
             "Wi-Fi quality ${RemoteLibrary.wifiQuality(ctx).name}",
             "mobile quality ${RemoteLibrary.mobileQuality(ctx).name}",
@@ -50,7 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        com.linkedplayer.shared.DebugLog.info("app", "Opened")
+        DebugLog.info("app", "Opened")
         FrameLog.start(this)
         vm.sync.startIfStale()
         vm.lastFm.refreshIfDue()
@@ -66,7 +69,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShortcut()
@@ -79,14 +82,14 @@ class MainActivity : ComponentActivity() {
     private fun handleShortcut() {
         if (intent?.action != NowPlayingWidget.ACTION_SHUFFLE_FAVORITES) return
         val c = controller.value ?: return
-        intent.action = android.content.Intent.ACTION_MAIN // only once
-        c.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId("shuffle:smart:fav").build())
+        intent.action = Intent.ACTION_MAIN // only once
+        c.setMediaItem(MediaItem.Builder().setMediaId("shuffle:smart:fav").build())
         c.prepare()
         c.play()
     }
 
     override fun onStop() {
-        com.linkedplayer.shared.DebugLog.info("app", "Went to the background")
+        DebugLog.info("app", "Went to the background")
         FrameLog.stop(this)
         // Going to the background: send what changed (plays, favorites…) to the server now.
         vm.sync.start()

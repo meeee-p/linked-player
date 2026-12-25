@@ -16,9 +16,11 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.linkedplayer.shared.DebugLog
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /**
  * Playing on a DLNA device (like a HiBy player) instead of the phone: what the screens show, and
@@ -259,7 +261,7 @@ class SessionPlayer(
                 Dlna.setUri(context, d, url, meta)
                 if (wantPlaying && gen == generation) Dlna.play(context, d)
             } catch (e: Exception) {
-                com.linkedplayer.shared.DebugLog.warn("cast", "${d.name} couldn't play \"$title\"", e)
+                DebugLog.warn("cast", "${d.name} couldn't play \"$title\"", e)
                 main.post {
                     if (gen != generation || device?.id != d.id) return@post
                     Cast.message = "${d.name} couldn't play “$title”."
@@ -338,7 +340,7 @@ class SessionPlayer(
         }
         // Keep everyone's progress bar honest if the device drifted.
         val after = currentPosition
-        if (kotlin.math.abs(after - before) > 1500) tellJump(before, after, Player.DISCONTINUITY_REASON_INTERNAL)
+        if (abs(after - before) > 1500) tellJump(before, after, Player.DISCONTINUITY_REASON_INTERNAL)
         tell()
     }
 

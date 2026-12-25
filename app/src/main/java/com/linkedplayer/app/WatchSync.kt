@@ -2,13 +2,16 @@ package com.linkedplayer.app
 
 import android.content.Context
 import android.net.Uri
+import android.text.format.DateFormat
 import android.webkit.MimeTypeMap
 import androidx.core.content.edit
+import com.linkedplayer.shared.DebugLog
 import com.linkedplayer.shared.Framing
 import com.linkedplayer.shared.WearPaths
 import com.linkedplayer.shared.songCount
 import java.io.IOException
 import java.io.OutputStream
+import java.util.Date
 import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
@@ -200,9 +203,9 @@ object WatchSync {
     fun lastEvent(context: Context): String? = prefs(context).getString("lastEvent", null)
 
     private fun note(context: Context, text: String) {
-        if (text.startsWith("Couldn't")) com.linkedplayer.shared.DebugLog.warn("watch", text) else com.linkedplayer.shared.DebugLog.info("watch", text)
-        val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date())
-        prefs(context).edit().putString("lastEvent", "$time · $text").apply()
+        if (text.startsWith("Couldn't")) DebugLog.warn("watch", text) else DebugLog.info("watch", text)
+        val time = DateFormat.getTimeFormat(context).format(Date())
+        prefs(context).edit { putString("lastEvent", "$time · $text") }
     }
 
     fun writeManifest(context: Context, out: OutputStream) {

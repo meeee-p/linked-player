@@ -4,6 +4,8 @@ package com.linkedplayer.app
 
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -15,6 +17,7 @@ import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
+import com.linkedplayer.shared.CacheLimit
 import com.linkedplayer.shared.SwitchingDataSource
 import java.io.File
 import java.util.concurrent.Executors
@@ -34,7 +37,7 @@ object StreamCache {
         synchronized(this) {
             cache?.let { return it }
             val dir = File(context.applicationContext.cacheDir, "stream-cache")
-            val maxBytes = com.linkedplayer.shared.CacheLimit.bytes(RemoteLibrary.cacheSizeMb(context), dir)
+            val maxBytes = CacheLimit.bytes(RemoteLibrary.cacheSizeMb(context), dir)
             val c = SimpleCache(dir, LeastRecentlyUsedCacheEvictor(maxBytes), StandaloneDatabaseProvider(context.applicationContext))
             cache = c
             return c
@@ -106,7 +109,7 @@ object StreamCache {
     }
 
     private fun httpFactory() = DefaultHttpDataSource.Factory()
-        .setUserAgent("LinkedPlayer/1.0 (Android)")
+        .setUserAgent(USER_AGENT)
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(30_000)
         .setAllowCrossProtocolRedirects(true)
@@ -125,11 +128,8 @@ object StreamCache {
     }
 
     /**
-     * A deep buffer for streaming: keep loading until about 5 minutes ahead (a whole song, usually),
-     * start playing after 1.5 s, and resume after 3 s if the connection hiccups.
-     */
-    /**
-     * How far ahead the player loads. Normally it fills up to 5 minutes ahead, then waits until
+     * How far ahead the player loads. It starts playing after 1.5 s of music, and goes on after 3 s if
+     * the connection hiccups. Normally it fills up to 5 minutes ahead, then waits until
      * only 1 minute is left before loading more. With [wholeSong] it keeps going until the song
      * (and then the next ones) is fully loaded, up to 30 minutes ahead; the memory cap (96 MB of
      * loaded audio) still applies either way, so a very long hi-res song may stop short of the end.
@@ -142,36 +142,38 @@ object StreamCache {
         .build()
 }
 
-
-/**
- * Downloads upcoming streamed songs into the cache, one at a time, in the background.
- * A new request cancels the old one (the queue or song changed).
- */
-class Preloader(private val context: Context) {
-    private val executor = Executors.newSingleThreadExecutor()
+/** Loads the next few streamed songs of the queue into the cache, one at a time, so they start instantly. */
+class Preloader(private val context: Context, private val player: Player) : Player.Listener {
+    private val worker = Executors.newSingleThreadExecutor()
     private val running = AtomicReference<CacheWriter?>(null)
-    @Volatile
-    private var generation = 0
+    /** Goes up when the queue or the song changes: what was being loaded for the old one stops. */
+    @Volatile private var turn = 0
 
-    /** [items]: the next songs in play order (already resolved to stream addresses). */
-    fun preload(items: List<MediaItem>) {
-        val myGeneration = ++generation
-        running.getAndSet(null)?.cancel()
-        val targets = items.mapNotNull { item ->
-            val uri = item.localConfiguration?.uri ?: return@mapNotNull null
-            val scheme = uri.scheme?.lowercase()
-            if (scheme != "http" && scheme != "https") return@mapNotNull null
-            DataSpec.Builder().setUri(uri).setKey(item.localConfiguration?.customCacheKey).build()
-        }
-        if (targets.isEmpty()) return
-        executor.execute {
-            for (spec in targets) {
-                if (generation != myGeneration) return@execute
+    init { player.addListener(this) }
+
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = load()
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) = load()
+    override fun onRepeatModeChanged(repeatMode: Int) = load()
+
+    private fun load() {
+        val count = player.mediaItemCount
+        val ahead = RemoteLibrary.preloadCount(context)
+        if (count == 0 || ahead <= 0) return
+        val current = player.currentMediaItemIndex
+        val next = (current + 1..current + ahead)
+            .mapNotNull { if (it < count) it else if (player.repeatMode == Player.REPEAT_MODE_ALL) it % count else null }
+            .takeWhile { it != current }
+            .mapNotNull { player.getMediaItemAt(it).localConfiguration }.filter { it.uri.isWeb }
+            .map { DataSpec.Builder().setUri(it.uri).setKey(it.customCacheKey).build() }
+        val mine = stop()
+        if (next.isNotEmpty()) worker.execute {
+            for (song in next) {
+                if (turn != mine) return@execute
                 try {
-                    val writer = CacheWriter(StreamCache.cachedFactory(context).createDataSource(), spec, null, null)
+                    val writer = CacheWriter(StreamCache.cachedFactory(context).createDataSource(), song, null, null)
                     running.set(writer)
                     writer.cache()
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     // Cancelled, offline or a server hiccup: playback will fetch it normally.
                 } finally {
                     running.set(null)
@@ -180,9 +182,14 @@ class Preloader(private val context: Context) {
         }
     }
 
-    fun release() {
-        generation++
+    private fun stop(): Int {
+        val next = ++turn
         running.getAndSet(null)?.cancel()
-        executor.shutdownNow()
+        return next
+    }
+
+    fun release() {
+        stop()
+        worker.shutdownNow()
     }
 }

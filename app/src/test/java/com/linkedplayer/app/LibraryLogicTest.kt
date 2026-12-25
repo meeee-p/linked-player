@@ -141,4 +141,10 @@ class LibraryLogicTest {
         // Missing or broken entries read as empty instead of failing.
         assertEquals(LibraryContents(), LibraryData.fromLegacy(mapOf("favorites" to "not json")))
     }
+
+    @Test fun aSongWithoutAYearStaysInItsAlbum() {
+        fun song(id: Long, album: Long, year: Int, track: Int) = Song(id, "Song $id", "The Zebras", "Album $album", 200_000, albumId = album, year = year, track = track)
+        val songs = listOf(song(1, 20, 2001, 3), song(2, 20, 0, 2), song(3, 20, 2001, 1), song(4, 19, 1999, 1), song(5, 30, 0, 1))
+        assertEquals(listOf(4L, 3, 2, 1, 5), Sorting.sortSongs(songs, SongSort.Artist).map { it.id })
+    }
 }
