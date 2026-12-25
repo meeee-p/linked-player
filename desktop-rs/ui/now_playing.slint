@@ -1,6 +1,6 @@
 // Now Playing: the whole window in the playing song's colors.
 import { Theme, Icons } from "theme.slint";
-import { IconButton, Artwork, FlatBar, GlassPanel, Icon, Middle, SlideArea, Tip, TipArea } from "widgets.slint";
+import { IconButton, Artwork, FlatBar, GlassPanel, Icon, Middle, Selectable, SlideArea, Tip, TipArea } from "widgets.slint";
 import { GroupSong } from "types.slint";
 import { Ui } from "state.slint";
 import { Transport, Volume } from "player_bar.slint";
@@ -152,26 +152,26 @@ component Song inherits VerticalLayout {
         VerticalLayout {
             width: side;
             // The title opens the album with this song pointed out; the artist opens the artist's
-            // page. Both brighten a little under the mouse.
+            // page. Both brighten a little under the mouse, and can be selected and copied.
             HorizontalLayout {
                 alignment: start;
-                Text {
+                title := Text {
                     text: Ui.np-has ? Ui.np-title : "Not Playing";
                     color: title-ta.has-hover && Ui.np-has ? #ffffffc0 : white;
                     font-size: 24px;
                     font-weight: 700;
                     overflow: elide;
-                    title-ta := TouchArea { enabled: Ui.np-has; mouse-cursor: pointer; clicked => { Ui.np-go("song"); } }
+                    title-ta := Selectable { enabled: Ui.np-has; text: title.text; font-size: title.font-size; bold: true; single-line: true; link: true; clicked => { Ui.np-go("song"); } }
                 }
             }
             HorizontalLayout {
                 alignment: start;
-                Text {
+                artist := Text {
                     text: Ui.np-artist;
                     color: artist-ta.has-hover ? #ffffffe6 : #ffffffa6;
                     font-size: 20px;
                     overflow: elide;
-                    artist-ta := TouchArea { enabled: Ui.np-has; mouse-cursor: pointer; clicked => { Ui.np-go("artist"); } }
+                    artist-ta := Selectable { enabled: Ui.np-has; text: artist.text; font-size: artist.font-size; single-line: true; link: true; clicked => { Ui.np-go("artist"); } }
                 }
             }
             Rectangle { height: 12px; }
@@ -211,9 +211,11 @@ component Song inherits VerticalLayout {
 
 export component NowPlaying inherits Rectangle {
     background: #1c1c1e;
+    /// A click beside everything.
+    callback background-clicked();
     property <bool> open: Ui.nowplaying-open;
     changed open => { Tip.on = false; }
-    TouchArea { }
+    TouchArea { clicked => { root.background-clicked(); } }
     if Ui.np-large.width > 0: Image {
         width: parent.width;
         height: parent.height;

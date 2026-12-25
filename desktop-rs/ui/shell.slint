@@ -54,6 +54,7 @@ export component Sidebar inherits GlassPanel {
                 search: true;
                 placeholder-text: "Search";
                 text <=> Ui.search-text;
+                changed typing => { Ui.search-typing = self.typing; }
                 edited(t) => { Ui.search-edited(t); }
             }
         }

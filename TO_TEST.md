@@ -4,10 +4,17 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.9 · iPhone 3.0.9 · Windows (Rust) 3.0.9** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.9 · iPhone 3.0.9 · Windows (Rust) 3.0.10** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.10 (copy titles and artists)
+- [ ] An album or playlist page: drag over the title (or an album's artist) to select it, then Ctrl+C copies it.
+- [ ] Now Playing: the same for the song's title and artist.
+- [ ] Right-click one of them → Copy copies all of it, also a long title that's cut off with "…".
+- [ ] A plain click still opens the album or the artist, as before.
+- [ ] After selecting text, Space, Escape and Ctrl+F still work.
 
 ### 3.0.9 (one small fix)
 - [ ] Songs sorted by artist: a song without a year stays with the rest of its album (it could sit apart from it).

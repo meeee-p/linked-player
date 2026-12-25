@@ -65,7 +65,7 @@ export component AppWindow inherits Window {
     property <float> page-fade: page-resting ? 1 : Ui.page-motion == 0 ? 0.55 : 0.4;
     animate page-shift { duration: page-resting ? 230ms : 0ms; easing: ease-out-quart; }
     animate page-fade { duration: page-resting ? 190ms : 0ms; easing: ease-out; }
-    changed page-serial => { page-resting = false; page-rest.running = true; }
+    changed page-serial => { page-resting = false; page-rest.running = true; take-keys-back(); }
     page-rest := Timer { interval: 16ms; running: false; triggered => { self.running = false; root.page-resting = true; } }
 
     // Up Next: the room for the panel and where the panel is in it (0 = all the way in).
@@ -92,13 +92,26 @@ export component AppWindow inherits Window {
     forward-focus: keys;
     property <bool> dialog-open: Ui.dialog != DialogKind.none;
     changed dialog-open => { if (!dialog-open) { keys.focus(); } }
+    function pressed(e: KeyEvent) -> EventResult {
+        if (dialog-open) { return reject; }
+        if (root.key(e.text, e.modifiers.control)) { return accept; }
+        reject
+    }
+    // Text selected with the mouse has the keys too (for Ctrl+C), and takes them with it when it goes
+    // away. So the window takes them back when its page changes, is built again or scrolls it off, or Now Playing closes.
+    function take-keys-back() {
+        if (!keys.has-focus && !dialog-open && !Ui.search-typing && !(Ui.page-filter-shown && Ui.filter-typing)) { keys.focus(); }
+    }
+    property <length> scrolled: Ui.page-scroll-y;
+    changed scrolled => { if (scrolled > 200px) { take-keys-back(); } }
+    // (Only on lists: the other pages have text fields of their own, and aren't made again.)
+    property <int> page-rebuilt: Ui.page-rebuilt;
+    changed page-rebuilt => { if (Ui.page-kind == 0 && !Ui.nowplaying-open) { take-keys-back(); } }
+    property <bool> playing-open: Ui.nowplaying-open;
+    changed playing-open => { take-keys-back(); }
     keys := FocusScope {
         init => { self.focus(); }
-        key-pressed(e) => {
-            if (dialog-open) { return reject; }
-            if (root.key(e.text, e.modifiers.control)) { return accept; }
-            reject
-        }
+        key-pressed(e) => { return root.pressed(e); }
         HorizontalLayout {
             padding: 10px;
             padding-top: Ui.title-h;
@@ -153,12 +166,16 @@ export component AppWindow inherits Window {
     }
 
     // Now Playing slides up over the window, and back down when closed.
-    if now-playing.alive: NowPlaying {
+    if now-playing.alive: FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(e) => { return root.pressed(e); }
         entrance := Entrance { }
         y: entrance.in && Ui.nowplaying-open ? 0px : root.height;
         animate y { duration: Ui.nowplaying-open ? 320ms : 240ms; easing: Ui.nowplaying-open ? ease-out-quart : ease-in-quad; }
         width: root.width;
         height: root.height;
+        NowPlaying { background-clicked => { keys.focus(); } }
     }
     if !Ui.player-available: MissingPlayerNote { x: 16px; y: root.height - self.height - 16px; }
     if snack.alive: Snack { shown: Ui.snack-shown; x: (root.width - self.width) / 2; y: root.height - self.height - 24px + self.lift; }

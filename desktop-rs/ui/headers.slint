@@ -1,6 +1,6 @@
 // The top of a page: its title, or the big cover of an album, a playlist or an artist.
 import { Theme, Icons } from "theme.slint";
-import { IconButton, FilledButton, TonalButton, Chip, Artwork, Icon, Middle, Modes } from "widgets.slint";
+import { IconButton, FilledButton, TonalButton, Chip, Artwork, Icon, Middle, Modes, Selectable } from "widgets.slint";
 import { Ui } from "state.slint";
 
 export component BackButton inherits IconButton {
@@ -150,13 +150,20 @@ export component Hero inherits VerticalLayout {
             horizontal-stretch: 1;
             spacing: playlist ? 4px : 2px;
             Rectangle { vertical-stretch: 1; }
-            Text { text: Ui.header-title; font-size: playlist ? 30px : 28px; font-weight: 700; color: Theme.fg; wrap: word-wrap; }
-            if Ui.header-subtitle != "": Text {
+            title := Text {
+                text: Ui.header-title;
+                font-size: playlist ? 30px : 28px;
+                font-weight: 700;
+                color: Theme.fg;
+                wrap: word-wrap;
+                Selectable { text: title.text; font-size: title.font-size; bold: true; }
+            }
+            if Ui.header-subtitle != "": subtitle := Text {
                 text: Ui.header-subtitle;
                 font-size: Ui.hero-subtitle-link ? 20px : 14px;
                 color: Ui.hero-subtitle-link ? Theme.accent : Theme.secondary;
                 wrap: word-wrap;
-                TouchArea { enabled: Ui.hero-subtitle-link; mouse-cursor: pointer; clicked => { Ui.hero-subtitle-clicked(); } }
+                Selectable { text: subtitle.text; font-size: subtitle.font-size; link: Ui.hero-subtitle-link; clicked => { Ui.hero-subtitle-clicked(); } }
             }
             if Ui.hero-description != "": Text { text: Ui.hero-description; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
             if Ui.hero-detail != "": Text { text: Ui.hero-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }

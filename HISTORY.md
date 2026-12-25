@@ -4,6 +4,12 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Windows: copy titles and artists (3.0.10, Dec 2026)
+
+- The owner wanted to copy the title and artist on album pages and in Now Playing. They're links too, so a drag
+  selects, a plain click still opens, and a right-click offers Copy (all of it when nothing is selected).
+- How it's built, and what it does to the keyboard: RUST_PORT_NOTES.md → Problems met, "Text that can be selected".
+
 ## Android: simpler code inside (3.0.9, Dec 2026)
 
 - The third stage of the clean-up. The app looks and works the same; what changed is how it's put together

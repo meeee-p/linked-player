@@ -33,6 +33,11 @@ export global Ui {
     callback search-edited(string);
     /// Ctrl+F: the search box takes the keys.
     in property <int> search-focus-serial;
+    /// The search box, or the one over a playlist's songs, has the keys.
+    in-out property <bool> search-typing;
+    in-out property <bool> filter-typing;
+    /// Goes up when the open page's rows are made again.
+    in property <int> page-rebuilt;
     callback navigate(string);
     callback back();
     callback page-width-changed(length);
