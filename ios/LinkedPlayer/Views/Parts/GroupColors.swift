@@ -13,18 +13,29 @@ func groupColor(_ g: LinkGroup, _ model: AppModel) -> Color {
 @MainActor
 final class GroupColors {
     static let shared = GroupColors()
-    private(set) var colors: [String: Color] = [:]
+    /// Goes up when a color was found later, so the rows that asked for it ask again.
+    private var found = 0
+    @ObservationIgnored private var colors: [String: Color] = [:]
     @ObservationIgnored private var pending = Set<String>()
 
     /// The art color for a group, or nil while it's being worked out (or the cover has none).
     func color(for g: LinkGroup, song: Song?) -> Color? {
-        let key = g.id + ":" + (song?.id ?? "")
+        _ = found
+        guard let song else { return nil }
+        let key = g.id + ":" + song.id
         if let c = colors[key] { return c }
-        guard let song, !pending.contains(key) else { return nil }
-        pending.insert(key)
-        Task {
-            guard let image = await ArtworkLoader.shared.image(for: song, size: 100), let c = Self.vivid(image) else { return }
+        // At once when the cover is in memory, as it is when songs in a list are linked: a row that just left Select
+        // keeps the first color it's given, so one song's bar stayed in the accent color.
+        let covers = ArtworkLoader.shared
+        if let image = covers.cached(song, size: 100) ?? covers.cached(song, size: 600), let c = Self.vivid(image) {
             colors[key] = c
+            return c
+        }
+        guard pending.insert(key).inserted else { return nil }
+        Task {
+            guard let image = await covers.image(for: song, size: 100), let c = Self.vivid(image) else { return }
+            colors[key] = c
+            found += 1
         }
         return nil
     }

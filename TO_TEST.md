@@ -248,7 +248,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Edit a playlist with songs that can't be found: dragging a song moves that song, and the missing ones stay where they are. The same in Favorite Songs.
 - [ ] Search with two words in any order, like "glow kepler", finds the song.
 - [ ] The same song twice in Up Next: removing one, then turning shuffle off, keeps the other.
-- [ ] Songs → Select (or a playlist → Edit): tapping anywhere on a song picks it instead of playing it, and tapping the bar at the bottom doesn't pick the song under it. Link then puts them in the order you picked them.
+- [ ] Songs → Select (or a playlist → Edit): tapping anywhere on a song picks it instead of playing it, and tapping the bar at the bottom doesn't pick the song under it. Link then puts them in the order you picked them, and both bars have the same color.
 - [ ] Server tab, when not connected: the text says to use the Tailscale address with the Tailscale app on (no more Funnel).
 - [ ] Stats: a swipe that starts on the Plays chart scrolls the page. Tap a bar to see its number and its top songs, tap it again to let it go (dragging across the bars is gone: it's what blocked the scrolling).
 

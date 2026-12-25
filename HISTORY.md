@@ -26,6 +26,9 @@ file name) before changing something that has a story; new notes go at the top, 
   - In Select and Edit a tap on a song played it: the row is a button, and the button won over the list's own picking. Links
     were made in the list's order, not in the order picked, as the page says.
   - The bar under the list while selecting let taps through to the song below it: glass isn't something you can tap.
+  - After linking songs with Select, one song's bar stayed red. The group's color came from the cover a moment later, and
+    a row that just left Select keeps the first color it's given (letting the bar look up its own color didn't help). The
+    color is there from the start now when the cover is in memory.
   - Stats didn't scroll from its chart: `chartXSelection` takes every drag (so did a hold-then-drag gesture of our own). A
     tap picks a bar now. The number above it was black on black: see-through materials come out black in a chart.
 - The sign-in text on the Server page (iPhone and Windows) says to use the Tailscale address with Tailscale on: Funnel, the
