@@ -1,20 +1,20 @@
 ---
 name: verify
-description: How to check a Linked Player change works before telling the owner it's done, the way the owner defined it (Dec 2026) - tests, trying it on the Windows app and PC tools here, screenshots of every visual change, phone screens through the owner's computer when they agree, a real-PC check for big Windows changes, and an honest list of what couldn't be checked. Use after making any change, before the release skill, and whenever the owner asks to check, test or verify something.
+description: How a Linked Player change is checked, on top of the shared check-changes skill (the owner's rules, Dec 2026) - the check command, the Windows app and Android screens drawn here, phone screens through the owner's computer when they agree, a real-PC check for big Windows changes, and the GitHub build. Use after making any Linked Player change, before the release skill, and whenever the owner asks to check, test or verify something.
 ---
 
 # Checking a change
 
-The owner defined these steps. "It builds" is not the same as "it works", so check what the
-change does, not just that it compiles. Never stand in for a check with made-up results. If
-something wasn't checked, say so.
+Follow the **check-changes skill** (on the owner's Claude account); this file adds the commands and tools for
+Linked Player. If that skill isn't available, tell the owner, and keep to its core: try what the change does,
+not just that it compiles, send screenshots of every visual change, never make up a result, and say what
+wasn't checked.
 
 ## 1. Tests: `tools/dev/check.sh`
 
 - It runs the shared Kotlin tests, the Windows app's tests, a compile of it for Windows, the Android syntax pass and Music Tools' tests,
   and has to end with "All passed." After a change in `ios/`, also `tools/dev/check.sh iphone`.
-- New logic gets a test in `:core` (`core/src/jvmTest`) and/or beside the Rust code. A bug fix
-  gets a test that would have caught it.
+- Tests go in `:core` (`core/src/jvmTest`) and/or beside the Rust code.
 
 ## 2. Try the change itself, where it can run here
 
@@ -26,9 +26,7 @@ something wasn't checked, say so.
   - For a change that touches many screens, or none on purpose: `tools/dev/windows-tour.py run OUT`
     (every screen, a made-up server included, about a minute; `--light` too) for the old and the
     new build, then `compare`, and look at each picture that differs.
-  - Set `LP_SHOTS` to the scratchpad. Look at each screenshot yourself before sending it.
-  - Use the change the way the owner would: the normal case first, then an empty list, a long
-    name, and going back and forth.
+  - Set `LP_SHOTS` to the scratchpad.
 - **PC tools and web pages** (Music Tools, the check page): run them with stand-ins for the
   programs they call (fake WinSCP / rsgain / ssh scripts on `PATH`). Drive them with Playwright
   (`require('playwright')`, already installed).
@@ -39,10 +37,7 @@ something wasn't checked, say so.
 
 ## 3. Screenshots of every visual change
 
-- Anything the owner would see differently gets screenshots of each screen it touches.
-- Send them with the message (SendUserFile), with a one-line caption saying what to look at.
-- Show before and after when the difference is small or easy to miss. To get "before", build
-  `origin/main` in a separate worktree.
+- Send them with the message (SendUserFile). To get "before", build `origin/main` in a separate worktree.
 
 ## 4. Phone screens: ask about the owner's computer
 
@@ -86,7 +81,7 @@ something wasn't checked, say so.
 
 ## 7. Then the GitHub build
 
-- The branch build (release skill, step 7) is the last check. Android gets its tests and the
+- The branch build (release skill, "Build the branch") is the last check. Android gets its tests and the
   emulator start check; the iPhone app gets compiled; the Windows app gets its tests and MSI.
 - If GitHub can't find a Mac ("not acquired by Runner … capacity"), it's not the change's fault.
   Re-run just that job:

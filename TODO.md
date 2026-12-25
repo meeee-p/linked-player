@@ -8,15 +8,13 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
-- [ ] **Turn off Funnel and secure the server:** follow [SERVER_SECURITY.md](SERVER_SECURITY.md), and say
-      when it's done or where it gets stuck.
 - [ ] **Glass play buttons on Android too?** The iPhone's Now Playing has previous, play and next in glass
       circles since 3.0.4. Android still shows them as plain icons.
 - [ ] **Windows album pages in the cover's colors too?** The phones have them since 3.0.4; the Windows app
       takes the playing song's colors for the whole window instead.
-- [ ] **Add the skills to your Claude account** (claude.ai → Customize → Skills → upload):
-      `how-we-work.zip`, `new-app.zip`, `design.zip` and `make-a-skill.zip` from `global-skills/` on main. Then
-      start a new session in any project and ask "what skills do you have?" to check they arrived.
+- [ ] **Upload the skills to your Claude account** (claude.ai → Customize → Skills): the seven ZIPs from the
+      private `my-claude-skills` repository. Then start a new session in any project and ask "what skills do
+      you have?" to check they arrived.
 - [ ] **Opus 192 as a streaming quality?** Android, the watch and Windows can play Opus; the iPhone
       can't (Apple's player doesn't play the Ogg Opus files Navidrome makes), so it stays on MP3.
       Add "Opus 192 kbps" to the quality choices on Android/Windows (and the watch's copies)?
