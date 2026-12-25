@@ -4,12 +4,12 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.11 · iPhone 3.0.11 · Windows (Rust) 3.0.11** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.12 · iPhone 3.0.12 · Windows (Rust) 3.0.12** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
-### 3.0.12 (not released yet; only the number changed)
+### 3.0.12 (only the number changed)
 - [ ] Starts and plays as before, and About says 3.0.12.
 - [ ] Signing in to your server: copy the username and the password from 1Password, and paste each with Ctrl+V. Tab goes from one to the next.
 
@@ -252,7 +252,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
-### 3.0.12 (not released yet: logins from 1Password, newer libraries)
+### 3.0.12 (logins from 1Password, newer libraries)
 - [ ] Server tab, when not connected: tap Username or Password. The keyboard offers your 1Password login, and it fills in both.
 - [ ] Settings → Last.fm → Use username and password instead: the same with your Last.fm login.
 - [ ] A normal day with it: playing, shuffling, linking, playlists, Stats and server sync all work as before.
@@ -420,7 +420,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## Android app
 
-### 3.0.12 (not released yet: logins from 1Password, newer libraries)
+### 3.0.12 (logins from 1Password, newer libraries)
 - [ ] Server tab, when not connected: tap Username or Password. 1Password offers your login, and it fills in both.
 - [ ] Settings → Last.fm → Sign in with username and password instead: the same with your Last.fm login.
 - [ ] After signing in with a login that 1Password doesn't have yet, it offers to save it. Leaving the page without signing in, it doesn't.
