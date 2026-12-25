@@ -115,7 +115,7 @@ struct PlaysChart: View {
         }
         .chartYAxis { AxisMarks(position: .leading) }
         .frame(height: 180)
-        .padding(.vertical, 6)
+        .padding(.top, 12).padding(.bottom, 6) // the picked bar's number stands above the chart
         .sensoryFeedback(.selection, trigger: pick?.start)
     }
 }
