@@ -35,8 +35,8 @@ file name) before changing something that has a story; new notes go at the top, 
   public address, is being turned off (`SERVER_SECURITY.md`).
 - **The app that didn't react for 1 to 9 seconds** at a song change, now and then, in the tests on GitHub's Mac. `MainWatch`
   caught it in 3 of 7 tries on a simulator that was wiped first, and never in 20 tries where only the app started again.
-  The one time it got a full answer, the main thread was in Apple's own text drawing, reading the shape of a letter from the system
-  font for the new song's title, with none of the app's code under way. It couldn't even answer `MainWatch` until it was
+  Both times it got a full answer, the main thread was in Apple's own text drawing, reading from the system font
+  (a letter's shape, then the space between two letters), with none of the app's code under way. It couldn't even answer `MainWatch` until it was
   over, which is how a thread behaves that waits for the disk. So most likely: a new simulator hasn't read that font yet,
   and that Mac's disk is slow. A real iPhone should have the font in memory already. Nothing in the app was changed for it. The
   test has seven songs, so it says nothing about how long a big library takes to open.
