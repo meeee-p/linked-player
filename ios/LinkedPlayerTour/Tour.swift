@@ -171,7 +171,7 @@ class Tour: XCTestCase {
         switch step.first {
         case "^":
             app.terminate()
-            // (Set each time: before 3.0.10 the app kept what it was started with.)
+            // (Set each time: before 3.0.11 the app kept what it was started with.)
             let given = rest.split(separator: " ").map(String.init)
             app.launchArguments = ["-theme", "Light", "-accent", "Red"] + given
             app.launch()

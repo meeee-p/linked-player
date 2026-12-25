@@ -20,6 +20,8 @@ component FilterBar inherits Rectangle {
             width: min(320px, root.width - 40px);
             placeholder-text: Ui.page-filter-hint;
             text <=> Ui.page-filter;
+            init => { Ui.filter-typing = false; }
+            changed typing => { Ui.filter-typing = self.typing; }
             edited(t) => { Ui.page-filter-edited(t); }
         }
     }

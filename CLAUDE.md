@@ -174,7 +174,7 @@ picks phone copy → download → stream), `library/` (`LibraryData` / `LibraryS
 Room), `server/` (`Subsonic`, `RemoteLibrary`, `ServerSync`), `stats/` (plays, Last.fm), `ui/` (screens; what they
 share is in `ui/parts/`). Classes the manifest names stay in the root package.
 Phone songs have positive MediaStore ids, server songs **negative** FNV-1a hashes of their server
-id. iPhone (`ios/LinkedPlayer/`, a folder per job since 3.0.10): `AppModel.shared` holds the data in its parts
+id. iPhone (`ios/LinkedPlayer/`, a folder per job since 3.0.11): `AppModel.shared` holds the data in its parts
 (`settings`, `library`, `lists`, `server`), `Player.shared` plays a `PlayQueue` (server songs come in through
 `StreamCache` → `SongDownload` → `SongLoader`), `Server/` (`Subsonic`, `SyncEngine`), `Stats/`, `Views/` (a file per
 screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `player/`,

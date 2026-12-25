@@ -4,7 +4,7 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
-## iPhone: simpler code inside (3.0.10, Dec 2026)
+## iPhone: simpler code inside (3.0.11, Dec 2026)
 
 - The last stage of the clean-up. The app looks and works the same; ARCHITECTURE.md → "The iPhone app" has the new map.
 - `AppModel` and `Player` did nearly everything. `AppModel` is now four parts (`settings`, `library`, `lists`, `server`),
@@ -40,6 +40,12 @@ file name) before changing something that has a story; new notes go at the top, 
   over, which is how a thread behaves that waits for the disk. So most likely: a new simulator hasn't read that font yet,
   and that Mac's disk is slow. A real iPhone should have the font in memory already. Nothing in the app was changed for it. The
   test has seven songs, so it says nothing about how long a big library takes to open.
+
+## Windows: copy titles and artists (3.0.10, Dec 2026)
+
+- The owner wanted to copy the title and artist on album pages and in Now Playing. They're links too, so a drag
+  selects, a plain click still opens, and a right-click offers Copy (all of it when nothing is selected).
+- How it's built, and what it does to the keyboard: RUST_PORT_NOTES.md → Problems met, "Text that can be selected".
 
 ## Android: simpler code inside (3.0.9, Dec 2026)
 
@@ -386,7 +392,7 @@ file name) before changing something that has a story; new notes go at the top, 
   `IconContextMenu` (a custom `ContextMenuRepresentation`).
 - **Linked groups play from the top:** `LinkedStart.arrange` (Android, `MediaController.playList`
   with library groups from `LinkedStart.libraryGroups`, kept by `AppViewModel.groups`), iPhone
-  `LinkedStart` in `Core/LinkedMoves.swift` (from :core since 3.0.10) (`Player.play`), Windows `LinkedBlocks.arrange`
+  `LinkedStart` in `Core/LinkedMoves.swift` (from :core since 3.0.11) (`Player.play`), Windows `LinkedBlocks.arrange`
   (`Player.play`). Tested.
 - **One drag handle per linked group:** playlists render each linked run as one lazy item
   (`LinkedMove.blocks` Android, `LinkedBlocks` Windows); iPhone uses `.moveDisabled` on all but the

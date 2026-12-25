@@ -33,7 +33,7 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
   `com.linkedplayer.shared`; JVM target for Android, `iosArm64`/`iosSimulatorArm64` → static
   framework `LinkedCore`): linked shuffle (`linkedShuffleIds` for Swift), the play rule
   (`countsAsPlay`), and **server sync** (`SyncData`/`SyncEnvelope`/`SyncJson`/`SyncMerge`; one
-  copy of the format and merge, so the two apps can't drift apart). Since 3.0.10 also
+  copy of the format and merge, so the two apps can't drift apart). Since 3.0.11 also
   moving a linked group in a playlist (`LinkedMove`). The Subsonic client, name matching (`matchKey`) and Listening
   Stats' joining are written again in Swift (small, and they need the platform's networking/text APIs).
 - **Code and checks:** `ARCHITECTURE.md` → "The iPhone app" (source map, files, how it's tested on GitHub's Mac).
@@ -150,6 +150,7 @@ AutoEq/APO import, volume leveling, sleep timer and A–B loop (right-click the 
 | Music on the device | Folders chosen in Settings → Library (tags read with jaudiotagger), not editable. |
 | Selecting songs | Click a song to start selecting, then click more (in play order); Shift+click for a range; double-click plays; right-click for the menu. The Link bar is at the bottom of the page. |
 | Media controls | The keyboard's media keys (Windows hotkeys). Not yet: the Windows media overlay (SMTC) and taskbar buttons. |
+| Copying a title or artist | Since 3.0.10: select it with the mouse on album and playlist pages and in Now Playing, then Ctrl+C or right-click → Copy. Not on the phones, where nobody asked for it yet. |
 | Menus | Right-click menus, drawn by the app with an icon per item (`IconContextMenu`). |
 | Offline mode | 1.7: when the server can't be reached (pinged every minute, two misses) or turned on by hand; PC songs + downloads (`Offline.kt`). |
 | Link from Up Next / EQ per output | 1.7: link button in the Up Next panel; Settings → Sound → Separate equalizer per output (`eq_devices.json`). |

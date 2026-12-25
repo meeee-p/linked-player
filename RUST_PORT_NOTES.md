@@ -283,3 +283,10 @@ reason, so it can be revisited.
   second `TouchArea` inside its `IconButton` for the right-click menu; being on top, it took every
   left-click and the hover too, so Shuffle did nothing. `IconButton` now has `right-clicked(x, y)`,
   raised from its own touch area's `pointer-event`.
+- **Text that can be selected (3.0.10, Dec 2026).** `Selectable` in `widgets.slint` lies over a `Text`: a see-through
+  `StyledText` (only it can be both selected and a link) that draws nothing but the marked part. The `Text` stays,
+  because `StyledText` can't cut off with "…". Slint underlines links, so it's no link while something is marked.
+  - A press gives the text the keys, and they're lost when it goes away (Space and Escape then do nothing). So
+    `take-keys-back` in `app.slint` returns them to the window when the page changes, is built again or scrolls the
+    text off, and when Now Playing closes. A new place for `Selectable` needs the same care.
+  - `focus()` doesn't work on a `StyledText`, so a menu's Select All couldn't be followed by Ctrl+C: there's only Copy.

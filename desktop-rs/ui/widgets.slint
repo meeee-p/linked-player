@@ -290,6 +290,7 @@ export component TextField inherits Rectangle {
     /// A capsule with a magnifying glass, and a × that clears it.
     in property <bool> search;
     in property <InputType> input-type: InputType.text;
+    out property <bool> typing: input.has-focus;
     // A shown password hides again when the field is left or emptied.
     property <bool> revealed;
     callback accepted();
@@ -356,6 +357,64 @@ export component TextField inherits Rectangle {
         width: self.preferred-width;
         text: root.revealed ? "Hide" : "Show";
         clicked => { root.revealed = !root.revealed; }
+    }
+}
+
+/// Laid over a Text (as its child): lets the mouse select it, to copy with Ctrl+C or a right-click. The
+/// text stays as the Text draws it, "…" included; this only adds the marked part. A click that doesn't
+/// drag still opens what a [link] opens.
+export component Selectable inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size;
+    in property <bool> bold;
+    in property <bool> link;
+    /// One line, cut off where the Text ends. Otherwise the lines break as the Text's do.
+    in property <bool> single-line;
+    in property <bool> enabled: true;
+    out property <bool> has-hover: area.has-hover;
+    callback clicked();
+    // Slint underlines a link, so it isn't one while some of it is marked. The press that starts a
+    // click takes the mark away first.
+    property <bool> has-mark;
+    property <bool> as-link: link && !has-mark;
+    width: 100%;
+    height: 100%;
+    clip: true;
+    // Another title in the same place isn't the one that was marked.
+    changed text => { marked.clear-selection(); }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.link ? MouseCursor.pointer : MouseCursor.text;
+        ContextMenuArea {
+            enabled: root.enabled;
+            Menu {
+                // With nothing marked, all of it. No Select All: only a press gives a StyledText the keys,
+                // and without them Ctrl+C wouldn't work and the mark would never go.
+                MenuItem {
+                    title: "Copy";
+                    activated => {
+                        if (marked.has-selection) { marked.copy(); }
+                        else { marked.select-all(); marked.copy(); marked.clear-selection(); }
+                    }
+                }
+            }
+            marked := StyledText {
+                x: 0;
+                y: 0;
+                width: root.single-line ? max(root.width, self.preferred-width) : root.width;
+                height: root.height;
+                selectable: root.enabled;
+                text: root.as-link ? (root.bold ? @markdown("[**\{root.text}**](open)") : @markdown("[\{root.text}](open)"))
+                    : (root.bold ? @markdown("**\{root.text}**") : @markdown("\{root.text}"));
+                default-font-size: root.font-size;
+                default-color: transparent;
+                link-color: transparent;
+                selection-background-color: Theme.accent-fill;
+                selection-foreground-color: white;
+                changed has-selection => { root.has-mark = self.has-selection; }
+                link-clicked => { root.clicked(); }
+            }
+        }
     }
 }
 

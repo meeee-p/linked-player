@@ -4,13 +4,20 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.10 · iPhone 3.0.10 · Windows (Rust) 3.0.10** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.11 · iPhone 3.0.11 · Windows (Rust) 3.0.11** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
-### 3.0.10 (one line of text)
+### 3.0.11 (one line of text)
 - [ ] Starts and plays as before: this release is about the iPhone app. Server (in the sidebar), when not connected, now says to use the Tailscale address (no more Funnel).
+
+### 3.0.10 (copy titles and artists)
+- [ ] An album or playlist page: drag over the title (or an album's artist) to select it, then Ctrl+C copies it.
+- [ ] Now Playing: the same for the song's title and artist.
+- [ ] Right-click one of them → Copy copies all of it, also a long title that's cut off with "…".
+- [ ] A plain click still opens the album or the artist, as before.
+- [ ] After selecting text, Space, Escape and Ctrl+F still work.
 
 ### 3.0.9 (one small fix)
 - [ ] Songs sorted by artist: a song without a year stays with the rest of its album (it could sit apart from it).
@@ -241,7 +248,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
-### 3.0.10 (simpler code inside; it should look and work as before)
+### 3.0.11 (simpler code inside; it should look and work as before)
 - [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, Settings, Last.fm and server sync all work as before. Your settings, queue and sign-ins are still there after the update.
 - [ ] Up Next: remove, move and link songs, also right when the next song starts: the songs you picked are the ones that change.
 - [ ] Turn on shuffle right when a linked song starts: the rest of its group still follows it.
@@ -404,7 +411,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## Android app
 
-### 3.0.10 (nothing new here)
+### 3.0.11 (nothing new here)
 - [ ] Starts and plays as before: this release is about the iPhone app, and only the number changed here.
 
 ### 3.0.9 (simpler code inside; it should look and work as before)

@@ -219,6 +219,7 @@ pub fn rebuild() {
     let rows = std::mem::take(&mut page.rows);
     with(|s| s.page = page);
     list_model().set(rows, context());
+    ui.set_page_rebuilt(ui.get_page_rebuilt() + 1);
     selection::refresh_bar();
     now_playing::refresh_page_shuffle();
 }
