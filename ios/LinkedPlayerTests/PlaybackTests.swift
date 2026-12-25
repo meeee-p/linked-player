@@ -49,7 +49,9 @@ final class PlaybackTests: XCTestCase {
         while time < limit, player.isPlaying {
             let before = Date()
             try? await Task.sleep(nanoseconds: 100_000_000)
-            late = max(late, Date().timeIntervalSince(before) - 0.1)
+            let waited = Date().timeIntervalSince(before) - 0.1
+            if waited > 0.7 { print("Held up \(String(format: "%.1f", waited)) s until \(String(format: "%.1f", Date().timeIntervalSince1970)), at \(String(format: "%.1f", time)) s") }
+            late = max(late, waited)
             let (now, clock) = (time, player.clock)
             during(now)
             heard.look(clock.index, clock.seconds, time: now)
