@@ -7,7 +7,8 @@ import XCTest
 /// Each class is a part of the tour. A line is one stop: the picture's name, then what to do before it,
 /// separated by |. A step is what to tap (its text, the start of it, or its symbol's name), or: `^` start
 /// the app again (`^-theme Dark`: with that setting), `~X` hold X, `@X` the last X instead of the first,
-/// `<` go back, `!` tap beside the menu, `>3` scroll down 3 times, `=X` type X, `:2` wait 2 seconds.
+/// `<` go back, `!` tap beside the menu, `>3` scroll down 3 times, `v` pull the page down,
+/// `*` open what's playing, `.83,93` tap there (in percent), `=X` type X, `:2` wait 2 seconds.
 final class TourSongs: Tour {
     func testTour() {
         tour("""
@@ -16,11 +17,11 @@ final class TourSongs: Tour {
             new-playlist        plus
             songs               ^ | Songs
             songs-down          >2
-            songs-menu          line.3.horizontal.decrease
+            songs-menu          Filter
             songs-artist        One Artist…
             songs-of            Mira Sol
             songs-select        ^ | Songs | Select | Glow | Polar Night
-            songs-select-menu   ellipsis.circle
+            songs-select-menu   More
             song-menu           ^ | Songs | ~Glow
             song-to-playlist    Add to Playlist…
             artists             ^ | Artists
@@ -28,20 +29,20 @@ final class TourSongs: Tour {
             artist-down         >1
             albums              ^ | Albums
             albums-down         >1
-            albums-menu         line.3.horizontal.decrease
+            albums-menu         Filter
             albums-year         Year (Newest)
             album               ^ | Albums | Orbit
             album-down          >1
-            album-menu          ellipsis
+            album-menu          More
             album-song-menu     ! | ~Orbit II
-            album-single        ^ | Albums | Paper Planes
+            album-single        ^ | Albums | >1 | Paper Planes
             linked              ^ | Linked
             linked-down         >1
             linked-fold         ^ | Linked | Everywhere
-            linked-find         ^ | Linked | =glow
-            linked-menu         ^ | Linked | ellipsis.circle
+            linked-find         ^ | Linked | v | =glow
+            linked-menu         ^ | Linked | More
             linked-rename       Rename…
-            linked-color        ^ | Linked | ellipsis.circle | Color…
+            linked-color        ^ | Linked | More | Color…
             duplicates          ^ | Duplicates
             search              ^ | Search
             search-found        =or
@@ -57,13 +58,13 @@ final class TourLists: Tour {
             playlist-down       >1
             playlist-end        >3
             playlist-missing    1 song can't be found
-            playlist-menu       ^ | Playlists | Night Drive | ellipsis
+            playlist-menu       ^ | Playlists | Night Drive | More
             playlist-info       Edit Name and Image
             playlist-song-menu  ^ | Playlists | Night Drive | ~Orbit II
             playlist-edit       ^ | Playlists | Night Drive | Edit | >1 | Taxi
             playlist-add        ^ | Playlists | Night Drive | >4 | Add Music
             playlist-add-find   =home
-            playlist-empty      ^ | Playlists | Empty One
+            playlist-empty      ^ | Playlists | >1 | Empty One
             favorites           ^ | Playlists | Favorite Songs
             favorites-edit      Edit
             smart-added         ^ | Playlists | Recently Added
@@ -92,8 +93,8 @@ final class TourTabs: Tour {
             server-history      Earlier Versions…
             server-streaming    ^ | Server | Streaming
             server-cache        ^ | Server | Song Cache
-            server-iphone       ^ | Server | iPhone Songs
-            server-status       ^ | Server | Server Status
+            server-iphone       ^ | Server | >1 | iPhone Songs
+            server-status       ^ | Server | >1 | Server Status
             server-off          ^ | Server | Offline mode
             offline-home        Offline mode | Library
             settings            ^ | Settings
@@ -108,12 +109,12 @@ final class TourPlaying: Tour {
     func testTour() {
         tour("""
             mini                ^ | Playlists | Night Drive | Launch | :1 | Pause
-            now                 @Launch
-            now-menu            ellipsis
+            now                 *
+            now-menu            @More
             now-sleep           Sleep Timer
-            up-next             ^ | Orbit III | :1 | list.bullet
+            up-next             ^ | * | :1 | .83,93
             up-next-down        >1
-            now-group           ^ | Playlists | Night Drive | Orbit II | :1 | Pause | @Orbit II
+            now-group           ^ | Playlists | Night Drive | Orbit II | :1 | Pause | *
             now-quality         FLAC
         """)
     }
@@ -177,6 +178,14 @@ class Tour: XCTestCase {
                 // Slowly and held at the end, so it stops at the same place every time.
                 at(0.5, 0.72).press(forDuration: 0.05, thenDragTo: at(0.5, 0.25), withVelocity: .default, thenHoldForDuration: 0.2)
             }
+        case "v" where step == "v":
+            at(0.5, 0.4).press(forDuration: 0.05, thenDragTo: at(0.5, 0.6))
+        case ".":
+            let place = rest.split(separator: ",").compactMap { Double($0) }
+            at(place[0] / 100, place[1] / 100).tap()
+        case "*":
+            at(0.25, 0.87).tap()
+            Thread.sleep(forTimeInterval: 0.7)
         case "<":
             app.navigationBars.buttons.firstMatch.tap()
         case "!":

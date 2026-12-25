@@ -22,6 +22,7 @@ struct SongRow: View {
     @Environment(Player.self) private var player
     @Environment(\.pageColors) private var colors
     @Environment(\.pageSolidRows) private var solidRows
+    @Environment(\.editMode) private var editMode
 
     var body: some View {
         let accent = colors.accent(model.settings.accent.color)
@@ -68,6 +69,8 @@ struct SongRow: View {
         }
         .opacity(model.library.canPlay(song) ? 1 : 0.4)
         .buttonStyle(.plain)
+        // While songs are selected a tap picks the row (the list does that); it doesn't play it.
+        .allowsHitTesting(editMode?.wrappedValue.isEditing != true)
         .listRowBackground(rowBackground(group))
         .listRowSeparatorTint(colors?.line)
         .contextMenu {

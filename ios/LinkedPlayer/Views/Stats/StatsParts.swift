@@ -82,7 +82,7 @@ func listened(_ seconds: Double) -> String {
     return h < 100 ? "\(h) h \(m % 60) m" : "\(h) h"
 }
 
-/// Plays per bar; drag to pick one (it lights up and shows its number).
+/// Plays per bar; tap one, or hold and drag, to pick it (it lights up and shows its number).
 struct PlaysChart: View {
     let buckets: [StatsBucket]
     let unit: StatsUnit
@@ -106,6 +106,13 @@ struct PlaysChart: View {
             }
         }
         .chartXSelection(value: $selected)
+        // Not the chart's own gesture: that takes every drag, so the page didn't scroll from here.
+        .chartGesture { chart in
+            LongPressGesture(minimumDuration: 0.2).sequenced(before: DragGesture(minimumDistance: 0))
+                .onChanged { if case .second(true, let drag?) = $0 { chart.selectXValue(at: drag.location.x) } }
+                .onEnded { _ in selected = nil }
+                .exclusively(before: SpatialTapGesture().onEnded { chart.selectXValue(at: $0.location.x) })
+        }
         .chartYAxis { AxisMarks(position: .leading) }
         .frame(height: 180)
         .padding(.vertical, 6)

@@ -3,7 +3,8 @@
 of each, to see that a change to the code left them alone: tour before, tour after, compare. The stops
 are in ios/LinkedPlayerTour/Tour.swift.
 
-  iphone-tour.py run OUT [--only Songs|Lists|Tabs|Playing|Dark]   what's pushed on this branch; about 15 minutes
+  iphone-tour.py run OUT [--only Songs|Lists|Tabs|Playing|Dark] [--at COMMIT]   what's pushed on this branch, or the
+                                                                  app as it was at an older commit; about 15 minutes
   iphone-tour.py fetch OUT RUN                                    the pictures of a run that was started before
   iphone-tour.py compare OUT1 OUT2                                lists the pictures that differ
   iphone-tour.py mac PART                                         the part that runs on the Mac (build-apk.yml)
@@ -50,6 +51,7 @@ def seed(data):
 
 
 def mac(part):
+    part, _, commit = part.partition("@")
     phone, temp = os.environ["PHONE"], os.environ.get("RUNNER_TEMP", "/tmp")
     library, out, built = (os.path.join(temp, n) for n in ("library", "pictures", "built"))
     os.makedirs(out, exist_ok=True)
@@ -66,6 +68,11 @@ def mac(part):
         print("\n".join(dict.fromkeys(l[:400] for l in text.splitlines() if re.search(r"error:|MISSED|\*\* ", l))), flush=True)
         return code
 
+    if commit:  # the old app with today's tour
+        subprocess.run(["git", "fetch", "--depth", "1", "origin", commit], check=True)
+        subprocess.run(["git", "rm", "-rqf", "ios/LinkedPlayer"], check=True)
+        subprocess.run(["git", "checkout", commit, "--", "ios/LinkedPlayer"], check=True)
+        subprocess.run(["xcodegen", "generate"], cwd="ios", check=True)
     subprocess.run([sys.executable, os.path.join(HERE, "fake-library.py"), library], check=True)
     server = subprocess.Popen([sys.executable, os.path.join(HERE, "fake-server.py"), library, str(PORT)], stdout=open("server.log", "w"))
     if xcode("build-for-testing"):
@@ -138,7 +145,8 @@ def fetch(out, number):
 if __name__ == "__main__":
     what, args = sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2:]
     if what == "run":
-        run(args[0], args[args.index("--only") + 1] if "--only" in args else "all")
+        option = lambda name: args[args.index(name) + 1] if name in args else ""
+        run(args[0], (option("--only") or "all") + ("@" + option("--at") if "--at" in args else ""))
     elif what == "fetch":
         fetch(args[0], args[1])
     elif what == "mac":
