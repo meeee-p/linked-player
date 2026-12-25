@@ -120,9 +120,15 @@ def run(out, part):
 
 def fetch(out, number):
     from PIL import Image
-    while json.loads(gh(f"{REPO}/actions/runs/{number}"))["status"] != "completed":
-        time.sleep(20)
-    job = next(j for j in json.loads(gh(f"{REPO}/actions/runs/{number}/jobs"))["jobs"] if j["name"] == "ios-play")
+    while True:
+        while json.loads(gh(f"{REPO}/actions/runs/{number}"))["status"] != "completed":
+            time.sleep(20)
+        job = next(j for j in json.loads(gh(f"{REPO}/actions/runs/{number}/jobs"))["jobs"] if j["name"] == "ios-play")
+        if job["conclusion"] != "cancelled" or job["steps"]:
+            break
+        print("GitHub had no Mac free: asking again", flush=True)
+        gh("-X", "POST", f"{REPO}/actions/runs/{number}/rerun-failed-jobs")
+        time.sleep(60)
     os.makedirs(out, exist_ok=True)
     lines = [re.sub(r"^\S+Z ", "", l) for l in gh(f"{REPO}/actions/jobs/{job['id']}/logs").splitlines()]
     name, pictures, said = None, {}, []
