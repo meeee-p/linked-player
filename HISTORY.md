@@ -349,7 +349,7 @@ file name) before changing something that has a story; new notes go at the top, 
   `IconContextMenu` (a custom `ContextMenuRepresentation`).
 - **Linked groups play from the top:** `LinkedStart.arrange` (Android, `MediaController.playList`
   with library groups from `LinkedStart.libraryGroups`, kept by `AppViewModel.groups`), iPhone
-  `LinkedStart` in `Core/LinkedMoves.swift` (`Player.play`), Windows `LinkedBlocks.arrange`
+  `LinkedStart` in `Core/LinkedMoves.swift` (from :core since 3.0.10) (`Player.play`), Windows `LinkedBlocks.arrange`
   (`Player.play`). Tested.
 - **One drag handle per linked group:** playlists render each linked run as one lazy item
   (`LinkedMove.blocks` Android, `LinkedBlocks` Windows); iPhone uses `.moveDisabled` on all but the

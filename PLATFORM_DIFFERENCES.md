@@ -33,21 +33,12 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
   `com.linkedplayer.shared`; JVM target for Android, `iosArm64`/`iosSimulatorArm64` → static
   framework `LinkedCore`): linked shuffle (`linkedShuffleIds` for Swift), the play rule
   (`countsAsPlay`), and **server sync** (`SyncData`/`SyncEnvelope`/`SyncJson`/`SyncMerge`; one
-  copy of the format and merge, so the two apps can't drift apart). The Subsonic client, name
-  matching (`matchKey`) and Listening Stats' joining are written again in Swift (small, and they
-  need the platform's networking/text APIs).
-- **Code:** `ios/` — `project.yml` (XcodeGen; the .xcodeproj is generated in CI), `LinkedPlayer/`
-  `App.swift` (tabs, mini player as the iOS 26 tab bar accessory, sheets), `Core/` (`AppModel`
-  state + library + settings, `Subsonic`, `Sync` = `SyncEngine`, `LastFm`, `Models`, `Support`:
-  device library, network, haptics), `Playback/` (`Player` on AVQueuePlayer, `Artwork`, `Radio`),
-  `Views/`. Swift 5 language mode. Data in Application Support/LinkedPlayer (`library.json` =
-  `LibraryState`, `server_library.json`, `sync_base.json`, `queue.json`, `scrobble_queue.json`,
-  `lastfm_history.json`); settings in UserDefaults.
-- **CI:** the `ios` job (macos-26, Xcode 26) runs `./gradlew :core:linkReleaseFrameworkIosArm64`,
-  `xcodegen generate`, `xcodebuild … CODE_SIGNING_ALLOWED=NO`, zips `Payload/LinkedPlayer.app`
-  into `LinkedPlayer.ipa`; the `release` job attaches it when it built. Only the Mac runner can
-  compile Swift (no Swift toolchain reachable from the cloud container): read the job log's
-  `error:` lines.
+  copy of the format and merge, so the two apps can't drift apart). Since 3.0.10 also
+  moving a linked group in a playlist (`LinkedMove`). The Subsonic client, name matching (`matchKey`) and Listening
+  Stats' joining are written again in Swift (small, and they need the platform's networking/text APIs).
+- **Code and checks:** `ARCHITECTURE.md` → "The iPhone app" (source map, files, how it's tested on GitHub's Mac).
+- **CI:** the `ios` job (macos-26, Xcode 26) builds the shared framework and the app without signing, and zips it
+  into `LinkedPlayer.ipa` for the release. Only the Mac can compile Swift: read the job log's `error:` lines.
 - **Playback:** Swift on Apple's audio framework (AVFoundation), with lock screen / Control
   Center controls (`MPNowPlayingInfoCenter`, `MPRemoteCommandCenter`) and background audio.
 - **Install:** an unsigned `LinkedPlayer.ipa` from each GitHub release, installed with SideStore
@@ -88,7 +79,7 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
 | Mini player | Above the bottom tabs | iOS 26 tab bar accessory (the bar above the tabs, as in Apple Music). |
 | Song filters | Favorites, one artist, Where (everything / on this phone / streaming only) | Same (one artist since 2.12). |
 | Song cache | Every streamed song is saved as it plays (ExoPlayer cache) | Same since 3.0.7: the playing song is saved as it plays (the pill goes from "Streaming" to "Saved"), then the next 2 in Up Next, one at a time. The app loads them itself (`SongDownload`) and hands the player the bytes (`SongLoader`), because Apple's player stops for good at a lost connection. Size 500 MB–5 GB, Clear, in the Server tab (`StreamCache.swift`). |
-| Offline mode | Android 2.8: phone songs + downloads; automatic with no network | iPhone 2.12: the iPhone's songs + songs saved in the song cache (the iPhone has no downloads); automatic with no connection (`AppModel.offline`, `canPlay`) |
+| Offline mode | Android 2.8: phone songs + downloads; automatic with no network | iPhone 2.12: the iPhone's songs + songs saved in the song cache (the iPhone has no downloads); automatic with no connection (`Library.offline`, `canPlay`) |
 | Linking from Up Next | Long-press songs in Up Next (2.8) | Link button in Up Next, tap songs in order (2.12; `Player.linkInUpNext`, gathering by :core `QueueLink`) |
 | EQ per headphones | Android 2.8 | Not on the iPhone: it has no equalizer. |
 | Copy to Navidrome (stars + ordinary playlists) | Android 2.14 / Windows 1.8 | Not on the iPhone: one device keeping the copy current is enough. |

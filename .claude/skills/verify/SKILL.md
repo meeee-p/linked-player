@@ -35,7 +35,9 @@ something wasn't checked, say so.
 - **Android app:** `tools/dev/phone-tour.py run OUT` opens it on a made-up phone and takes pictures of every screen
   (under 2 minutes; `--only Songs|Lists|Tabs|Playing|Dark|New` for a part). `compare OUT1 OUT2` says which differ from
   the old build's: look at each. New screens get a stop in `app/src/test/…/PhoneTour.kt`. Real playing can't be heard here.
-- **iPhone:** it can't run here. See step 4.
+- **iPhone:** it can't run here, but GitHub's Mac takes pictures of every screen: `tools/dev/iphone-tour.py run OUT`
+  (push first; about half an hour, `--only PART` for less) and `compare OUT1 OUT2`. Look at each that differs. New
+  screens get a stop in `ios/LinkedPlayerTour/Tour.swift`.
 
 ## 3. Screenshots of every visual change
 

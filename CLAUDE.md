@@ -155,6 +155,9 @@ environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sd
 - **The Windows app** runs here under Xvfb: `tools/dev/windows-app.sh start|click|type|shot|stop`
   against a made-up library (`tools/dev/fake-library.py`). `tools/dev/windows-tour.py run OUT` takes pictures of
   every screen in a minute, `compare OUT1 OUT2` says which differ (do it before and after a clean-up).
+- **The iPhone's screens** can be seen from GitHub's Mac: `tools/dev/iphone-tour.py run OUT` (~95 pictures of the pushed
+  branch, about half an hour), `compare OUT1 OUT2`. Only the playing test, N times: `gh workflow run build-apk.yml --ref
+  BRANCH -f play=N` (it also prints what the app was doing whenever it didn't react for a while).
 - **The GitHub branch build** is the real compile and test of the Android app (unit tests in
   `app/src/test`, `shared/src/test`, `core/src/jvmTest`) and the iPhone app (compiled, and since 3.0.7
   started and played in a simulator by the `ios-play` job).
@@ -170,8 +173,10 @@ picks phone copy → download → stream), `library/` (`LibraryData` / `LibraryS
 Room), `server/` (`Subsonic`, `RemoteLibrary`, `ServerSync`), `stats/` (plays, Last.fm), `ui/` (screens; what they
 share is in `ui/parts/`). Classes the manifest names stay in the root package.
 Phone songs have positive MediaStore ids, server songs **negative** FNV-1a hashes of their server
-id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift` (songs come in through
-`StreamCache` → `SongDownload` → `SongLoader`), `Views/`. Windows: `desktop-rs/src/app/`, `player/`,
+id. iPhone (`ios/LinkedPlayer/`, a folder per job since 3.0.10): `AppModel.shared` holds the data in its parts
+(`settings`, `library`, `lists`, `server`), `Player.shared` plays a `PlayQueue` (server songs come in through
+`StreamCache` → `SongDownload` → `SongLoader`), `Server/` (`Subsonic`, `SyncEngine`), `Stats/`, `Views/` (a file per
+screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `player/`,
 `sync/`, `src/ui/`; its screens are a crate of their own, `desktop-rs/ui/` (`*.slint`). Everything else:
 `ARCHITECTURE.md`.
 
@@ -208,7 +213,7 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift` (son
   iPhone 1.5: `SyncMerge.guardRemovals` ignores removals by one side of more than 20 songs and more
   than a quarter of a playlist (or of Favorites), and playlists always merge song by song
   (`alwaysCombine`); playlists say "N songs can't be found" instead of hiding them; the iPhone
-  doesn't sync before its own library has loaded (`AppModel.libraryReady`). The watch never writes
+  doesn't sync before its own library has loaded (`Library.ready`). The watch never writes
   playlists (it only sends favorites and plays).
   One sync uses ONE set of song names, from reading the library to putting the result in it (3.0.7): a song
   matched to its server copy in between would otherwise look taken out by another device.
@@ -223,10 +228,8 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift` (son
 - Backups keep the old JSON shapes on purpose (any backup restores in any version). Phone ids
   are matched by title/artist/album through `Dedup.matchKey` (same matching as hiding copies);
   an old id that now belongs to a different song is parked on an unused id rather than reused.
-- iPhone: `AppModel` is `@Observable`, so its `didSet`s also run while `init` loads the settings.
-  One must never reach `Player.shared` (or anything else that reads `AppModel.shared`) during
-  `init`: `AppModel.shared` isn't made yet, Swift's one-time setup is entered twice and iOS closes
-  the app at launch (iPhone 2.21, build 107, via `leveling`). Guard such calls with `loaded`.
+- iPhone: nothing that runs while `AppModel` is made may reach `AppModel.shared` or `Player.shared` (they read each
+  other): Swift's one-time setup is entered twice and iOS closes the app at launch (iPhone 2.21, build 107).
 - **iPhone: never give Apple's player a server address** (3.0.7). It stops for good, without a word, at a lost
   connection or a wrong `Content-Length` (Navidrome's `estimateContentLength` is always too big). Songs go
   through `StreamCache.stream`; anything that waits must be seen by `Player.keepWatch`.

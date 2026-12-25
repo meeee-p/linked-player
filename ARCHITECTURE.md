@@ -150,6 +150,41 @@ tested in `LibrarySyncTest`), `LinkedShuffleCore.kt` (`linkedShuffle` for any ki
 `WearProtocol.kt` (`WearPaths` = every Data Layer path, `Framing` = the 64 KB block channel
 format), `SwitchingDataSource.kt` (cache for http(s), plain source for local files).
 
+## The iPhone app (`ios/`)
+
+SwiftUI, iOS 26, Swift 5 language mode; the Xcode project is made by XcodeGen from `ios/project.yml` (every file under
+`ios/LinkedPlayer` belongs to the app). What it does differently from Android, and why: `PLATFORM_DIFFERENCES.md`.
+
+- **`AppModel`** (`AppModel.shared`) is the app's data in its parts, each a class of its own: `settings`, `library`
+  (the songs, joined and sorted off the main thread by `Shelves`), `lists` (`UserLists`: favorites, playlists, links,
+  plays, History, with Undo), `server` (`ServerLink`). Making it must not reach `AppModel.shared` or `Player.shared`.
+- **`Player`** (`Player.shared`) plays the queue on Apple's AVQueuePlayer. The queue itself is plain data (`PlayQueue`,
+  tested by itself). `PlayerWatch` is what happens when music doesn't go as it should.
+- **Server songs** never reach Apple's player as an address: `StreamCache` (what comes in, one at a time) →
+  `SongDownload` (one song over a connection that may break) → `SongLoader` (hands the player the bytes).
+- **Sync:** `SyncEngine` (when, and in what order) works on a `SyncedLibrary` (this iPhone's data under the shared song
+  names, for ONE sync) and `SyncDocument` (the shared text), and merges with :core's `SyncMerge`.
+- **Shared rules** come from `:core` as the framework `LinkedCore` (a Kotlin `object X` is `X.shared` in Swift).
+
+| Where (`ios/LinkedPlayer/`) | What's in it |
+|---|---|
+| `App.swift` | The app and its tabs |
+| `Core/` | `AppModel`, `Settings`, `UIState` (what's open), `Files` (saving, in the background), `Text` (sorting, matching, `SearchText`), `ArtworkLoader`, `Network`, `DebugLog`, `CrashLog`, `Haptics`, `AppVersion` |
+| `Library/` | `Models`, `Library`, `Shelves`, `Sorting`, `DeviceLibrary` (the iPhone's own music), `UserLists`, `Playlists`, `Links` |
+| `Server/` | `Subsonic` (the server's API), `ServerLink`, `HiddenPlaylists` (where shared data is kept), `SyncEngine`, `SyncDocument`, `SyncedLibrary` |
+| `Stats/` | `LastFm`, `LastFmHistory`, `StatsData` (the joined plays), `StatsEngine` (the numbers) |
+| `Playback/` | `Player`, `PlayQueue`, `SongItem` (which copy of a song plays), `PlayTracker` (what counts as heard), `PlayerWatch`, `LockScreen`, `Radio`, `StreamCache`, `SongDownload`, `SongLoader`, `StayAwake` |
+| `Views/` | A folder per part of the app (`Library`, `Playing`, `Server`, `Settings`, `Stats`), a file per screen; what they share is in `Parts/` (`Menus`, `SongRow`, `PlayButtons`, `SelectionBar`, `Letters`, `FormParts`, `CoverPage` and `PageColors` for pages in a cover's colors…) |
+
+- **Files** in Application Support/LinkedPlayer: `library.json` (`LibraryState`), `server_library.json`,
+  `sync_base.json`, `queue.json`, `scrobble_queue.json`, `lastfm_history.json`, `debug.log`; settings in UserDefaults.
+- **Checking it:** it compiles only on GitHub's Mac. In the cloud container, `tools/dev/check.sh iphone` finds typing
+  mistakes and tests `SongDownload` (keep that file free of Apple-only things). On the Mac: `ios/LinkedPlayerTests` plays
+  songs from a server that fails on purpose (`gh workflow run build-apk.yml --ref BRANCH -f play=N` for only that, N
+  times) and prints what the app was doing whenever it didn't react for a while (`MainWatch`);
+  `tools/dev/iphone-tour.py run OUT` takes a picture of every screen there, `compare OUT1 OUT2` lists what differs
+  between two builds (the stops are in `ios/LinkedPlayerTour/Tour.swift`).
+
 ## Features (current)
 
 **Library**
@@ -402,8 +437,8 @@ keep/dontwarn rules), sh.calvin reorderable 3.1.0 (drag to reorder; lazy lists o
   format and merge; `core/src/commonMain/kotlin`, package `com.linkedplayer.shared`; JVM target for
   Android, iOS targets only build on a Mac, `kotlin.native.ignoreDisabledTargets=true` keeps Linux
   quiet; tests in `core/src/jvmTest`, run by CI as `:core:jvmTest`; `core/src/jvmMain` holds JVM-only
-  code: `StatsEngine` + `StatsPlay`). The **iPhone app** lives in `ios/` (SwiftUI); everything about it
-  is in `PLATFORM_DIFFERENCES.md`. A dependency whose types appear in a shared class's signature must be
+  code: `StatsEngine` + `StatsPlay`). The **iPhone app** lives in `ios/` (SwiftUI; see
+  "The iPhone app"). A dependency whose types appear in a shared class's signature must be
   `api(...)`, not `implementation(...)` (media3-common was missing once and broke the build).
 - Release builds are minified (R8) and resource-shrunk; the phone APK is about 3 MB.
 - **Signing:** both modules sign release *and* debug with the committed `app/debug.keystore`
