@@ -793,6 +793,12 @@ final class Player {
         }
     }
 
+    /// What Apple's player itself says about it, for the debug log and the playing test.
+    var inside: String {
+        "\(av.reasonForWaitingToPlay?.rawValue ?? "no reason"), rate \(av.rate), at \(String(format: "%.1f", av.currentTime().seconds)), "
+            + "error \(av.currentItem?.error?.localizedDescription ?? "none")"
+    }
+
     /// The music hasn't moved for [seconds].
     private func stoodStill(for seconds: Double, told: inout Bool) {
         guard let song = current, seconds >= 2 else { return }
@@ -825,7 +831,7 @@ final class Player {
                 model.showSnack("Waiting for your server. The music goes on by itself.")
             }
         } else if seconds >= 10 {
-            let why = "\(av.reasonForWaitingToPlay?.rawValue ?? "no reason"), rate \(av.rate), error \(av.currentItem?.error?.localizedDescription ?? "none")"
+            let why = inside
             if position > duration - 3, duration > 10 {
                 DebugLog.error("player", "\"\(song.title)\" didn't end by itself (\(why))")
                 goOn()

@@ -8,8 +8,11 @@ import XCTest
 final class PlaybackTests: XCTestCase {
     private var player: Player { .shared }
     private var model: AppModel { .shared }
+    /// The server remembers what went wrong with a song, per id: every run has its own.
+    private var run = ""
 
     override func setUp() async throws {
+        run = String(UUID().uuidString.prefix(8))
         SongDownload.quiet = 3
         StreamCache.clear()
         model.server = ServerConfig(url: "http://127.0.0.1:8099", user: "test", salt: "salt", token: "token")
@@ -19,7 +22,7 @@ final class PlaybackTests: XCTestCase {
     }
 
     private func song(_ n: Int, _ faults: String, seconds: Int = 12) -> Song {
-        Song(id: "dur=\(seconds);\(faults);n=\(n)-\(name.hashValue)", title: "\(n) \(faults)", artist: "Test", album: "Test", albumId: "t",
+        Song(id: "dur=\(seconds);\(faults);n=\(n)-\(run)", title: "\(n) \(faults)", artist: "Test", album: "Test", albumId: "t",
              duration: Double(seconds), suffix: "flac")
     }
 
@@ -27,14 +30,19 @@ final class PlaybackTests: XCTestCase {
     private func listen(_ songs: [Song], within limit: Double, _ during: (Double) -> Void = { _ in }) async -> [Double] {
         var heard = Array(repeating: 0.0, count: songs.count)
         var last = (index: -1, position: 0.0, at: 0.0) // when it last moved
-        var longest = 0.0
+        var (longest, looks) = (0.0, [String]())
         let start = Date()
         player.play(songs)
         while Date().timeIntervalSince(start) < limit, player.isPlaying {
             try? await Task.sleep(nanoseconds: 100_000_000)
             let now = (index: player.index, position: player.position, at: Date().timeIntervalSince(start))
             during(now.at)
+            looks.append("\(String(format: "%.1f", now.at)): \(player.inside)")
             guard now.index != last.index || now.position != last.position else { continue }
+            if now.at - last.at > 1, last.index >= 0 { // the position should move twice a second
+                print("Stood still at \(last.position) of song \(last.index + 1), then \(now.position) of song \(now.index + 1). The player: \(looks.joined(separator: " | "))")
+            }
+            looks = []
             // Moving on further than the time that passed is a jump, not music. (The player says where it is
             // twice a second; on a busy Mac that can come seconds late, and then it's further on at once.)
             let moved = now.position - (now.index == last.index ? last.position : 0)

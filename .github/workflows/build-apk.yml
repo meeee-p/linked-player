@@ -7,6 +7,10 @@ on:
   # by hand (Run workflow); only main publishes a release.
   pull_request:
   workflow_dispatch:
+    inputs:
+      play: # only the iPhone's playing test, this many times, to look into something: gh … -f 'inputs[play]=4'
+        description: "Only the iPhone's playing test, this many times"
+        default: ""
 
 permissions:
   contents: write
@@ -40,8 +44,10 @@ jobs:
       - id: check
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          PLAY: ${{ inputs.play }}
         run: |
           all() { for app in phone ios windows_rs; do echo "$app=true" >> "$GITHUB_OUTPUT"; done; }
+          if [ -n "$PLAY" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then all; exit 0; fi
           from="${BASE:-$(git tag --list 'build-*' --merged HEAD --sort=-creatordate | head -n 1)}"
           # An unknown starting point: build everything to be safe.
@@ -60,16 +66,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The newest successful Run workflow build of this exact commit (a branch build).
-          found=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=20" \
-            -q '.workflow_runs | sort_by(.run_number) | reverse | .[0] | select(. != null) | "\(.id) \(.run_number)"' || true)
-          if [ -z "$found" ]; then echo "No branch build of this commit: building it here."; exit 0; fi
-          id=${found% *}; number=${found#* }
-          # Its files must still be there (they're kept 90 days), all three of them.
-          names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" -q '.artifacts[] | select(.expired == false) | .name' || true)
-          for name in android-release ios-release windows-rs-release; do
-            if ! echo "$names" | grep -qx "$name"; then echo "Build $number has no $name: building here."; exit 0; fi
-          done
+          # The newest successful Run workflow build of this exact commit (a branch build) that has all
+          # three files (they're kept 90 days; a run of only the playing test has none).
+          id=
+          while read -r run nr; do
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" -q '.artifacts[] | select(.expired == false) | .name' < /dev/null || true)
+            missing=
+            for name in android-release ios-release windows-rs-release; do echo "$names" | grep -qx "$name" || missing="$missing $name"; done
+            if [ -z "$missing" ]; then id=$run; number=$nr; break; fi
+            echo "Build $nr has no$missing."
+          done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-apk.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=20" \
+            -q '.workflow_runs | sort_by(.run_number) | reverse | .[] | "\(.id) \(.run_number)"' || true)
+          if [ -z "$id" ]; then echo "No branch build of this commit to use: building it here."; exit 0; fi
           # Android only installs an update with a higher build number than the one installed.
           last=$(git tag --list 'build-*' | sed 's/^build-//' | sort -n | tail -n 1)
           if [ -n "$last" ] && [ "$number" -le "$last" ]; then echo "Build $number is older than build-$last: building here."; exit 0; fi
@@ -109,7 +117,7 @@ jobs:
   # Swift app, packed as an unsigned .ipa that SideStore signs on the phone (see IOS_SETUP.md).
   ios:
     needs: changes
-    if: needs.changes.outputs.ios == 'true' && needs.changes.outputs.reuse_id == ''
+    if: needs.changes.outputs.ios == 'true' && inputs.play == '' && needs.changes.outputs.reuse_id == ''
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -188,14 +196,16 @@ jobs:
           ./gradlew :core:linkDebugFrameworkIosSimulatorArm64 --stacktrace
           wait
       - name: Play
+        env:
+          TIMES: ${{ inputs.play != '' && format('-test-iterations {0}', inputs.play) || '' }}
         run: |
           python3 ios/playback-tests/server.py 8099 > server.log &
           cd ios
           xcodegen generate
           ok=0
-          xcodebuild test -project LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" \
+          xcodebuild test -project LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" $TIMES \
             CODE_SIGNING_ALLOWED=NO > ../test.log 2>&1 || ok=1
-          grep -E "error:|Heard|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " ../test.log | awk '!seen[$0]++' | head -100
+          grep -E "error:|Heard|Stood still|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " ../test.log | awk '!seen[$0]++' | head -100
           if [ $ok = 1 ]; then # what the app and the server saw, from the first test on
             echo "== the app"; sed -n '/Test Suite/,$p' ../test.log | cut -c1-300 | tail -n 400
             echo "== the server"; cut -c1-200 ../server.log | tail -n 300
