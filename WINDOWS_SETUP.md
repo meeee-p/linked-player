@@ -21,8 +21,7 @@ settings and data. **Uninstalling:** Settings → Apps → Linked Player (Rust p
 
 1. **Server:** open **Server** (bottom left) and enter your Navidrome address, username and
    password. At home the local address works, like `http://192.168.1.20:4533`. Away from home,
-   use the Tailscale Funnel address (`https://….ts.net`), or the private Tailscale address if
-   Tailscale runs on the PC.
+   install Tailscale on the PC and use the server's Tailscale address (`https://….ts.net`).
 2. **Music on the PC:** Settings → Library lists the folders the app reads (your Music folder to
    start with). Add or remove folders there. Songs that are also on the server show once (the
    PC's copy).
@@ -67,5 +66,5 @@ would play, scrobble and sync. What the Rust app does differently is in `RUST_PO
 |---|---|
 | "Playback isn't available" | libmpv-2.dll is missing: reinstall the app from the latest release. |
 | No sound in bit-perfect mode | Another app may hold the device, or Windows blocks exclusive use: Windows Sound settings → the device → Properties → Advanced → tick "Allow applications to take exclusive control". |
-| Can't connect to the server | Check the address in a browser on the PC (`http://…:4533`); use the Funnel address when away from home. |
+| Can't connect to the server | Check the address in a browser on the PC (`http://…:4533`); away from home, check that Tailscale is on and use the `https://….ts.net` address. |
 | The app closed by itself | Start it again: it shows what happened (Copy details) so it can be fixed. |

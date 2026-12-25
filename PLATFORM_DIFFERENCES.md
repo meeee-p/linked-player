@@ -118,8 +118,9 @@ library's files).
 
 - **Every song on the Android phone is also on the Navidrome server**, so synced playlists,
   favorites and links can refer to server songs.
-- **The iPhone reaches the server through the Tailscale Funnel address** (public https), not the
-  Tailscale app: iOS runs one VPN at a time and SideStore's LocalDevVPN must be on to refresh.
+- **The iPhone reaches the server through the Tailscale app** (changed Dec 2026: the owner is turning
+  Funnel, the public address, off for safety). iOS runs one VPN at a time, so it switches to SideStore's
+  LocalDevVPN for each refresh and back.
 - **Play counts, History and Listening Stats are shared** between the two phones. The owner also
   wants them **combined with Last.fm**: explore all Last.fm scrobbles and see which plays came
   from Linked Player (either phone) and which from elsewhere.
