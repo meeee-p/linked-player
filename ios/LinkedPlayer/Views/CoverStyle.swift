@@ -138,13 +138,13 @@ struct CoverPageStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         let dark = scheme == .dark
-        let accent = model.accent.color.rgb
+        let accent = model.settings.accent.color.rgb
         let key = "\(name)|\(dark)|\(accent)"
         let colors = PageColors.recent[key] ?? made
         content
             .environment(\.pageColors, colors)
             .environment(\.pageSolidRows, solid)
-            .tint(colors.accent(model.accent.color))
+            .tint(colors.accent(model.settings.accent.color))
             .scrollContentBackground(.hidden)
             .background { backdrop(colors).ignoresSafeArea() }
             .task(id: key) {
@@ -190,7 +190,7 @@ struct CoverPageStyle: ViewModifier {
         }
     }
 
-    private func firstSong(_ p: Playlist) -> Song? { p.songIds.lazy.compactMap { model.song($0) }.first }
+    private func firstSong(_ p: Playlist) -> Song? { p.songIds.lazy.compactMap { model.library.song($0) }.first }
 
     private func make(dark: Bool, accent: Int32) async -> PageColors? {
         var cover: UIImage? = nil

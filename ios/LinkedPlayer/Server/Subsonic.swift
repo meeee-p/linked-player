@@ -34,8 +34,6 @@ struct SubsonicError: LocalizedError {
 enum Subsonic {
     static let apiVersion = "1.16.1"
     static let client = "LinkedPlayer"
-    /// The hidden playlist holding the sync data (the same name as on Android).
-    static let syncPlaylist = "Linked Player sync data (don't edit or delete)"
 
     static func md5(_ s: String) -> String {
         Insecure.MD5.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -72,22 +70,10 @@ enum Subsonic {
         guard let url = url(c, method, post ? [:] : params) else { throw SubsonicError(message: "That server address doesn't look right.") }
         var req = URLRequest(url: url, timeoutInterval: 60)
         req.setValue("LinkedPlayer/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
-        if post {
-            req.httpMethod = "POST"
-            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-            var allowed = CharacterSet.alphanumerics
-            allowed.insert(charactersIn: "-._~")
-            req.httpBody = params.map { k, v in
-                (k.addingPercentEncoding(withAllowedCharacters: allowed) ?? k) + "=" + (v.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
-            }.joined(separator: "&").data(using: .utf8)
-        }
-        let result: (Data, URLResponse)
-        do {
-            result = try await URLSession.shared.data(for: req)
-        } catch {
+        if post { req.setForm(params) }
+        guard let (data, response) = try? await URLSession.shared.data(for: req) else {
             throw SubsonicError(message: "Couldn't reach the server. Check the address and that it's running.")
         }
-        let (data, response) = result
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw SubsonicError(message: "The server answered with error \(http.statusCode). Check the address.")
         }
@@ -102,6 +88,11 @@ enum Subsonic {
             throw SubsonicError(message: (err?["message"] as? String) ?? "The server returned an error.")
         }
         return root
+    }
+
+    /// A list in an answer: the server wraps it in an object ([outer]).
+    static func objects(_ root: [String: Any], _ outer: String, _ inner: String) -> [[String: Any]] {
+        (root[outer] as? [String: Any])?[inner] as? [[String: Any]] ?? []
     }
 
     // MARK: Server status
@@ -122,14 +113,13 @@ enum Subsonic {
         let ping = try await call(c, "ping")
         let pingMs = Int(Date().timeIntervalSince(t0) * 1000)
         let scan = (try? await call(c, "getScanStatus"))?["scanStatus"] as? [String: Any]
-        let lastText = scan?["lastScan"] as? String ?? ""
         let type = (ping["type"] as? String) ?? ""
         return Status(
             software: type.isEmpty ? "Subsonic server" : type.capitalized,
             version: ping["serverVersion"] as? String ?? "",
             songs: scan?["count"] as? Int ?? 0,
             folders: scan?["folderCount"] as? Int ?? 0,
-            lastScan: isoFormatter.date(from: lastText) ?? isoPlain.date(from: lastText),
+            lastScan: date(scan?["lastScan"] as? String),
             scanning: scan?["scanning"] as? Bool ?? false,
             pingMs: pingMs
         )
@@ -150,9 +140,9 @@ enum Subsonic {
         var offset = 0
         while true {
             let root = try await call(c, "search3", ["query": "", "songCount": "500", "songOffset": "\(offset)", "artistCount": "0", "albumCount": "0"])
-            let arr = ((root["searchResult3"] as? [String: Any])?["song"] as? [[String: Any]]) ?? []
-            out += arr.compactMap(song)
-            if arr.count < 500 { break }
+            let page = objects(root, "searchResult3", "song")
+            out += page.compactMap(song)
+            if page.count < 500 { break }
             offset += 500
         }
         if out.isEmpty {
@@ -160,11 +150,9 @@ enum Subsonic {
             var albumOffset = 0
             while true {
                 let root = try await call(c, "getAlbumList2", ["type": "alphabeticalByName", "size": "500", "offset": "\(albumOffset)"])
-                let albums = ((root["albumList2"] as? [String: Any])?["album"] as? [[String: Any]]) ?? []
-                for a in albums {
-                    guard let id = a["id"] as? String else { continue }
-                    let album = try await call(c, "getAlbum", ["id": id])["album"] as? [String: Any]
-                    out += ((album?["song"] as? [[String: Any]]) ?? []).compactMap(song)
+                let albums = objects(root, "albumList2", "album")
+                for case let id as String in albums.map({ $0["id"] }) {
+                    out += objects(try await call(c, "getAlbum", ["id": id]), "album", "song").compactMap(song)
                 }
                 if albums.count < 500 { break }
                 albumOffset += 500
@@ -173,12 +161,14 @@ enum Subsonic {
         return out
     }
 
-    private static let isoFormatter: ISO8601DateFormatter = {
+    /// The server's dates, with or without parts of a second.
+    static func date(_ text: String?) -> Date? { text.flatMap { withParts.date(from: $0) ?? whole.date(from: $0) } }
+    private static let whole = ISO8601DateFormatter()
+    private static let withParts: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f
     }()
-    private static let isoPlain = ISO8601DateFormatter()
 
     static func song(_ o: [String: Any]) -> Song? {
         guard let id = o["id"] as? String, (o["isVideo"] as? Bool) != true else { return nil }
@@ -187,7 +177,6 @@ enum Subsonic {
         let artist = str("artist").isEmpty ? "Unknown artist" : str("artist")
         var albumArtist = ((o["albumArtists"] as? [[String: Any]])?.first?["name"] as? String) ?? str("displayAlbumArtist")
         if albumArtist == artist { albumArtist = "" }
-        let created = str("created")
         let replayGain = o["replayGain"] as? [String: Any]
         func gain(_ k: String) -> Double? { (replayGain?[k] as? NSNumber)?.doubleValue.nilIfNotFinite }
         return Song(
@@ -202,7 +191,7 @@ enum Subsonic {
             disc: int("discNumber"),
             year: int("year"),
             genre: str("genre"),
-            created: isoFormatter.date(from: created) ?? isoPlain.date(from: created) ?? .distantPast,
+            created: date(str("created")) ?? .distantPast,
             coverArt: (o["coverArt"] as? String).flatMap { $0.isEmpty ? nil : $0 },
             suffix: str("suffix"),
             bitRate: int("bitRate"),
@@ -234,8 +223,7 @@ enum Subsonic {
 
     /// Songs like this one (Navidrome asks Last.fm), as server song ids.
     static func similarSongs(_ c: ServerConfig, songId: String, count: Int = 60) async throws -> [String] {
-        let root = try await call(c, "getSimilarSongs", ["id": songId, "count": "\(count)"])
-        return (((root["similarSongs"] as? [String: Any])?["song"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }
+        objects(try await call(c, "getSimilarSongs", ["id": songId, "count": "\(count)"]), "similarSongs", "song").compactMap { $0["id"] as? String }
     }
 
     /// A song's title, artist and album, if the server still knows the id.
@@ -243,88 +231,6 @@ enum Subsonic {
         guard let root = try? await call(c, "getSong", ["id": id]), let song = root["song"] as? [String: Any],
               let title = song["title"] as? String, !title.isEmpty else { return nil }
         return (title, song["artist"] as? String ?? "", song["album"] as? String ?? "")
-    }
-
-    // MARK: Hidden playlists (sync data, shared Last.fm history)
-
-    /// This user's playlists whose names start with [prefix]: name → id.
-    static func playlistsNamed(_ c: ServerConfig, prefix: String) async throws -> [String: String] {
-        await renameOldPlaylists(c)
-        let root = try await call(c, "getPlaylists")
-        let list = ((root["playlists"] as? [String: Any])?["playlist"] as? [[String: Any]]) ?? []
-        var out: [String: String] = [:]
-        for p in list {
-            guard let name = p["name"] as? String, name.hasPrefix(prefix), let id = p["id"] as? String,
-                  ((p["owner"] as? String) ?? c.user) == c.user, out[name] == nil else { continue }
-            out[name] = id
-        }
-        return out
-    }
-
-    static func playlistComment(_ c: ServerConfig, id: String) async throws -> String {
-        let p = try await call(c, "getPlaylist", ["id": id])["playlist"] as? [String: Any]
-        return (p?["comment"] as? String) ?? ""
-    }
-
-    /// Saves [text] as a hidden playlist's description, making it (named [name]) if [id] is nil.
-    @discardableResult
-    static func writePlaylistComment(_ c: ServerConfig, id: String?, name: String, text: String) async throws -> String {
-        var playlistId = id
-        if playlistId == nil {
-            let created = try await call(c, "createPlaylist", ["name": name])
-            playlistId = (created["playlist"] as? [String: Any])?["id"] as? String
-            if playlistId == nil { playlistId = try await playlistsNamed(c, prefix: name)[name] }
-        }
-        guard let pid = playlistId else { throw SubsonicError(message: "The server didn't make the playlist.") }
-        _ = try await call(c, "updatePlaylist", ["playlistId": pid, "comment": text, "public": "false"], post: true)
-        return pid
-    }
-
-    static func deletePlaylist(_ c: ServerConfig, id: String) async throws {
-        _ = try await call(c, "deletePlaylist", ["id": id])
-    }
-
-    // MARK: Sync data
-
-    /// Hidden playlists from before the app was renamed ("Inorder Player …") get the new name once.
-    @MainActor private static var renamedOld = false
-
-    @MainActor static func renameOldPlaylists(_ c: ServerConfig) async {
-        guard !renamedOld, let root = try? await call(c, "getPlaylists") else { return }
-        let list = ((root["playlists"] as? [String: Any])?["playlist"] as? [[String: Any]]) ?? []
-        let names = Set(list.compactMap { $0["name"] as? String })
-        for p in list {
-            guard let name = p["name"] as? String, name.hasPrefix("Inorder Player "), let id = p["id"] as? String,
-                  ((p["owner"] as? String) ?? c.user) == c.user else { continue }
-            let renamed = "Linked Player " + name.dropFirst("Inorder Player ".count)
-            if !names.contains(renamed) { _ = try? await call(c, "updatePlaylist", ["playlistId": id, "name": renamed]) }
-        }
-        renamedOld = true
-    }
-
-    /// The sync playlist's id and description, or nil if there isn't one yet.
-    static func readSyncData(_ c: ServerConfig) async throws -> (id: String, text: String)? {
-        await renameOldPlaylists(c)
-        let root = try await call(c, "getPlaylists")
-        let list = ((root["playlists"] as? [String: Any])?["playlist"] as? [[String: Any]]) ?? []
-        guard let id = list.first(where: {
-            ($0["name"] as? String) == syncPlaylist && (($0["owner"] as? String) ?? c.user) == c.user
-        })?["id"] as? String else { return nil }
-        let p = try await call(c, "getPlaylist", ["id": id])["playlist"] as? [String: Any]
-        return (id, (p?["comment"] as? String) ?? "")
-    }
-
-    /// Saves [text] as the sync playlist's description, making the playlist if [id] is nil. Returns its id.
-    static func writeSyncData(_ c: ServerConfig, id: String?, text: String) async throws -> String {
-        var playlistId = id
-        if playlistId == nil {
-            let created = try await call(c, "createPlaylist", ["name": syncPlaylist])
-            playlistId = (created["playlist"] as? [String: Any])?["id"] as? String
-            if playlistId == nil { playlistId = try await readSyncData(c)?.id }
-        }
-        guard let pid = playlistId else { throw SubsonicError(message: "The server didn't make the sync playlist.") }
-        _ = try await call(c, "updatePlaylist", ["playlistId": pid, "comment": text, "public": "false"], post: true)
-        return pid
     }
 }
 

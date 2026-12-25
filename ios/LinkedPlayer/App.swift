@@ -34,34 +34,32 @@ struct LinkedPlayerApp: App {
                 .environment(player)
                 .environment(lastfm)
                 .environment(ui)
-                .tint(model.accent.color)
-                .preferredColorScheme(model.theme.scheme)
+                .tint(model.settings.accent.color)
+                .preferredColorScheme(model.settings.theme.scheme)
                 .task {
                     CrashLog.install()
-                    DebugLog.info("app", "Started: server " + (model.server == nil ? "not set up" : "connected") +
-                        ", Wi-Fi quality \(model.wifiQuality.rawValue), mobile quality \(model.mobileQuality.rawValue)" +
+                    DebugLog.info("app", "Started: server " + (model.server.config == nil ? "not set up" : "connected") +
+                        ", Wi-Fi quality \(model.settings.wifiQuality.rawValue), mobile quality \(model.settings.mobileQuality.rawValue)" +
                         ", Last.fm " + (lastfm.isSignedIn ? "signed in" : "signed out"))
-                    await model.loadDeviceLibrary()
+                    await model.library.loadDeviceSongs()
                     player.restore()
-                    if model.server != nil {
-                        await model.syncLibrary(quiet: true)
-                        await SyncEngine.shared.sync(model)
-                    }
+                    await model.server.syncAll(quiet: true)
                     await lastfm.flush()
-                    await lastfm.refreshIfDue()
+                    await lastfm.history.refreshIfDue()
                 }
         }
         .onChange(of: phase) { _, now in
-            if now == .background { DebugLog.info("app", "Went to the background") }
-            if now == .active { DebugLog.info("app", "Opened") }
             if now == .background {
+                DebugLog.info("app", "Went to the background")
+                Files.finish()
                 // Leaving the app: send plays and changes to the server now.
-                Task { await SyncEngine.shared.sync(model) }
+                Task { await SyncEngine.shared.sync() }
             } else if now == .active {
-                if let last = SyncEngine.lastSynced, Date().timeIntervalSince(last) > 60 {
-                    Task { await SyncEngine.shared.sync(model) }
+                DebugLog.info("app", "Opened")
+                if let last = SyncEngine.shared.lastSynced, Date().timeIntervalSince(last) > 60 {
+                    Task { await SyncEngine.shared.sync() }
                 }
-                Task { await lastfm.refreshIfDue() }
+                Task { await lastfm.history.refreshIfDue() }
             }
         }
     }
@@ -114,10 +112,10 @@ struct RootView: View {
 
 /// A short message at the bottom, gone after a couple of seconds.
 struct SnackView: View {
-    @Environment(AppModel.self) private var model
+    private let snack = Snack.shared
 
     var body: some View {
-        if let text = model.snack {
+        if let text = snack.text {
             Text(text)
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 18).padding(.vertical, 12)
@@ -126,10 +124,10 @@ struct SnackView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .task(id: text) {
                     try? await Task.sleep(nanoseconds: 2_200_000_000)
-                    withAnimation { model.snack = nil }
+                    withAnimation { snack.text = nil }
                 }
-                .onTapGesture { withAnimation { model.snack = nil } }
-                .animation(.spring, value: model.snack)
+                .onTapGesture { withAnimation { snack.text = nil } }
+                .animation(.spring, value: snack.text)
         }
     }
 }

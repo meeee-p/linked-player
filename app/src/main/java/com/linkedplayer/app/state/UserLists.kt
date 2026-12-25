@@ -11,7 +11,6 @@ import com.linkedplayer.app.library.HandRemovals
 import com.linkedplayer.app.library.LibraryLinks
 import com.linkedplayer.app.library.LibraryStore
 import com.linkedplayer.app.library.LinkGroup
-import com.linkedplayer.app.library.LinkedMove
 import com.linkedplayer.app.library.Playlist
 import com.linkedplayer.app.library.PlaylistArt
 import com.linkedplayer.app.library.Song
@@ -19,6 +18,7 @@ import com.linkedplayer.app.library.Sorting
 import com.linkedplayer.app.player.QueueShuffle
 import com.linkedplayer.app.stats.LastFm
 import com.linkedplayer.shared.DebugLog
+import com.linkedplayer.shared.LinkedMove
 import com.linkedplayer.shared.ListUndo
 import com.linkedplayer.shared.SyncData
 import com.linkedplayer.shared.songCount

@@ -2,8 +2,7 @@ package com.linkedplayer.shared
 
 /**
  * Linked groups play from the top (every app): when you start a song in the middle of a linked
- * group, the group's earlier songs (those in the same list) play first, in order. The iPhone's
- * `LinkedStart` (Core/LinkedMoves.swift) is the same.
+ * group, the group's earlier songs (those in the same list) play first, in order.
  */
 object LinkedStart {
     /**

@@ -1,13 +1,13 @@
-package com.linkedplayer.app.library
+package com.linkedplayer.shared
 
 /**
- * Drag-to-reorder that keeps linked songs together: songs next to each other in the same linked
- * group move as one block, and other blocks are only ever jumped over whole, never split.
+ * Drag-to-reorder that keeps linked songs together (phone and iPhone): songs next to each other in the
+ * same linked group move as one block, and other blocks are only ever jumped over whole, never split.
  */
 object LinkedMove {
 
     /** The block (index range) holding [index]: the run of neighbours in the same group. */
-    fun blockAt(ids: List<Long>, index: Int, groupOf: (Long) -> String?): IntRange {
+    fun <T> blockAt(ids: List<T>, index: Int, groupOf: (T) -> String?): IntRange {
         val g = groupOf(ids[index]) ?: return index..index
         var start = index
         while (start > 0 && groupOf(ids[start - 1]) == g) start--
@@ -17,7 +17,7 @@ object LinkedMove {
     }
 
     /** The list cut into its blocks, in order (each linked run, or a single song). */
-    fun blocks(ids: List<Long>, groupOf: (Long) -> String?): List<IntRange> {
+    fun <T> blocks(ids: List<T>, groupOf: (T) -> String?): List<IntRange> {
         val out = ArrayList<IntRange>()
         var i = 0
         while (i < ids.size) {
@@ -29,7 +29,7 @@ object LinkedMove {
     }
 
     /** Ids that move together with [songId]: its block, or just itself. */
-    fun companions(ids: List<Long>, songId: Long, groupOf: (Long) -> String?): Set<Long> {
+    fun <T> companions(ids: List<T>, songId: T, groupOf: (T) -> String?): Set<T> {
         val i = ids.indexOf(songId)
         if (i < 0) return emptySet()
         return blockAt(ids, i, groupOf).map { ids[it] }.toSet()
@@ -40,11 +40,11 @@ object LinkedMove {
      * its far edge (last song of blocks below, first song of blocks above). Requiring the far edge
      * means you drag past a whole group before it moves, so the list never flickers back and forth.
      */
-    fun dropTargets(ids: List<Long>, draggedId: Long, groupOf: (Long) -> String?): Set<Long> {
+    fun <T> dropTargets(ids: List<T>, draggedId: T, groupOf: (T) -> String?): Set<T> {
         val from = ids.indexOf(draggedId)
         if (from < 0) return emptySet()
         val own = blockAt(ids, from, groupOf)
-        val targets = HashSet<Long>()
+        val targets = HashSet<T>()
         var i = 0
         while (i < ids.size) {
             val block = blockAt(ids, i, groupOf)
@@ -60,7 +60,7 @@ object LinkedMove {
      * Moves [songId]'s block past [targetId]'s block, toward the target. Returns [ids] unchanged
      * when the move makes no sense (unknown ids, or both in the same block).
      */
-    fun move(ids: List<Long>, songId: Long, targetId: Long, groupOf: (Long) -> String?): List<Long> {
+    fun <T> move(ids: List<T>, songId: T, targetId: T, groupOf: (T) -> String?): List<T> {
         val from = ids.indexOf(songId)
         val to = ids.indexOf(targetId)
         if (from < 0 || to < 0 || from == to) return ids

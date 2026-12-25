@@ -24,8 +24,8 @@ struct SongRow: View {
     @Environment(\.pageSolidRows) private var solidRows
 
     var body: some View {
-        let accent = colors.accent(model.accent.color)
-        let group = model.group(of: song.id, playlistId: playlistId)
+        let accent = colors.accent(model.settings.accent.color)
+        let group = model.lists.group(of: song.id, playlistId: playlistId)
         let playing = player.current?.id == song.id
         Button(action: action) {
             HStack(spacing: 12) {
@@ -57,16 +57,16 @@ struct SongRow: View {
                     }
                 }
                 Spacer(minLength: 4)
-                if model.isFavorite(song) {
+                if model.lists.isFavorite(song) {
                     Image(systemName: "star.fill").font(.caption2).foregroundStyle(accent)
                 }
-                if !song.isDevice && model.useDeviceLibrary && !model.deviceSongs.isEmpty {
+                if !song.isDevice && model.settings.useDeviceLibrary && !model.library.deviceSongs.isEmpty {
                     Image(systemName: "icloud").font(.caption2).foregroundStyle(colors.soft)
                 }
             }
             .contentShape(Rectangle())
         }
-        .opacity(model.canPlay(song) ? 1 : 0.4)
+        .opacity(model.library.canPlay(song) ? 1 : 0.4)
         .buttonStyle(.plain)
         .listRowBackground(rowBackground(group))
         .listRowSeparatorTint(colors?.line)
@@ -77,9 +77,9 @@ struct SongRow: View {
             }
         }
         .swipeActions(edge: .leading) {
-            Button { player.playNext(model.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+            Button { player.playNext(model.lists.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                 .tint(.indigo)
-            Button { player.addToQueue(model.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+            Button { player.addToQueue(model.lists.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
                 .tint(.orange)
         }
     }
@@ -88,7 +88,7 @@ struct SongRow: View {
     private func rowBackground(_ group: LinkGroup?) -> AnyView? {
         let base = colors.map { solidRows ? $0.page : Color.clear }
         guard let g = group else { return base.map { AnyView($0) } }
-        let same = { (id: String?) in id.map { model.group(of: $0, playlistId: playlistId)?.id == g.id } ?? false }
+        let same = { (id: String?) in id.map { model.lists.group(of: $0, playlistId: playlistId)?.id == g.id } ?? false }
         let color = groupColor(g, model)
         return AnyView(LinkBarBackground(color: colors?.bar(color) ?? color, grouped: grouped, base: base,
                                          first: around.map { !same($0.0) } ?? false,
@@ -111,24 +111,24 @@ struct SongMenu: View {
     // Add to Queue, Favorite, Start Radio, Go to Album, Go to Artist.
     var body: some View {
         if let pid = playlistId {
-            Button(role: .destructive) { model.removeFromPlaylist(pid, [song.id]) } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
+            Button(role: .destructive) { model.lists.removeFromPlaylist(pid, [song.id]) } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
             Divider()
         }
-        if let playFromHere, let g = model.group(of: song.id, playlistId: playlistId), g.songIds.first != song.id {
+        if let playFromHere, let g = model.lists.group(of: song.id, playlistId: playlistId), g.songIds.first != song.id {
             // Tapping a linked song plays its group from the top; this starts right at this song.
             Button { playFromHere() } label: { Label("Play from Here", systemImage: "play") }
         }
         Button { ui.addToPlaylistExcept = playlistId; ui.addToPlaylist = [song] } label: {
             Label(playlistId == nil ? "Add to Playlist…" : "Add to Another Playlist…", systemImage: "text.badge.plus")
         }
-        Button { player.playNext(model.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-        Button { player.addToQueue(model.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-        if model.group(of: song.id, playlistId: playlistId) != nil {
+        Button { player.playNext(model.lists.withGroup(song, playlistId: playlistId)) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+        Button { player.addToQueue(model.lists.withGroup(song, playlistId: playlistId)) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+        if model.lists.group(of: song.id, playlistId: playlistId) != nil {
             // A linked song can also be queued on its own.
             Button { player.addToQueue([song]) } label: { Label("Add Just This Song to Queue", systemImage: "music.note") }
         }
-        Button { model.toggleFavorite(song) } label: {
-            Label(model.isFavorite(song) ? "Unfavorite" : "Favorite", systemImage: model.isFavorite(song) ? "star.slash" : "star")
+        Button { model.lists.toggleFavorite(song) } label: {
+            Label(model.lists.isFavorite(song) ? "Unfavorite" : "Favorite", systemImage: model.lists.isFavorite(song) ? "star.slash" : "star")
         }
         Button { Task { await Radio.start(from: song) } } label: { Label("Start Radio", systemImage: "dot.radiowaves.left.and.right") }
         Divider()
@@ -152,9 +152,9 @@ struct AddToPlaylistSheet: View {
         NavigationStack {
             List {
                 Button { naming = true } label: { Label("New Playlist…", systemImage: "plus") }
-                ForEach(model.sortedPlaylists.filter { $0.id != except }) { p in
+                ForEach(model.lists.sortedPlaylists.filter { $0.id != except }) { p in
                     Button {
-                        model.addToPlaylist(p.id, songs.map(\.id))
+                        model.lists.addToPlaylist(p.id, songs.map(\.id))
                         dismiss()
                     } label: {
                         HStack(spacing: 12) {
@@ -172,7 +172,7 @@ struct AddToPlaylistSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .alert("New Playlist", isPresented: $naming) {
                 TextField("Name", text: $newName)
-                Button("Create") { model.createPlaylist(name: newName, songIds: songs.map(\.id)); dismiss() }
+                Button("Create") { model.lists.createPlaylist(name: newName, songIds: songs.map(\.id)); dismiss() }
                 Button("Cancel", role: .cancel) {}
             }
         }

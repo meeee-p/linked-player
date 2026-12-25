@@ -22,7 +22,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.linkedplayer.app.library.LinkedMove
 import com.linkedplayer.app.library.Playlist
 import com.linkedplayer.app.library.Song
 import com.linkedplayer.app.state.AppViewModel
@@ -64,6 +63,7 @@ import com.linkedplayer.app.ui.parts.rememberPicked
 import com.linkedplayer.app.ui.parts.rememberSongDrag
 import com.linkedplayer.app.ui.parts.rgb
 import com.linkedplayer.app.ui.parts.scrolled
+import com.linkedplayer.shared.LinkedMove
 import com.linkedplayer.shared.songCount
 
 /** "1 linked group", "3 linked groups", or nothing at all, after [before]. */

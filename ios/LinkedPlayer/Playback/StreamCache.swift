@@ -71,7 +71,7 @@ enum StreamCache {
     /// A song that isn't saved yet, to play while it comes in. It starts loading with [load].
     static func stream(_ song: Song, _ q: StreamQuality) -> Incoming? {
         if let there = incoming.first(where: { $0.song.id == song.id && $0.quality == q && $0.failure == nil }) { return there }
-        guard let c = AppModel.shared.server, let url = Subsonic.streamURL(c, songId: song.id, quality: q) else { return nil }
+        guard let c = AppModel.shared.server.config, let url = Subsonic.streamURL(c, songId: song.id, quality: q) else { return nil }
         let target = file(song, q)
         let download = SongDownload(url: url, target: target)
         // A converted song's size isn't known at first: its length at a steady bit rate, and a bit.

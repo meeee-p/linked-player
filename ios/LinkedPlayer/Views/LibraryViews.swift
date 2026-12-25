@@ -43,16 +43,15 @@ struct LibraryHome: View {
     @State private var newName = ""
 
     var body: some View {
-        @Bindable var model = model
         List {
-            if model.offline {
+            if model.library.offline {
                 Section {
                     HStack {
                         Image(systemName: "icloud.slash").foregroundStyle(.secondary)
-                        Text(model.noConnection ? "Offline: no connection, showing songs you have" : "Offline mode: showing songs you have")
+                        Text(model.library.noConnection ? "Offline: no connection, showing songs you have" : "Offline mode: showing songs you have")
                             .font(.subheadline).foregroundStyle(.secondary)
                         Spacer()
-                        if model.offlineManual && !model.noConnection { Button("Turn Off") { model.offlineManual = false }.font(.subheadline) }
+                        if model.settings.offline && !model.library.noConnection { Button("Turn Off") { model.settings.offline = false }.font(.subheadline) }
                     }
                 }
             }
@@ -64,7 +63,7 @@ struct LibraryHome: View {
                 row("Linked", "link", .linked)
                 row("Duplicates", "plus.square.on.square", .duplicates)
             }
-            if !model.songs.isEmpty {
+            if !model.library.songs.isEmpty {
                 Section {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 14) {
@@ -81,7 +80,7 @@ struct LibraryHome: View {
                 } header: {
                     Text("Recently Added").font(.title2.bold()).foregroundStyle(.primary).textCase(nil)
                 }
-            } else if model.server == nil && model.deviceSongs.isEmpty {
+            } else if model.server.config == nil && model.library.deviceSongs.isEmpty {
                 Section {
                     Text("Connect your music server in the Server tab, or allow access to the music on this iPhone in Settings.")
                         .foregroundStyle(.secondary)
@@ -97,17 +96,17 @@ struct LibraryHome: View {
         }
         .alert("New Playlist", isPresented: $newPlaylist) {
             TextField("Name", text: $newName)
-            Button("Create") { model.createPlaylist(name: newName); newName = "" }
+            Button("Create") { model.lists.createPlaylist(name: newName); newName = "" }
             Button("Cancel", role: .cancel) { newName = "" }
         }
-        .refreshable { await model.syncLibrary(quiet: true); await SyncEngine.shared.sync(model) }
+        .refreshable { await model.server.syncAll(quiet: true) }
     }
 
-    private var recentAlbums: [Album] { Array(model.albums.filter { a in !model.offline || a.songs.contains { model.canPlay($0) } }.sorted { $0.created > $1.created }.prefix(20)) }
+    private var recentAlbums: [Album] { Array(model.library.albums.filter { a in !model.library.offline || a.songs.contains { model.library.canPlay($0) } }.sorted { $0.created > $1.created }.prefix(20)) }
 
     private func row(_ title: String, _ icon: String, _ route: Route) -> some View {
         NavigationLink(value: route) {
-            Label { Text(title).font(.title3) } icon: { Image(systemName: icon).foregroundStyle(model.accent.color) }
+            Label { Text(title).font(.title3) } icon: { Image(systemName: icon).foregroundStyle(model.settings.accent.color) }
                 .padding(.vertical, 4)
         }
     }
@@ -142,7 +141,7 @@ struct PlayShuffleButtons: View {
                 Label("Play", systemImage: "play.fill")
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(Capsule().fill(model.accent.color.fill))
+                    .background(Capsule().fill(model.settings.accent.color.fill))
                     .contentShape(Capsule())
             }
             .buttonStyle(PressScale())
@@ -182,8 +181,8 @@ struct SongsView: View {
     @State private var pickingArtist = false
 
     var body: some View {
-        @Bindable var model = model
-        let base = model.playable(favoritesOnly ? model.sortSongs(model.favoriteSongs, model.songSort) : model.sortedSongs(model.songSort))
+        @Bindable var settings = model.settings
+        let base = model.library.playable(favoritesOnly ? model.settings.songSort.sorted(model.lists.favoriteSongs) : model.library.sorted(model.settings.songSort))
         let placed: [Song] = {
             switch place {
             case .everything: return base
@@ -195,8 +194,8 @@ struct SongsView: View {
             let key = nameKey(name)
             return placed.filter { nameKey($0.libraryArtist) == key || nameKey($0.artist) == key }
         } ?? placed
-        let byLetter = model.songSort != .recent
-        let sections = letterSections(list) { model.songSort == .title ? indexLetter($0.title) : indexLetter($0.libraryArtist) }
+        let byLetter = model.settings.songSort != .recent
+        let sections = letterSections(list) { model.settings.songSort == .title ? indexLetter($0.title) : indexLetter($0.libraryArtist) }
         let showIndex = byLetter && !editing && list.count > 30
         ScrollViewReader { proxy in
             List(selection: $selection) {
@@ -252,7 +251,7 @@ struct SongsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Picker("Sort by", selection: $model.songSort) {
+                    Picker("Sort by", selection: $settings.songSort) {
                         ForEach(SongSort.allCases) { Text($0.rawValue).tag($0) }
                     }
                     Toggle("Favorites Only", isOn: $favoritesOnly)
@@ -260,7 +259,7 @@ struct SongsView: View {
                         Label(artistFilter.map { "Artist: \($0)" } ?? "One Artist…", systemImage: "music.microphone")
                     }
                     if artistFilter != nil { Button("All Artists") { artistFilter = nil } }
-                    if !model.deviceSongs.isEmpty && model.server != nil {
+                    if !model.library.deviceSongs.isEmpty && model.server.config != nil {
                         Picker("Where", selection: $place) {
                             ForEach(SongWhere.allCases) { Text($0.rawValue).tag($0) }
                         }
@@ -286,7 +285,7 @@ struct ArtistPickerSheet: View {
 
     var body: some View {
         let q = query.lowercased()
-        let names = model.artists.map(\.name).filter { q.isEmpty || $0.lowercased().contains(q) }
+        let names = model.library.artists.map(\.name).filter { q.isEmpty || $0.lowercased().contains(q) }
         NavigationStack {
             List(names, id: \.self) { name in
                 Button(name) { pick(name) }.foregroundStyle(.primary)
@@ -352,20 +351,20 @@ struct SelectionActions: View {
     @Environment(UIState.self) private var ui
 
     var body: some View {
-        let songs = model.songs(ids)
-        Button { model.link(ids, playlistId: playlistId); done() } label: { Label("Link", systemImage: "link") }
+        let songs = model.library.songs(ids)
+        Button { model.lists.link(ids, playlistId: playlistId); done() } label: { Label("Link", systemImage: "link") }
             .disabled(ids.count < 2)
         Spacer()
         Text(ids.isEmpty ? "Select songs" : songCount(ids.count)).font(.subheadline).foregroundStyle(.secondary)
         Spacer()
         Menu {
             if let pid = playlistId {
-                Button(role: .destructive) { model.removeFromPlaylist(pid, Set(ids)); done() } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
+                Button(role: .destructive) { model.lists.removeFromPlaylist(pid, Set(ids)); done() } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
             }
             Button { ui.addToPlaylistExcept = playlistId; ui.addToPlaylist = songs; done() } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
-            Button { player.playNext(model.withGroups(ids, playlistId: playlistId)); done() } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-            Button { player.addToQueue(model.withGroups(ids, playlistId: playlistId)); done() } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-            Button { model.setFavorite(songs, true); done() } label: { Label("Favorite", systemImage: "star") }
+            Button { player.playNext(model.lists.withGroups(ids, playlistId: playlistId)); done() } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+            Button { player.addToQueue(model.lists.withGroups(ids, playlistId: playlistId)); done() } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
+            Button { model.lists.setFavorite(songs, true); done() } label: { Label("Favorite", systemImage: "star") }
         } label: { Image(systemName: "ellipsis.circle") }
             .disabled(ids.isEmpty)
     }
@@ -379,11 +378,11 @@ struct AlbumsView: View {
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
     var body: some View {
-        @Bindable var model = model
-        let list = model.sortAlbums((favoritesOnly ? model.albums.filter { model.isFavorite(album: $0) } : model.albums).filter { a in !model.offline || a.songs.contains { model.canPlay($0) } }, model.albumSort)
+        @Bindable var settings = model.settings
+        let list = model.settings.albumSort.sorted((favoritesOnly ? model.library.albums.filter { model.lists.isFavorite(album: $0) } : model.library.albums).filter { a in !model.library.offline || a.songs.contains { model.library.canPlay($0) } })
         // Headers: the artist's letter, or the year.
         let sections: [(letter: String, items: [(offset: Int, element: Album)])] = {
-            switch model.albumSort {
+            switch model.settings.albumSort {
             case .artist: return letterSections(list) { indexLetter($0.artist) }
             case .newest, .oldest: return letterSections(list) { $0.year > 0 ? String($0.year) : "Unknown Year" }
             case .recent: return [(letter: "", items: list.enumerated().map { (offset: $0.offset, element: $0.element) })]
@@ -415,7 +414,7 @@ struct AlbumsView: View {
                 .padding(.bottom, 16)
             }
             .overlay(alignment: .trailing) {
-                if model.albumSort == .artist && list.count > 20 {
+                if model.settings.albumSort == .artist && list.count > 20 {
                     AlphabetBar(letters: sections.map(\.letter)) { l in proxy.scrollTo("letter-" + l, anchor: .top) }
                         .padding(.trailing, 2)
                 }
@@ -424,7 +423,7 @@ struct AlbumsView: View {
         .navigationTitle("Albums")
         .toolbar {
             Menu {
-                Picker("Sort by", selection: $model.albumSort) {
+                Picker("Sort by", selection: $settings.albumSort) {
                     ForEach(AlbumSort.allCases) { Text($0.rawValue).tag($0) }
                 }
                 Toggle("Favorites Only", isOn: $favoritesOnly)
@@ -443,8 +442,8 @@ struct AlbumMenu: View {
         Button { ui.addToPlaylist = album.songs } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
         Button { player.playNext(album.songs) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
         Button { player.addToQueue(album.songs) } label: { Label("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") }
-        Button { model.toggleFavorite(album: album) } label: {
-            Label(model.isFavorite(album: album) ? "Unfavorite" : "Favorite", systemImage: model.isFavorite(album: album) ? "star.slash" : "star")
+        Button { model.lists.toggleFavorite(album: album) } label: {
+            Label(model.lists.isFavorite(album: album) ? "Unfavorite" : "Favorite", systemImage: model.lists.isFavorite(album: album) ? "star.slash" : "star")
         }
     }
 }
@@ -456,7 +455,7 @@ struct AlbumDetailView: View {
     @Environment(UIState.self) private var ui
 
     var body: some View {
-        if let album = model.albumsById[albumId] {
+        if let album = model.library.albumsById[albumId] {
             List {
                 AlbumHeader(album: album)
                 ForEach(Array(album.songs.enumerated()), id: \.element.id) { i, song in
@@ -469,8 +468,8 @@ struct AlbumDetailView: View {
             .listStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                Button { model.toggleFavorite(album: album) } label: {
-                    Image(systemName: model.isFavorite(album: album) ? "star.fill" : "star")
+                Button { model.lists.toggleFavorite(album: album) } label: {
+                    Image(systemName: model.lists.isFavorite(album: album) ? "star.fill" : "star")
                 }
                 Menu { AlbumMenu(album: album) } label: { Image(systemName: "ellipsis") }
             }
@@ -527,7 +526,7 @@ struct ArtistsView: View {
     @State private var favoritesOnly = false
 
     var body: some View {
-        let list = (favoritesOnly ? model.artists.filter { model.isFavorite(artist: $0) } : model.artists).filter { a in !model.offline || a.songs.contains { model.canPlay($0) } }
+        let list = (favoritesOnly ? model.library.artists.filter { model.lists.isFavorite(artist: $0) } : model.library.artists).filter { a in !model.library.offline || a.songs.contains { model.library.canPlay($0) } }
         let sections = letterSections(list) { indexLetter($0.name) }
         ScrollViewReader { proxy in
             List {
@@ -538,7 +537,7 @@ struct ArtistsView: View {
                                 HStack(spacing: 12) {
                                     ArtworkView(song: artist.songs.first, size: 48, corner: 24)
                                     Text(artist.name).font(.body)
-                                    if model.isFavorite(artist: artist) { Image(systemName: "star.fill").font(.caption).foregroundStyle(model.accent.color) }
+                                    if model.lists.isFavorite(artist: artist) { Image(systemName: "star.fill").font(.caption).foregroundStyle(model.settings.accent.color) }
                                 }
                             }
                         }
@@ -576,7 +575,7 @@ struct ArtistDetailView: View {
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
     var body: some View {
-        if let artist = model.artists.first(where: { nameKey($0.name) == nameKey(name) }) {
+        if let artist = model.library.artists.first(where: { nameKey($0.name) == nameKey(name) }) {
             let albums = artist.albums.sorted { ($0.year, $0.created) > ($1.year, $1.created) }
             let songs = albums.reversed().flatMap(\.songs)
             let tile = (UIScreen.main.bounds.width - 48) / 2
@@ -603,7 +602,7 @@ struct ArtistDetailView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                Button { model.toggleFavorite(artist: artist) } label: { Image(systemName: model.isFavorite(artist: artist) ? "star.fill" : "star") }
+                Button { model.lists.toggleFavorite(artist: artist) } label: { Image(systemName: model.lists.isFavorite(artist: artist) ? "star.fill" : "star") }
             }
             .coverPage(.song(artist.songs.first), topOnly: true)
         } else {
@@ -632,16 +631,16 @@ struct SmartListView: View {
     var body: some View {
         let songs: [Song] = {
             switch kind {
-            case .recentlyAdded: return model.recentlyAdded
-            case .mostPlayed: return Array(model.mostPlayed.prefix(100))
-            case .recentlyPlayed: return Array(model.recentlyPlayed.prefix(100))
-            case .neverPlayed: return model.neverPlayed
+            case .recentlyAdded: return model.lists.recentlyAdded
+            case .mostPlayed: return Array(model.lists.mostPlayed.prefix(100))
+            case .recentlyPlayed: return Array(model.lists.recentlyPlayed.prefix(100))
+            case .neverPlayed: return model.lists.neverPlayed
             }
         }()
         List {
             PlayShuffleButtons(songs: songs).listRowSeparator(.hidden)
             ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
-                SongRow(song: song, detail: kind == .mostPlayed ? playCount(model.playCount(song)) : nil, around: neighbors(songs, i)) { player.play(songs, startAt: i) }
+                SongRow(song: song, detail: kind == .mostPlayed ? playCount(model.lists.playCount(song)) : nil, around: neighbors(songs, i)) { player.play(songs, startAt: i) }
             }
             if songs.isEmpty {
                 Text("Nothing here yet.").foregroundStyle(.secondary)
@@ -669,12 +668,12 @@ struct LinkedView: View {
     private func matching(_ groups: [LinkGroup]) -> [LinkGroup] {
         guard searching else { return groups }
         return groups.filter { g in
-            let songs = model.songs(g.songIds)
+            let songs = model.library.songs(g.songIds)
             return LinkedNames.shared.matches(query: query, name: g.name, titles: songs.map(\.title), artists: songs.map(\.artist))
         }
     }
     private func name(_ g: LinkGroup) -> String {
-        LinkedNames.shared.shown(name: g.name, titles: model.songs(g.songIds).map(\.title))
+        LinkedNames.shared.shown(name: g.name, titles: model.library.songs(g.songIds).map(\.title))
     }
     private func isOpen(_ key: String) -> Bool { searching || !collapsed.contains(key) }
 
@@ -687,13 +686,13 @@ struct LinkedView: View {
     }
 
     var body: some View {
-        let library = matching(model.state.groups)
-        let playlistsWithLinks = model.sortedPlaylists.filter { !matching(model.groups(for: $0.id)).isEmpty }
+        let library = matching(model.lists.state.groups)
+        let playlistsWithLinks = model.lists.sortedPlaylists.filter { !matching(model.lists.groups(for: $0.id)).isEmpty }
         List {
             if searching && library.isEmpty && playlistsWithLinks.isEmpty {
                 Text("No linked groups match. The search looks at group names, song titles and artists.")
                     .foregroundStyle(.secondary)
-            } else if model.state.groups.isEmpty && playlistsWithLinks.isEmpty {
+            } else if model.lists.state.groups.isEmpty && playlistsWithLinks.isEmpty {
                 Text("Link songs that belong together (an intro and the next track, a suite): on Songs or in a playlist, tap Select, pick them in order, then Link. Shuffle keeps them together and in order.")
                     .foregroundStyle(.secondary)
             }
@@ -704,7 +703,7 @@ struct LinkedView: View {
                 }
             }
             ForEach(playlistsWithLinks) { p in
-                let groups = matching(model.groups(for: p.id))
+                let groups = matching(model.lists.groups(for: p.id))
                 area("In \u{201C}\(p.name)\u{201D}", key: p.id, count: groups.count)
                 if isOpen(p.id) {
                     ForEach(groups) { g in groupSection(g, playlistId: p.id) }
@@ -714,10 +713,10 @@ struct LinkedView: View {
         .navigationTitle("Linked")
         .searchable(text: $query, prompt: "Search groups and songs")
         .alert("Rename Linked Group", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField(renaming.map { LinkedNames.shared.auto(titles: model.songs($0.0.songIds).map(\.title)) } ?? "", text: $newName)
-            Button("Rename") { if let r = renaming { model.renameGroup(groupId: r.0.id, name: newName, playlistId: r.1) } }
+            TextField(renaming.map { LinkedNames.shared.auto(titles: model.library.songs($0.0.songIds).map(\.title)) } ?? "", text: $newName)
+            Button("Rename") { if let r = renaming { model.lists.renameGroup(groupId: r.0.id, name: newName, playlistId: r.1) } }
             if renaming?.0.name != nil {
-                Button("Use Automatic Name") { if let r = renaming { model.renameGroup(groupId: r.0.id, name: nil, playlistId: r.1) } }
+                Button("Use Automatic Name") { if let r = renaming { model.lists.renameGroup(groupId: r.0.id, name: nil, playlistId: r.1) } }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -755,12 +754,12 @@ struct LinkedView: View {
 
     private func groupSection(_ g: LinkGroup, playlistId: String?) -> some View {
         Section {
-            ForEach(model.songs(g.songIds)) { song in
+            ForEach(model.library.songs(g.songIds)) { song in
                 SongRow(song: song, playlistId: playlistId, grouped: true) {
-                    player.play(model.songs(g.songIds), startAt: g.songIds.firstIndex(of: song.id) ?? 0, playlistId: playlistId)
+                    player.play(model.library.songs(g.songIds), startAt: g.songIds.firstIndex(of: song.id) ?? 0, playlistId: playlistId)
                 }
             }
-            .onMove { from, to in model.moveInGroup(groupId: g.id, from: from, to: to, playlistId: playlistId) }
+            .onMove { from, to in model.lists.moveInGroup(groupId: g.id, from: from, to: to, playlistId: playlistId) }
         } header: {
             HStack {
                 Button { coloring = (g, playlistId) } label: {
@@ -779,7 +778,7 @@ struct LinkedView: View {
                 Menu {
                     Button { startRename(g, playlistId) } label: { Label("Rename…", systemImage: "pencil") }
                     Button { coloring = (g, playlistId) } label: { Label("Color…", systemImage: "paintpalette") }
-                    Button(role: .destructive) { model.unlink(groupId: g.id, playlistId: playlistId) } label: { Label("Unlink", systemImage: "scissors") }
+                    Button(role: .destructive) { model.lists.unlink(groupId: g.id, playlistId: playlistId) } label: { Label("Unlink", systemImage: "scissors") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
@@ -791,8 +790,8 @@ struct LinkedView: View {
 func groupColor(_ g: LinkGroup, _ model: AppModel) -> Color {
     guard let c = g.color else {
         // Automatic: from the group's album art (Settings), else the accent color.
-        if model.artColors, let art = GroupColors.shared.color(for: g, song: g.songIds.first.flatMap { model.song($0) }) { return art }
-        return model.accent.color
+        if model.settings.artColors, let art = GroupColors.shared.color(for: g, song: g.songIds.first.flatMap { model.library.song($0) }) { return art }
+        return model.settings.accent.color
     }
     return Color(red: Double((c >> 16) & 0xFF) / 255, green: Double((c >> 8) & 0xFF) / 255, blue: Double(c & 0xFF) / 255)
 }

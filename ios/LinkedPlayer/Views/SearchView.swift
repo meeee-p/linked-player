@@ -13,10 +13,10 @@ struct SearchView: View {
             if q.isEmpty {
                 Text("Search your library: songs, artists, albums and playlists.").foregroundStyle(.secondary)
             } else {
-                let artists = model.artists.filter { $0.name.lowercased().contains(q) }.prefix(8)
-                let albums = model.albums.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }.prefix(12)
-                let songs = Array(model.songs.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }.prefix(60))
-                let playlists = model.state.playlists.filter { $0.name.lowercased().contains(q) }
+                let artists = model.library.artists.filter { $0.name.lowercased().contains(q) }.prefix(8)
+                let albums = model.library.albums.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }.prefix(12)
+                let songs = Array(model.library.songs.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) }.prefix(60))
+                let playlists = model.lists.state.playlists.filter { $0.name.lowercased().contains(q) }
                 if !artists.isEmpty {
                     Section("Artists") {
                         ForEach(Array(artists)) { a in

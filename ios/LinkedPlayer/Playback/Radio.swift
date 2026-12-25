@@ -5,30 +5,20 @@ import Foundation
 @MainActor
 enum Radio {
     static func start(from seed: Song) async {
-        let model = AppModel.shared
+        let (library, lists) = (AppModel.shared.library, AppModel.shared.lists)
         var picked: [Song] = []
-        if let c = model.server, let server = model.serverSong(seed),
+        if let c = AppModel.shared.server.config, let server = library.serverSong(seed),
            let ids = try? await Subsonic.similarSongs(c, songId: server.id) {
-            picked = ids.compactMap { model.song($0) }.filter { $0.id != seed.id }
+            picked = library.songs(ids).filter { $0.id != seed.id }
         }
         if picked.count < 5 {
             let artist = nameKey(seed.libraryArtist)
-            let sameArtist = model.songs.filter { nameKey($0.libraryArtist) == artist && $0.id != seed.id }
-            let sameGenre = seed.genre.isEmpty ? [] : model.songs.filter { $0.genre == seed.genre && $0.id != seed.id }
+            let others = library.songs.filter { $0.id != seed.id }
+            let sameArtist = others.filter { nameKey($0.libraryArtist) == artist }
+            let sameGenre = seed.genre.isEmpty ? [] : others.filter { $0.genre == seed.genre }
             picked = Array((sameArtist.shuffled() + sameGenre.shuffled()).prefix(60))
         }
-        var seen = Set<String>()
-        var queue: [Song] = []
-        for s in [seed] + picked {
-            for member in model.withGroup(s) where seen.insert(member.id).inserted { queue.append(member) }
-        }
-        // The seed's own group starts at the seed.
-        if let at = queue.firstIndex(where: { $0.id == seed.id }), at > 0 {
-            let before = Array(queue[..<at])
-            queue.removeFirst(at)
-            queue.append(contentsOf: before)
-        }
-        Player.shared.play(queue)
-        model.showSnack(picked.isEmpty ? "Nothing similar found" : "Radio from \(seed.title)")
+        Player.shared.play(lists.withGroups([seed.id] + picked.map(\.id)))
+        Snack.show(picked.isEmpty ? "Nothing similar found" : "Radio from \(seed.title)")
     }
 }

@@ -49,10 +49,8 @@ enum DebugLog {
 
     /// The whole log with a header naming the app and the phone.
     static func text() -> String {
-        let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") +
-            " (build " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") + ")"
         let body = queue.sync { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
-        return "== Linked Player for iPhone \(version) · \(UIDevice.current.model) · iOS \(UIDevice.current.systemVersion) ==\n" +
+        return "== Linked Player for iPhone \(appVersion) · \(UIDevice.current.model) · iOS \(UIDevice.current.systemVersion) ==\n" +
             (body.isEmpty ? "(nothing logged)\n" : body)
     }
 

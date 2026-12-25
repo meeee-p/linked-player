@@ -31,8 +31,8 @@ struct DuplicatesView: View {
             }
         }
         .navigationTitle("Duplicates")
-        .task(id: model.songs.count) {
-            let songs = model.songs
+        .task(id: model.library.songs.count) {
+            let songs = model.library.songs
             let items = songs.map { Duplicates.Item(id: $0.id, title: $0.title, artist: $0.artist, album: $0.album, seconds: Int32($0.duration)) }
             let byId = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             let found = Duplicates.shared.find(items: items, toleranceSec: 3)

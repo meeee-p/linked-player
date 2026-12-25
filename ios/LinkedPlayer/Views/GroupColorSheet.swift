@@ -34,7 +34,7 @@ struct GroupColorSheet: View {
             Form {
                 Section {
                     Button {
-                        model.setGroupColor(groupId: group.id, color: nil, playlistId: playlistId)
+                        model.lists.setGroupColor(groupId: group.id, color: nil, playlistId: playlistId)
                         dismiss()
                     } label: {
                         HStack {
@@ -74,7 +74,7 @@ struct GroupColorSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        if let chosen, chosen != group.color { model.setGroupColor(groupId: group.id, color: chosen, playlistId: playlistId) }
+                        if let chosen, chosen != group.color { model.lists.setGroupColor(groupId: group.id, color: chosen, playlistId: playlistId) }
                         dismiss()
                     }
                 }
@@ -82,7 +82,7 @@ struct GroupColorSheet: View {
             .task {
                 chosen = group.color
                 if let c = group.color { hex = HexColor.format(c) }
-                fromArt = await GroupColors.suggestions(for: model.songs(group.songIds))
+                fromArt = await GroupColors.suggestions(for: model.library.songs(group.songIds))
             }
         }
         .presentationDetents([.medium, .large])

@@ -14,7 +14,7 @@ struct PlaylistsView: View {
                     FavoritesArt(size: 56)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Favorite Songs")
-                        Text(songCount(model.state.favorites.count)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(songCount(model.lists.state.favorites.count)).font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -22,21 +22,21 @@ struct PlaylistsView: View {
             NavigationLink(value: Route.mostPlayed) { smartRow("Most Played", "flame") }
             NavigationLink(value: Route.recentlyPlayed) { smartRow("Recently Played", "play.circle") }
             NavigationLink(value: Route.neverPlayed) { smartRow("Never Played", "moon.zzz") }
-            ForEach(model.sortedPlaylists) { p in
+            ForEach(model.lists.sortedPlaylists) { p in
                 NavigationLink(value: Route.playlist(p.id)) {
                     HStack(spacing: 12) {
                         PlaylistArtView(playlist: p, size: 56)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 4) {
                                 Text(p.name)
-                                if p.favorite { Image(systemName: "star.fill").font(.caption2).foregroundStyle(model.accent.color) }
+                                if p.favorite { Image(systemName: "star.fill").font(.caption2).foregroundStyle(model.settings.accent.color) }
                             }
                             Text(songCount(p.songIds.count)).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                 }
                 .swipeActions {
-                    Button(role: .destructive) { model.deletePlaylist(p.id) } label: { Label("Delete", systemImage: "trash") }
+                    Button(role: .destructive) { model.lists.deletePlaylist(p.id) } label: { Label("Delete", systemImage: "trash") }
                 }
             }
         }
@@ -44,7 +44,7 @@ struct PlaylistsView: View {
         .navigationTitle("Playlists")
         .alert("New Playlist", isPresented: $naming) {
             TextField("Name", text: $newName)
-            Button("Create") { model.createPlaylist(name: newName); newName = "" }
+            Button("Create") { model.lists.createPlaylist(name: newName); newName = "" }
             Button("Cancel", role: .cancel) { newName = "" }
         }
     }
@@ -53,7 +53,7 @@ struct PlaylistsView: View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.title2).foregroundStyle(.white)
                 .frame(width: 56, height: 56)
-                .background(model.accent.color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(model.settings.accent.color.gradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text(title)
         }
     }
@@ -72,8 +72,8 @@ struct PlaylistDetailView: View {
     @State private var query = ""
 
     var body: some View {
-        if let p = model.playlist(playlistId) {
-            let songs = model.songs(p.songIds)
+        if let p = model.lists.playlist(playlistId) {
+            let songs = model.library.songs(p.songIds)
             // The search box: only matching songs show (title, artist or album); dragging is off meanwhile.
             let shown = query.isEmpty ? songs : songs.filter { $0.matches(query) }
             List(selection: $selection) {
@@ -94,12 +94,12 @@ struct PlaylistDetailView: View {
                     SongRow(song: song, playlistId: p.id, around: neighbors(shown, i)) { player.play(songs, startAt: songs.firstIndex(of: song) ?? i, playlistId: p.id) }
                         .tag(song.id)
                         // One drag handle per linked group, on its first song: the group moves as one.
-                        .moveDisabled(!query.isEmpty || !LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0, playlistId: p.id)?.id })
+                        .moveDisabled(!query.isEmpty || !model.lists.startsRun(songs, i, playlistId: p.id))
                 }
                 // Songs move only in Edit (with the handles), as in Apple Music: a long-press that
                 // also starts a drag turned too many presses into taps that played a song.
-                .onMove(perform: editing && query.isEmpty ? { from, to in model.movePlaylistSongs(p.id, from: from, to: to) } : nil)
-                .onDelete { offsets in model.removeFromPlaylist(p.id, Set(offsets.map { shown[$0].id })) }
+                .onMove(perform: editing && query.isEmpty ? { from, to in model.lists.moveInPlaylist(p.id, from: from, to: to) } : nil)
+                .onDelete { offsets in model.lists.removeFromPlaylist(p.id, Set(offsets.map { shown[$0].id })) }
                 if !query.isEmpty && shown.isEmpty {
                     CoverFootnote(text: "No songs match \"\(query)\"").selectionDisabled()
                 }
@@ -122,7 +122,7 @@ struct PlaylistDetailView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button { model.toggleFavorite(playlist: p.id) } label: { Label(p.favorite ? "Unfavorite" : "Favorite", systemImage: p.favorite ? "star.slash" : "star") }
+                        Button { model.lists.toggleFavorite(playlist: p.id) } label: { Label(p.favorite ? "Unfavorite" : "Favorite", systemImage: p.favorite ? "star.slash" : "star") }
                         Button { editingInfo = true } label: { Label("Edit Name and Image", systemImage: "pencil") }
                         Button { ui.addToPlaylistExcept = p.id; ui.addToPlaylist = songs } label: { Label("Add to Another Playlist…", systemImage: "text.badge.plus") }
                         Button { player.playNext(songs) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
@@ -131,7 +131,7 @@ struct PlaylistDetailView: View {
                             Button { Task { await Radio.start(from: seed) } } label: { Label("Start Radio", systemImage: "dot.radiowaves.left.and.right") }
                         }
                         Divider()
-                        Button(role: .destructive) { ui.libraryPath.removeLast(); model.deletePlaylist(p.id) } label: { Label("Delete Playlist", systemImage: "trash") }
+                        Button(role: .destructive) { ui.libraryPath.removeLast(); model.lists.deletePlaylist(p.id) } label: { Label("Delete Playlist", systemImage: "trash") }
                     } label: { Image(systemName: "ellipsis") }
                 }
             }
@@ -171,7 +171,7 @@ private struct AddMusicButton: View {
     @Environment(\.pageColors) private var colors
 
     var body: some View {
-        Button(action: action) { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(colors.accent(model.accent.color)) }
+        Button(action: action) { Label("Add Music", systemImage: "plus.circle.fill").foregroundStyle(colors.accent(model.settings.accent.color)) }
             .selectionDisabled()
             .coverRow(colors)
     }
@@ -186,7 +186,7 @@ private struct MissingSongsButton: View {
 
     var body: some View {
         Button("\(songCount(count)) can't be found ›", action: action)
-            .font(.footnote).foregroundStyle(colors.accent(model.accent.color)).buttonStyle(.borderless)
+            .font(.footnote).foregroundStyle(colors.accent(model.settings.accent.color)).buttonStyle(.borderless)
             .listRowSeparator(.hidden).selectionDisabled()
             .coverRow(colors)
     }
@@ -205,7 +205,7 @@ struct FavoritesArt: View {
     var body: some View {
         Image(systemName: "star.fill").font(.system(size: size * 0.42)).foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(model.accent.color.gradient, in: RoundedRectangle(cornerRadius: size > 200 ? 16 : 8, style: .continuous))
+            .background(model.settings.accent.color.gradient, in: RoundedRectangle(cornerRadius: size > 200 ? 16 : 8, style: .continuous))
     }
 }
 
@@ -218,7 +218,7 @@ struct FavoritesDetailView: View {
     @State private var addingMusic = false
 
     var body: some View {
-        let songs = model.favoriteSongs
+        let songs = model.lists.favoriteSongs
         List(selection: $selection) {
             VStack(spacing: 10) {
                 FavoritesArt(size: 230).shadow(radius: 12, y: 6)
@@ -234,11 +234,11 @@ struct FavoritesDetailView: View {
             ForEach(Array(songs.enumerated()), id: \.element.id) { i, song in
                 SongRow(song: song, around: neighbors(songs, i)) { player.play(songs, startAt: i, playlistId: FavoritesPlaylist.id) }
                     .tag(song.id)
-                    .moveDisabled(!LinkedMove.isBlockStart(songs.map(\.id), i) { model.group(of: $0)?.id })
+                    .moveDisabled(!model.lists.startsRun(songs, i))
             }
             // Songs move only in Edit, with the handles (see the playlist page).
-            .onMove(perform: editing ? { from, to in model.moveFavorites(from: from, to: to) } : nil)
-            .onDelete { offsets in model.setFavorite(offsets.map { songs[$0] }, false) }
+            .onMove(perform: editing ? { from, to in model.lists.moveFavorites(from: from, to: to) } : nil)
+            .onDelete { offsets in model.lists.setFavorite(offsets.map { songs[$0] }, false) }
             if !editing {
                 AddMusicButton { addingMusic = true }
                 CoverFootnote(text: songs.isEmpty ? "Star songs anywhere (or tap Add Music) to keep them here." : lengthText(songs))
@@ -263,7 +263,7 @@ struct FavoritesDetailView: View {
                 } label: { Image(systemName: "ellipsis") }
             }
         }
-        .coverPage(.color(model.accent.color), solid: editing)
+        .coverPage(.color(model.settings.accent.color), solid: editing)
         .safeAreaInset(edge: .bottom) {
             if editing {
                 SelectionBar(ids: songs.map(\.id).filter { selection.contains($0) }) { editing = false; selection = [] }
@@ -315,7 +315,7 @@ struct PlaylistEditSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        model.editPlaylist(playlist.id, name: name, description: description, art: newArt, removeArt: removeArt)
+                        model.lists.editPlaylist(playlist.id, name: name, description: description, art: newArt, removeArt: removeArt)
                         dismiss()
                     }
                 }
@@ -352,9 +352,9 @@ struct AddMusicSheet: View {
     var body: some View {
         NavigationStack {
             let isFavorites = playlistId == FavoritesPlaylist.id
-            let inPlaylist = isFavorites ? model.favoriteIds : Set(model.playlist(playlistId)?.songIds ?? [])
+            let inPlaylist = isFavorites ? model.lists.favoriteIds : Set(model.lists.playlist(playlistId)?.songIds ?? [])
             let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-            let results: [Song] = q.isEmpty ? model.recentlyAdded : model.songs.filter {
+            let results: [Song] = q.isEmpty ? model.lists.recentlyAdded : model.library.songs.filter {
                 $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) || $0.album.lowercased().contains(q)
             }.prefix(200).map { $0 }
             List(results) { song in
@@ -366,11 +366,11 @@ struct AddMusicSheet: View {
                     }
                     Spacer()
                     Button {
-                        if isFavorites { model.toggleFavorite(song) }
-                        else if inPlaylist.contains(song.id) { model.removeFromPlaylist(playlistId, [song.id]) } else { model.addToPlaylist(playlistId, [song.id]) }
+                        if isFavorites { model.lists.toggleFavorite(song) }
+                        else if inPlaylist.contains(song.id) { model.lists.removeFromPlaylist(playlistId, [song.id]) } else { model.lists.addToPlaylist(playlistId, [song.id]) }
                     } label: {
                         Image(systemName: inPlaylist.contains(song.id) ? "checkmark.circle.fill" : "plus.circle")
-                            .font(.title2).foregroundStyle(model.accent.color)
+                            .font(.title2).foregroundStyle(model.settings.accent.color)
                     }
                     .buttonStyle(.plain)
                 }

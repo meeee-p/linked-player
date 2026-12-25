@@ -12,9 +12,9 @@ struct MissingSongsView: View {
     @State private var looking = true
 
     private var ids: [String] {
-        guard let p = model.playlist(playlistId) else { return [] }
+        guard let p = model.lists.playlist(playlistId) else { return [] }
         var seen = Set<String>()
-        return p.songIds.filter { seen.insert($0).inserted && model.song($0) == nil }
+        return p.songIds.filter { seen.insert($0).inserted && model.library.song($0) == nil }
     }
 
     var body: some View {
@@ -36,7 +36,7 @@ struct MissingSongsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 if ids.count > 1 {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Remove All", role: .destructive) { model.removeFromPlaylist(playlistId, Set(ids)); dismiss() }
+                        Button("Remove All", role: .destructive) { model.lists.removeFromPlaylist(playlistId, Set(ids)); dismiss() }
                     }
                 }
             }
@@ -45,10 +45,10 @@ struct MissingSongsView: View {
     }
 
     private func row(_ id: String) -> some View {
-        let plays = model.state.plays.filter { $0.song == id }
+        let plays = model.lists.state.plays.filter { $0.song == id }
         let name = names[id]
         let replace = name.flatMap { n in
-            model.songs.first { matchKey($0.title) == matchKey(n.0) && (matchKey($0.artist) == matchKey(n.1) || matchKey($0.albumArtist) == matchKey(n.1)) }
+            model.library.songs.first { matchKey($0.title) == matchKey(n.0) && (matchKey($0.artist) == matchKey(n.1) || matchKey($0.albumArtist) == matchKey(n.1)) }
         }
         var sub = name.map { [$0.1, $0.2].filter { !$0.isEmpty }.joined(separator: " · ") } ?? "No longer on your server or this iPhone"
         if let last = plays.map(\.start).max() {
@@ -64,16 +64,16 @@ struct MissingSongsView: View {
             }
             Spacer()
             if let r = replace {
-                Button("Replace") { model.replaceInPlaylist(playlistId, id, with: r.id) }.buttonStyle(.borderless)
+                Button("Replace") { model.lists.replaceInPlaylist(playlistId, id, with: r.id) }.buttonStyle(.borderless)
             }
-            Button("Remove") { model.removeFromPlaylist(playlistId, [id]) }.buttonStyle(.borderless).foregroundStyle(.red)
+            Button("Remove") { model.lists.removeFromPlaylist(playlistId, [id]) }.buttonStyle(.borderless).foregroundStyle(.red)
         }
     }
 
     private func lookUp() async {
         let wanted = ids
-        let starts = Dictionary(grouping: model.state.plays.filter { wanted.contains($0.song) }, by: \.song).mapValues { $0.map(\.start) }
-        let history = await Task.detached { LastFmClient.readHistoryFile().sorted { $0.time < $1.time } }.value
+        let starts = Dictionary(grouping: model.lists.state.plays.filter { wanted.contains($0.song) }, by: \.song).mapValues { $0.map(\.start) }
+        let history = await Task.detached { LastFmHistory.read().sorted { $0.time < $1.time } }.value
         var found: [String: (String, String, String)] = [:]
         for id in wanted {
             for t in starts[id] ?? [] {
@@ -86,7 +86,7 @@ struct MissingSongsView: View {
                 }
             }
         }
-        if let c = model.server {
+        if let c = model.server.config {
             for id in wanted.filter({ found[$0] == nil && !$0.hasPrefix("device") }).prefix(200) {
                 if let n = await Subsonic.songName(c, id: id) { found[id] = n }
             }

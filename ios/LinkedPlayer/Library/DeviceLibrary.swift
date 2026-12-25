@@ -1,39 +1,8 @@
-import Foundation
-import MediaPlayer
 import AVFoundation
-import CoreMedia
 import AudioToolbox
-import Network
+import CoreMedia
+import MediaPlayer
 import UIKit
-
-/// Haptic taps, as in the Android app.
-enum Haptics {
-    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-}
-
-/// Whether the iPhone is on mobile data (or another expensive network), for the streaming quality.
-final class NetworkState: @unchecked Sendable {
-    static let shared = NetworkState()
-    private let monitor = NWPathMonitor()
-    private(set) var isExpensive = false
-    private var lastKind = ""
-
-    private init() {
-        monitor.pathUpdateHandler = { [weak self] path in
-            self?.isExpensive = path.isExpensive
-            let kind = path.status != .satisfied ? "no connection"
-                : path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.cellular) ? "mobile data" : "other"
-            if kind != self?.lastKind { self?.lastKind = kind; DebugLog.info("network", "On \(kind)") }
-            let none = path.status != .satisfied
-            Task { @MainActor in
-                AppModel.shared.noConnection = none
-                if !none { StreamCache.hurry() }
-            }
-        }
-        monitor.start(queue: DispatchQueue(label: "network"))
-    }
-}
 
 /// The iPhone's own music library (synced from iTunes or Finder). Read-only: iOS doesn't let apps
 /// change it. Songs from Apple Music (copy-protected) have no file and are left out.

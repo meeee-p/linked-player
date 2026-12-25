@@ -15,9 +15,9 @@ final class PlaybackTests: XCTestCase {
         run = String(UUID().uuidString.prefix(8))
         SongDownload.quiet = 3
         StreamCache.clear()
-        model.server = ServerConfig(url: "http://127.0.0.1:8099", user: "test", salt: "salt", token: "token")
-        model.wifiQuality = .high
-        model.mobileQuality = .high
+        model.server.config = ServerConfig(url: "http://127.0.0.1:8099", user: "test", salt: "salt", token: "token")
+        model.settings.wifiQuality = .high
+        model.settings.mobileQuality = .high
         DebugLog.clear()
     }
 

@@ -133,15 +133,15 @@ struct NowPlayingView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(song.map { s in
-                let playing = player.playingFrom ?? s
-                return qualityDetails(playing, player.streamQuality, model.deviceAudio[playing.id], betterCopy: playing.id != s.id)
+                let playing = player.playing?.copy.song ?? s
+                return qualityDetails(playing, player.playing?.copy.quality, model.library.deviceAudio[playing.id], betterCopy: playing.id != s.id)
             } ?? "")
         }
         .alert("Save Up Next as a Playlist", isPresented: $naming) {
             TextField("Name", text: $name)
             Button("Save") {
-                let ids = ([player.current].compactMap { $0 } + player.upNext).map(\.id)
-                model.createPlaylist(name: name.isEmpty ? "Up Next" : name, songIds: ids)
+                let ids = ([player.current].compactMap { $0 } + player.queue.upNext).map(\.id)
+                model.lists.createPlaylist(name: name.isEmpty ? "Up Next" : name, songIds: ids)
                 name = ""
             }
             Button("Cancel", role: .cancel) {}
@@ -152,9 +152,9 @@ struct NowPlayingView: View {
     }
 
     private var playingFromName: String? {
-        guard let id = player.playlistId else { return nil }
+        guard let id = player.queue.playlistId else { return nil }
         if id == FavoritesPlaylist.id { return "Favorite Songs" }
-        return model.playlist(id)?.name
+        return model.lists.playlist(id)?.name
     }
 
     private func titleBlock(_ song: Song?, big: Bool) -> some View {
@@ -174,10 +174,10 @@ struct NowPlayingView: View {
     @ViewBuilder
     private func songButtons(_ song: Song?) -> some View {
         if let song {
-            Button { model.toggleFavorite(song) } label: {
-                Image(systemName: model.isFavorite(song) ? "star.fill" : "star")
+            Button { model.lists.toggleFavorite(song) } label: {
+                Image(systemName: model.lists.isFavorite(song) ? "star.fill" : "star")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(model.isFavorite(song) ? model.accent.color : .primary)
+                    .foregroundStyle(model.lists.isFavorite(song) ? model.settings.accent.color : .primary)
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 44, height: 44)
                     .glassEffect(.regular.interactive(), in: .circle)
@@ -191,7 +191,7 @@ struct NowPlayingView: View {
                 }
                 Button { naming = true } label: { Label("Save Up Next as a Playlist…", systemImage: "text.badge.plus") }
                 Divider()
-                SongMenu(song: song, playlistId: player.playlistId)
+                SongMenu(song: song, playlistId: player.queue.playlistId)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
@@ -201,7 +201,7 @@ struct NowPlayingView: View {
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
             .overlay(alignment: .topTrailing) {
-                if player.anyToolOn { Circle().fill(model.accent.color).frame(width: 9, height: 9).padding(2).allowsHitTesting(false) }
+                if player.toolOn { Circle().fill(model.settings.accent.color).frame(width: 9, height: 9).padding(2).allowsHitTesting(false) }
             }
         }
     }
@@ -325,13 +325,13 @@ struct ProgressBar: View {
                     Text("-" + formatTime(max(0, duration - shown))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 if let song {
-                    let playing = player.playingFrom ?? song
+                    let playing = player.playing?.copy.song ?? song
                     HStack(spacing: 6) {
-                        QualityBadge(song: playing, quality: player.streamQuality, details: model.deviceAudio[playing.id])
+                        QualityBadge(song: playing, quality: player.playing?.copy.quality, details: model.library.deviceAudio[playing.id])
                             .onTapGesture { showQuality = true }
                         SourcePill(source: player.source)
                         // How many times you've played it (the usual play rule).
-                        let n = model.playCount(song)
+                        let n = model.lists.playCount(song)
                         HStack(spacing: 3) {
                             Image(systemName: "headphones").accessibilityHidden(true)
                             Text(n == 0 ? "1st play" : n == 1 ? "Played once" : "Played \(n) times")
@@ -420,13 +420,13 @@ struct QueuePanel: View {
     @State private var touched = false
 
     var body: some View {
-        let history = Array(model.state.history.suffix(100))
+        let history = Array(model.lists.state.history.suffix(100))
         ScrollViewReader { proxy in
             List {
                 if !history.isEmpty {
                     Section {
                         ForEach(history) { h in
-                            if let s = model.song(h.song) {
+                            if let s = model.library.song(h.song) {
                                 QueueRow(song: s, detail: agoText(Date(timeIntervalSince1970: Double(h.at) / 1000)), dimmed: true) { player.playFromHistory(s) }
                                     .moveDisabled(true)
                                     .deleteDisabled(true)
@@ -436,7 +436,7 @@ struct QueuePanel: View {
                         HStack {
                             Text("History").font(.title3.bold()).foregroundStyle(.primary)
                             Spacer()
-                            Button("Clear") { model.clearHistory() }.font(.body).foregroundStyle(.secondary)
+                            Button("Clear") { model.lists.clearHistory() }.font(.body).foregroundStyle(.secondary)
                         }
                         .textCase(nil)
                     }
@@ -464,7 +464,7 @@ struct QueuePanel: View {
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
-                            .disabled(player.upNext.count < 2)
+                            .disabled(player.queue.upNext.count < 2)
                         }
                         if picking {
                             Text("Tap the songs to link, in the order they should play.").font(.footnote).foregroundStyle(.secondary)
@@ -482,12 +482,12 @@ struct QueuePanel: View {
                     // Rows keep their identity by song (and which copy of it), not by place: with
                     // places, every row after a dragged one changed identity and redrew in place,
                     // which made reordering flicker.
-                    let up = player.upNext
+                    let up = player.queue.upNext
                     ForEach(queueEntries(up), id: \.key) { entry in
                         let i = entry.offset
                         let s = entry.song
-                        let g = model.group(of: s.id, playlistId: player.playlistId)
-                        let gid = { (k: Int) in up.indices.contains(k) ? model.group(of: up[k].id, playlistId: player.playlistId)?.id : nil }
+                        let g = model.lists.group(of: s.id, playlistId: player.queue.playlistId)
+                        let gid = { (k: Int) in up.indices.contains(k) ? model.lists.group(of: up[k].id, playlistId: player.queue.playlistId)?.id : nil }
                         QueueRow(song: s, bar: g.map { groupColor($0, model) },
                                  barFirst: g != nil && gid(i - 1) != g?.id, barLast: g != nil && gid(i + 1) != g?.id,
                                  handle: !picking) {
@@ -495,7 +495,7 @@ struct QueuePanel: View {
                                 if let k = picked.firstIndex(of: i) { picked.remove(at: k) } else { picked.append(i) }
                                 Haptics.tap()
                             } else if Date().timeIntervalSince(movedAt) > 0.6 {
-                                player.jump(toUpNext: i)
+                                player.jump(to: player.queue.index + 1 + i)
                             }
                         }
                         .overlay(alignment: .trailing) {
@@ -528,8 +528,8 @@ struct QueuePanel: View {
                         .deleteDisabled(true)
                     }
 
-                    if player.upNext.isEmpty {
-                        Text(player.repeatMode == .all ? "The queue starts again after this song." : "Nothing after this song.")
+                    if player.queue.upNext.isEmpty {
+                        Text(player.queue.repeatMode == .all ? "The queue starts again after this song." : "Nothing after this song.")
                             .foregroundStyle(.secondary)
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
@@ -559,7 +559,7 @@ struct QueuePanel: View {
                     Haptics.tap()
                 }
             }
-            .onChange(of: player.upNext.map(\.id)) { _, _ in picked = [] }
+            .onChange(of: player.queue.upNext.map(\.id)) { _, _ in picked = [] }
             .task {
                 // Start at the queue; History is above it. The panel is still sliding in, and a
                 // List can ignore a scroll asked for that early (it opened at the top of History),
@@ -581,27 +581,27 @@ struct QueuePanel: View {
     }
 
     private var fromText: String? {
-        if let id = player.playlistId, let p = model.playlist(id) { return "From \(p.name)" }
-        if player.playlistId == FavoritesPlaylist.id { return "From Favorite Songs" }
+        if let id = player.queue.playlistId, let p = model.lists.playlist(id) { return "From \(p.name)" }
+        if player.queue.playlistId == FavoritesPlaylist.id { return "From Favorite Songs" }
         return nil
     }
 
     private var shuffleButton: some View {
         Menu {
-            Button { player.setShuffle(.off) } label: { Label("Shuffle Off", systemImage: player.shuffle == .off ? "checkmark" : "") }
-            Button { player.setShuffle(.shuffle) } label: { Label("Shuffle", systemImage: player.shuffle == .shuffle ? "checkmark" : "shuffle") }
-            Button { player.setShuffle(.smart) } label: { Label("Smart Shuffle (artists spread out)", systemImage: player.shuffle == .smart ? "checkmark" : "sparkles") }
+            Button { player.setShuffle(.off) } label: { Label("Shuffle Off", systemImage: player.queue.shuffle == .off ? "checkmark" : "") }
+            Button { player.setShuffle(.shuffle) } label: { Label("Shuffle", systemImage: player.queue.shuffle == .shuffle ? "checkmark" : "shuffle") }
+            Button { player.setShuffle(.smart) } label: { Label("Smart Shuffle (artists spread out)", systemImage: player.queue.shuffle == .smart ? "checkmark" : "sparkles") }
         } label: {
-            QueueToggle(icon: player.shuffle == .smart ? "sparkles" : "shuffle", on: player.shuffle != .off)
+            QueueToggle(icon: player.queue.shuffle == .smart ? "sparkles" : "shuffle", on: player.queue.shuffle != .off)
         } primaryAction: {
-            player.setShuffle(player.shuffle == .off ? (model.smartShuffle ? .smart : .shuffle) : .off)
+            player.setShuffle(player.queue.shuffle == .off ? (model.settings.smartShuffle ? .smart : .shuffle) : .off)
         }
         .buttonStyle(.plain)
     }
 
     private var repeatButton: some View {
         Button { player.cycleRepeat() } label: {
-            QueueToggle(icon: player.repeatMode == .one ? "repeat.1" : "repeat", on: player.repeatMode != .off)
+            QueueToggle(icon: player.queue.repeatMode == .one ? "repeat.1" : "repeat", on: player.queue.repeatMode != .off)
         }
         .buttonStyle(.plain)
     }
@@ -743,29 +743,31 @@ struct SourcePill: View {
 struct SleepMenu: View {
     @Environment(Player.self) private var player
     @Environment(AppModel.self) private var model
+
     var body: some View {
         Menu {
-            if player.sleepAt != nil || player.sleepAtEndOfSong || player.sleepAtEndOfGroup != nil {
-                Button("Turn Off Sleep Timer", role: .destructive) { player.cancelSleep() }
+            if player.sleep != .off {
+                Button("Turn Off Sleep Timer", role: .destructive) { player.setSleep(.off) }
             }
             ForEach([15, 30, 45, 60, 90], id: \.self) { m in
-                Button(m < 60 ? "\(m) minutes" : (m == 60 ? "1 hour" : "1½ hours")) { player.sleep(minutes: m) }
+                Button(m < 60 ? "\(m) minutes" : (m == 60 ? "1 hour" : "1½ hours")) { player.setSleep(.at(Date().addingTimeInterval(Double(m) * 60))) }
             }
-            Button("End of Song") { player.sleepAtEndOfThisSong() }
+            Button("End of Song") { player.setSleep(.endOfSong) }
             // A linked song: stop when its group is over.
-            if let song = player.current, let group = model.group(of: song.id, playlistId: player.playlistId), group.songIds.count > 1 {
-                Button("End of Linked Group") { player.sleepAtEndOfThisGroup(group.songIds) }
+            if let song = player.current, let group = model.lists.group(of: song.id, playlistId: player.queue.playlistId), group.songIds.count > 1 {
+                Button("End of Linked Group") { player.setSleep(.endOfGroup(group.songIds)) }
             }
         } label: {
-            if let at = player.sleepAt {
-                Label("Sleep Timer: \(formatTime(max(0, at.timeIntervalSinceNow)))", systemImage: "moon.fill")
-            } else if player.sleepAtEndOfSong {
-                Label("Sleep Timer: End of Song", systemImage: "moon.fill")
-            } else if player.sleepAtEndOfGroup != nil {
-                Label("Sleep Timer: End of Linked Group", systemImage: "moon.fill")
-            } else {
-                Label("Sleep Timer", systemImage: "moon")
-            }
+            Label(title, systemImage: player.sleep == .off ? "moon" : "moon.fill")
+        }
+    }
+
+    private var title: String {
+        switch player.sleep {
+        case .off: "Sleep Timer"
+        case .at(let at): "Sleep Timer: \(formatTime(max(0, at.timeIntervalSinceNow)))"
+        case .endOfSong: "Sleep Timer: End of Song"
+        case .endOfGroup: "Sleep Timer: End of Linked Group"
         }
     }
 }
@@ -788,21 +790,21 @@ struct LinkedGroupStrip: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let song = player.current, let group = model.group(of: song.id, playlistId: player.playlistId), group.songIds.count > 1 {
+        if let song = player.current, let group = model.lists.group(of: song.id, playlistId: player.queue.playlistId), group.songIds.count > 1 {
             let color = groupColor(group, model)
             VStack(spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(group.songIds, id: \.self) { id in
-                    let playing = id == song.id || model.song(id)?.id == song.id
+                    let playing = id == song.id || model.library.song(id)?.id == song.id
                     Button {
                         // The group's songs sit next to the playing one in the queue.
-                        let lo = max(0, player.index - group.songIds.count)
-                        let hi = min(player.queue.count - 1, player.index + group.songIds.count)
-                        if lo <= hi, let i = (lo...hi).first(where: { player.queue[$0].id == id || model.song(id)?.id == player.queue[$0].id }) {
-                            player.jump(toIndex: i)
+                        let lo = max(0, player.queue.index - group.songIds.count)
+                        let hi = min(player.queue.songs.count - 1, player.queue.index + group.songIds.count)
+                        if lo <= hi, let i = (lo...hi).first(where: { player.queue.songs[$0].id == id || model.library.song(id)?.id == player.queue.songs[$0].id }) {
+                            player.jump(to: i)
                         }
                     } label: {
-                        Text(model.song(id)?.title ?? "Missing song")
+                        Text(model.library.song(id)?.title ?? "Missing song")
                             .font(.caption.weight(playing ? .semibold : .regular)).lineLimit(1)
                             .foregroundStyle(playing ? .white : .white.opacity(0.7))
                             .padding(.horizontal, 6)
@@ -821,8 +823,8 @@ struct LinkedGroupStrip: View {
 
 /// The linked group's progress, under its songs: one piece per song (as long as the song), filled
 /// as the group plays, with the group's name and its time played and left. It covers only the
-/// group's songs queued together around the playing one, in the group's order ([queueRun], the
-/// same rule as `GroupProgress.queueRun`), and hides when there aren't two; the queue keeps played
+/// group's songs queued together around the playing one, in the group's order
+/// (`GroupProgress.queueRun`), and hides when there aren't two; the queue keeps played
 /// songs, so going back doesn't change it. Drag it (or tap it) to move through those songs.
 struct GroupProgressBar: View {
     let group: LinkGroup
@@ -834,20 +836,20 @@ struct GroupProgressBar: View {
     var body: some View {
         let ids = group.songIds
         // The queue's songs named as the group names them (a song can show under another id).
-        let named = player.queue.map { q in ids.contains(q.id) ? q.id : (ids.first { model.song($0)?.id == q.id } ?? q.id) }
-        if let run = queueRun(named, player.index, ids) {
-            bar(run: run, ids: ids)
+        let named = player.queue.songs.map { q in ids.contains(q.id) ? q.id : (ids.first { model.library.song($0)?.id == q.id } ?? q.id) }
+        if let run = GroupProgress.shared.queueRun(queue: named, current: Int32(player.queue.index), group: ids) {
+            bar(run: Int(run.first)...Int(run.last), ids: ids)
         }
     }
 
     @ViewBuilder
     private func bar(run: ClosedRange<Int>, ids: [String]) -> some View {
-        let at = player.index - run.lowerBound
+        let at = player.queue.index - run.lowerBound
         let lengths: [Int64] = run.enumerated().map { k, q in
-            let secs = k == at && player.duration > 0 ? player.duration : player.queue[q].duration
+            let secs = k == at && player.duration > 0 ? player.duration : player.queue.songs[q].duration
             return Int64(secs * 1000)
         }
-        let name = LinkedNames.shared.shown(name: group.name, titles: model.songs(ids).map(\.title))
+        let name = LinkedNames.shared.shown(name: group.name, titles: model.library.songs(ids).map(\.title))
         let boxed = lengths.map { KotlinLong(value: $0) }
         let total = Double(GroupProgress.shared.totalMs(lengths: boxed)) / 1000
         let fraction = dragging ?? GroupProgress.shared.fraction(lengths: boxed, playing: Int32(at), positionMs: Int64(player.position * 1000))
@@ -898,21 +900,8 @@ struct GroupProgressBar: View {
         let spot = GroupProgress.shared.spotAt(lengths: lengths, fraction: fraction)
         let i = Int(spot.index)
         let seconds = Double(spot.positionMs) / 1000
-        if i == at { player.seek(to: seconds) } else { player.jump(toIndex: run.lowerBound + i, at: seconds) }
+        if i == at { player.seek(to: seconds) } else { player.jump(to: run.lowerBound + i, at: seconds) }
     }
-}
-
-/// The group's songs queued together around [current], in the group's order: the iPhone's copy of
-/// `GroupProgress.queueRun` (:core). Nil when fewer than two are together.
-func queueRun(_ queue: [String], _ current: Int, _ group: [String]) -> ClosedRange<Int>? {
-    guard queue.indices.contains(current) else { return nil }
-    let at = { (i: Int) in group.firstIndex(of: queue[i]) }
-    guard at(current) != nil else { return nil }
-    var from = current
-    while from > 0, let a = at(from - 1), let b = at(from), a < b { from -= 1 }
-    var to = current
-    while to + 1 < queue.count, let a = at(to), let b = at(to + 1), b > a { to += 1 }
-    return to > from ? from...to : nil
 }
 
 /// One Up Next row: the song, its place, and a key that stays with it when rows move (its id and

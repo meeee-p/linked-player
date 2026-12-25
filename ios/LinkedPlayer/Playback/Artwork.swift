@@ -86,7 +86,7 @@ struct PlaylistArtView: View {
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         } else {
-            ArtworkView(song: playlist.songIds.lazy.compactMap { model.song($0) }.first, size: size, corner: corner)
+            ArtworkView(song: playlist.songIds.lazy.compactMap { model.library.song($0) }.first, size: size, corner: corner)
         }
     }
 }

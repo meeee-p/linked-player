@@ -29,11 +29,11 @@ final class StatsData {
     @ObservationIgnored private var key = ""
 
     func loadHistory() async {
-        history = await Task.detached(priority: .userInitiated) { LastFmClient.readHistoryFile() }.value
+        history = await Task.detached(priority: .userInitiated) { LastFmHistory.read() }.value
     }
 
     func refresh(_ model: AppModel) async {
-        let k = "\(source.rawValue)|\(history.count)|\(model.state.plays.count)|\(model.songs.count)"
+        let k = "\(source.rawValue)|\(history.count)|\(model.lists.state.plays.count)|\(model.library.songs.count)"
         guard k != key else { return }
         key = k
         ready = false
@@ -49,15 +49,15 @@ final class StatsData {
     /// The plays counted, sorted by time: this app's, or (Everything) the Last.fm history joined
     /// with them. Song lookups are taken here; the joining runs in the background.
     private func join(_ model: AppModel) async -> [StatsPlay] {
-        let appPlays = model.state.plays.sorted { $0.start < $1.start }
+        let appPlays = model.lists.state.plays.sorted { $0.start < $1.start }
         var bySongId: [String: Song] = [:]
-        for p in appPlays where bySongId[p.song] == nil { if let s = model.song(p.song) { bySongId[p.song] = s } }
+        for p in appPlays where bySongId[p.song] == nil { if let s = model.library.song(p.song) { bySongId[p.song] = s } }
         let everything = source == .everything
         var byKey: [String: String] = [:]
         var lengths: [String: Double] = [:]
-        for s in model.songs { lengths[s.id] = s.duration }
+        for s in model.library.songs { lengths[s.id] = s.duration }
         if everything {
-            for s in model.songs { let k = matchKey(s.artist) + "|" + matchKey(s.title); if byKey[k] == nil { byKey[k] = s.id } }
+            for s in model.library.songs { let k = matchKey(s.artist) + "|" + matchKey(s.title); if byKey[k] == nil { byKey[k] = s.id } }
         }
         let history = everything ? self.history : []
         let songIds = byKey
@@ -144,10 +144,10 @@ struct StatsView: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
 
-            if data.source == .everything && lastfm.historyCount == 0 {
+            if data.source == .everything && lastfm.history.count == 0 {
                 // Everything without the Last.fm history would only repeat Linked Player's numbers.
                 Section {
-                    Text(lastfm.historyBusy ? "Bringing in your Last.fm history… \(lastfm.historyStatus ?? "")"
+                    Text(lastfm.history.busy ? "Bringing in your Last.fm history… \(lastfm.history.status ?? "")"
                          : "Your Last.fm history isn't on this iPhone yet. Import it below to see all your listening here.")
                         .foregroundStyle(.secondary)
                 }
@@ -171,7 +171,7 @@ struct StatsView: View {
                                         Text(playCount(b.plays)).font(.subheadline).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Text("See top").font(.subheadline).foregroundStyle(model.accent.color)
+                                    Text("See top").font(.subheadline).foregroundStyle(model.settings.accent.color)
                                 }
                             }
                         }
@@ -234,23 +234,23 @@ struct StatsView: View {
         .task(id: lastfm.isSignedIn) {
             // Signed in but no Last.fm history on this iPhone yet: bring it in by itself, once per
             // run (from the server when another device already imported it).
-            if lastfm.isSignedIn && lastfm.historyCount == 0 && !lastfm.historyBusy && !LastFmClient.autoImportTried {
-                LastFmClient.autoImportTried = true
+            if lastfm.isSignedIn && lastfm.history.count == 0 && !lastfm.history.busy && !lastfm.history.importTried {
+                lastfm.history.importTried = true
                 DebugLog.info("lastfm", "No Last.fm history on this iPhone yet: bringing it in for Stats")
-                await lastfm.updateHistory()
+                await lastfm.history.update()
                 if data.source == .everything { await data.loadHistory() }
             }
         }
         .task(id: data.source) {
             if data.source == .everything {
                 await data.loadHistory()
-                if lastfm.historyCount > 0, Date().timeIntervalSince(lastfm.historyUpdated ?? .distantPast) > 3600 {
-                    await lastfm.updateHistory()
+                if lastfm.history.count > 0, Date().timeIntervalSince(lastfm.history.updated ?? .distantPast) > 3600 {
+                    await lastfm.history.update()
                     await data.loadHistory()
                 }
             }
         }
-        .task(id: "\(data.source.rawValue)|\(data.history.count)|\(model.state.plays.count)|\(model.songs.count)") {
+        .task(id: "\(data.source.rawValue)|\(data.history.count)|\(model.lists.state.plays.count)|\(model.library.songs.count)") {
             await data.refresh(model)
             await recount()
         }
@@ -263,21 +263,21 @@ struct StatsView: View {
         Section {
             Button {
                 Task {
-                    await lastfm.updateHistory()
+                    await lastfm.history.update()
                     await data.loadHistory()
                     data.source = .everything
                 }
             } label: {
                 HStack {
                     VStack(alignment: .leading) {
-                        Text(lastfm.historyCount == 0 ? "Import your Last.fm history" : "Update from Last.fm")
+                        Text(lastfm.history.count == 0 ? "Import your Last.fm history" : "Update from Last.fm")
                         Text(historyText).font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if lastfm.historyBusy { ProgressView() }
+                    if lastfm.history.busy { ProgressView() }
                 }
             }
-            .disabled(!lastfm.isSignedIn || lastfm.historyBusy)
+            .disabled(!lastfm.isSignedIn || lastfm.history.busy)
         } header: {
             Text("Last.fm")
         } footer: {
@@ -287,10 +287,10 @@ struct StatsView: View {
 
     private var historyText: String {
         if !lastfm.isSignedIn { return "Not signed in" }
-        if lastfm.historyBusy { return lastfm.historyStatus ?? "Importing…" }
-        if let s = lastfm.historyStatus { return s }
-        if lastfm.historyCount == 0 { return "Brings in every scrobble, from any app, so you can see all your listening. A long history takes a few minutes (once for all your devices)." }
-        return "\(lastfm.historyCount) scrobbles · updated \(agoText(lastfm.historyUpdated ?? Date())) · checks daily"
+        if lastfm.history.busy { return lastfm.history.status ?? "Importing…" }
+        if let s = lastfm.history.status { return s }
+        if lastfm.history.count == 0 { return "Brings in every scrobble, from any app, so you can see all your listening. A long history takes a few minutes (once for all your devices)." }
+        return "\(lastfm.history.count) scrobbles · updated \(agoText(lastfm.history.updated ?? Date())) · checks daily"
     }
 
     private var recapTitle: String {
@@ -315,7 +315,7 @@ struct StatsView: View {
 
     private func habit(_ value: String, _ label: String, _ detail: String?) -> some View {
         VStack(spacing: 2) {
-            Text(value).font(.headline).foregroundStyle(model.accent.color).lineLimit(1).minimumScaleFactor(0.6)
+            Text(value).font(.headline).foregroundStyle(model.settings.accent.color).lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.caption).foregroundStyle(.secondary)
             if let detail { Text(detail).font(.caption2).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.7) }
         }
@@ -367,7 +367,7 @@ struct RecapCard: View {
             if let a = st.topArtists.first {
                 NavigationLink(value: StatsRoute.entity(.artist, a.id)) {
                     HStack(spacing: 12) {
-                        ArtworkView(song: a.songId.flatMap { model.song($0) }, size: 54, corner: 27)
+                        ArtworkView(song: a.songId.flatMap { model.library.song($0) }, size: 54, corner: 27)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Top artist").font(.caption).foregroundStyle(.white.opacity(0.7))
                             Text(a.name).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
@@ -381,7 +381,7 @@ struct RecapCard: View {
             if let s = st.topSongs.first {
                 NavigationLink(value: StatsRoute.entity(.song, s.id)) {
                     HStack(spacing: 12) {
-                        ArtworkView(song: s.songId.flatMap { model.song($0) }, size: 54, corner: 8)
+                        ArtworkView(song: s.songId.flatMap { model.library.song($0) }, size: 54, corner: 8)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Top song").font(.caption).foregroundStyle(.white.opacity(0.7))
                             Text(s.name).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
@@ -396,7 +396,7 @@ struct RecapCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            LinearGradient(colors: [model.accent.color, model.accent.color.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing),
+            LinearGradient(colors: [model.settings.accent.color, model.settings.accent.color.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
     }
@@ -428,7 +428,7 @@ struct PlaysChart: View {
         let pick = selected.flatMap { d in buckets.last { $0.start <= d } }
         Chart(buckets) { b in
             BarMark(x: .value("When", b.start, unit: unit.component), y: .value("Plays", b.plays))
-                .foregroundStyle(pick == nil || pick?.start == b.start ? model.accent.color : model.accent.color.opacity(0.3))
+                .foregroundStyle(pick == nil || pick?.start == b.start ? model.settings.accent.color : model.settings.accent.color.opacity(0.3))
                 .cornerRadius(2)
             if let pick, pick.start == b.start {
                 RuleMark(x: .value("When", b.start, unit: unit.component))
@@ -464,7 +464,7 @@ struct HeatMap: View {
                     ForEach(0..<24, id: \.self) { h in
                         let n = heat[d][h]
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(n == 0 ? Color.secondary.opacity(0.12) : model.accent.color.opacity(0.18 + 0.82 * Double(n) / Double(most)))
+                            .fill(n == 0 ? Color.secondary.opacity(0.12) : model.settings.accent.color.opacity(0.18 + 0.82 * Double(n) / Double(most)))
                             .aspectRatio(1, contentMode: .fit)
                             .overlay {
                                 if let s = selected, s.0 == d, s.1 == h { RoundedRectangle(cornerRadius: 2).stroke(.primary, lineWidth: 1.5) }
@@ -531,7 +531,7 @@ struct StatsEntryRow: View {
         NavigationLink(value: StatsRoute.entity(kind, entry.id)) {
             HStack(spacing: 12) {
                 Text("\(rank)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).frame(width: 22)
-                ArtworkView(song: entry.songId.flatMap { model.song($0) }, size: 44, corner: kind == .artist ? 22 : 6)
+                ArtworkView(song: entry.songId.flatMap { model.library.song($0) }, size: 44, corner: kind == .artist ? 22 : 6)
                 VStack(alignment: .leading) {
                     Text(entry.name).lineLimit(1)
                     Text([entry.detail.isEmpty ? nil : entry.detail, playCount(entry.plays), source == .everything && entry.appPlays > 0 ? "\(entry.appPlays) in Linked Player" : nil]
@@ -551,7 +551,7 @@ struct PlayRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ArtworkView(song: play.songId.flatMap { model.song($0) }, size: 40)
+            ArtworkView(song: play.songId.flatMap { model.library.song($0) }, size: 40)
             VStack(alignment: .leading) {
                 Text(play.title).lineLimit(1)
                 Text(showTime ? "\(play.artist) · \(agoText(Date(timeIntervalSince1970: Double(play.time))))" : play.artist)
@@ -559,7 +559,7 @@ struct PlayRow: View {
             }
             Spacer()
             if showSource {
-                Text(play.fromApp ? "Linked" : "Elsewhere").font(.caption).foregroundStyle(play.fromApp ? model.accent.color : .secondary)
+                Text(play.fromApp ? "Linked" : "Elsewhere").font(.caption).foregroundStyle(play.fromApp ? model.settings.accent.color : .secondary)
             }
         }
     }
@@ -621,7 +621,7 @@ struct EntityStatsView: View {
     var body: some View {
         List {
             if let d = detail, d.count > 0 {
-                let song = d.songId.flatMap { model.song($0) }
+                let song = d.songId.flatMap { model.library.song($0) }
                 Section {
                     VStack(spacing: 8) {
                         ArtworkView(song: song, size: 150, corner: kind == .artist ? 75 : 12).shadow(radius: 10, y: 5)
@@ -697,7 +697,7 @@ struct EntityStatsView: View {
 
     private func tile(_ value: String, _ label: String) -> some View {
         VStack {
-            Text(value).font(.headline).foregroundStyle(model.accent.color).lineLimit(1).minimumScaleFactor(0.6)
+            Text(value).font(.headline).foregroundStyle(model.settings.accent.color).lineLimit(1).minimumScaleFactor(0.6)
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -713,12 +713,12 @@ struct LinkedShare: View {
     var body: some View {
         HStack(spacing: 16) {
             Chart {
-                SectorMark(angle: .value("Plays", app), innerRadius: .ratio(0.62)).foregroundStyle(model.accent.color)
+                SectorMark(angle: .value("Plays", app), innerRadius: .ratio(0.62)).foregroundStyle(model.settings.accent.color)
                 SectorMark(angle: .value("Plays", max(0, total - app)), innerRadius: .ratio(0.62)).foregroundStyle(Color.secondary.opacity(0.3))
             }
             .frame(width: 70, height: 70)
             VStack(alignment: .leading, spacing: 4) {
-                Label("\(app) in Linked Player", systemImage: "circle.fill").foregroundStyle(model.accent.color).font(.subheadline)
+                Label("\(app) in Linked Player", systemImage: "circle.fill").foregroundStyle(model.settings.accent.color).font(.subheadline)
                 Label("\(total - app) elsewhere", systemImage: "circle.fill").foregroundStyle(.secondary).font(.subheadline)
             }
             .labelStyle(DotLabel())
