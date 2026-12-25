@@ -40,6 +40,9 @@ struct PlayQueue {
 
     // MARK: Changing it
 
+    // Places are places in [songs]. One that isn't up next any more (that song just started) is left alone.
+    private func isUpNext(_ place: Int) -> Bool { place > index && place < songs.count }
+
     mutating func insertNext(_ new: [Song]) {
         songs.insert(contentsOf: new, at: min(index + 1, songs.count))
         unshuffled?.append(contentsOf: new)
@@ -50,23 +53,23 @@ struct PlayQueue {
         unshuffled?.append(contentsOf: new)
     }
 
-    /// (Places in [upNext].)
-    mutating func remove(_ offsets: IndexSet) {
-        let gone = IndexSet(offsets.map { $0 + index + 1 })
+    mutating func remove(_ places: IndexSet) {
+        let gone = places.filteredIndexSet(includeInteger: isUpNext)
         for i in gone { // (a song can be queued twice)
             if let at = unshuffled?.firstIndex(where: { $0.id == songs[i].id }) { unshuffled?.remove(at: at) }
         }
         songs.remove(atOffsets: gone)
     }
 
-    /// (Places in [upNext].)
     mutating func move(from: IndexSet, to: Int) {
-        songs.move(fromOffsets: IndexSet(from.map { $0 + index + 1 }), toOffset: to + index + 1)
+        songs.move(fromOffsets: from.filteredIndexSet(includeInteger: isUpNext), toOffset: min(max(to, index + 1), songs.count))
     }
 
-    /// Gathers the songs at [picked] (places in [upNext], in the order picked) after the first one picked.
+    /// Gathers the songs at [picked] (in the order picked) after the first one picked.
     mutating func gather(_ picked: [Int]) {
         var rest = upNext
+        let picked = picked.filter(isUpNext).map { $0 - index - 1 }
+        guard picked.count >= 2 else { return }
         for move in QueueLink.shared.moves(size: Int32(rest.count), picked: picked.map { KotlinInt(int: Int32($0)) }) {
             guard let from = move.first?.intValue, let to = move.second?.intValue else { continue }
             rest.insert(rest.remove(at: from), at: to)

@@ -24,12 +24,29 @@ final class PlayQueueTests: XCTestCase {
         q.insertNext(songs("x"))
         q.append(songs("y"))
         XCTAssertEqual(ids(q.songs), "abxcdey")
-        q.remove(IndexSet([0, 4])) // places in Up Next
+        q.remove(IndexSet([2, 6]))
         XCTAssertEqual(ids(q.upNext), "cde")
-        q.move(from: IndexSet(integer: 0), to: 3)
+        q.move(from: IndexSet(integer: 2), to: 5)
         XCTAssertEqual(ids(q.upNext), "dec")
-        q.gather([2, 0]) // c, then d, where c was
+        q.gather([4, 2]) // c, then d, where c was
         XCTAssertEqual(ids(q.songs), "abecd")
+    }
+
+    /// Picked in Up Next while "b" was still up next; it plays now.
+    func testASongThatJustStartedStays() {
+        var q = queue("abcd", from: 1)
+        q.remove(IndexSet([1, 3]))
+        XCTAssertEqual(ids(q.songs), "abc")
+        q.remove(IndexSet(integer: 3)) // past the end
+        q.move(from: IndexSet(integer: 1), to: 3)
+        XCTAssertEqual(ids(q.songs), "abc")
+        q = queue("abcd", from: 1)
+        q.move(from: IndexSet(integer: 3), to: 1) // to where "b" was: right after it
+        XCTAssertEqual(ids(q.songs), "abdc")
+        q.gather([1, 3])
+        XCTAssertEqual(ids(q.songs), "abdc")
+        q.gather([3, 1, 2])
+        XCTAssertEqual(ids(q.songs), "abcd")
     }
 
     func testShuffleAndBack() {
@@ -37,7 +54,7 @@ final class PlayQueueTests: XCTestCase {
         q.setShuffle(.shuffle, group: ["a", "b", "e"]) { $0.reversed() }
         XCTAssertEqual(ids(q.songs), "befdc") // the rest of the linked group stays right after the playing song
         q.append(songs("c"))
-        q.remove(IndexSet(integer: 3)) // one of the two c's
+        q.remove(IndexSet(integer: 4)) // one of the two c's
         q.setShuffle(.off, group: []) { $0 }
         XCTAssertEqual(ids(q.songs), "bdefc")
     }

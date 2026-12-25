@@ -221,17 +221,26 @@ final class Player {
         saveSoon()
     }
 
-    func removeFromUpNext(_ offsets: IndexSet) { change { $0.remove(offsets) } }
-    func moveInUpNext(from: IndexSet, to: Int) { change { $0.move(from: from, to: to) } }
+    // What's picked in Up Next is a place in the whole queue before anything else: [change] may notice that
+    // the first of those songs has just started.
+    func removeFromUpNext(_ offsets: IndexSet) {
+        let first = queue.index + 1
+        change { $0.remove(IndexSet(offsets.map { $0 + first })) }
+    }
+
+    func moveInUpNext(from: IndexSet, to: Int) {
+        let first = queue.index + 1
+        change { $0.move(from: IndexSet(from.map { $0 + first }), to: to + first) }
+    }
 
     /// Links the Up Next songs at [picked] (in the order picked) everywhere and gathers them in
     /// the queue right after the first one picked (as on Android).
     func linkInUpNext(_ picked: [Int]) {
-        let upNext = queue.upNext
+        let (upNext, first) = (queue.upNext, queue.index + 1)
         let picked = picked.filter(upNext.indices.contains).unique()
         guard picked.count >= 2 else { Snack.show("Select at least 2 songs to link"); return }
         lists.link(picked.map { upNext[$0].id })
-        change { $0.gather(picked) }
+        change { $0.gather(picked.map { $0 + first }) }
     }
 
     func cycleRepeat() {
@@ -242,6 +251,7 @@ final class Player {
 
     /// Up Next's shuffle: reshuffles what's after the playing song, or puts the queue back in its played order.
     func setShuffle(_ mode: QueueShuffle) {
+        movedOn() // the linked group is the one of the song that plays now
         let playlist = queue.playlistId
         let group = current.flatMap { lists.group(of: $0.id, playlistId: playlist) }?.songIds ?? []
         change { $0.setShuffle(mode, group: group) { lists.shuffled($0, smart: mode == .smart, playlistId: playlist) } }
