@@ -220,12 +220,15 @@ jobs:
           ok=0
           xcodebuild build-for-testing "${args[@]}" > test.log 2>&1 || ok=1
           for i in $(seq "${times:-1}"); do
-            [ $ok = 1 ] && break
-            [ "$i" = 1 ] || { xcrun simctl shutdown "$PHONE"; xcrun simctl erase "$PHONE"; xcrun simctl boot "$PHONE"; }
-            xcodebuild test-without-building "${args[@]}" >> test.log 2>&1 || ok=1
+            if [ $ok = 0 ] && [ $SECONDS -lt 1800 ]; then # (the job may take 45 minutes)
+              [ "$i" = 1 ] || { xcrun simctl shutdown "$PHONE"; xcrun simctl erase "$PHONE"; xcrun simctl boot "$PHONE"; }
+              xcodebuild test-without-building "${args[@]}" > try.log 2>&1 || ok=1
+              cat try.log >> test.log
+              grep -E "Heard|Held up|Stood still|Test Case|TEST (SUCCEEDED|FAILED)|TEST EXECUTE|\*\* " try.log | awk '!seen[$0]++' | head -100 || true
+              sed -n '/^== held up/,/^==$/p' try.log | cut -c1-200 | head -300 # what the app was doing when it didn't react (MainWatch)
+            fi
           done
-          grep -E "error:|Heard|Held up|Stood still|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " test.log | awk '!seen[$0]++' | head -100
-          sed -n '/^== held up/,/^==$/p' test.log | cut -c1-200 | head -300 # what the app was doing when it didn't react (MainWatch)
+          grep -E "error:" test.log | awk '!seen[$0]++' | head -50 || true
           if [ $ok = 1 ]; then # what the app and the server saw, from the first test on
             echo "== the app"; sed -n '/Test Suite/,$p' test.log | cut -c1-300 | tail -n 400
             echo "== the server"; cut -c1-200 server.log | tail -n 300
