@@ -34,6 +34,18 @@ import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.IdlingPolicies
+import com.linkedplayer.app.library.Backup
+import com.linkedplayer.app.library.LibraryData
+import com.linkedplayer.app.library.Song
+import com.linkedplayer.app.server.Downloads
+import com.linkedplayer.app.server.RemoteLibrary
+import com.linkedplayer.app.server.ServerSync
+import com.linkedplayer.app.state.AppViewModel
+import com.linkedplayer.app.stats.PlayLog
+import com.linkedplayer.app.stats.PlayStat
+import com.linkedplayer.app.stats.PlayStats
+import java.io.File
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Rule
@@ -45,8 +57,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowNetworkCapabilities
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * Opens the real app on a made-up phone, with a made-up library, server, links, playlists and plays,

@@ -3,7 +3,8 @@
 ## Second audit, late December 2026 (3.0.7)
 
 A read of all three apps, the shared code, Music Tools and the builds, for bugs, repeated code and slow
-builds. What was fixed is in 3.0.7; the bigger clean-ups follow one app at a time. Not read closely yet:
+builds. What was fixed is in 3.0.7; the bigger clean-ups follow one app at a time (Windows in 3.0.8, Android in 3.0.9: what they
+found is in TO_TEST.md). Not read closely yet:
 the iPhone's screens.
 
 **The iPhone's streaming** (the owner's report: "it suddenly stops, or even drops playing the next song", not

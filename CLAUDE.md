@@ -33,7 +33,7 @@ APKs and publishes them as Releases; the owner installs from there.
   restore (`Backup.restore`), old downloads in `Music/Inorder Player/` stay hidden from phone songs
   (`Downloads.OLD_FOLDER_MARKER`), and hidden server playlists named "Inorder Player …" (sync data,
   Last.fm history parts) are renamed to "Linked Player …" on first contact
-  (`RemoteLibrary.renameOldPlaylists`, `Subsonic.renameOldPlaylists`).
+  (Android's `Subsonic.hiddenPlaylists`, the iPhone's `Subsonic.renameOldPlaylists`).
 - Owner's phone: Android (Pixel); watch: Pixel Watch 5 (Wear OS 7); server: Arch Linux running
   Navidrome + Tailscale.
 
@@ -143,6 +143,9 @@ There's no phone, iPhone or emulator in the cloud container. Gradle can build th
 environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sdk ./gradlew
 :app:testDebugUnitTest`); otherwise only GitHub can. The `verify` skill has the full steps.
 
+- **The Android screens** can be drawn here too, without a phone: `tools/dev/phone-tour.py run OUT` (~110 pictures of
+  every screen, under 2 minutes; add a part's name for less), `compare OUT1 OUT2`. Do it before and after a clean-up.
+
 - **`tools/dev/check.sh`** (under a minute, about 4 the first time): the `:core` tests, `cargo test` for the
   Windows app, a compile of it for real Windows (code under `#[cfg(windows)]` isn't seen otherwise), a Kotlin syntax pass over the Android sources (unresolved references are expected there; only
   syntax errors count) and Music Tools' tests. Run it before every push.
@@ -160,11 +163,12 @@ environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sd
 
 ## Where things are, in one breath
 
-Phone: `MainActivity` (controller + `playList`/`playNext`/`addToQueue`), `AppViewModel` (state;
-`vm.lastFm`, `vm.server`, `vm.loudness`, `vm.watch`), `PlaybackService` (ExoPlayer, EQ, leveling,
-scrobbling, history, resume; `resolve()` picks phone copy → download → stream), `LibraryData` /
-`LibraryStore` (Room: links, playlists, favorites), `ServerSync.kt` (server sync), `Remote.kt`
-(Subsonic), `Ui.kt` / `LibraryUi.kt` / `NowPlaying.kt` / `SettingsUi.kt` / `StatsUi.kt` (screens).
+Phone (packages by job since 3.0.9): `MainActivity` (controller + `playList`/`playNext`/`addToQueue`), `state/`
+(`AppViewModel` and its parts: `vm.lists`, `vm.settings`, `vm.server`, `vm.sync`, `vm.lastFm`, `vm.downloads`…),
+`PlaybackService` with its jobs in `player/` (`PlayTracker`, `PlayerVolume`, `SessionCallback`; `SongSources.resolve`
+picks phone copy → download → stream), `library/` (`LibraryData` / `LibraryStore`: links, playlists, favorites in
+Room), `server/` (`Subsonic`, `RemoteLibrary`, `ServerSync`), `stats/` (plays, Last.fm), `ui/` (screens; what they
+share is in `ui/parts/`). Classes the manifest names stay in the root package.
 Phone songs have positive MediaStore ids, server songs **negative** FNV-1a hashes of their server
 id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift` (songs come in through
 `StreamCache` → `SongDownload` → `SongLoader`), `Views/`. Windows: `desktop-rs/src/app/`, `player/`,

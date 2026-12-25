@@ -1,5 +1,11 @@
 package com.linkedplayer.app
 
+import com.linkedplayer.app.library.Album
+import com.linkedplayer.app.library.Artist
+import com.linkedplayer.app.library.Song
+import com.linkedplayer.app.stats.CombinedStats
+import com.linkedplayer.app.stats.PlayLog
+import com.linkedplayer.app.stats.ScrobbleHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

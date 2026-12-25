@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import com.linkedplayer.app.library.ArtLoader
 import java.io.File
 import java.io.FileNotFoundException
 

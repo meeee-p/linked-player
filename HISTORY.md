@@ -4,6 +4,22 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Android: simpler code inside (3.0.9, Dec 2026)
+
+- The third stage of the clean-up. The app looks and works the same; what changed is how it's put together
+  (ARCHITECTURE.md → "The phone app" has the new map).
+- **How it was kept the same:** `tools/dev/phone-tour.py` opens the real app on a made-up phone (Robolectric, no
+  emulator) and takes ~110 pictures, before and after each step.
+- **The biggest files did ten jobs each.** The pages of the four tabs had their own copies of the page stack, bars,
+  menus, rows and dialogs: they share `ui/parts/` now. `AppViewModel` and `PlaybackService` were taken apart into
+  classes with one job (`state/`, `player/`), and 125 files in one folder became packages.
+- What Android starts by name stays in the root package: a widget on a Home Screen, the manifest and the watch know
+  those classes by their full name.
+- **Undo** used to remember the whole list from before. A sync in between was undone with it, so it now takes back
+  only its own change (`ListUndo` in :core).
+- **One Smart Shuffle.** Without play times there was a second way to spread artists out, which Android Auto and the
+  radio used. Every caller passes play times now, and the second way is gone (Kotlin and Rust).
+
 ## Windows: simpler code inside (3.0.8, Dec 2026)
 
 - The second stage of the clean-up the owner asked for ("condense code, find and fix bugs, simplify

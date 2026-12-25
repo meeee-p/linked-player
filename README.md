@@ -76,33 +76,7 @@ Requires Android 8.0 or newer. Album art shows on Android 10 or newer.
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `LinkedShuffle.kt` | The shuffle that keeps groups together |
-| `PlaybackService.kt` | Background playback, notification and lock-screen controls, and scrobbling |
-| `LastFmConfig.kt` | Reads the Last.fm keys added at build time |
-| `LastFm.kt` | Last.fm login, now playing, and the offline scrobble queue |
-| `ArtColors.kt` | Picks each group's color from its album art |
-| `Ui.kt` | App shell, theme, mini player, Linked and Last.fm tabs |
-| `NowPlaying.kt` | Mini player and the full Now Playing screen |
-| `SettingsUi.kt` | Settings tab |
-| `ArtworkUi.kt` | Finding and choosing album artwork |
-| `LovedMatcher.kt` | Matches Last.fm loved tracks to songs on the phone |
-| `PlayStats.kt` | Play counts and last-played times |
-| `Loudness.kt` | Loudness scanning (EBU R128) and saved results |
-| `Loop.kt` | A–B loop |
-| `AudioInfo.kt` | Reads format, bitrate, sample rate and bit depth for the quality badge |
-| `Equalizer.kt`, `EqualizerUi.kt` | 10/15-band equalizer |
-| `Peq.kt` | Parametric EQ presets: import (PEQdB, AutoEq, APO), filter math, PEQdB search |
-| `Remote.kt` | Music server connection, library sync, cover art |
-| `StreamCache.kt` | Song cache, deep buffer and load-ahead for streaming |
-| `Downloads.kt` | Downloading server songs to the phone |
-| `SleepTimer.kt` | Sleep timer |
-| `Search.kt` | Library search |
-| `LibraryUi.kt` | Library: playlists, artists, albums, songs, and the info editor |
-| `Sorting.kt` | Song sort options; grouping songs into albums and artists |
-| `TagWriter.kt` | Saves edited info into the music files |
-| `AppViewModel.kt` | App state: songs, groups, and playlists |
-| `Models.kt` | Reading songs from the phone, and saving groups and playlists |
+The Android app is in `app/`, the iPhone app in `ios/`, the Windows app in `desktop-rs/`, and what the phones share
+in `core/`. How each is built, and which file does what: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 **What still needs testing** on each device: [TO_TEST.md](TO_TEST.md). **What isn't built yet:** [TODO.md](TODO.md).

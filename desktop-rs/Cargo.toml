@@ -1,7 +1,7 @@
 # (The version comes first in this file: the release notes read it from here.)
 [package]
 name = "linked-player"
-version = "3.0.8"
+version = "3.0.9"
 edition = "2021"
 description = "Linked Player for Windows: music player that keeps linked songs together"
 publish = false

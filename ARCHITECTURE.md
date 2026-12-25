@@ -74,98 +74,77 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
 
 - **One activity** (`MainActivity`) hosting Compose. It connects a Media3 `MediaController` to
   `PlaybackService`. Helper extensions `playList`, `playNext`, `addToQueue` live there.
-- **`AppViewModel`** holds the app state as Compose `mutableStateOf`: songs, albums, artists,
-  genres, playlists, link groups, favorites (songs/albums/artists), sort orders, play stats,
-  settings, downloads, snackbars (with Undo). Four areas live in their own classes, reached
-  through the view model: `vm.lastFm` (`LastFmState`: sign-in, scrobble queue, loved tracks,
-  import; `vm.lastFm.client` is the `LastFm` web client), `vm.server` (`ServerState`: connect,
-  sync, qualities, cache), `vm.watch` (`WatchSettings`: what the watch copies/streams, sync,
-  clear cache), `vm.loudness` (`LoudnessScan`). Each takes the view model for shared things
-  (`showSnack`, `loadSongs`, `songs`, favorites).
-  Settings live in SharedPreferences `settings`. Note: properties read during `init` must be
-  declared before the `init` block (property initialisation order bit us once).
-- **`PlaybackService`** is a Media3 `MediaLibraryService` (so Android Auto can browse). It owns the
-  ExoPlayer, the EQ, ReplayGain/scanned leveling, sleep timer, A–B loop checks, preloading,
-  Last.fm scrobbling and play counts, play history, and queue saving/restoring. The session
-  exposes `SessionPlayer` (Cast.kt, a ForwardingPlayer): it falls back to the library length when a
+- **`AppViewModel`** (`state/`) is the app's state as the screens see it (Compose `mutableStateOf`): the library
+  (songs, albums, artists), what's playing, messages with Undo. Each area is a class of its own, reached
+  through it: `vm.lists` (`UserLists`: favorites, playlists, links, all with Undo), `vm.settings` (`AppSettings`),
+  `vm.downloads`, `vm.server`, `vm.sync`, `vm.lastFm`, `vm.watch`, `vm.loudness`, `vm.groupArt`, and
+  `vm.suggest`. They take the view model for shared things (`showSnack`, `loadSongs`, `songs`). A setting is one
+  line: `var theme by choice("theme", ThemeMode.System)` (`Saved` keeps and saves it).
+  Note: properties read during `init` must be declared before the `init` block.
+- **`PlaybackService`** is a Media3 `MediaLibraryService` (so Android Auto can browse). It puts the player
+  together; the jobs around playing are classes in `player/`: `SessionCallback` (Android Auto, voice, resume),
+  `PlayTracker` (history, play counts, scrobbles), `PlayerVolume` (leveling × fine volume × sleep fade),
+  `QueueKeeper` (saves the queue), `PlayerLog`, `Preloader`, `EqEngine`. The session
+  exposes `SessionPlayer` (a ForwardingPlayer): it falls back to the library length when a
   stream doesn't report one, and drives a DLNA device while casting. Service code that needs
   "is it playing / where is it" reads `sessionPlayer`, not the ExoPlayer.
 - **Item resolution:** the app and Auto send `MediaItem`s with only a media id (the song id).
-  `PlaybackService.resolve()` gives each its URI, in this order: a phone copy of a server song
+  `SongSources.resolve()` gives each its URI, in this order: a phone copy of a server song
   (`Dedup.phoneCopy`), a finished download, the stream (with a stable custom cache key), or the
   MediaStore URI.
 - **Song ids:** phone songs use their positive MediaStore id. Server songs use **negative**
   FNV-1a hashes of their server id (`RemoteLibrary.isRemote(id) = id < 0`).
-- **Library loading:** `MusicRepository.loadSongs` (MediaStore; skips paths containing
-  `/Linked Player/`, the downloads folder) + `RemoteLibrary.songs` (cached server library), then
-  `Dedup.merge` hides server songs that are also on the phone, then `Sorting` builds albums,
-  artists and genres.
+- **Library loading:** `MusicRepository.library` (MediaStore, skipping the downloads folder, plus
+  `RemoteLibrary.songs`, the cached server library), then
+  `Dedup.merge` hides server songs that are also on the phone, then `Sorting` builds albums and artists.
 - **Navigation:** bottom tabs **Library, Stats, Server, Settings** and a **Search** button
-  (`Ui.kt`, `Tab` enum; Search opens the Library's `search` route; since 2.1, same on the iPhone).
-  Last.fm sign-in and options are a Settings page (`SettingsPage.LastFm`); the Last.fm history
-  import is on the Stats tab (greyed out until signed in).
+  (`ui/AppShell.kt`; Search opens the Library's `search` route).
   Tabs keep their state via `rememberSaveableStateHolder`; tapping the current tab again returns
-  to its root (`OnTabReselect`). Library has its own string-route stack with slide transitions
-  (`LibraryScreen` in `LibraryUi.kt`). Routes: `songs`, `artists`, `albums`, `playlists`,
-  `search`, `favorites` (Favorite Songs as a playlist page, `FavoritesPage`), `linked`, `missing`, `suggest/all|album:<id>`,
-  `smart/most|recent|never|added`, `artist/<name>`, `album/<id>`, `playlist/<id>`.
+  to its root. Every tab with pages uses the same `PageStack` / `Pages` (`ui/parts/PageStack.kt`: a stack of text
+  routes, slide transitions, Back). The Library's routes (`LibraryTab.kt`): `songs`, `artists`, `albums`, `playlists`,
+  `search`, `favorites`, `linked`, `missing`, `duplicates`, `suggest/all|album:<id>`,
+  `smart/most|recent|never|added`, `artist/<name>`, `album/<id>`, `playlist/<id>`, `downloaded/…`. A page gets a
+  `LibraryPage` (the view model, the player, `open`, `back`, the menus' actions).
   Now Playing is a full-screen overlay sliding up from the mini player.
+- **Checking it here:** `tools/dev/phone-tour.py run OUT` draws ~110 pictures of every screen in the cloud container
+  (Robolectric, no phone needed; the stops are in `app/src/test/…/PhoneTour.kt`), `compare OUT1 OUT2` lists what
+  differs between two builds.
 
 ### Source map (`app/src/main/java/com/linkedplayer/app/`)
 
-| File | What's in it |
+Packages by job since 3.0.9. `library`, `player`, `server`, `stats` and `watch` don't use the screens;
+`state` joins them for the screens in `ui`.
+
+| Where | What's in it |
 |---|---|
-| `MainActivity.kt` | Activity, controller connection, queue helper extensions, `CrashLog.install` |
-| `AppViewModel.kt` | App state and actions (library, favorites, links, playlists, downloads, settings) |
-| `LastFmState.kt`, `ServerState.kt`, `WatchSettings.kt`, `LoudnessScan.kt` | The view model's Last.fm, server, watch and loudness-scan parts (`vm.lastFm`, `vm.server`, `vm.watch`, `vm.loudness`) |
-| `LibraryDb.kt` | Room database for links, playlists and favorites (`LibraryDatabase`, `LibraryDao`, row entities), `LibraryData` (the one in-memory copy; writes in the background; moves the old `library` prefs in once; old JSON format for backups) |
-| `Models.kt` | `Song`, `LinkGroup`, `Playlist`, `Album`, `Artist`, `Genre`, `MusicRepository`, `LibraryStore` (load/save API over `LibraryData`), `Song.toMediaItem()` |
-| `Sorting.kt` | Theme/leveling enums, `SongSort`, `AlbumSort`, `nameKey` ("The " ignored), album/artist/genre grouping |
-| `LinkedShuffle.kt` | Shuffle that keeps link groups together; smart mode spreads artists out |
-| `QueueShuffle.kt` | Up Next shuffle toggle (reshuffle rest of queue / restore queued order); `QueueOrder` = the pure ordering logic (tested) |
-| `Ui.kt` | Theme, `App` scaffold + tabs, mini player host, `SongRow`, artwork cache, group colors, Linked screen, Last.fm section, crash dialog, `openInBrowser` |
-| `Glass.kt`, `GlassColors.kt` | Liquid Glass (Haze 2.3): `Modifier.glass` (blurs `LocalGlass`, nearly solid when `LocalBlurOn` is false), `clearGlass` (tint only), `GlassPage` (floating top bar), `BottomFade`, `LocalBars` (what the bars cover), `ColorWash`; pages in their cover's colors (`rememberCoverLook`, `CoverThemed`, `CoverBackground`, `PageTone`; the math is `CoverColors` in `:core`); the glass's tints and fades as plain math (`GlassColorsTest`) |
-| `FrameLog.kt` | Notes slow frames in the debug log each time the app is closed |
-| `LibraryUi.kt` | Library tab: `LibraryNav`, route stack (`LibraryScreen`), `BackBar` / `GlassBar`, Library home |
-| `LibraryCommon.kt` | What the pages share: `songActions` / `listQueueActions` / `selectionActions` menus, `SongMenu`, Play/Shuffle/Download buttons, `SearchField`, sort & filter (`SortFilterButton`), `SelectionBar`, playlist pickers |
-| `SongsUi.kt`, `AlbumsUi.kt`, `PlaylistsUi.kt`, `BrowseUi.kt`, `TagEditUi.kt` | Songs page; Artists/Albums/artist/album/Downloaded pages; Playlists and a playlist; song lists (Favorites, smart, genre), Search, Genres; tag editors, `rememberTagSaver`, Missing Info |
-| `NowPlaying.kt` | `PlayerUi` state, mini player, Now Playing (flat sliders, badges, ⋮ menu, swipe gestures), Up Next with History |
-| `SettingsUi.kt` | Server tab, Last.fm tab, Settings categories (Appearance, Sound, Library, About), download file names dialog |
-| `PlaybackService.kt` | Player service (see above) |
-| `Remote.kt` | Subsonic client (`RemoteLibrary`: login token, sync, stream URLs, cover art), `StreamQuality`, `ArtLoader` |
-| `StreamCache.kt` | SimpleCache + caching data source, deep-buffer load control, `Preloader` |
-| `Downloads.kt`, `DownloadNames.kt`, `DownloadDialog.kt` | DownloadManager downloads, file-name templates, quality picker |
-| `Dedup.kt` | Hide server copies of phone songs; `phoneCopy` map |
-| `Metadata.kt` | `SongSource`, `SourceFilter`, `InfoField`, `MissingInfo` |
-| `TagSuggest.kt`, `SuggestUi.kt` | Suggest missing tags (album siblings, file/folder names, MusicBrainz + Cover Art Archive) |
-| `TagWriter.kt` | Writes tags/art into files with jaudiotagger via a cache copy and MediaStore write-back |
-| `ArtworkUi.kt` | Artwork dialog (photo picker, iTunes Search API covers), `prepareArt` |
-| `ArtColors.kt` | Palette colors from album art for link groups; covers to small pixel lists and back for `CoverColors` |
-| `AudioInfo.kt` | Format/bit depth/sample rate/bitrate probing and quality tiers for the badge |
-| `Equalizer.kt`, `EqualizerUi.kt`, `Peq.kt` | 10/15-band EQ on DynamicsProcessing (API 28+), presets, PEQdB/AutoEq/Equalizer APO import via RBJ biquads |
-| `Loudness.kt` | EBU R128 loudness scanner (for songs without ReplayGain) |
-| `FineVolume.kt` | Smooth volume: phone volume step + in-player trim |
-| `LastFm.kt`, `LastFmConfig.kt`, `LovedMatcher.kt`, `PlayStats.kt` | Last.fm client (browser token sign-in + password fallback, scrobble queue, love), play counts |
-| `PlayHistory.kt`, `SavedQueue.kt` | Listening history; saved queue for resume |
-| `AutoLibrary.kt`, `ArtProvider.kt` | Android Auto browse tree; content provider serving art |
-| `WearBridge.kt` | Data Layer RPC service answering the watch; also serves watch sync channels |
-| `WatchRemote.kt`, `WatchRemoteUi.kt` | The watch's own playback seen from the phone: state from the watch, controls to it, the "Playing on your watch" bar and sheet |
-| `WatchSync.kt` | What the watch copies (chosen playlists, Favorite Songs, favorite albums; prefs `watch`), the manifest JSON, and framed file sending (server MP3 320 via `StreamQuality.High`, else the phone file as is) |
-| `Dlna.kt`, `LanServer.kt`, `Cast.kt`, `CastUi.kt` | Play on DLNA devices: SSDP discovery + SOAP control, the phone-side HTTP server the device fetches songs/art from, `Cast` UI state and `SessionPlayer` (the session's player; drives the device while casting), the "Play on" dialog |
-| `PlaybackHealth.kt` | Per-song glitch counts (audio underruns, rebuffers, load errors) from an ExoPlayer `AnalyticsListener`, shown in the quality details dialog |
-| `ServerSync.kt` | **Server sync** (1.63): favorites (songs/albums/artists), playlists (with their links, favorite flag, image), library links and colors, the play log and History, kept the same on every device through the server. One document (`SyncEnvelope`, :shared `LibrarySync.kt`) as the description of a hidden playlist `RemoteLibrary.SYNC_PLAYLIST`, encoded `IPS1:` + base64(raw DEFLATE(JSON)), written with form POST (`RemoteLibrary.writeSyncData`) and read back to check it was kept whole; `rev`/`writer` detect two devices writing at once (retry up to 3). Three-way merge (`SyncMerge.merge(base, local, remote)`) against the last synced state (`filesDir/sync_base.json`, per server+user). Songs are named by server ids (`SyncIds`: phone songs via `Dedup.serverCopyOf`, albums via `RemoteTrack.albumServerId`, artists by `nameKey`); songs without a server copy stay local only (kept on apply). Plays from other devices go through `PlayStats.addSyncedPlays` (counts + `PlayLog`); History via `PlayHistory.replaceFromSync` (+ `clearedAt`). Playlist images as 600 px JPEG base64 (`SyncArt`, cached per image version in `filesDir/sync-art`). Until the merged result is in the library and saved, `sync_base.json` holds `SyncMerge.baseUntilApplied` (what went into the merge), so a result that's dropped or an app that's closed never looks like songs removed here. Runs while the app is open: first library load, 30 s after a change (`LibraryData.onChanged`, `PlayStats.onPlayRecorded`, `PlayHistory.onCleared`), `MainActivity.onStop`, `onStart` if >1 min, after the Server tab's Sync now; toggle + status in the Server tab (prefs `sync`). |
-| `BetterCopy.kt` | **Play the better copy** (1.67, same as the iPhone app 1.3; Server tab switch, prefs `better_copy`, on by default): a phone song whose file is compressed (read once by `AudioInfoReader.probeFile` in `scan`, run in the background after each library load, results remembered) and whose server copy (`Dedup.serverCopyOf`) is lossless streams the server copy instead, while `RemoteLibrary.currentQuality` is Original and there's a network. `streamIdFor` is the one check: `PlaybackService.resolve` (stream URI + cache key of the server id), `AudioInfoReader.read` (badge describes the server copy), Now Playing's source pill (Streaming, cache ring of the server id) and DLNA's mime all use it. `Song.source()` stays Device (library filters). |
-| `Backup.kt` | Settings → Backup: one JSON file with the library (as the old `library` prefs entries, from `LibraryData.exportLegacy`), prefs `settings`, `plays`, `history`, `eq`, `watch`, `loudness` (typed entries), playlist images (base64) and the play log, plus `phoneSongs`/`phoneAlbums` (id → title/artist/album key) so `IdMatcher` can move phone ids to another phone's songs on restore; save/restore via the system file picker, restart after restore; weekly automatic backup into a chosen folder (SAF tree, persistable permission, file "Linked Player backup.json" replaced each time, `autoBackupIfDue` from `MainActivity`). Not included: server/Last.fm logins, downloads, caches |
-| `NowPlayingWidget.kt` | Home-screen widget (RemoteViews; `res/layout/widget_now_playing.xml`, `res/xml/widget_now_playing_info.xml`): cover, title, artist, previous/play-pause/next as media-button broadcasts to Media3's `MediaButtonReceiver` (so it resumes the saved queue even when the app is closed), Shuffle favorites opens `MainActivity` with `ACTION_SHUFFLE_FAVORITES`. `PlaybackService` calls `update` on song/play-state changes (prefs `widget` keep the last state); `refresh` redraws (accent change) |
-| `StatsUi.kt`, `StatsEngine.kt` | **The Stats tab** (2.1; `StatsScreen`, its own page stack: `period/<from>/<to>/<label>`, `entity/<Song|Artist|Album>/<key>`): Month / Year / All Time, Linked Player or Everything (with Last.fm); a recap card (plays, time, top artist and song), a bar chart you drag across (`PlaysChart`, Canvas; tap a bar for that day/week/month's top lists), top songs/artists/albums each opening a page (plays over time, first/last play, Linked vs elsewhere ring, its top songs/albums), Listening Habits (weekday × hour heat map, busiest day, streaks), New to You (artists first heard in the period), One Year Ago Today, Recent Plays, and the Last.fm import. Numbers from `StatsEngine` (pure, tested in `StatsEngineTest`; the iPhone's `StatsEngine.swift` is the same) over `CombinedStats.Play`s (app plays from `PlayLog`, `filesDir/playlog.csv`, written by `PlayStats.recordPlay` from the phone and watch; joined with the Last.fm history for Everything) |
-| `ScrobbleHistory.kt` | **Combined stats with Last.fm** (1.64): `ScrobbleHistory` imports the whole Last.fm history (`LastFm.scrobblesSince`, `user.getrecenttracks` 200 a page with `from`, incremental after the first; `filesDir/lastfm_scrobbles.tsv`, prefs `lastfm_history`; reset when the Last.fm user changes; `vm.lastFm.updateHistory()`). `CombinedStats.join` marks a scrobble as from Linked Player when a `PlayLog` play started within 5 s (the app scrobbles with the play's start time; one play claims one scrobble) and adds app plays never scrobbled; `compute` gives plays, % in Inorder, artists, top songs/artists/albums by name (with app counts and the matched library song via `LovedMatcher`), recent plays. Listening Stats has a Linked Player / Everything switch when signed in (tested in `CombinedStatsTest`). **Built for huge histories (1.66, after a freeze):** the import fetches 4 pages at a time with a fixed `to`, retrying Last.fm's rate-limit errors; `read` streams the file and shares repeated strings; `join` normalizes each name once (cached) and stores the keys on each `Play`; `compute` binary-searches the period start and counts in one pass; and `StatsUi` does all of it in `produceState` on background dispatchers (never in composition). The iPhone's `StatsView` does the same. **Shared through the server (1.68):** the history is imported from Last.fm once for all devices: `HistoryShare` (:core) cuts it into parts of 25,000 (oldest first), each packed `IPH1:` + base64(DEFLATE(JSON)) (`ServerSync.pack`) as the description of a hidden playlist "Linked Player Last.fm history (part N)" (`RemoteLibrary.playlistsNamed` / `playlistComment` / `writePlaylistComment`). `updateHistory` first takes the parts from the server when this device has none (`fetchFromServer`, same Last.fm user only), then asks Last.fm only for newer scrobbles, then uploads the parts it has more of than it last uploaded (`shareToServer`, prefs `lastfm_history/shared`). Same on the iPhone (`LastFmClient.fetchSharedHistory` / `shareHistory`). |
-| `WearNodes.kt` | The phone's one way to find watch nodes and send them messages/requests (`all`, `nearest`, `message`, `request`) |
-| `AlphabetIndex.kt`, `AddMusicUi.kt`, `Search.kt`, `Motion.kt`, `Loop.kt`, `SleepTimer.kt`, `CrashLog.kt` | A–Z bar, playlist Add Music picker, search index, press/bounce animations + composition locals, A–B loop, sleep timer, crash report |
+| *(root)* | What Android starts by name (**their package can't change**: the manifest, widgets on Home Screens and the watch know them): `MainActivity`, `LinkedApp`, `PlaybackService`, `NowPlayingWidget`, `ArtProvider`, `WearBridge`; and `CrashLog`, `FrameLog` (slow frames, in the debug log) |
+| `state/` | `AppViewModel` and its parts (above), `Radio` (Start radio), `Suggestions` (looks up Suggest Info) |
+| `library/` | `Models` (`Song`, `Playlist`, `LinkGroup`, `MusicRepository`, `LibraryStore`), `LibraryDb` (Room, and `LibraryData`: the one copy in memory, written in the background; the old JSON format for backups), `Sorting`, `Search`, `Metadata` (missing info, where a song is), `Dedup` (hides server copies of phone songs), `BetterCopy`, `LinkedShuffle`, `LinkedMove`, `HandRemovals` (what was taken out by hand, for sync), `TagWriter` (jaudiotagger), `TagSuggest`, `MusicBrainz`, `AudioInfo` (what a file is, for the badge), `ArtLoader`, `ArtColors`, `PlaylistArt`, `Backup` |
+| `player/` | The service's parts (above), `SongSources`, `StreamCache` (song cache, load control, load ahead), `SavedQueue`, `QueueShuffle` (+ `QueueOrder`, tested), `AutoLibrary` (what Android Auto, voice and the watch browse), `Cast` + `SessionPlayer` + `Dlna` + `LanServer` (DLNA devices), `Equalizer` (`EqSettings`, `EqEngine`), `Peq` (PEQdB / AutoEq import), `Loudness` (EBU R128), `FineVolume`, `SleepTimer`, `Loop`, `OutputDevice`, `PlaybackHealth` (glitch counts for the quality dialog) |
+| `server/` | `Subsonic` (the requests), `RemoteLibrary` (the server's songs on this phone, stream links, `StreamQuality`), `ServerSync` + `SyncIds` + `SyncArt` + `Packed`, `Downloads`, `DownloadNames`, `Offline` |
+| `stats/` | `PlayStats` (counts, and `PlayLog`: every play), `PlayHistory`, `CombinedStats`, `LastFm` (the requests, scrobble queue), `LastFmConfig`, `ScrobbleHistory`, `ScrobbleTiming`, `LovedMatcher` |
+| `watch/` | `WatchSync` (what the watch copies, and sending it), `WatchRemote` (the watch's own playback), `WearNodes` (the one way to reach a watch) |
+| `common/` | `Web` (requests, reading JSON), `Format` (times, sizes), `Saved` |
+| `ui/` | `AppShell`: the theme's frame, tabs, mini player, Now Playing, messages |
+| `ui/parts/` | What the screens are made of: `Theme`, `Glass` + `GlassColors` (Liquid Glass: `Modifier.glass`, `GlassPage`, `LocalBars`; pages in their cover's colors: `CoverThemed`; the numbers are tested), `PageStack`, `ListParts` (cover pages, rows, empty notes), `SongRows` (song lists, picking, dragging), `Menus` (the ⋯ menus, the same everywhere), `Dialogs` (`FormDialog`, `DoneDialog`, `FullDialog`, `ConfirmDialog`, `NameDialog`…), `Controls`, `PlayButtons`, `SettingsKit`, `Artwork`, `ArtworkUi` (choose a cover), `PlaylistArtUi`, `Quality` (badges), `GroupStrip`, `GroupColorPicker`, `AlphabetIndex`, `Motion` |
+| `ui/library/` | `LibraryTab` (home, routes) and its pages: `SongPages`, `AlbumPages`, `ArtistPages`, `PlaylistPages`, `LinkedPage`, `DownloadedPages`, `AddMusic`, `MissingSongs`, `TagEditUi`, `SuggestUi`, `DownloadDialog` |
+| `ui/playing/` | `MiniPlayer` (+ `PlayerUi`, what's playing as the screens see it), `NowPlaying`, `PlayerControls`, `UpNext`, `CastUi`, `WatchRemoteUi` |
+| `ui/stats/` | `StatsTab`, `StatsDetail` (a period, a song, an artist, an album), `StatsParts`, `StatsCharts` |
+| `ui/settings/` | `SettingsTab`, `EqualizerUi`, `HeadphoneEq`, `LastFmPage`, `ServerTab`, `ServerDialogs`, `CacheUi` |
+
+### How the bigger ones work
+
+- **Server sync** (`server/ServerSync.kt`): favorites (songs/albums/artists), playlists (with their links, favorite flag, image), library links and colors, the play log and History, kept the same on every device through the server. One document (`SyncEnvelope`, :shared `LibrarySync.kt`) as the description of a hidden playlist `RemoteLibrary.SYNC_PLAYLIST`, encoded `IPS1:` + base64(raw DEFLATE(JSON)), written with form POST (`RemoteLibrary.writeSyncData`) and read back to check it was kept whole; `rev`/`writer` detect two devices writing at once (retry up to 3). Three-way merge (`SyncMerge.merge(base, local, remote)`) against the last synced state (`filesDir/sync_base.json`, per server+user). Songs are named by server ids (`SyncIds`: phone songs via `Dedup.serverCopyOf`, albums via `RemoteTrack.albumServerId`, artists by `nameKey`); songs without a server copy stay local only (kept on apply). Plays from other devices go through `PlayStats.addSyncedPlays` (counts + `PlayLog`); History via `PlayHistory.replaceFromSync` (+ `clearedAt`). Playlist images as 600 px JPEG base64 (`SyncArt`, cached per image version in `filesDir/sync-art`). Until the merged result is in the library and saved, `sync_base.json` holds `SyncMerge.baseUntilApplied` (what went into the merge), so a result that's dropped or an app that's closed never looks like songs removed here. Runs while the app is open: first library load, 30 s after a change (`LibraryData.onChanged`, `PlayStats.onPlayRecorded`, `PlayHistory.onCleared`), `MainActivity.onStop`, `onStart` if >1 min, after the Server tab's Sync now; toggle + status in the Server tab (prefs `sync`).
+- **Play the better copy** (`library/BetterCopy.kt`, 1.67, same as the iPhone app 1.3; Server tab switch, prefs `better_copy`, on by default): a phone song whose file is compressed (read once by `AudioInfoReader.probeFile` in `scan`, run in the background after each library load, results remembered) and whose server copy (`Dedup.serverCopyOf`) is lossless streams the server copy instead, while `RemoteLibrary.currentQuality` is Original and there's a network. `streamIdFor` is the one check: `SongSources.resolve` (stream URI + cache key of the server id), `AudioInfoReader.read` (badge describes the server copy), Now Playing's source pill (Streaming, cache ring of the server id) and DLNA's mime all use it. `Song.source()` stays Device (library filters).
+- **Backup** (`library/Backup.kt`): Settings → Backup: one JSON file with the library (as the old `library` prefs entries, from `LibraryData.exportLegacy`), prefs `settings`, `plays`, `history`, `eq`, `watch`, `loudness` (typed entries), playlist images (base64) and the play log, plus `phoneSongs`/`phoneAlbums` (id → title/artist/album key) so `IdMatcher` can move phone ids to another phone's songs on restore; save/restore via the system file picker, restart after restore; weekly automatic backup into a chosen folder (SAF tree, persistable permission, file "Linked Player backup.json" replaced each time, `autoBackupIfDue` from `MainActivity`). Not included: server/Last.fm logins, downloads, caches
+- **Widget** (`NowPlayingWidget.kt`): Home-screen widget (RemoteViews; `res/layout/widget_now_playing.xml`, `res/xml/widget_now_playing_info.xml`): cover, title, artist, previous/play-pause/next as media-button broadcasts to Media3's `MediaButtonReceiver` (so it resumes the saved queue even when the app is closed), Shuffle favorites opens `MainActivity` with `ACTION_SHUFFLE_FAVORITES`. `PlaybackService` calls `update` on song/play-state changes (prefs `widget` keep the last state); `refresh` redraws (accent change)
+- **The Stats tab** (`ui/stats/`, 2.1; `StatsTab`, its own page stack: `period/<from>/<to>/<label>`, `entity/<Song|Artist|Album>/<key>`): Month / Year / All Time, Linked Player or Everything (with Last.fm); a recap card (plays, time, top artist and song), a bar chart you drag across (`PlaysChart`, Canvas; tap a bar for that day/week/month's top lists), top songs/artists/albums each opening a page (plays over time, first/last play, Linked vs elsewhere ring, its top songs/albums), Listening Habits (weekday × hour heat map, busiest day, streaks), New to You (artists first heard in the period), One Year Ago Today, Recent Plays, and the Last.fm import. Numbers from `StatsEngine` (pure, tested in `StatsEngineTest`; the iPhone's `StatsEngine.swift` is the same) over `CombinedStats.Play`s (app plays from `PlayLog`, `filesDir/playlog.csv`, written by `PlayStats.recordPlay` from the phone and watch; joined with the Last.fm history for Everything)
+- **Combined stats with Last.fm** (`stats/`, 1.64): `ScrobbleHistory` imports the whole Last.fm history (`LastFm.scrobblesSince`, `user.getrecenttracks` 200 a page with `from`, incremental after the first; `filesDir/lastfm_scrobbles.tsv`, prefs `lastfm_history`; reset when the Last.fm user changes; `vm.lastFm.updateHistory()`). `CombinedStats.join` marks a scrobble as from Linked Player when a `PlayLog` play started within 5 s (the app scrobbles with the play's start time; one play claims one scrobble) and adds app plays never scrobbled; `compute` gives plays, % in Linked Player, artists, top songs/artists/albums by name (with app counts and the matched library song via `LovedMatcher`), recent plays. Listening Stats has a Linked Player / Everything switch when signed in (tested in `CombinedStatsTest`). **Built for huge histories (1.66, after a freeze):** the import fetches 4 pages at a time with a fixed `to`, retrying Last.fm's rate-limit errors; `read` streams the file and shares repeated strings; `join` normalizes each name once (cached) and stores the keys on each `Play`; `compute` binary-searches the period start and counts in one pass; and `StatsTab` does all of it in `produceState` on background dispatchers (never in composition). The iPhone's `StatsView` does the same. **Shared through the server (1.68):** the history is imported from Last.fm once for all devices: `HistoryShare` (:core) cuts it into parts of 25,000 (oldest first), each packed `IPH1:` + base64(DEFLATE(JSON)) (`ServerSync.pack`) as the description of a hidden playlist "Linked Player Last.fm history (part N)" (`RemoteLibrary.playlistsNamed` / `playlistComment` / `writePlaylistComment`). `updateHistory` first takes the parts from the server when this device has none (`fetchFromServer`, same Last.fm user only), then asks Last.fm only for newer scrobbles, then uploads the parts it has more of than it last uploaded (`shareToServer`, prefs `lastfm_history/shared`). Same on the iPhone (`LastFmClient.fetchSharedHistory` / `shareHistory`).
 
 Shared code: `:core` (`core/src/commonMain/kotlin/com/linkedplayer/shared/`, also used by the
 iPhone and ported to Rust in `desktop-rs/src/core/`) has `LibrarySync.kt` (the server sync format
 `SyncData`/`SyncEnvelope` with kotlinx.serialization, `SyncJson`, and the three-way `SyncMerge`;
-tested in `LibrarySyncTest`), `LinkedShuffleCore.kt` (`linkedShuffle` generic over the song type,
+tested in `LibrarySyncTest`), `LinkedShuffleCore.kt` (`linkedShuffle` for any kind of song,
 `nameKey`, `songCount`, `playCount`, `countsAsPlay`), `LinkedStart.kt`, `ScrobbleRules.kt`,
 `CoverColors.kt` (album pages in their cover's colors, phones only), and more. The Android library `:shared` (`shared/src/main/java/com/linkedplayer/shared/`) has
 `WearProtocol.kt` (`WearPaths` = every Data Layer path, `Framing` = the 64 KB block channel
@@ -375,7 +354,7 @@ On the watch: prefs `outbox` (favorites/plays waiting for the phone), `library.j
 - **Android Auto / watch browse ids** (`AutoLibrary`): `root`, `tab:playlists|albums|artists|songs`,
   `album:<id>`, `artist:<name>`, `playlist:<id>`, `smart:fav|recent`; playable
   `play:<context>|<songId>` (plays the context list from that song) and `shuffle:<context>`.
-  `PlaybackService.onSetMediaItems` expands these.
+  `SessionCallback` expands these.
 - **Watch ↔ phone** (`WearBridge`, Data Layer `MessageClient.sendRequest`, paths `/linked/…`):
   `browse` (JSON `{id, offset}` → `{items, total}`, 60 per page because messages are ~100 KB max),
   `play` (item id), `control` (`toggle|next|prev|fav|volup|voldown`), `state`, `art` (song id →

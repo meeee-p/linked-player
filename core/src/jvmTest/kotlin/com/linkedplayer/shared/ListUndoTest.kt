@@ -39,5 +39,15 @@ class ListUndoTest {
         assertEquals(emptyList<Item>(), undo(emptyList(), before, after))
     }
 
+    @Test fun aMovedSongGoesBack() {
+        // 2 can't be found and is replaced by 4, which was further down.
+        val before = listOf(1, 2, 3, 4); val after = listOf(1, 4, 3)
+        assertEquals(before, ListUndo.undo(after, before, after))
+        // Also with a song added and one taken out since (2 followed 1, which is gone: it goes first).
+        assertEquals(listOf(2, 9, 3, 4), ListUndo.undo(listOf(9, 4, 3), before, after))
+        // Put in another order since: that order stays.
+        assertEquals(listOf(3, 4, 1, 2), ListUndo.undo(listOf(3, 4, 1), before, after))
+    }
+
     @Test fun aSwappedSong() = assertEquals(listOf(1, 2, 3), ListUndo.undo(listOf(1, 9, 3), listOf(1, 2, 3), listOf(1, 9, 3)))
 }

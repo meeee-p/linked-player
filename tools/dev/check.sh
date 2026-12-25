@@ -65,7 +65,7 @@ run_kotlin() {
   mkdir -p "$out"
   compiler -Xmulti-platform -Xplugin="$(cp_of kotlin-serialization-compiler-plugin-embeddable)" -cp "$cp" -d "$out" \
     $(find "$src/commonMain" "$src/jvmMain" "$src/jvmTest" -name '*.kt') \
-    "$ROOT/app/src/main/java/com/linkedplayer/app/GlassColors.kt" "$ROOT/app/src/test/java/com/linkedplayer/app/GlassColorsTest.kt" \
+    "$ROOT/app/src/main/java/com/linkedplayer/app/ui/parts/GlassColors.kt" "$ROOT/app/src/test/java/com/linkedplayer/app/GlassColorsTest.kt" \
     > "$WORK/kt-compile.txt" 2>&1
   if grep -q '^error:\|: error:' "$WORK/kt-compile.txt" || [ ! -d "$out/com" ]; then
     grep -E 'error' "$WORK/kt-compile.txt" | head -30; return 1

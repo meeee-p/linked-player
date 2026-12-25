@@ -1,9 +1,10 @@
 package com.linkedplayer.app
 
-import com.linkedplayer.app.GlassColors.BLACK
-import com.linkedplayer.app.GlassColors.WHITE
-import com.linkedplayer.app.GlassColors.contrast
-import com.linkedplayer.app.GlassColors.legible
+import com.linkedplayer.app.ui.parts.GlassColors
+import com.linkedplayer.app.ui.parts.GlassColors.BLACK
+import com.linkedplayer.app.ui.parts.GlassColors.WHITE
+import com.linkedplayer.app.ui.parts.GlassColors.contrast
+import com.linkedplayer.app.ui.parts.GlassColors.legible
 import com.linkedplayer.shared.CoverColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

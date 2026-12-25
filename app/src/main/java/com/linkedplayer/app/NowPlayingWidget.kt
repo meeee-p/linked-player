@@ -11,6 +11,8 @@ import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.edit
 import androidx.media3.session.MediaButtonReceiver
+import com.linkedplayer.app.library.ArtLoader
+import com.linkedplayer.app.ui.parts.Accent
 import kotlin.concurrent.thread
 
 /**

@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.7 · iPhone 3.0.7 · Windows (Rust) 3.0.8** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.9 · iPhone 3.0.9 · Windows (Rust) 3.0.9** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.9 (one small fix)
+- [ ] Songs sorted by artist: a song without a year stays with the rest of its album (it could sit apart from it).
 
 ### 3.0.8 (simpler code inside; it should look and work as before)
 - [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, Settings and server sync all work as before.
@@ -235,6 +238,10 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.9 (two small fixes)
+- [ ] Songs sorted by artist: a song without a year stays with the rest of its album.
+- [ ] "Play the better copy": a compressed song on the iPhone whose server copy is Apple Lossless (.m4a) plays the server's copy the first time too.
+
 ### 3.0.7 (streaming that doesn't stop)
 - [ ] **The big one:** play songs you haven't played before, one after another, on mobile data and on Wi-Fi, with the screen locked. Every song plays to its end and the next one follows. If it ever stops, send me the debug log (About → Copy debug log) before you close the app.
 - [ ] Walk out of your Wi-Fi while a new song plays: it goes on over mobile data, at most after a short wait.
@@ -382,6 +389,21 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.9 (simpler code inside; it should look and work as before)
+- [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, the tabs, the widget, the notification and server sync all work as before.
+- [ ] Turning the phone, or coming back to the app, keeps Now Playing open. Back closes it before the page beneath.
+- [ ] Linking or unlinking songs in Up Next shows the new order right away.
+- [ ] Undo after taking a song out of a playlist (or Favorites) puts back that song only: what you changed since stays.
+- [ ] Recently Added has the newest songs from your server first (their dates could be up to 11 days off).
+- [ ] Songs sorted by artist: a song without a year stays with the rest of its album.
+- [ ] "Play the better copy" also counts Apple Lossless (.m4a) songs on your server, and the download window calls them lossless.
+- [ ] Android Auto: Smart Shuffle brings songs you haven't heard in a while first, as in the app. Favorites and playlists there show every song, also with "Hide server copies" on.
+- [ ] Turning off "Hide server copies" shows both copies right away, everywhere.
+- [ ] Suggest Info on an album that only misses its cover looks for one (it said there was nothing to look up).
+- [ ] Repeat, set right before the app closes, is still on when you open it.
+- [ ] Changing volume leveling while the sleep timer fades out works, and the fade goes on.
+- [ ] Playing to a speaker or player on your Wi-Fi: Repeat All with one song in the queue plays it again, and quick volume changes end at the last one you chose.
 
 ### 3.0.7 (bug fixes)
 - [ ] Android Auto: playing a playlist shuffled, then turning shuffle off on the phone, puts the playlist's own order back. Links made in that playlist count too.
