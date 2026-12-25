@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       play: # only the iPhone's playing test, this many times, to look into something: gh … -f 'inputs[play]=4'
-        description: "Only the iPhone's playing test, this many times"
+        description: "Only the iPhone's playing test, this many times (and one test's name, for only that one)"
         default: ""
       tour: # only pictures of the iPhone app's screens: tools/dev/iphone-tour.py starts it
         description: "Only pictures of the iPhone app's screens: all, or a part's name"
@@ -208,13 +208,18 @@ jobs:
       - name: Play
         if: inputs.tour == ''
         env:
-          # (xcodebuild takes no "1 time".)
-          TIMES: ${{ inputs.play != '' && inputs.play != '1' && format('-test-iterations {0}', inputs.play) || '' }}
+          PLAY: ${{ inputs.play }}
         run: |
           python3 ios/playback-tests/server.py 8099 > server.log &
           (cd ios && xcodegen generate)
+          # "4", or "4 testSkipsWhatCantPlay". The app starts again each time: some things only happen once a start.
+          # (xcodebuild takes no "1 time".)
+          read -r times only <<< "$PLAY"
+          args=()
+          [ "${times:-1}" -gt 1 ] && args+=(-test-iterations "$times" -test-repetition-relaunch-enabled YES)
+          [ -n "$only" ] && args+=("-only-testing:LinkedPlayerTests/PlaybackTests/$only")
           ok=0
-          xcodebuild test -project ios/LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" $TIMES \
+          xcodebuild test -project ios/LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" ${args[@]+"${args[@]}"} \
             CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || ok=1
           grep -E "error:|Heard|Held up|Stood still|Test Case|TEST (SUCCEEDED|FAILED)|\*\* " test.log | awk '!seen[$0]++' | head -100
           sed -n '/^== held up/,/^==$/p' test.log | cut -c1-200 | head -300 # what the app was doing when it didn't react (MainWatch)
