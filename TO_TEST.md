@@ -4,10 +4,13 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.9 · iPhone 3.0.9 · Windows (Rust) 3.0.9** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.10 · iPhone 3.0.10 · Windows (Rust) 3.0.10** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
+
+### 3.0.10 (nothing new here)
+- [ ] Starts and plays as before: this release is about the iPhone app, and only the number changed here.
 
 ### 3.0.9 (one small fix)
 - [ ] Songs sorted by artist: a song without a year stays with the rest of its album (it could sit apart from it).
@@ -238,6 +241,14 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.10 (simpler code inside; it should look and work as before)
+- [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, Settings, Last.fm and server sync all work as before. Your settings, queue and sign-ins are still there after the update.
+- [ ] Up Next: remove, move and link songs, also right when the next song starts: the songs you picked are the ones that change.
+- [ ] Turn on shuffle right when a linked song starts: the rest of its group still follows it.
+- [ ] Edit a playlist with songs that can't be found: dragging a song moves that song, and the missing ones stay where they are. The same in Favorite Songs.
+- [ ] Search with two words in any order, like "glow kepler", finds the song.
+- [ ] The same song twice in Up Next: removing one, then turning shuffle off, keeps the other.
+
 ### 3.0.9 (two small fixes)
 - [ ] Songs sorted by artist: a song without a year stays with the rest of its album.
 - [ ] "Play the better copy": a compressed song on the iPhone whose server copy is Apple Lossless (.m4a) plays the server's copy the first time too.
@@ -389,6 +400,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.10 (nothing new here)
+- [ ] Starts and plays as before: this release is about the iPhone app, and only the number changed here.
 
 ### 3.0.9 (simpler code inside; it should look and work as before)
 - [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, the tabs, the widget, the notification and server sync all work as before.

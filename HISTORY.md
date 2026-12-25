@@ -4,6 +4,26 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## iPhone: simpler code inside (3.0.10, Dec 2026)
+
+- The last stage of the clean-up. The app looks and works the same; ARCHITECTURE.md → "The iPhone app" has the new map.
+- `AppModel` and `Player` did nearly everything. `AppModel` is now four parts (`settings`, `library`, `lists`, `server`),
+  and the queue is plain data (`PlayQueue`) that can be tested without a player. A file per screen, shared parts in
+  `Views/Parts/`.
+- **Seeing it:** `tools/dev/iphone-tour.py` opens the real app in a simulator on GitHub's Mac and takes a picture of every
+  screen. The pictures come back as text in the job's log, because its files can't be downloaded in the cloud container.
+- Bugs found on the way and fixed:
+  - Up Next counted places from the playing song. Right after a song change they were one off: the wrong song was
+    removed, or the app closed. They're places in the whole queue now, and shuffle looks up the linked group after
+    catching up with the player.
+  - Dragging in a playlist with songs that can't be found moved the wrong one; reordering Favorites pushed those to the
+    end. The move is :core's `LinkedMove` now, by song instead of by place.
+  - Taking one of two copies of a song out of Up Next took both out of the order from before shuffle.
+  - Listening time was dropped when the player's check came more than 2 seconds late.
+  - Big files (the library, the server's songs, the queue) were written on the main thread; a playlist's own picture was
+    decoded again at every redraw.
+  - Search finds several words in any order, as on Android.
+
 ## Android: simpler code inside (3.0.9, Dec 2026)
 
 - The third stage of the clean-up. The app looks and works the same; what changed is how it's put together
