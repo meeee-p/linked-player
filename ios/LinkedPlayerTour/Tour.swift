@@ -1,0 +1,217 @@
+import XCTest
+
+/// Opens the real app in a simulator, with a made-up library, server, links, playlists and plays, goes
+/// through its screens in a fixed order and takes a picture of each. Not a test by itself:
+/// tools/dev/iphone-tour.py runs it before and after a change and compares the pictures.
+///
+/// Each class is a part of the tour. A line is one stop: the picture's name, then what to do before it,
+/// separated by |. A step is what to tap (its text, the start of it, or its symbol's name), or: `^` start
+/// the app again (`^-theme Dark`: with that setting), `~X` hold X, `@X` the last X instead of the first,
+/// `<` go back, `!` tap beside the menu, `>3` scroll down 3 times, `=X` type X, `:2` wait 2 seconds.
+final class TourSongs: Tour {
+    func testTour() {
+        tour("""
+            home                ^
+            home-down           >1
+            new-playlist        plus
+            songs               ^ | Songs
+            songs-down          >2
+            songs-menu          line.3.horizontal.decrease
+            songs-artist        One Artist…
+            songs-of            Mira Sol
+            songs-select        ^ | Songs | Select | Glow | Polar Night
+            songs-select-menu   ellipsis.circle
+            song-menu           ^ | Songs | ~Glow
+            song-to-playlist    Add to Playlist…
+            artists             ^ | Artists
+            artist              Kepler
+            artist-down         >1
+            albums              ^ | Albums
+            albums-down         >1
+            albums-menu         line.3.horizontal.decrease
+            albums-year         Year (Newest)
+            album               ^ | Albums | Orbit
+            album-down          >1
+            album-menu          ellipsis
+            album-song-menu     ! | ~Orbit II
+            album-single        ^ | Albums | Paper Planes
+            linked              ^ | Linked
+            linked-down         >1
+            linked-fold         ^ | Linked | Everywhere
+            linked-find         ^ | Linked | =glow
+            linked-menu         ^ | Linked | ellipsis.circle
+            linked-rename       Rename…
+            linked-color        ^ | Linked | ellipsis.circle | Color…
+            duplicates          ^ | Duplicates
+            search              ^ | Search
+            search-found        =or
+        """)
+    }
+}
+
+final class TourLists: Tour {
+    func testTour() {
+        tour("""
+            playlists           ^ | Playlists
+            playlist            Night Drive
+            playlist-down       >1
+            playlist-end        >3
+            playlist-missing    1 song can't be found
+            playlist-menu       ^ | Playlists | Night Drive | ellipsis
+            playlist-info       Edit Name and Image
+            playlist-song-menu  ^ | Playlists | Night Drive | ~Orbit II
+            playlist-edit       ^ | Playlists | Night Drive | Edit | >1 | Taxi
+            playlist-add        ^ | Playlists | Night Drive | >4 | Add Music
+            playlist-add-find   =home
+            playlist-empty      ^ | Playlists | Empty One
+            favorites           ^ | Playlists | Favorite Songs
+            favorites-edit      Edit
+            smart-added         ^ | Playlists | Recently Added
+            smart-most          ^ | Playlists | Most Played
+            smart-recent        ^ | Playlists | Recently Played
+            smart-never         ^ | Playlists | Never Played
+        """)
+    }
+}
+
+final class TourTabs: Tour {
+    func testTour() {
+        tour("""
+            stats               ^ | Stats
+            stats-down          >1
+            stats-tops          >2
+            stats-more          >3
+            stats-habits        >2
+            stats-end           >4
+            stats-year          ^ | Stats | Year
+            stats-artist        Top artist
+            stats-artist-down   >1
+            stats-song          ^ | Stats | Top song
+            server              ^ | Server
+            server-sync         Sync,
+            server-history      Earlier Versions…
+            server-streaming    ^ | Server | Streaming
+            server-cache        ^ | Server | Song Cache
+            server-iphone       ^ | Server | iPhone Songs
+            server-status       ^ | Server | Server Status
+            server-off          ^ | Server | Offline mode
+            offline-home        Offline mode | Library
+            settings            ^ | Settings
+            settings-down       >1
+            settings-end        >3
+            settings-lastfm     ^ | Settings | >1 | Last.fm
+        """)
+    }
+}
+
+final class TourPlaying: Tour {
+    func testTour() {
+        tour("""
+            mini                ^ | Playlists | Night Drive | Launch | :1 | Pause
+            now                 @Launch
+            now-menu            ellipsis
+            now-sleep           Sleep Timer
+            up-next             ^ | Orbit III | :1 | list.bullet
+            up-next-down        >1
+            now-group           ^ | Playlists | Night Drive | Orbit II | :1 | Pause | @Orbit II
+            now-quality         FLAC
+        """)
+    }
+}
+
+final class TourDark: Tour {
+    func testTour() {
+        tour("""
+            dark-home           ^-theme Dark
+            dark-songs          Songs
+            dark-album          ^-theme Dark | Albums | City Sleeps
+            dark-album-down     >1
+            dark-playlist       ^-theme Dark | Playlists | Night Drive
+            dark-artist         ^-theme Dark | Artists | Mira Sol
+            dark-linked         ^-theme Dark | Linked
+            dark-stats          ^-theme Dark | Stats
+            dark-server         ^-theme Dark | Server
+            dark-settings       ^-theme Dark | Settings
+            blue-album          ^-accent Blue -theme Dark | Albums | Salt & Honey
+            new-home            ^-server none
+            new-server          Server
+        """)
+    }
+}
+
+class Tour: XCTestCase {
+    private let app = XCUIApplication()
+    private let out = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TOUR_OUT"] ?? NSTemporaryDirectory())
+
+    fileprivate func tour(_ stops: String) {
+        continueAfterFailure = true
+        let part = String(describing: Self.self).dropFirst("Tour".count).lowercased()
+        let lines = stops.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        for (i, line) in lines.enumerated() {
+            let words = line.split(separator: " ", maxSplits: 1).map(String.init)
+            let steps = words.count > 1 ? words[1].components(separatedBy: " | ").map { $0.trimmingCharacters(in: .whitespaces) } : []
+            let missed = steps.first { !go($0) }
+            Thread.sleep(forTimeInterval: 0.8)
+            let file = out.appendingPathComponent("\(part)-\(i < 10 ? "0" : "")\(i)-\(words[0])")
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: file.appendingPathExtension("png"))
+            if let missed {
+                print("MISSED \(words[0]): \(missed)")
+                try? app.debugDescription.write(to: file.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
+            }
+        }
+    }
+
+    /// Does one step; false when there's nothing to do it with.
+    private func go(_ step: String) -> Bool {
+        let rest = String(step.dropFirst())
+        switch step.first {
+        case "^":
+            app.terminate()
+            app.launchArguments = rest.split(separator: " ").map(String.init)
+            app.launch()
+            Thread.sleep(forTimeInterval: 1.5) // the library and the covers come in
+        case ":":
+            Thread.sleep(forTimeInterval: Double(rest) ?? 1)
+        case ">":
+            for _ in 0..<(Int(rest) ?? 1) {
+                // Slowly and held at the end, so it stops at the same place every time.
+                at(0.5, 0.72).press(forDuration: 0.05, thenDragTo: at(0.5, 0.25), withVelocity: .default, thenHoldForDuration: 0.2)
+            }
+        case "<":
+            app.navigationBars.buttons.firstMatch.tap()
+        case "!":
+            at(0.5, 0.04).tap()
+        case "=":
+            let field = [app.searchFields.firstMatch, app.textFields.firstMatch].first { $0.waitForExistence(timeout: 2) }
+            guard let field else { return false }
+            field.tap()
+            field.typeText(rest)
+        case "~":
+            guard let it = find(rest, last: false) else { return false }
+            it.press(forDuration: 1)
+        case "@":
+            guard let it = find(rest, last: true) else { return false }
+            it.tap()
+        default:
+            guard let it = find(step, last: false) else { return false }
+            it.tap()
+        }
+        return true
+    }
+
+    private func at(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+
+    /// What can be tapped by that name: called just that, else beginning with it.
+    private func find(_ name: String, last: Bool) -> XCUIElement? {
+        let rules = [NSPredicate(format: "label == %@ OR identifier == %@", name, name), NSPredicate(format: "label BEGINSWITH %@", name)]
+        let end = Date().addingTimeInterval(5)
+        repeat {
+            for rule in rules {
+                let found = app.descendants(matching: .any).matching(rule).allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+                if let it = last ? found.last : found.first { return it }
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        } while Date() < end
+        return nil
+    }
+}

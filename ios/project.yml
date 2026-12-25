@@ -47,6 +47,19 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
+  # Takes pictures of the app's screens (tools/dev/iphone-tour.py).
+  LinkedPlayerTour:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: LinkedPlayerTour
+    dependencies:
+      - target: LinkedPlayer
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+        TEST_TARGET_NAME: LinkedPlayer
 schemes:
   LinkedPlayer:
     build:
@@ -55,3 +68,10 @@ schemes:
         LinkedPlayerTests: [test]
     test:
       targets: [LinkedPlayerTests]
+  Tour:
+    build:
+      targets:
+        LinkedPlayer: all
+        LinkedPlayerTour: [test]
+    test:
+      targets: [LinkedPlayerTour]

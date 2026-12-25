@@ -11,6 +11,9 @@ on:
       play: # only the iPhone's playing test, this many times, to look into something: gh … -f 'inputs[play]=4'
         description: "Only the iPhone's playing test, this many times"
         default: ""
+      tour: # only pictures of the iPhone app's screens: tools/dev/iphone-tour.py starts it
+        description: "Only pictures of the iPhone app's screens: all, or a part's name"
+        default: ""
 
 permissions:
   contents: write
@@ -44,7 +47,7 @@ jobs:
       - id: check
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          PLAY: ${{ inputs.play }}
+          PLAY: ${{ inputs.play }}${{ inputs.tour }}
         run: |
           all() { for app in phone ios windows_rs; do echo "$app=true" >> "$GITHUB_OUTPUT"; done; }
           if [ -n "$PLAY" ]; then echo "ios=true" >> "$GITHUB_OUTPUT"; exit 0; fi
@@ -117,7 +120,7 @@ jobs:
   # Swift app, packed as an unsigned .ipa that SideStore signs on the phone (see IOS_SETUP.md).
   ios:
     needs: changes
-    if: needs.changes.outputs.ios == 'true' && inputs.play == '' && needs.changes.outputs.reuse_id == ''
+    if: needs.changes.outputs.ios == 'true' && inputs.play == '' && inputs.tour == '' && needs.changes.outputs.reuse_id == ''
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -189,13 +192,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Shared Kotlin code, and a simulator starting up meanwhile
         run: |
-          brew install xcodegen > /dev/null &
+          brew install xcodegen ${{ inputs.tour != '' && 'ffmpeg' || '' }} > /dev/null &
           phone=$(xcrun simctl list devices available | sed -n 's/^ *iPhone.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -n 1)
           echo "PHONE=$phone" >> "$GITHUB_ENV"
           xcrun simctl boot "$phone" &
           ./gradlew :core:linkDebugFrameworkIosSimulatorArm64 --stacktrace
           wait
+      - name: Pictures of the screens
+        if: inputs.tour != ''
+        env:
+          TOUR: ${{ inputs.tour }}
+        run: |
+          (cd ios && xcodegen generate)
+          python3 tools/dev/iphone-tour.py mac "$TOUR"
       - name: Play
+        if: inputs.tour == ''
         env:
           PLAY: ${{ inputs.play }}
           TIMES: ${{ inputs.play != '' && format('-test-iterations {0}', inputs.play) || '' }}
