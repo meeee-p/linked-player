@@ -262,6 +262,8 @@ id. iPhone: `ios/LinkedPlayer/Core/AppModel.swift`, `Playback/Player.swift` (son
 - `SERVER_SETUP.md`: Navidrome + Tailscale on Arch Linux without a web browser (pacman, the
   ProtectHome override, setfacl, `tailscale serve`, optional **Tailscale Funnel** public https,
   CLI user creation, scanning, troubleshooting).
+- `SERVER_SECURITY.md`: turning Funnel off and securing the home server (updates, Tailscale account,
+  open ports, SSH keys, firewall).
 - `IOS_SETUP.md`: setting up SideStore on an iPhone from Windows (iTunes from Apple, iloader →
   Install SideStore, LocalDevVPN, trust + Developer Mode, 7-day refresh, free-account limits of 3
   apps / 10 App IDs a week, installing an `.ipa`, troubleshooting). Written ahead of an iOS app

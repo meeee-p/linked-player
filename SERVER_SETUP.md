@@ -117,6 +117,9 @@ Then use that `https://…ts.net` address in the app instead. (You may need to e
 
 ### Optional: reach it without Tailscale (Tailscale Funnel)
 
+**Not recommended** unless a device really can't use Tailscale: it puts Navidrome's login page on the
+open internet.
+
 Funnel makes that same `https://…ts.net` address work from anywhere on the internet, not just on
 devices signed in to Tailscale. That's what lets a device that can't run Tailscale (like the
 watch, once it can stream) reach your server. Your phone can keep using Tailscale as before.
@@ -155,9 +158,11 @@ off, it goes through Funnel.
 **Turn it off again** (back to Tailscale-only):
 
 ```sh
-sudo tailscale serve reset        # removes Funnel and the https address
-sudo tailscale serve --bg 4533    # puts the Tailscale-only https address back
+sudo tailscale serve --bg 4533    # the same address, now for your own devices only
+tailscale funnel status           # should no longer say "Funnel on"
 ```
+
+[SERVER_SECURITY.md](SERVER_SECURITY.md) has the full steps, and how to secure the rest of the server.
 
 ## Keep it running
 

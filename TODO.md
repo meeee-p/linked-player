@@ -8,6 +8,8 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **Turn off Funnel and secure the server:** follow [SERVER_SECURITY.md](SERVER_SECURITY.md), and say
+      when it's done or where it gets stuck.
 - [ ] **Glass play buttons on Android too?** The iPhone's Now Playing has previous, play and next in glass
       circles since 3.0.4. Android still shows them as plain icons.
 - [ ] **Windows album pages in the cover's colors too?** The phones have them since 3.0.4; the Windows app
@@ -94,9 +96,8 @@ Ideas that fit how you use the app. Say which ones you want.
       up) on the phones, which would need a gain stage before the volume (the players only go to 100%).
 - [ ] **Let Navidrome rescan by itself after uploads** (its file watcher, `Scanner.WatcherWait`),
       so new albums show up in the apps without a manual scan.
-- [ ] **Safety on the Funnel address:** the server is reachable from the internet through Tailscale
-      Funnel. Use a non-admin Navidrome user for the apps, a long password, and turn off Navidrome
-      features you don't use (sharing, public playlists).
+- [ ] **iPhone: the server sign-in text** still says to use the Tailscale Funnel address. Funnel is being
+      turned off, so it should say to use the Tailscale app. Goes with the next iPhone release.
 - [ ] **Disk health warnings:** `smartd` checks the drives and sends a phone notification
       (the same ntfy topic) when one starts to fail.
 - [ ] **Surviving power cuts / reboots:** everything starts by itself, the disk is checked, and
