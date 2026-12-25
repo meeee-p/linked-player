@@ -28,32 +28,48 @@ final class PlaybackTests: XCTestCase {
 
     /// Plays [songs] and gives how many seconds were heard of each, until the queue ends.
     private func listen(_ songs: [Song], within limit: Double, _ during: (Double) -> Void = { _ in }) async -> [Double] {
-        var heard = Array(repeating: 0.0, count: songs.count)
-        var last = (index: -1, position: 0.0, at: 0.0) // when it last moved
-        var (longest, looks) = (0.0, [String]())
+        var heard = Heard(songs.map(\.duration))
+        // How long the test had to wait for its turn, and a part of it that the app can't hold up.
+        var late = 0.0
+        let mac = Task.detached {
+            var late = 0.0
+            while !Task.isCancelled {
+                let before = Date()
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                late = max(late, Date().timeIntervalSince(before) - 0.1)
+            }
+            return late
+        }
+        // Since when the player stands still, and what it says meanwhile.
+        var still = (index: -1, place: 0.0, since: 0.0), looks: [String] = []
+
         let start = Date()
         player.play(songs)
-        while Date().timeIntervalSince(start) < limit, player.isPlaying {
+        var time: Double { Date().timeIntervalSince(start) }
+        while time < limit, player.isPlaying {
+            let before = Date()
             try? await Task.sleep(nanoseconds: 100_000_000)
-            let now = (index: player.index, position: player.position, at: Date().timeIntervalSince(start))
-            during(now.at)
-            looks.append("\(String(format: "%.1f", now.at)): \(player.inside)")
-            guard now.index != last.index || now.position != last.position else { continue }
-            if now.at - last.at > 1, last.index >= 0 { // the position should move twice a second
-                print("Stood still at \(last.position) of song \(last.index + 1), then \(now.position) of song \(now.index + 1). The player: \(looks.joined(separator: " | "))")
+            late = max(late, Date().timeIntervalSince(before) - 0.1)
+            let (now, clock) = (time, player.clock)
+            during(now)
+            heard.look(clock.index, clock.seconds, time: now)
+            if clock.index != still.index || clock.seconds != still.place {
+                if now - still.since > 1, still.index >= 0 {
+                    print("Stood still at \(still.place) of song \(still.index + 1) for \(String(format: "%.1f", now - still.since)) s. The player: \(looks.joined(separator: " | "))")
+                }
+                still = (clock.index, clock.seconds, now)
+                looks = []
             }
-            looks = []
-            // Moving on further than the time that passed is a jump, not music. (The player says where it is
-            // twice a second; on a busy Mac that can come seconds late, and then it's further on at once.)
-            let moved = now.position - (now.index == last.index ? last.position : 0)
-            if moved > 0, moved < now.at - last.at + 1 { heard[now.index] += moved }
-            longest = max(longest, now.at - last.at)
-            last = now
+            looks.append("\(String(format: "%.1f", now)): \(player.inside)")
         }
-        print("Heard \(zip(songs, heard).map { "\($0.title): \(String(format: "%.1f", $1)) s" }) in \(Int(Date().timeIntervalSince(start))) s, standing still for at most \(String(format: "%.1f", longest)) s")
+        if !player.isPlaying { heard.ended(time: time) }
+        mac.cancel()
+        let macLate = await mac.value
+        print("Heard \(zip(songs, heard.seconds).map { "\($0.title): \(String(format: "%.1f", $1)) s" }) in \(Int(time)) s. "
+            + "Held up for at most \(String(format: "%.1f", late)) s in the app, \(String(format: "%.1f", macLate)) s on the whole Mac")
         print(DebugLog.text())
         XCTAssertFalse(player.isPlaying, "Still not at the end of the queue after \(limit) s: at \(player.position) of \(player.current?.title ?? "-")")
-        return heard
+        return heard.seconds
     }
 
     /// Every song plays whole and the next one follows, whatever happens to the connection.
@@ -70,7 +86,7 @@ final class PlaybackTests: XCTestCase {
         let start = Date()
         let heard = await listen(songs, within: 130)
         XCTAssertGreaterThan(Date().timeIntervalSince(start), 7 * 12 - 1.5, "The queue was over too soon: something was cut short")
-        for (s, h) in zip(songs, heard) { XCTAssertGreaterThan(h, 10.5, "Only \(h) of 12 s heard of \(s.title)") }
+        for (s, h) in zip(songs, heard) { XCTAssertGreaterThan(h, 11, "Only \(h) of 12 s heard of \(s.title)") }
     }
 
     /// A song the server doesn't have is skipped, and the music goes on.

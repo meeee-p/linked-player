@@ -738,9 +738,13 @@ final class Player {
     }
 
     /// Where the playing song is now (the player's own clock, else the last tick).
-    private func playedPosition() -> Double {
+    private func playedPosition() -> Double { max(clock.seconds, position) }
+
+    /// What Apple's player itself plays, and where in it: [index] and [position] follow a moment later.
+    var clock: (index: Int, seconds: Double) {
+        let movedOn = nextItem != nil && av.currentItem === nextItem
         let t = av.currentTime().seconds
-        return max(t.isFinite ? t : 0, position)
+        return (movedOn ? nextItemIndex ?? index : index, t.isFinite ? t : 0)
     }
 
     /// The playing song failed or stood still partway through: load it again and go on from a couple of
