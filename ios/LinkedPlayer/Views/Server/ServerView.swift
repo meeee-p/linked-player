@@ -44,7 +44,7 @@ struct ServerView: View {
                 }
             } else {
                 Section {
-                    Text("Stream your own music from your Navidrome (or other Subsonic) server. Use its Tailscale Funnel address (https://…ts.net), so it works without Tailscale on this iPhone.")
+                    Text("Stream your own music from your Navidrome (or other Subsonic) server. Use its Tailscale address (https://…ts.net), and keep the Tailscale app switched on.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     TextField("Server address", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("Username", text: $user).textInputAutocapitalization(.never).autocorrectionDisabled()

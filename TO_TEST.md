@@ -9,8 +9,8 @@ Current versions: **Android 3.0.10 · iPhone 3.0.10 · Windows (Rust) 3.0.10** (
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
-### 3.0.10 (nothing new here)
-- [ ] Starts and plays as before: this release is about the iPhone app, and only the number changed here.
+### 3.0.10 (one line of text)
+- [ ] Starts and plays as before: this release is about the iPhone app. Server (in the sidebar), when not connected, now says to use the Tailscale address (no more Funnel).
 
 ### 3.0.9 (one small fix)
 - [ ] Songs sorted by artist: a song without a year stays with the rest of its album (it could sit apart from it).
@@ -249,6 +249,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Search with two words in any order, like "glow kepler", finds the song.
 - [ ] The same song twice in Up Next: removing one, then turning shuffle off, keeps the other.
 - [ ] Songs → Select (or a playlist → Edit): tapping anywhere on a song picks it instead of playing it, and tapping the bar at the bottom doesn't pick the song under it. Link then puts them in the order you picked them.
+- [ ] Server tab, when not connected: the text says to use the Tailscale address with the Tailscale app on (no more Funnel).
 - [ ] Stats: a swipe that starts on the Plays chart scrolls the page. Tap a bar to see its number and its top songs, tap it again to let it go (dragging across the bars is gone: it's what blocked the scrolling).
 
 ### 3.0.9 (two small fixes)

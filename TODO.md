@@ -96,8 +96,6 @@ Ideas that fit how you use the app. Say which ones you want.
       up) on the phones, which would need a gain stage before the volume (the players only go to 100%).
 - [ ] **Let Navidrome rescan by itself after uploads** (its file watcher, `Scanner.WatcherWait`),
       so new albums show up in the apps without a manual scan.
-- [ ] **iPhone: the server sign-in text** still says to use the Tailscale Funnel address. Funnel is being
-      turned off, so it should say to use the Tailscale app. Goes with the next iPhone release.
 - [ ] **Disk health warnings:** `smartd` checks the drives and sends a phone notification
       (the same ntfy topic) when one starts to fail.
 - [ ] **Surviving power cuts / reboots:** everything starts by itself, the disk is checked, and

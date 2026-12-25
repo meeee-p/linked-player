@@ -28,12 +28,14 @@ file name) before changing something that has a story; new notes go at the top, 
   - The bar under the list while selecting let taps through to the song below it: glass isn't something you can tap.
   - Stats didn't scroll from its chart: `chartXSelection` takes every drag (so did a hold-then-drag gesture of our own). A
     tap picks a bar now. The number above it was black on black: see-through materials come out black in a chart.
+- The sign-in text on the Server page (iPhone and Windows) says to use the Tailscale address with Tailscale on: Funnel, the
+  public address, is being turned off (`SERVER_SECURITY.md`).
 - **The app that didn't react for 1 to 9 seconds** at a song change, now and then, in the tests on GitHub's Mac. `MainWatch`
   caught it in 3 of 7 tries on a simulator that was wiped first, and never in 20 tries where only the app started again.
-  Caught with a full answer, the main thread was in Apple's own text drawing, reading the shape of a letter from the system
+  The one time it got a full answer, the main thread was in Apple's own text drawing, reading the shape of a letter from the system
   font for the new song's title, with none of the app's code under way. It couldn't even answer `MainWatch` until it was
   over, which is how a thread behaves that waits for the disk. So most likely: a new simulator hasn't read that font yet,
-  and that Mac's disk is slow. A real iPhone always has the font in memory. Nothing in the app was changed for it. The
+  and that Mac's disk is slow. A real iPhone should have the font in memory already. Nothing in the app was changed for it. The
   test has seven songs, so it says nothing about how long a big library takes to open.
 
 ## Android: simpler code inside (3.0.9, Dec 2026)

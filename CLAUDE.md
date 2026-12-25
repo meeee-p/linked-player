@@ -157,7 +157,8 @@ environment allows `dl.google.com` and has an SDK (`ANDROID_HOME=/opt/android-sd
   every screen in a minute, `compare OUT1 OUT2` says which differ (do it before and after a clean-up).
 - **The iPhone's screens** can be seen from GitHub's Mac: `tools/dev/iphone-tour.py run OUT` (~95 pictures of the pushed
   branch, about half an hour), `compare OUT1 OUT2`. Only the playing test, N times: `gh workflow run build-apk.yml --ref
-  BRANCH -f play=N` (it also prints what the app was doing whenever it didn't react for a while).
+  BRANCH -f play=N` (`-f 'play=N testName'` for one test; from the second time on the simulator is wiped first). It also
+  prints what the app was doing whenever it didn't react for a while. An older version's pictures: `--at COMMIT`.
 - **The GitHub branch build** is the real compile and test of the Android app (unit tests in
   `app/src/test`, `shared/src/test`, `core/src/jvmTest`) and the iPhone app (compiled, and since 3.0.7
   started and played in a simulator by the `ios-play` job).
