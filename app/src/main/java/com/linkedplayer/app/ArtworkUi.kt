@@ -31,9 +31,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,33 +42,13 @@ internal data class ArtResult(val title: String, val artist: String, val smallUr
 /** Finds album covers with Apple's public iTunes Search API (no account or key needed). */
 internal object ArtSearch {
     fun search(query: String): List<ArtResult> {
-        val url = "https://itunes.apple.com/search?entity=album&limit=15&term=" + URLEncoder.encode(query, "UTF-8")
-        val json = JSONObject(String(download(url), Charsets.UTF_8))
-        val results = json.optJSONArray("results") ?: return emptyList()
-        return (0 until results.length()).mapNotNull { i ->
-            val o = results.getJSONObject(i)
-            val small = o.optString("artworkUrl100")
-            if (small.isBlank()) null
-            else ArtResult(
-                title = o.optString("collectionName"),
-                artist = o.optString("artistName"),
-                smallUrl = small,
-                bigUrl = small.replace("100x100bb", "1000x1000bb"),
-            )
+        val answer = webRequest("https://itunes.apple.com/search?entity=album&limit=15&term=" + urlEncoded(query)) { JSONObject(it.text()) }
+        return answer.optJSONArray("results").objects().mapNotNull { o ->
+            o.text("artworkUrl100")?.let { ArtResult(o.optString("collectionName"), o.optString("artistName"), it, it.replace("100x100bb", "1000x1000bb")) }
         }
     }
 
-    fun download(url: String): ByteArray {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        try {
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 20_000
-            conn.setRequestProperty("User-Agent", "LinkedPlayer/1.0 (Android)")
-            return conn.inputStream.use { it.readBytes() }
-        } finally {
-            conn.disconnect()
-        }
-    }
+    fun download(url: String): ByteArray = webRequest(url) { it.inputStream.readBytes() }
 }
 
 /** Cover art ready to save: JPEG bytes and size. */

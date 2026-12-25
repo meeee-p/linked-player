@@ -17,10 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -52,7 +50,7 @@ internal fun <T> letterPositions(items: List<T>, name: (T) -> String): Map<Char,
 @Composable
 internal fun AlphabetIndex(positions: Map<Char, Int>, modifier: Modifier = Modifier, onJump: (Int) -> Unit) {
     if (positions.size < 2) return
-    val haptic = LocalHapticFeedback.current
+    val tick = rememberTick()
     val jump by rememberUpdatedState(onJump)
     val latest by rememberUpdatedState(positions)
     var active by remember { mutableStateOf<Char?>(null) }
@@ -62,7 +60,7 @@ internal fun AlphabetIndex(positions: Map<Char, Int>, modifier: Modifier = Modif
         val letter = INDEX_LETTERS[i]
         if (letter == active) return
         active = letter
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        tick()
         // This letter, or the nearest one after it that has items (else the last before it).
         val target = (i..INDEX_LETTERS.lastIndex).firstNotNullOfOrNull { latest[INDEX_LETTERS[it]] }
             ?: (i downTo 0).firstNotNullOfOrNull { latest[INDEX_LETTERS[it]] }

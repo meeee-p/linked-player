@@ -59,7 +59,7 @@ object MissingSongs {
             if (out[id]?.name != null || asked >= 200) continue
             val serverId = RemoteLibrary.serverIdEverSeen(context, id) ?: continue
             asked++
-            RemoteLibrary.songName(context, serverId)?.let { out[id] = out[id]!!.copy(name = it) }
+            RemoteLibrary.server(context)?.songName(serverId)?.let { out[id] = out[id]!!.copy(name = it) }
         }
         return out
     }
@@ -78,7 +78,7 @@ object MissingSongs {
 @Composable
 internal fun MissingSongsDialog(vm: AppViewModel, playlist: Playlist, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val current = vm.playlists.firstOrNull { it.id == playlist.id } ?: playlist
+    val current = vm.lists.playlists.firstOrNull { it.id == playlist.id } ?: playlist
     val ids = remember(current.songIds, vm.songs) { MissingSongs.ids(vm, current) }
     val names by produceState<Map<Long, MissingSongs.Missing>?>(null, ids.toSet()) {
         value = withContext(Dispatchers.IO) { MissingSongs.lookUp(ctx, ids) }
@@ -106,8 +106,8 @@ internal fun MissingSongsDialog(vm: AppViewModel, playlist: Playlist, onDismiss:
                     items(ids, key = { it }) { id ->
                         val m = names?.get(id) ?: MissingSongs.Missing(id)
                         val replace = remember(m.name, vm.songs) { MissingSongs.replacement(vm, m.name) }
-                        MissingRow(m, replace, onRemove = { vm.removeFromPlaylist(current.id, id) }) {
-                            replace?.let { vm.replaceInPlaylist(current.id, id, it.id) }
+                        MissingRow(m, replace, onRemove = { vm.lists.removeFromPlaylist(current.id, listOf(id)) }) {
+                            replace?.let { vm.lists.replaceInPlaylist(current.id, id, it.id) }
                         }
                     }
                 }
@@ -115,7 +115,7 @@ internal fun MissingSongsDialog(vm: AppViewModel, playlist: Playlist, onDismiss:
         },
         confirmButton = { RedTextButton("Done", onClick = onDismiss) },
         dismissButton = if (ids.size > 1) {
-            { RedTextButton("Remove All") { vm.removeFromPlaylist(current.id, ids); onDismiss() } }
+            { RedTextButton("Remove All") { vm.lists.removeFromPlaylist(current.id, ids); onDismiss() } }
         } else null,
     )
 }

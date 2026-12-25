@@ -37,11 +37,11 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun AlbumsPage(page: LibraryPage) {
     val vm = page.vm
-    val sort = vm.albumSort
+    val sort = vm.settings.albumSort
     val byYear = sort == AlbumSort.YearNewest || sort == AlbumSort.YearOldest
     var filter by rememberListFilter()
-    val shown = remember(vm.albums, sort, filter, vm.favoriteAlbumIds, vm.downloadStates, Offline.active, Offline.cachedIds) {
-        Sorting.sortAlbums(vm.albums, sort).filter { filter.keeps(it, vm.favoriteAlbumIds) }
+    val shown = remember(vm.albums, sort, filter, vm.lists.favoriteAlbumIds, vm.downloads.states, Offline.active, Offline.cachedIds) {
+        Sorting.sortAlbums(vm.albums, sort).filter { filter.keeps(it, vm.lists.favoriteAlbumIds) }
     }
     val sections = remember(shown, sort) {
         when {
@@ -56,7 +56,7 @@ internal fun AlbumsPage(page: LibraryPage) {
 
     GlassPage(scrolled = grid.scrolled(), bar = {
         BackBar(page, "Albums", grid.pastTitle()) {
-            SortFilterButton(filter, { filter = it }, AlbumSort.entries, { it.label }, sort, vm::changeAlbumSort, where = vm.hasStreaming, artists = vm.artists)
+            SortFilterButton(filter, { filter = it }, AlbumSort.entries, { it.label }, sort, { vm.settings.albumSort = it }, where = vm.hasStreaming, artists = vm.artists)
         }
     }) {
         AlbumGrid(
@@ -112,7 +112,7 @@ private fun AlbumCell(page: LibraryPage, album: Album, subtitle: String) {
     Column(Modifier.fillMaxWidth().bouncyClickable { page.open("album/${album.id}") }) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Artwork(album.coverSong, maxWidth, corner = 14.dp)
-            if (page.vm.isFavorite(album)) mark(Icons.Filled.Star, "Favorite", Modifier.align(Alignment.TopEnd))
+            if (page.vm.lists.isFavorite(album)) mark(Icons.Filled.Star, "Favorite", Modifier.align(Alignment.TopEnd))
             albumSource(album)?.let { where ->
                 mark(if (where == SongSource.Streaming) Icons.Outlined.Cloud else Icons.Filled.DownloadDone, where.label, Modifier.align(Alignment.TopStart))
             }
@@ -134,7 +134,7 @@ internal fun AlbumPage(page: LibraryPage, album: Album) {
             IconButton(onClick = { page.show(LibraryDialog.AddToPlaylist(album.songs, null)) }) {
                 Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add album to a playlist", tint = MaterialTheme.colorScheme.onBackground)
             }
-            FavoriteToggle(vm.isFavorite(album), album.title) { vm.toggleFavorite(album) }
+            FavoriteToggle(vm.lists.isFavorite(album), album.title) { vm.lists.toggleFavorite(album) }
             MoreMenu {
                 // Songs from the server are fixed there.
                 val fixes = if (album.songs.any { RemoteLibrary.isRemote(it.id) }) emptyList() else listOf(

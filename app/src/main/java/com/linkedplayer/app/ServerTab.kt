@@ -37,7 +37,7 @@ internal fun ServerTab(vm: AppViewModel, reselect: Int) {
     val server = vm.server
     LaunchedEffect(server.address) {
         server.refreshCacheUsage()
-        if (server.address != null) server.refreshStatus()
+        if (server.address != null) server.check()
     }
     PagedTab<ServerPage>("Server", reselect, { it.title }, home = { open -> if (server.address == null) SignIn(server) else Connected(vm, open) }) { page ->
         when (page) {
@@ -120,7 +120,7 @@ private fun Connected(vm: AppViewModel, open: (ServerPage) -> Unit) {
     )
     Spacer(Modifier.height(16.dp))
     SettingsCard(CATEGORY_INSET) {
-        CategoryRow("Sync", if (ServerSync.enabled(ctx)) lastSync() else "Off", Icons.Filled.Sync) { open(ServerPage.Sync) }
+        CategoryRow("Sync", if (vm.sync.on) lastSync() else "Off", Icons.Filled.Sync) { open(ServerPage.Sync) }
         CategoryRow("Streaming", "Wi-Fi ${server.wifiQuality.label} · mobile ${server.mobileQuality.label}", Icons.Filled.Wifi) { open(ServerPage.Streaming) }
         CategoryRow("Downloads", downloaded(vm), Icons.Filled.Download) { open(ServerPage.Downloads) }
         CategoryRow("Song cache", "${server.cacheUsedMb} MB used", Icons.Filled.Storage) { open(ServerPage.Cache) }
@@ -136,17 +136,16 @@ private fun lastSync(): String = when {
 }
 
 private fun downloaded(vm: AppViewModel): String =
-    vm.downloadStates.values.count { it == Downloads.State.Done }.let { if (it == 1) "1 song downloaded" else "$it songs downloaded" }
+    vm.downloads.states.values.count { it == Downloads.State.Done }.let { if (it == 1) "1 song downloaded" else "$it songs downloaded" }
 
 private fun reachable(server: ServerState): String = when {
-    server.serverStatusError != null -> "Not reachable"
-    else -> server.serverStatus?.let { "Online · answers in ${it.pingMs} ms" } ?: "Checking…"
+    server.healthError != null -> "Not reachable"
+    else -> server.health?.let { "Online · answers in ${it.pingMs} ms" } ?: "Checking…"
 }
 
 @Composable
 private fun SyncPage(vm: AppViewModel) {
     val ctx = LocalContext.current
-    var on by remember { mutableStateOf(ServerSync.enabled(ctx)) }
     var copyOn by remember { mutableStateOf(ServerSync.copyToNavidrome(ctx)) }
     var showHistory by remember { mutableStateOf(false) }
     if (showHistory) SyncHistoryDialog(vm) { showHistory = false }
@@ -154,23 +153,23 @@ private fun SyncPage(vm: AppViewModel) {
     SettingsCard {
         SwitchRow(
             "Keep in sync through the server",
-            "Favorites, playlists, links, play counts and History stay the same on all your devices, like the iPhone app.", on
-        ) { on = it; vm.changeServerSync(it) }
-        if (on) {
+            "Favorites, playlists, links, play counts and History stay the same on all your devices, like the iPhone app.", vm.sync.on
+        ) { vm.sync.on = it }
+        if (vm.sync.on) {
             ActionRow(
                 "Sync now", lastSync(), enabled = !ServerSync.syncing, busy = ServerSync.syncing,
                 detailColor = if (ServerSync.lastError != null && !ServerSync.syncing) MaterialTheme.colorScheme.error else Secondary,
-            ) { vm.syncWithServer() }
+            ) { vm.sync.start() }
             OpensRow("Earlier versions") { showHistory = true }
             SwitchRow(
                 "Copy to Navidrome",
                 "Favorites become stars and playlists ordinary playlists in Navidrome and other Subsonic apps. A one-way copy: changes made there don't come back, and links stay in Linked Player.",
                 copyOn
-            ) { copyOn = it; ServerSync.setCopyToNavidrome(ctx, it); if (it) vm.syncWithServer() }
+            ) { copyOn = it; ServerSync.setCopyToNavidrome(ctx, it); if (it) vm.sync.start() }
         }
     }
     SettingsNote(
-        "Saved on your server in a hidden playlist called \"${RemoteLibrary.SYNC_PLAYLIST}\". " +
+        "Saved on your server in a hidden playlist called \"${ServerSync.SYNC_PLAYLIST}\". " +
             "It syncs when the app opens, shortly after a change, and when you leave the app. " +
             "A copy is kept each day for a week (Earlier versions), to bring back a playlist or favorites that lost songs."
     )
@@ -180,18 +179,18 @@ private fun SyncPage(vm: AppViewModel) {
 private fun StreamingPage(server: ServerState) {
     val qualities = StreamQuality.entries.map { it to it.label }
     SettingsHeader("Streaming quality on Wi-Fi")
-    ChoiceCard(qualities, server.wifiQuality, server::changeWifiQuality)
+    ChoiceCard(qualities, server.wifiQuality, { server.wifiQuality = it })
     SettingsHeader("Streaming quality on mobile data")
-    ChoiceCard(qualities, server.mobileQuality, server::changeMobileQuality)
+    ChoiceCard(qualities, server.mobileQuality, { server.mobileQuality = it })
     SettingsNote(
         "Original streams the file as it is (lossless stays lossless). Lower settings ask the server to convert to MP3, which starts faster and uses less data."
     )
     SettingsHeader("Load ahead")
-    ChoiceCard(listOf(0 to "Off", 1 to "Next song", 3 to "Next 3 songs", 5 to "Next 5 songs"), server.preloadCount, server::changePreloadCount)
+    ChoiceCard(listOf(0 to "Off", 1 to "Next song", 3 to "Next 3 songs", 5 to "Next 5 songs"), server.preloadCount, { server.preloadCount = it })
     SettingsNote("Upcoming songs load in the background while you listen, so they start instantly with no gap, even if the signal drops.")
     SettingsCard {
         SwitchRow(
-            "Load whole songs", "Loads all of the playing song right away instead of a few minutes at a time.", server.wholeSong, server::changeWholeSong
+            "Load whole songs", "Loads all of the playing song right away instead of a few minutes at a time.", server.wholeSong, { server.wholeSong = it }
         )
     }
     SettingsNote(
@@ -212,7 +211,7 @@ private fun DownloadsPage(vm: AppViewModel) {
         editNames = false
     }
 
-    val pending = vm.downloadStates.values.count { it == Downloads.State.Pending }
+    val pending = vm.downloads.states.values.count { it == Downloads.State.Pending }
     SettingsCard {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(downloaded(vm) + if (pending > 0) " · $pending downloading" else "", fontSize = 17.sp)
@@ -222,11 +221,11 @@ private fun DownloadsPage(vm: AppViewModel) {
             )
         }
         OpensRow("File names", detail = DownloadNames.build(sample, names) + ".flac") { editNames = true }
-        if (pending > 0 || Downloads.State.Done in vm.downloadStates.values) ActionRow("Remove all downloads") { vm.removeAllDownloads() }
+        if (pending > 0 || Downloads.State.Done in vm.downloads.states.values) ActionRow("Remove all downloads") { vm.downloads.removeAll() }
     }
     SettingsHeader("Download quality")
     val qualities = StreamQuality.entries.map { it to if (it == StreamQuality.Original) "Original files" else "MP3 ${it.kbps} kbps" }
-    ChoiceCard(listOf<Pair<StreamQuality?, String>>(null to "Ask every time") + qualities, vm.downloadQuality, vm::changeDownloadQuality)
+    ChoiceCard(listOf<Pair<StreamQuality?, String>>(null to "Ask every time") + qualities, vm.settings.downloadQuality, { vm.settings.downloadQuality = it })
     SettingsNote("MP3 downloads take less space. Files already smaller than the chosen quality download as they are.")
 }
 
@@ -236,7 +235,7 @@ private fun CachePage(vm: AppViewModel) {
     var showSongs by remember { mutableStateOf(false) }
     if (showSongs) CacheSongsDialog(vm) { showSongs = false; server.refreshCacheUsage() }
     SettingsCard {
-        ChoiceRows(listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB", 0 to "No limit"), server.cacheSizeMb, server::changeCacheSize)
+        ChoiceRows(listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB", 0 to "No limit"), server.cacheSizeMb, { server.cacheSizeMb = it })
         OpensRow("Songs in the cache", "${server.cacheUsedMb} MB used") { showSongs = true }
         ActionRow("Clear cache") { server.clearStreamCache() }
     }
@@ -255,9 +254,9 @@ private fun CopiesPage(vm: AppViewModel) {
     SettingsCard {
         SwitchRow(
             "Hide server copies of phone songs",
-            if (vm.hideStreamingCopies && vm.hiddenCopies > 0) "${vm.hiddenCopies} server songs are also on your phone, so only the phone copy is shown."
+            if (vm.settings.hideStreamingCopies && vm.hiddenCopies > 0) "${vm.hiddenCopies} server songs are also on your phone, so only the phone copy is shown."
             else "When a song is both on your phone and on the server, show only the phone copy.",
-            vm.hideStreamingCopies, vm::changeHideStreamingCopies
+            vm.settings.hideStreamingCopies, { vm.settings.hideStreamingCopies = it; vm.loadSongs() }
         )
         SwitchRow(
             "Play the better copy",
@@ -275,9 +274,9 @@ private fun CopiesPage(vm: AppViewModel) {
 /** What the server is, how big its library is, and when it last looked for new songs. */
 @Composable
 private fun StatusPage(server: ServerState) {
-    LaunchedEffect(server.address) { server.refreshStatus() }
-    val status = server.serverStatus
-    val error = server.serverStatusError
+    LaunchedEffect(server.address) { server.check() }
+    val status = server.health
+    val error = server.healthError
     SettingsCard {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -285,7 +284,7 @@ private fun StatusPage(server: ServerState) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(light))
                 Spacer(Modifier.width(8.dp))
                 Text(reachable(server), fontSize = 17.sp, modifier = Modifier.weight(1f))
-                if (server.checkingStatus) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                if (server.checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             }
             if (error != null) Text(error, fontSize = 13.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
             if (status != null) listOfNotNull(
@@ -298,7 +297,7 @@ private fun StatusPage(server: ServerState) {
                 },
             ).forEach { Text(it, fontSize = 13.sp, color = Secondary, modifier = Modifier.padding(top = 2.dp)) }
         }
-        ActionRow("Check again") { server.refreshStatus() }
+        ActionRow("Check again") { server.check() }
         ActionRow("Scan for new music") { server.startScan() }
     }
     SettingsNote(

@@ -26,10 +26,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -346,7 +344,7 @@ private fun RecapRow(songId: Long?, round: Boolean, label: String, name: String,
 @Composable
 private fun PlaysChart(buckets: List<StatsEngine.Bucket>, selected: Int?, onSelect: (Int?) -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
-    val haptics = LocalHapticFeedback.current
+    val tick = rememberTick()
     val max = maxOf(1, buckets.maxOfOrNull { it.plays } ?: 1)
     val n = maxOf(1, buckets.size)
     val current by rememberUpdatedState(selected)
@@ -354,7 +352,7 @@ private fun PlaysChart(buckets: List<StatsEngine.Bucket>, selected: Int?, onSele
     fun pick(across: Float) {
         val i = (across * n).toInt().coerceIn(0, n - 1)
         if (i == current) return
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        tick()
         onSelect(i)
     }
     Column {

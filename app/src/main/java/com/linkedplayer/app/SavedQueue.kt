@@ -44,12 +44,12 @@ object SavedQueue {
         if (ids.length() == 0) return null
         val original = runCatching { JSONArray(p.getString("original", "[]")) }.getOrElse { JSONArray() }
         return State(
-            songIds = (0 until ids.length()).map { ids.getLong(it) },
+            songIds = ids.longs(),
             index = p.getInt("index", 0),
             positionMs = p.getLong("position", 0L),
             repeatMode = p.getInt("repeat", 0),
             shuffleOn = p.getBoolean("shuffle", false),
-            shuffleOriginal = (0 until original.length()).map { original.getString(it) },
+            shuffleOriginal = original.strings(),
         )
     }
 

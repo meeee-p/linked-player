@@ -41,13 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -90,10 +89,15 @@ fun App(vm: AppViewModel, controller: MediaController?) {
     }
 
     CrashDialog()
-    vm.downloadRequest?.let { DownloadQualityDialog(vm, it) }
-    CompositionLocalProvider(LocalNowPlaying provides player, LocalFavorites provides vm.favoriteIds, LocalFlagMissing provides vm.flagMissingInfo) {
+    vm.downloads.request?.let { DownloadQualityDialog(vm, it) }
+    CompositionLocalProvider(LocalNowPlaying provides player, LocalFavorites provides vm.lists.favoriteIds, LocalFlagMissing provides vm.settings.flagMissingInfo) {
         Box(Modifier.fillMaxSize()) {
-            Shell(vm, controller, permission, tab, { tab = it }, ::openInLibrary) { showNowPlaying = true }
+            // While Now Playing covers it, screen readers don't see the page underneath either.
+            Box(if (showNowPlaying) Modifier.clearAndSetSemantics { } else Modifier) {
+                CompositionLocalProvider(LocalCovered provides showNowPlaying) {
+                    Shell(vm, controller, permission, tab, { tab = it }, ::openInLibrary) { showNowPlaying = true }
+                }
+            }
             AnimatedVisibility(
                 visible = showNowPlaying,
                 enter = slideInVertically(tween(350)) { it },
@@ -143,7 +147,7 @@ private fun Shell(
                     } else TabPages(tab) { t ->
                         val again = reselect[t] ?: 0
                         when (t) {
-                            Tab.Library -> LibraryTab(vm, controller, remember(vm.groups, vm.groupArtColors, vm.artColorsEnabled) { groupTagsFor(vm, null) }, again)
+                            Tab.Library -> LibraryTab(vm, controller, remember(vm.lists.groups, vm.groupArt.colors, vm.settings.artColors) { groupTagsFor(vm, null) }, again)
                             Tab.Stats -> StatsTab(vm, controller, again, openInLibrary)
                             Tab.Server -> ServerTab(vm, again)
                             Tab.Settings -> SettingsTab(vm, again)
@@ -232,7 +236,7 @@ private fun CrashDialog() {
 /** The tabs in a floating glass capsule, with a highlight that slides to the chosen one, and Search beside it. */
 @Composable
 private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
-    val haptic = LocalHapticFeedback.current
+    val tick = rememberTick()
     val tabs = Tab.entries - Tab.Search
     val look = glassLook
     val tall = tabBarHeight
@@ -255,7 +259,7 @@ private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
                             selected = chosen, role = Role.Tab,
                             interactionSource = remember { MutableInteractionSource() }, indication = null, // the sliding highlight shows the tap
                         ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            tick()
                             onTab(t)
                         },
                         verticalArrangement = Arrangement.Center,
@@ -269,7 +273,7 @@ private fun TabBar(current: Tab, onTab: (Tab) -> Unit, onSearch: () -> Unit) {
         }
         Box(
             Modifier.size(tall).glass(CircleShape).clickable(role = Role.Button) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                tick()
                 onSearch()
             },
             contentAlignment = Alignment.Center

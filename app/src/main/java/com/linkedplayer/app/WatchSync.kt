@@ -3,12 +3,12 @@ package com.linkedplayer.app
 import android.content.Context
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import androidx.core.content.edit
 import com.linkedplayer.shared.Framing
 import com.linkedplayer.shared.WearPaths
 import com.linkedplayer.shared.songCount
+import java.io.IOException
 import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,23 +37,20 @@ object WatchSync {
     fun playlistIds(context: Context): Set<String> =
         prefs(context).getStringSet("playlists", emptySet())?.toSet() ?: emptySet()
 
-    fun setPlaylist(context: Context, id: String, on: Boolean) {
-        val now = playlistIds(context).let { if (on) it + id else it - id }
-        prefs(context).edit().putStringSet("playlists", now).apply()
-    }
+    fun setPlaylistIds(context: Context, ids: Set<String>) = prefs(context).edit { putStringSet("playlists", ids) }
 
     fun favoriteSongs(context: Context): Boolean = prefs(context).getBoolean("favorites", true)
-    fun setFavoriteSongs(context: Context, on: Boolean) = prefs(context).edit().putBoolean("favorites", on).apply()
+    fun setFavoriteSongs(context: Context, on: Boolean) = prefs(context).edit { putBoolean("favorites", on) }
 
     fun favoriteAlbums(context: Context): Boolean = prefs(context).getBoolean("favoriteAlbums", true)
+    fun setFavoriteAlbums(context: Context, on: Boolean) = prefs(context).edit { putBoolean("favoriteAlbums", on) }
 
     /** How much the watch keeps of songs it streams (its stream cache), in MB. */
     fun watchCacheMb(context: Context): Int = prefs(context).getInt("cacheMb", 500)
-    fun setWatchCacheMb(context: Context, mb: Int) = prefs(context).edit().putInt("cacheMb", mb).apply()
+    fun setWatchCacheMb(context: Context, mb: Int) = prefs(context).edit { putInt("cacheMb", mb) }
 
     /** Asks the watch to empty its stream cache. */
     fun clearWatchCache(context: Context, done: (Boolean) -> Unit = {}) = sendToWatch(context, WearPaths.WATCH_CLEAR_CACHE, done)
-    fun setFavoriteAlbums(context: Context, on: Boolean) = prefs(context).edit().putBoolean("favoriteAlbums", on).apply()
 
     // ---- Where each song comes from ----
 
@@ -95,8 +92,6 @@ object WatchSync {
         }
     }
 
-    // ---- The list ----
-
     // ---- Streaming on the watch ----
 
     /**
@@ -105,13 +100,11 @@ object WatchSync {
      */
     fun watchServerUrl(context: Context): String {
         prefs(context).getString("serverUrl", null)?.let { return it }
-        val phone = RemoteLibrary.config(context)?.baseUrl.orEmpty()
+        val phone = RemoteLibrary.server(context)?.baseUrl.orEmpty()
         return if (phone.startsWith("https://") && phone.contains(".ts.net")) phone else ""
     }
 
-    fun setWatchServerUrl(context: Context, url: String) {
-        prefs(context).edit().putString("serverUrl", url.trim().trimEnd('/')).apply()
-    }
+    fun setWatchServerUrl(context: Context, url: String) = prefs(context).edit { putString("serverUrl", url) }
 
     private fun songJson(s: Song, ext: String?, sid: String?, coverArt: String?, raw: Boolean = false): JSONObject {
         val o = JSONObject()
@@ -135,9 +128,7 @@ object WatchSync {
      */
     fun manifest(context: Context): String {
         val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        val local = MusicRepository.loadSongs(context)
-        val remote = RemoteLibrary.songs(context)
-        val songs = if (settings.getBoolean("hideStreamingCopies", true)) Dedup.merge(local, remote).first else local + remote
+        val songs = MusicRepository.library(context).songs
         val byId = songs.associateBy { it.id }
         val phoneToServer = Dedup.serverCopies
         val store = LibraryStore(context)
@@ -171,11 +162,10 @@ object WatchSync {
             sent += id
         }
 
-        val config = RemoteLibrary.config(context)
         val serverUrl = watchServerUrl(context)
-        val streaming = config != null && serverUrl.isNotBlank()
+        val login = RemoteLibrary.server(context).takeIf { serverUrl.isNotBlank() }
         val catalog = JSONArray()
-        if (streaming) {
+        if (login != null) {
             for (s in songs) {
                 if (s.id in sent) continue
                 val t = serverTrack(s.id) ?: continue
@@ -200,10 +190,7 @@ object WatchSync {
             .put("groups", groupsJson(store.loadGroups()))
             .put("smartShuffle", settings.getBoolean("smartShuffle", true))
             .put("cacheMb", watchCacheMb(context))
-        if (streaming) {
-            out.put("server", JSONObject()
-                .put("url", serverUrl).put("u", config!!.user).put("t", config.token).put("s", config.salt))
-        }
+        if (login != null) out.put("server", JSONObject().put("url", serverUrl).put("u", login.user).put("t", login.token).put("s", login.salt))
         return out.toString()
     }
 
@@ -232,28 +219,21 @@ object WatchSync {
 
     /** Sends one song's file: the server's MP3 320, or the phone's own file. */
     fun writeSong(context: Context, id: Long, out: OutputStream) {
-        var conn: HttpURLConnection? = null
         try {
             val serverId = if (RemoteLibrary.isRemote(id)) id else Dedup.serverCopyOf(id)
             val quality = if (serverId != null && copyAsIs(RemoteLibrary.track(context, serverId))) StreamQuality.Original else StreamQuality.High
             val streamUri = serverId?.let { RemoteLibrary.streamUri(context, it, quality) }
-            val input = if (streamUri != null) {
-                val c = URL(streamUri.toString()).openConnection() as HttpURLConnection
-                c.connectTimeout = 15_000
-                c.readTimeout = 60_000
-                conn = c
-                if (c.responseCode !in 200..299) throw IllegalStateException("Server said ${c.responseCode}")
-                c.inputStream
+            if (streamUri != null) webRequest(streamUri.toString(), readMs = 60_000) {
+                if (!it.worked) throw IOException("Server said ${it.responseCode}")
+                Framing.send(it.inputStream, out)
             } else {
                 val uri = if (RemoteLibrary.isRemote(id)) Downloads.localUri(context, id) else songUri(id)
-                uri?.let { context.contentResolver.openInputStream(it) }
-            } ?: throw IllegalStateException("Song not found")
-            input.use { Framing.send(it, out) }
+                val file = uri?.let { context.contentResolver.openInputStream(it) } ?: throw IOException("Song not found")
+                file.use { Framing.send(it, out) }
+            }
         } catch (e: Exception) {
             note(context, "Couldn't send a song to the watch: ${e.message ?: e.javaClass.simpleName}")
             Framing.fail(out, e.message ?: e.javaClass.simpleName)
-        } finally {
-            conn?.disconnect()
         }
     }
 

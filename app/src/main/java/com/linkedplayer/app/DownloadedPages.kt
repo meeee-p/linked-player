@@ -31,8 +31,8 @@ private const val NOTHING_DOWNLOADED =
 internal fun DownloadedPage(page: LibraryPage) {
     val vm = page.vm
     val grid = rememberLazyGridState()
-    val recent = remember(vm.albums, vm.downloadStates) {
-        val newest = vm.albums.associateWith { a -> a.songs.filter(vm::isDownloaded).maxOfOrNull { Downloads.orderOf(it.id) } }
+    val recent = remember(vm.albums, vm.downloads.states) {
+        val newest = vm.albums.associateWith { a -> a.songs.filter(vm.downloads::isDone).maxOfOrNull { Downloads.orderOf(it.id) } }
         val albums = vm.albums.filter { newest[it] != null }.sortedByDescending { newest[it] }.take(24)
         listOf(LetterSection("", 0, albums))
     }
@@ -64,7 +64,7 @@ private fun Modifier.outsideOf(edge: Dp) = layout { measurable, limits ->
 @Composable
 internal fun DownloadedSongsPage(page: LibraryPage) {
     val vm = page.vm
-    val songs = remember(vm.songs, vm.downloadStates) { Sorting.sortSongs(vm.songs.filter(vm::isDownloaded), SongSort.Title) }
+    val songs = remember(vm.songs, vm.downloads.states) { Sorting.sortSongs(vm.songs.filter(vm.downloads::isDone), SongSort.Title) }
     SongListPage(page, "Downloaded Songs", Icons.Outlined.ArrowCircleDown, songs, NOTHING_DOWNLOADED)
 }
 
@@ -72,12 +72,12 @@ internal fun DownloadedSongsPage(page: LibraryPage) {
 internal fun DownloadedAlbumsPage(page: LibraryPage) {
     val vm = page.vm
     val grid = rememberLazyGridState()
-    val shown = remember(vm.albums, vm.albumSort, vm.downloadStates) {
-        Sorting.sortAlbums(vm.albums, vm.albumSort).filter { a -> a.songs.any(vm::isDownloaded) }
+    val shown = remember(vm.albums, vm.settings.albumSort, vm.downloads.states) {
+        Sorting.sortAlbums(vm.albums, vm.settings.albumSort).filter { a -> a.songs.any(vm.downloads::isDone) }
     }
     GlassPage(scrolled = grid.scrolled(), bar = { BackBar(page, "Downloaded Albums", grid.pastTitle()) }) {
         AlbumGrid(page, remember(shown) { listOf(LetterSection("", 0, shown)) }, grid, subtitle = { a ->
-            val n = a.songs.count(vm::isDownloaded)
+            val n = a.songs.count(vm.downloads::isDone)
             if (n == a.songs.size) a.artist else "${a.artist} · $n of ${a.songs.size} downloaded"
         }) {
             Column {
@@ -92,8 +92,8 @@ internal fun DownloadedAlbumsPage(page: LibraryPage) {
 internal fun DownloadedArtistsPage(page: LibraryPage) {
     val vm = page.vm
     val list = rememberLazyListState()
-    val shown = remember(vm.artists, vm.downloadStates) {
-        vm.artists.map { a -> a to a.songs.count(vm::isDownloaded) }.filter { it.second > 0 }
+    val shown = remember(vm.artists, vm.downloads.states) {
+        vm.artists.map { a -> a to a.songs.count(vm.downloads::isDone) }.filter { it.second > 0 }
     }
     GlassPage(scrolled = list.scrolled(), bar = { BackBar(page, "Downloaded Artists", list.pastTitle()) }) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = LocalBars.current) {

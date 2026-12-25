@@ -23,9 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,8 +45,8 @@ internal fun LinkedPage(page: LibraryPage) = GlassPage(bar = { BackBar(page) }, 
         val songs = g.songIds.mapNotNull(vm::songById)
         LinkedNames.matches(query, g.name, songs.map { it.title }, songs.map { it.artist })
     }
-    val everywhere = vm.groups.matching()
-    val inPlaylists = vm.playlists.map { it to it.groups.matching() }.filter { it.second.isNotEmpty() }
+    val everywhere = vm.lists.groups.matching()
+    val inPlaylists = vm.lists.playlists.map { it to it.groups.matching() }.filter { it.second.isNotEmpty() }
     // Sections (Everywhere, each playlist) fold away; which ones stay folded is remembered.
     val prefs = LocalContext.current.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var folded by remember { mutableStateOf(prefs.getStringSet("linkedCollapsed", null).orEmpty().toSet()) }
@@ -63,7 +61,7 @@ internal fun LinkedPage(page: LibraryPage) = GlassPage(bar = { BackBar(page) }, 
             }
         }
         if (open) items(groups, key = { key + it.id }) { group ->
-            val place = if (playlist == null) vm.groups.indexOf(group) else vm.groups.size + playlist.groups.indexOf(group)
+            val place = if (playlist == null) vm.lists.groups.indexOf(group) else vm.lists.groups.size + playlist.groups.indexOf(group)
             Box(Modifier.animateItem()) { GroupCard(vm, group, vm.groupColor(place, group), playlist) }
         }
     }
@@ -93,13 +91,13 @@ internal fun LinkedPage(page: LibraryPage) = GlassPage(bar = { BackBar(page) }, 
 
 @Composable
 private fun LinkedHeader(vm: AppViewModel, query: String, onQuery: (String) -> Unit) {
-    val count = vm.linkedGroupCount
+    val count = vm.lists.groupCount
     var confirming by remember { mutableStateOf(false) }
     if (confirming) ConfirmDialog(
         "Unlink all songs?",
         "Removes all $count linked groups, everywhere and in every playlist, on all your devices " +
             "(server sync passes it on). The songs themselves, playlists and favorites stay as they are.",
-        "Unlink All", { confirming = false }, vm::unlinkAll,
+        "Unlink All", { confirming = false }, vm.lists::unlinkAll,
     )
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -127,10 +125,10 @@ private fun LinkedHeader(vm: AppViewModel, query: String, onQuery: (String) -> U
 @Composable
 private fun SectionHeader(text: String, count: Int, open: Boolean, onToggle: () -> Unit) {
     val turn by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
-    val haptic = LocalHapticFeedback.current
+    val tick = rememberTick()
     Row(
         Modifier.fillMaxWidth()
-            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onToggle() }
+            .clickable { tick(); onToggle() }
             .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -172,7 +170,7 @@ internal fun GroupCard(vm: AppViewModel, group: LinkGroup, color: Color, playlis
                     fontSize = 13.sp, color = Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            RedTextButton("Unlink", fontSize = 13) { vm.unlinkGroup(group.id, playlist?.id) }
+            RedTextButton("Unlink", fontSize = 13) { vm.lists.unlinkGroup(group.id, playlist?.id) }
         }
         songs.forEachIndexed { i, song ->
             Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -185,20 +183,20 @@ internal fun GroupCard(vm: AppViewModel, group: LinkGroup, color: Color, playlis
                     Text(song?.title ?: "Missing song", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
                     if (song != null) Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = Secondary)
                 }
-                IconButton(onClick = { vm.moveInGroup(group.id, i, -1, playlist?.id) }, enabled = i > 0) {
+                IconButton(onClick = { vm.lists.moveInGroup(group.id, i, -1, playlist?.id) }, enabled = i > 0) {
                     Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move up")
                 }
-                IconButton(onClick = { vm.moveInGroup(group.id, i, 1, playlist?.id) }, enabled = i < songs.lastIndex) {
+                IconButton(onClick = { vm.lists.moveInGroup(group.id, i, 1, playlist?.id) }, enabled = i < songs.lastIndex) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move down")
                 }
             }
         }
     }
 
-    if (renaming) RenameGroupDialog(group.name, LinkedNames.auto(titles), { vm.renameGroup(group.id, it, playlist?.id) }) { renaming = false }
+    if (renaming) RenameGroupDialog(group.name, LinkedNames.auto(titles), { vm.lists.renameGroup(group.id, it, playlist?.id) }) { renaming = false }
     if (recoloring) GroupColorPickerDialog(
         current = group.color, songIds = group.songIds,
-        onPick = { vm.setGroupColor(group.id, it, playlist?.id); recoloring = false },
+        onPick = { vm.lists.setGroupColor(group.id, it, playlist?.id); recoloring = false },
         onDismiss = { recoloring = false }
     )
 }

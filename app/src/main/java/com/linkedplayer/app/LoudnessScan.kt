@@ -1,21 +1,20 @@
 package com.linkedplayer.app
 
 import android.app.Application
-import android.os.Handler
-import android.os.Looper
+import android.os.Process
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.linkedplayer.shared.songCount
 import kotlin.concurrent.thread
 
 /**
- * Measuring the loudness of songs without ReplayGain (Settings → Sound), so volume leveling works for them too.
- * Part of [AppViewModel] (as `vm.loudness`), split out to keep that file manageable.
+ * Measuring the loudness of songs without ReplayGain (Settings → Sound), so volume leveling works
+ * for them too. Part of [AppViewModel], as `vm.loudness`.
  */
 class LoudnessScan(private val vm: AppViewModel) {
     private val app: Application = vm.getApplication()
-    private val main = Handler(Looper.getMainLooper())
 
     var running by mutableStateOf(false)
         private set
@@ -26,48 +25,39 @@ class LoudnessScan(private val vm: AppViewModel) {
     var measured by mutableIntStateOf(LoudnessStore.all(app).size)
         private set
     @Volatile
-    private var stopScan = false
+    private var stopped = false
 
     /** Measures every song not measured yet. Saves as it goes, so it can be stopped and resumed. */
     fun start() {
         if (running || !vm.songsLoaded) return
-        val ctx = app
-        val library = vm.songs
-        val albumList = vm.albums
-        val already = LoudnessStore.all(ctx)
-        val todo = library.filter { it.id !in already && !RemoteLibrary.isRemote(it.id) }
-        if (todo.isEmpty()) {
-            vm.showSnack("Every song has been measured")
-            return
-        }
-        stopScan = false
+        val albums = vm.albums
+        val entries = HashMap(LoudnessStore.all(app))
+        val todo = vm.songs.filter { it.id !in entries && !RemoteLibrary.isRemote(it.id) }
+        if (todo.isEmpty()) return vm.showSnack("Every song has been measured")
+        stopped = false
         running = true
         done = 0
         total = todo.size
         thread {
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-            val entries = HashMap(already)
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            fun save() = LoudnessStore.withAlbumLoudness(entries, albums).also { LoudnessStore.save(app, it) }
             var failed = 0
-            var stopped = false
             for ((i, song) in todo.withIndex()) {
-                if (stopScan) {
-                    stopped = true
-                    break
-                }
-                val result = LoudnessScanner.measure(ctx, song)
+                if (stopped) break
+                val result = LoudnessScanner.measure(app, song)
                 if (result != null) entries[song.id] = LoudnessStore.Entry(result.lufs, result.seconds) else failed++
-                if (i % 10 == 9) LoudnessStore.save(ctx, LoudnessStore.withAlbumLoudness(entries, albumList))
-                main.post { done = i + 1 }
+                if (i % 10 == 9) save()
+                vm.onMain { done = i + 1 }
             }
-            val final = LoudnessStore.withAlbumLoudness(entries, albumList)
-            LoudnessStore.save(ctx, final)
-            main.post {
+            val all = save()
+            vm.onMain {
+                val finished = done == total
                 running = false
-                measured = final.size
+                measured = all.size
                 vm.showSnack(
                     when {
-                        stopped -> "Scan paused. It picks up where it left off next time."
-                        failed > 0 -> "Loudness scan finished. $failed vm.songs couldn't be read."
+                        !finished -> "Scan paused. It picks up where it left off next time."
+                        failed > 0 -> "Loudness scan finished. ${songCount(failed)} couldn't be read."
                         else -> "Loudness scan finished"
                     }
                 )
@@ -75,7 +65,5 @@ class LoudnessScan(private val vm: AppViewModel) {
         }
     }
 
-    fun stop() {
-        stopScan = true
-    }
+    fun stop() { stopped = true }
 }

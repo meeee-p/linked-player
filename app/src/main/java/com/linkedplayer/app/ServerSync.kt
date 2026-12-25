@@ -1,27 +1,31 @@
 package com.linkedplayer.app
 
 import android.content.Context
-import android.graphics.BitmapFactory
-import android.util.Base64
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import com.linkedplayer.shared.DebugLog
+import com.linkedplayer.shared.NavidromeMirror
+import com.linkedplayer.shared.PathMatch
 import com.linkedplayer.shared.SyncData
 import com.linkedplayer.shared.SyncEnvelope
 import com.linkedplayer.shared.SyncGroup
+import com.linkedplayer.shared.SyncHistory
 import com.linkedplayer.shared.SyncHistoryEntry
 import com.linkedplayer.shared.SyncJson
 import com.linkedplayer.shared.SyncMerge
 import com.linkedplayer.shared.SyncNames
 import com.linkedplayer.shared.SyncPlay
 import com.linkedplayer.shared.SyncPlaylist
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
-import java.util.zip.Deflater
-import java.util.zip.Inflater
 import org.json.JSONObject
 
 /**
@@ -29,7 +33,7 @@ import org.json.JSONObject
  * and the iPhone app) through the music server.
  *
  * Subsonic has nowhere to keep links, playlist images or a play log, so everything lives in one
- * document: the description of a hidden playlist on the server ([RemoteLibrary.SYNC_PLAYLIST]),
+ * document: the description of a hidden playlist on the server ([SYNC_PLAYLIST]),
  * compressed. A sync reads it, merges it with this phone's library ([SyncMerge], in :shared, the
  * same code the iPhone uses), writes the result back if it changed, and applies it here.
  *
@@ -48,15 +52,17 @@ object ServerSync {
     var lastError by mutableStateOf<String?>(null)
         private set
 
-    private const val PREFIX = "IPS1:" // raw DEFLATE + base64 (Apple's Compression framework reads the same)
-    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "server-sync") }
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** The hidden playlist that holds the sync data. Its description is the data; it has no songs. */
+    const val SYNC_PLAYLIST = "Linked Player sync data (don't edit or delete)"
+    private const val PREFIX = "IPS1:"
+    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "server-sync") }
+    private val main = Handler(Looper.getMainLooper())
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("sync", Context.MODE_PRIVATE)
 
     fun enabled(context: Context): Boolean = prefs(context).getBoolean("enabled", true)
 
-    fun setEnabled(context: Context, on: Boolean) = prefs(context).edit().putBoolean("enabled", on).apply()
+    fun setEnabled(context: Context, on: Boolean) = prefs(context).edit { putBoolean("enabled", on) }
 
     fun load(context: Context) {
         lastSynced = prefs(context).getLong("lastSynced", 0L)
@@ -96,14 +102,14 @@ object ServerSync {
      */
     fun sync(context: Context, local: Local, show: (Applied) -> Unit) {
         val app = context.applicationContext
-        if (RemoteLibrary.config(app) == null || !enabled(app)) return
+        if (RemoteLibrary.server(app) == null || !enabled(app)) return
         main.post { syncing = true }
         worker.execute {
             val t0 = System.currentTimeMillis()
             val result = runCatching { runSync(app, local, show) }
             val error = result.exceptionOrNull()?.let { it.message ?: "Couldn't sync with the server." }
-            if (error != null) com.linkedplayer.shared.DebugLog.warn("sync", error, result.exceptionOrNull())
-            else com.linkedplayer.shared.DebugLog.info("sync", "Synced with the server in ${System.currentTimeMillis() - t0} ms")
+            if (error != null) DebugLog.warn("sync", error, result.exceptionOrNull())
+            else DebugLog.info("sync", "Synced with the server in ${System.currentTimeMillis() - t0} ms")
             val now = System.currentTimeMillis()
             prefs(app).edit().apply {
                 if (error == null) putLong("lastSynced", now).remove("lastError") else putString("lastError", error)
@@ -128,7 +134,8 @@ object ServerSync {
 
     private fun runSync(app: Context, local: Local, show: (Applied) -> Unit, restore: ((SyncData) -> SyncData)?) {
         val ids = local.ids
-        val server = serverKey(app)
+        val library = RemoteLibrary.serverOrThrow(app)
+        val server = library.key
         // Disconnected, or connected to another server, while this was running: nothing of it belongs there.
         fun checkServer() { if (serverKey(app) != server) throw IOException("The server was changed during the sync.") }
         val before = LibraryData.get(app)
@@ -136,11 +143,11 @@ object ServerSync {
         val base = readBase(app)
         var merged: SyncData? = null
         for (attempt in 1..3) {
-            val remote = RemoteLibrary.readSyncData(app)
+            val remote = readFrom(library)
             val remoteEnv = remote?.second?.let(::decode) ?: SyncEnvelope()
             val current = RemoteLibrary.currentPaths(app)
-            val moved = com.linkedplayer.shared.PathMatch.renames(base.paths + remoteEnv.data.paths + mine.paths, current)
-            if (moved.isNotEmpty()) com.linkedplayer.shared.DebugLog.info("sync", "${moved.size} songs have new server ids; found again by their file path")
+            val moved = PathMatch.renames(base.paths + remoteEnv.data.paths + mine.paths, current)
+            if (moved.isNotEmpty()) DebugLog.info("sync", "${moved.size} songs have new server ids; found again by their file path")
             val merged0 = SyncMerge.mergeKeepingPaths(base, mine, remoteEnv.data, current)
             // Restoring from sync history: that day's playlist or favorites go into this sync.
             val result = restore?.invoke(merged0) ?: merged0
@@ -150,8 +157,8 @@ object ServerSync {
             }
             checkServer()
             val text = encode(SyncEnvelope(rev = remoteEnv.rev + 1, writer = deviceId(app), data = result))
-            val id = RemoteLibrary.writeSyncData(app, remote?.first, text)
-            val check = RemoteLibrary.readSyncData(app)?.takeIf { it.first == id }?.second
+            val id = library.writeHidden(remote?.first, SYNC_PLAYLIST, text)
+            val check = readFrom(library)?.takeIf { it.first == id }?.second
             if (check == text) {
                 merged = result
                 break
@@ -165,41 +172,44 @@ object ServerSync {
         val result = merged ?: throw IOException("Another device kept syncing at the same time. Try again in a moment.")
         checkServer()
         writeBase(app, SyncMerge.baseUntilApplied(base, mine, result))
-        if (restore != null) com.linkedplayer.shared.DebugLog.info("sync", "Restored from sync history")
-        runCatching { saveDailyCopy(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't save today's sync history copy", it) }
-        if (copyToNavidrome(app)) runCatching { copyToServer(app, result) }.onFailure { com.linkedplayer.shared.DebugLog.warn("sync", "Couldn't copy favorites and playlists to Navidrome", it) }
+        if (restore != null) DebugLog.info("sync", "Restored from sync history")
+        runCatching { saveDailyCopy(app, result) }.onFailure { DebugLog.warn("sync", "Couldn't save today's sync history copy", it) }
+        if (copyToNavidrome(app)) runCatching { copyToServer(app, result) }.onFailure { DebugLog.warn("sync", "Couldn't copy favorites and playlists to Navidrome", it) }
         checkServer()
         // "Last synced" only once the library has it (see baseUntilApplied).
         if (apply(app, before, mine, result, ids, local, show)) writeBase(app, result)
-        else com.linkedplayer.shared.DebugLog.info("sync", "The library changed during the sync; the next one brings both together")
+        else DebugLog.info("sync", "The library changed during the sync; the next one brings both together")
     }
+
+    /** The sync playlist's id and description, or null if there isn't one yet. */
+    private fun readFrom(server: Subsonic): Pair<String, String>? = server.hiddenPlaylists(SYNC_PLAYLIST)[SYNC_PLAYLIST]?.let { it to server.hiddenText(it) }
 
     // ---- Copy to Navidrome: favorites as stars, playlists as real playlists (NavidromeMirror in :core) ----
 
     fun copyToNavidrome(context: Context): Boolean = prefs(context).getBoolean("copyToNavidrome", false)
 
     fun setCopyToNavidrome(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean("copyToNavidrome", on).remove("copyHash|" + serverKey(context)).apply()
+        prefs(context).edit { putBoolean("copyToNavidrome", on).remove("copyHash|" + serverKey(context)) }
     }
 
     /** After a sync: brings Navidrome's stars and copied playlists in line with [data], if anything changed. */
     private fun copyToServer(app: Context, data: SyncData) {
-        val M = com.linkedplayer.shared.NavidromeMirror
+        val server = RemoteLibrary.serverOrThrow(app)
         val key = serverKey(app)
         val p = prefs(app)
-        val hash = M.dataHash(data)
+        val hash = NavidromeMirror.dataHash(data)
         if (p.getString("copyHash|$key", null) == hash) return
         val t0 = System.currentTimeMillis()
-        val (starred, starredAlbums) = RemoteLibrary.starred(app)
+        val (starred, starredAlbums) = server.starred()
         val lastSongs = p.getStringSet("copySongs|$key", emptySet()).orEmpty()
         val lastAlbums = p.getStringSet("copyAlbums|$key", emptySet()).orEmpty()
         val written = JSONObject(p.getString("copyWritten|$key", null) ?: "{}").let { o -> o.keys().asSequence().associateWith { o.optString(it) } }.toMutableMap()
-        val plan = M.plan(data, starred, starredAlbums, lastSongs, lastAlbums, RemoteLibrary.ownPlaylists(app), written)
-        if (plan.star.isNotEmpty() || plan.starAlbums.isNotEmpty()) RemoteLibrary.setStars(app, plan.star, plan.starAlbums, true)
-        if (plan.unstar.isNotEmpty() || plan.unstarAlbums.isNotEmpty()) RemoteLibrary.setStars(app, plan.unstar, plan.unstarAlbums, false)
-        for (w in plan.writes) { RemoteLibrary.writeCopiedPlaylist(app, w); written[w.appId] = M.songsHash(w.songs) }
-        for ((id, name) in plan.renames) RemoteLibrary.renamePlaylist(app, id, name)
-        for (id in plan.deletes) runCatching { RemoteLibrary.deletePlaylist(app, id) }
+        val plan = NavidromeMirror.plan(data, starred, starredAlbums, lastSongs, lastAlbums, server.ownPlaylists(), written)
+        if (plan.star.isNotEmpty() || plan.starAlbums.isNotEmpty()) server.setStars(plan.star, plan.starAlbums, true)
+        if (plan.unstar.isNotEmpty() || plan.unstarAlbums.isNotEmpty()) server.setStars(plan.unstar, plan.unstarAlbums, false)
+        for (w in plan.writes) { server.writeCopiedPlaylist(w); written[w.appId] = NavidromeMirror.songsHash(w.songs) }
+        for ((id, name) in plan.renames) server.renamePlaylist(id, name)
+        for (id in plan.deletes) runCatching { server.deletePlaylist(id) }
         val ids = data.playlists.map { it.id }.toSet()
         p.edit()
             .putString("copyHash|$key", hash)
@@ -207,7 +217,7 @@ object ServerSync {
             .putStringSet("copyAlbums|$key", data.favoriteAlbums.toSet())
             .putString("copyWritten|$key", JSONObject(written.filterKeys { it in ids }).toString())
             .apply()
-        if (!plan.isEmpty) com.linkedplayer.shared.DebugLog.info("sync",
+        if (!plan.isEmpty) DebugLog.info("sync",
             "Copied to Navidrome in ${System.currentTimeMillis() - t0} ms: ${plan.star.size + plan.starAlbums.size} starred, " +
                 "${plan.unstar.size + plan.unstarAlbums.size} unstarred, ${plan.writes.size} playlists written, ${plan.deletes.size} removed")
     }
@@ -217,32 +227,33 @@ object ServerSync {
     /** Applied to the merged data in the next sync (set by [restore]). */
     @Volatile private var pendingRestore: ((SyncData) -> SyncData)? = null
 
-    private fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    private fun today(): String = LocalDate.now().toString()
 
     /** The first sync of the day (on any device) saves a copy of the sync data and drops the oldest. */
     private fun saveDailyCopy(app: Context, data: SyncData) {
         val day = today()
         val key = "historyDay|" + serverKey(app)
         if (prefs(app).getString(key, null) == day) return
-        val existing = RemoteLibrary.playlistsNamed(app, com.linkedplayer.shared.SyncHistory.PREFIX)
-        val name = com.linkedplayer.shared.SyncHistory.nameFor(day)
+        val server = RemoteLibrary.serverOrThrow(app)
+        val existing = server.hiddenPlaylists(SyncHistory.PREFIX)
+        val name = SyncHistory.nameFor(day)
         if (name !in existing) {
-            RemoteLibrary.writePlaylistComment(app, null, name, encode(SyncEnvelope(rev = 0, writer = deviceId(app), data = data)))
-            com.linkedplayer.shared.DebugLog.info("sync", "Saved today's copy of the sync data (sync history)")
+            server.writeHidden(null, name, encode(SyncEnvelope(rev = 0, writer = deviceId(app), data = data)))
+            DebugLog.info("sync", "Saved today's copy of the sync data (sync history)")
         }
-        for (id in com.linkedplayer.shared.SyncHistory.outdated(existing + (name to ""))) {
-            if (id.isNotEmpty()) runCatching { RemoteLibrary.deletePlaylist(app, id) }
+        for (id in SyncHistory.outdated(existing + (name to ""))) {
+            if (id.isNotEmpty()) runCatching { server.deletePlaylist(id) }
         }
-        prefs(app).edit().putString(key, day).apply()
+        prefs(app).edit { putString(key, day) }
     }
 
     /** The days in the sync history, newest first (playlist id, "yyyy-MM-dd"). Blocks. */
     fun historyDays(context: Context): List<Pair<String, String>> =
-        com.linkedplayer.shared.SyncHistory.days(RemoteLibrary.playlistsNamed(context.applicationContext, com.linkedplayer.shared.SyncHistory.PREFIX))
+        SyncHistory.days(RemoteLibrary.serverOrThrow(context).hiddenPlaylists(SyncHistory.PREFIX))
 
     /** One day's sync data. Blocks. */
     fun historyDay(context: Context, playlistId: String): SyncData =
-        decode(RemoteLibrary.playlistComment(context.applicationContext, playlistId)).data
+        decode(RemoteLibrary.serverOrThrow(context).hiddenText(playlistId)).data
 
     /** The sync data as of this phone's last sync, to compare a day with. */
     fun lastSynced(context: Context): SyncData = readBase(context.applicationContext)
@@ -250,8 +261,8 @@ object ServerSync {
     /** Puts a playlist (or, with null, the favorite songs) from [then] back in the next sync. */
     fun restore(then: SyncData, playlistId: String?) {
         pendingRestore = { now ->
-            if (playlistId == null) com.linkedplayer.shared.SyncHistory.restoreFavorites(now, then)
-            else com.linkedplayer.shared.SyncHistory.restorePlaylist(now, then, playlistId)
+            if (playlistId == null) SyncHistory.restoreFavorites(now, then)
+            else SyncHistory.restorePlaylist(now, then, playlistId)
         }
     }
 
@@ -360,48 +371,19 @@ object ServerSync {
 
     // ---- The document on the server ----
 
-    fun encode(env: SyncEnvelope): String = pack(PREFIX, SyncJson.encode(env))
-
-    /** [prefix] + base64(raw DEFLATE([text])): small enough for a playlist description. */
-    fun pack(prefix: String, text: String): String {
-        val raw = text.toByteArray(Charsets.UTF_8)
-        val deflater = Deflater(Deflater.BEST_COMPRESSION, true)
-        deflater.setInput(raw)
-        deflater.finish()
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(64 * 1024)
-        while (!deflater.finished()) out.write(buf, 0, deflater.deflate(buf))
-        deflater.end()
-        return prefix + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-    }
+    fun encode(env: SyncEnvelope): String = Packed.pack(PREFIX, SyncJson.encode(env))
 
     fun decode(text: String): SyncEnvelope {
         if (text.isBlank()) return SyncEnvelope()
         if (!text.startsWith(PREFIX)) throw IOException("The sync data on the server is from a newer version of the app. Update the app.")
-        return SyncJson.decode(unpack(PREFIX, text))
-    }
-
-    /** The text [pack] packed. */
-    fun unpack(prefix: String, text: String): String {
-        val bytes = Base64.decode(text.removePrefix(prefix), Base64.NO_WRAP)
-        val inflater = Inflater(true)
-        inflater.setInput(bytes)
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(64 * 1024)
-        while (!inflater.finished()) {
-            val n = inflater.inflate(buf)
-            if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
-            out.write(buf, 0, n)
-        }
-        inflater.end()
-        return out.toString("UTF-8")
+        return SyncJson.decode(Packed.unpack(PREFIX, text))
     }
 
     // ---- The last synced state ("base"), per server and user ----
 
     private fun baseFile(context: Context) = File(context.filesDir, "sync_base.json")
 
-    private fun serverKey(context: Context) = RemoteLibrary.config(context)?.let { it.baseUrl + "|" + it.user } ?: ""
+    private fun serverKey(context: Context) = RemoteLibrary.server(context)?.key.orEmpty()
 
     private fun readBase(context: Context): SyncData {
         val f = baseFile(context)
@@ -410,168 +392,7 @@ object ServerSync {
     }
 
     private fun writeBase(context: Context, data: SyncData) {
-        val f = baseFile(context)
-        val tmp = File(f.path + ".tmp")
-        tmp.writeText(SyncJson.encodeData(data))
-        tmp.renameTo(f)
-        prefs(context).edit().putString("baseServer", serverKey(context)).apply()
-    }
-}
-
-/**
- * Song and album names that are the same on every device: the server's ids. Built on the main
- * thread from the library as loaded; phone songs use their server copy's id ([Dedup.serverCopyOf]).
- */
-class SyncIds(private val context: Context, songs: List<Song>, albums: List<Album>) {
-    private val songKeys = HashMap<Long, String>()
-    private val songByKey = HashMap<String, Long>()
-    private val albumKeys = HashMap<Long, String>()
-    private val albumByKey = HashMap<String, Long>()
-
-    private val inLibrary = HashSet<Long>()
-    private val albumsHere = HashSet<Long>()
-
-    /** Every name asked for so far (an album's id with an "a" in front). */
-    private val asked = HashMap<String, String?>()
-
-    init {
-        for (s in songs) {
-            inLibrary.add(s.id)
-            val key = serverKey(s.id) ?: continue
-            songKeys[s.id] = key
-            songByKey.putIfAbsent(key, s.id)
-        }
-        for (a in albums) {
-            albumsHere.add(a.id)
-            val key = a.songs.firstNotNullOfOrNull { s -> serverTrack(s.id)?.albumServerId?.takeIf { it.isNotBlank() } } ?: continue
-            albumKeys[a.id] = key
-            albumByKey.putIfAbsent(key, a.id)
-        }
-        rememberPhoneKeys(context, songKeys, albumKeys)
-    }
-
-    fun isHere(id: Long): Boolean = id in inLibrary
-    fun hasAlbum(id: Long): Boolean = id in albumsHere
-
-    private fun serverTrack(id: Long): RemoteTrack? {
-        val serverId = if (RemoteLibrary.isRemote(id)) id else Dedup.serverCopyOf(id) ?: return null
-        return RemoteLibrary.track(context, serverId)
-    }
-
-    // A server song the server now lists under a new id still has its old one here, so server
-    // sync can find it again by its path (instead of treating it as a phone-only song).
-    private fun serverKey(id: Long): String? = serverTrack(id)?.serverId ?: RemoteLibrary.serverIdEverSeen(context, id)
-
-    /**
-     * The server's id for a song here, or null if it isn't on the server. A phone song whose server
-     * copy isn't known right now (storage permission taken away, an SD card out, "Hide copies" off)
-     * keeps the server id it last had: otherwise the next sync would read it as taken out of every
-     * playlist and pass that on to the other devices.
-     */
-    fun songKey(id: Long): String? = once("$id") { songKeys[id] ?: serverKey(id) ?: phoneKeys(context)["$id"] }
-
-    /**
-     * One answer for the whole sync. A song can get its server copy while a sync runs (the server's
-     * song list comes in): a song that wasn't sent as "only on this phone" would then look like one
-     * that another device took out, and leave its playlist.
-     */
-    private fun once(name: String, find: () -> String?): String? {
-        if (name !in asked) asked[name] = find()
-        return asked[name]
-    }
-
-    companion object {
-        private var known: HashMap<String, String>? = null
-        private fun file(context: Context) = File(context.filesDir, "sync_phone_keys.txt")
-
-        /**
-         * Every phone song's and phone album's server id seen so far (`filesDir/sync_phone_keys.txt`,
-         * "id<TAB>key" lines, an album's id with an "a" in front).
-         */
-        @Synchronized
-        fun phoneKeys(context: Context): HashMap<String, String> = known ?: HashMap<String, String>().also { map ->
-            runCatching {
-                file(context).takeIf { it.exists() }?.forEachLine { line ->
-                    val tab = line.indexOf('\t')
-                    if (tab > 0) map[line.substring(0, tab)] = line.substring(tab + 1)
-                }
-            }
-            known = map
-        }
-
-        @Synchronized
-        fun forgetPhoneKeys(context: Context) {
-            known = HashMap()
-            file(context).delete()
-        }
-
-        @Synchronized
-        private fun rememberPhoneKeys(context: Context, songs: Map<Long, String>, albums: Map<Long, String>) {
-            val map = phoneKeys(context)
-            var changed = false
-            fun remember(id: String, key: String) { if (map[id] != key) { map[id] = key; changed = true } }
-            for ((id, key) in songs) if (id > 0) remember("$id", key)
-            for ((id, key) in albums) if (id > 0) remember("a$id", key)
-            if (!changed) return
-            runCatching {
-                val f = file(context)
-                val tmp = File(f.path + ".tmp")
-                tmp.writeText(map.entries.joinToString("\n") { "${it.key}\t${it.value}" })
-                tmp.renameTo(f)
-            }
-        }
-    }
-
-    /** The song here for a server id: the one in the library (a phone copy wins), else the server song's id. */
-    fun songId(key: String): Long = songByKey[key] ?: Dedup.canonical(RemoteLibrary.songIdFor(key))
-
-    /** This phone's own copy of a server song, or null. */
-    fun phoneCopy(key: String): Long? = songId(key).takeIf { it > 0 && songByKey[key] == it }
-
-    fun albumKey(id: Long): String? = once("a$id") { albumKeys[id] ?: phoneKeys(context)["a$id"] }
-
-    /** The phone album a server album is shown as, or null. */
-    fun phoneAlbum(key: String): Long? = albumByKey[key]?.takeIf { it > 0 }
-
-    fun albumId(key: String): Long = albumByKey[key] ?: RemoteLibrary.albumIdFor(key)
-}
-
-/**
- * Playlist images in the sync data: a smaller copy (600 px JPEG, base64) so the document stays
- * small. The copy made for a given image version is kept, so the same image gives the same text
- * on every sync (and isn't re-encoded each time).
- */
-object SyncArt {
-    private fun dir(context: Context) = File(context.filesDir, "sync-art")
-    private fun cached(context: Context, id: String, version: Long) = File(dir(context), "$id-$version.txt")
-
-    fun forSync(context: Context, p: Playlist): String? {
-        if (p.artVersion == 0L) return null
-        val file = PlaylistArt.file(context, p.id)
-        if (!file.exists()) return null
-        val cache = cached(context, p.id, p.artVersion)
-        if (cache.exists()) return cache.readText()
-        val bytes = prepareArt(file.readBytes(), maxSide = 600)?.jpeg ?: return null
-        val text = Base64.encodeToString(bytes, Base64.NO_WRAP)
-        dir(context).mkdirs()
-        dir(context).listFiles()?.filter { it.name.startsWith(p.id + "-") }?.forEach { it.delete() }
-        cache.writeText(text)
-        return text
-    }
-
-    /** Saves an image that came from another device. Returns the playlist's new image version (0 = none). */
-    fun applyFromSync(context: Context, id: String, art: String?): Long {
-        dir(context).listFiles()?.filter { it.name.startsWith("$id-") }?.forEach { it.delete() }
-        if (art == null) {
-            PlaylistArt.delete(context, id)
-            return 0L
-        }
-        val bytes = runCatching { Base64.decode(art, Base64.NO_WRAP) }.getOrNull()
-        if (bytes == null || BitmapFactory.decodeByteArray(bytes, 0, bytes.size) == null) return 0L
-        if (!PlaylistArt.save(context, id, bytes)) return 0L
-        val version = System.currentTimeMillis()
-        dir(context).mkdirs()
-        cached(context, id, version).writeText(art)
-        return version
+        baseFile(context).replaceText(SyncJson.encodeData(data))
+        prefs(context).edit { putString("baseServer", serverKey(context)) }
     }
 }

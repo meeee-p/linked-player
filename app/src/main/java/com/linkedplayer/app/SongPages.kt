@@ -30,14 +30,14 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun SongsPage(page: LibraryPage) {
     val vm = page.vm
-    val sort = vm.songSort
+    val sort = vm.settings.songSort
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberListFilter()
     val sorted = remember(vm.songs, sort) { Sorting.sortSongs(vm.songs, sort) }
-    val shown = remember(sorted, query, filter, vm.favoriteIds, vm.downloadStates, Offline.active, Offline.cachedIds) {
+    val shown = remember(sorted, query, filter, vm.lists.favoriteIds, vm.downloads.states, Offline.active, Offline.cachedIds) {
         val q = query.trim()
         sorted.filter { s ->
-            filter.keeps(s, vm.favoriteIds) && (q.isEmpty() || s.title.contains(q, true) || s.artist.contains(q, true) || s.album.contains(q, true))
+            filter.keeps(s, vm.lists.favoriteIds) && (q.isEmpty() || s.title.contains(q, true) || s.artist.contains(q, true) || s.album.contains(q, true))
         }
     }
     val picked = rememberPicked()
@@ -53,7 +53,7 @@ internal fun SongsPage(page: LibraryPage) {
     GlassPage(under = false /* the letters stick to the top */, bar = {
         if (rows.picking) PickedBar(rows)
         else BackBar(page, "Songs", list.pastTitle()) {
-            SortFilterButton(filter, { filter = it }, SongSort.entries, { it.label }, sort, vm::changeSongSort, where = vm.hasStreaming, artists = vm.artists)
+            SortFilterButton(filter, { filter = it }, SongSort.entries, { it.label }, sort, { vm.settings.songSort = it }, where = vm.hasStreaming, artists = vm.artists)
         }
     }) {
         when {
@@ -106,11 +106,15 @@ internal enum class SmartList(val key: String, val title: String, val icon: Imag
     Never("never", "Never Played", Icons.Filled.NewReleases, "You've played everything. Impressive."),
     Added("added", "Recently Added", Icons.Filled.Schedule, "No songs yet.");
 
-    fun songs(vm: AppViewModel): List<Song> = when (this) {
-        Most -> vm.mostPlayed()
-        Recent -> vm.recentlyPlayed()
-        Never -> vm.neverPlayed()
-        Added -> vm.recentlyAdded()
+    fun songs(vm: AppViewModel): List<Song> {
+        fun plays(song: Song) = vm.playCount(song)
+        fun last(song: Song) = vm.playStats[song.id]?.lastPlayed ?: 0L
+        return when (this) {
+            Most -> vm.songs.filter { plays(it) > 0 }.sortedByDescending(::plays).take(100)
+            Recent -> vm.songs.filter { last(it) > 0 }.sortedByDescending(::last).take(100)
+            Never -> Sorting.sortSongs(vm.songs.filter { plays(it) == 0 }, SongSort.Artist)
+            Added -> vm.songs.sortedByDescending { it.dateAdded }.take(100)
+        }
     }
 
     companion object {
@@ -161,7 +165,7 @@ internal fun SearchPage(page: LibraryPage) {
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     val index = remember(vm.songs) { LibrarySearch.Index(vm.songs) }
-    val results = remember(query, index, vm.artists, vm.albums, vm.playlists) { LibrarySearch.search(query, index, vm.artists, vm.albums, vm.playlists) }
+    val results = remember(query, index, vm.artists, vm.albums, vm.lists.playlists) { LibrarySearch.search(query, index, vm.artists, vm.albums, vm.lists.playlists) }
     val rows = remember(page, results) { SongRows(page, results.songs) }
 
     val bars = LocalBars.current

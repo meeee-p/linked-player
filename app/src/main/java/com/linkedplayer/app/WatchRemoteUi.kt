@@ -21,9 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,7 +38,7 @@ internal fun WatchBar(onOpen: () -> Unit) {
     val s = WatchRemote.state ?: return
     if (!WatchRemote.showBar) return
     val ctx = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val tick = rememberTick()
     Row(
         Modifier.fillMaxWidth().glass(CircleShape).clickable(onClick = onOpen).padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -54,10 +52,10 @@ internal fun WatchBar(onOpen: () -> Unit) {
                 fontSize = 14.sp, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); WatchRemote.control(ctx, "toggle") }) {
+        IconButton(onClick = { tick(); WatchRemote.control(ctx, "toggle") }) {
             Icon(if (s.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (s.playing) "Pause on watch" else "Play on watch", tint = MaterialTheme.colorScheme.onBackground)
         }
-        IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); WatchRemote.control(ctx, "next") }) {
+        IconButton(onClick = { tick(); WatchRemote.control(ctx, "next") }) {
             Icon(Icons.Filled.SkipNext, contentDescription = "Next on watch", tint = MaterialTheme.colorScheme.onBackground)
         }
     }
@@ -68,7 +66,7 @@ internal fun WatchBar(onOpen: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun WatchRemoteSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val tick = rememberTick()
     // Ask the watch every few seconds while this is open; the bar ticks between answers.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -80,7 +78,7 @@ internal fun WatchRemoteSheet(vm: AppViewModel, onDismiss: () -> Unit) {
         }
     }
     fun send(action: String) {
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        tick()
         WatchRemote.control(ctx, action)
     }
 

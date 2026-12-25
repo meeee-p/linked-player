@@ -1,8 +1,6 @@
 package com.linkedplayer.app
 
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.log10
@@ -202,30 +200,22 @@ object PeqdbClient {
     @Volatile
     private var cached: List<Entry>? = null
 
-    private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 15_000
-        readTimeout = 30_000
-        setRequestProperty("User-Agent", "LinkedPlayer/1.0 (Android)")
-    }
+    /** PEQdB's answer; a POST with a [body]. */
+    private fun ask(what: String, body: JSONObject? = null): JSONObject =
+        webRequest("https://peqdb.com/opt-v3/$what", body?.toString(), bodyType = "application/json", readMs = 30_000) {
+            if (!it.worked) throw IOException("HTTP ${it.responseCode}")
+            JSONObject(it.text())
+        }
 
     /** Every headphone and IEM PEQdB has a preset for. Blocks. */
     fun entries(): List<Entry> {
         cached?.let { return it }
-        val conn = open("https://peqdb.com/opt-v3/lists")
-        val text = try {
-            if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-        val phones = JSONObject(text).optJSONObject("phones") ?: throw IOException("Unexpected reply from PEQdB")
+        val phones = ask("lists").optJSONObject("phones") ?: throw IOException("Unexpected reply from PEQdB")
         val out = ArrayList<Entry>()
         for (model in phones.keys()) {
             val reviewers = phones.optJSONObject(model) ?: continue
             for (reviewer in reviewers.keys()) {
-                val variants = reviewers.optJSONArray(reviewer)
-                if (variants == null || variants.length() == 0) out.add(Entry(model, reviewer, ""))
-                else for (i in 0 until variants.length()) out.add(Entry(model, reviewer, variants.optString(i)))
+                reviewers.optJSONArray(reviewer).strings().ifEmpty { listOf("") }.forEach { out += Entry(model, reviewer, it) }
             }
         }
         out.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.model })
@@ -235,20 +225,7 @@ object PeqdbClient {
 
     /** Downloads the EQ preset for one headphone. Blocks. */
     fun preset(entry: Entry): PeqProfile {
-        val conn = open("https://peqdb.com/opt-v3/preset")
-        val text = try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.setRequestProperty("Content-Type", "application/json")
-            val body = JSONObject()
-                .put("phone", JSONArray().put(entry.model).put(entry.reviewer).put(entry.variant))
-                .put("measurement", JSONObject.NULL)
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
-            if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-        return PeqImport.parseJson(JSONObject(text), "${entry.model} · ${entry.subtitle}")
+        val which = JSONObject().put("phone", JSONArray(listOf(entry.model, entry.reviewer, entry.variant))).put("measurement", JSONObject.NULL)
+        return PeqImport.parseJson(ask("preset", which), "${entry.model} · ${entry.subtitle}")
     }
 }

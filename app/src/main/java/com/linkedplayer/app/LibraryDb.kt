@@ -287,16 +287,14 @@ object LibraryData {
 
     fun fromLegacy(entries: Map<String, String>): LibraryContents {
         fun array(key: String) = runCatching { JSONArray(entries[key] ?: "[]") }.getOrElse { JSONArray() }
-        fun objects(key: String) = array(key).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
         return LibraryContents(
-            favorites = array("favorites").let { a -> (0 until a.length()).map { a.getLong(it) } },
-            favoriteAlbums = array("favAlbums").let { a -> (0 until a.length()).map { a.getLong(it) }.toSet() },
-            favoriteArtists = array("favArtists").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() },
-            groups = objects("groups").map(::groupFrom),
-            playlists = objects("playlists").map { o ->
-                val groups = o.optJSONArray("groups")?.let { a -> (0 until a.length()).map { groupFrom(a.getJSONObject(it)) } }
+            favorites = array("favorites").longs(),
+            favoriteAlbums = array("favAlbums").longs().toSet(),
+            favoriteArtists = array("favArtists").strings().toSet(),
+            groups = array("groups").objects().map(::groupFrom),
+            playlists = array("playlists").objects().map { o ->
                 Playlist(
-                    o.getString("id"), o.getString("name"), o.getJSONArray("songs").toLongList(), groups.orEmpty(),
+                    o.getString("id"), o.getString("name"), o.getJSONArray("songs").longs(), o.optJSONArray("groups").objects().map(::groupFrom),
                     description = o.optString("description", ""),
                     favorite = o.optBoolean("favorite", false),
                     artVersion = o.optLong("artVersion", 0L),
@@ -306,7 +304,7 @@ object LibraryData {
     }
 
     private fun groupFrom(o: JSONObject) = LinkGroup(
-        o.getString("id"), o.getJSONArray("songs").toLongList(),
+        o.getString("id"), o.getJSONArray("songs").longs(),
         if (o.has("color")) o.getInt("color") else null,
         o.optString("name", "").ifBlank { null },
     )
@@ -321,6 +319,4 @@ object LibraryData {
         }
         return arr
     }
-
-    private fun JSONArray.toLongList(): List<Long> = (0 until length()).map { getLong(it) }
 }

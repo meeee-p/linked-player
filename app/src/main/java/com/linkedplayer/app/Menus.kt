@@ -76,10 +76,10 @@ private fun favorite(on: Boolean, action: () -> Unit) =
 /** Download / Remove download, for server songs. */
 private fun LibraryPage.downloads(songs: List<Song>): List<MenuItem> {
     val remote = songs.filter { RemoteLibrary.isRemote(it.id) }
-    val done = remote.filter { vm.isDownloaded(it) }
+    val done = remote.filter { vm.downloads.isDone(it) }
     return buildList {
-        if (done.size < remote.size) add(MenuItem(if (remote.size == 1) "Download" else "Download all", Icons.Filled.Download) { vm.download(remote) })
-        if (done.isNotEmpty()) add(MenuItem(if (done.size == 1) "Remove download" else "Remove downloads", Icons.Filled.FileDownloadOff) { vm.removeDownloads(done) })
+        if (done.size < remote.size) add(MenuItem(if (remote.size == 1) "Download" else "Download all", Icons.Filled.Download) { vm.downloads.ask(remote) })
+        if (done.isNotEmpty()) add(MenuItem(if (done.size == 1) "Remove download" else "Remove downloads", Icons.Filled.FileDownloadOff) { vm.downloads.remove(done) })
     }
 }
 
@@ -103,7 +103,7 @@ internal fun LibraryPage.songMenu(
     addAll(queueItems { next -> queueLinked(song, playlist, next) })
     // A linked song can also be queued on its own.
     if (group.size > 1) add(MenuItem("Add just this song to queue", Icons.Filled.MusicNote) { queue(listOf(song), next = false) })
-    add(favorite(song.id in vm.favoriteIds) { vm.toggleFavorite(song) })
+    add(favorite(song.id in vm.lists.favoriteIds) { vm.lists.toggleFavorite(song) })
     add(MenuItem("Start radio", Icons.Filled.Radio) { vm.startRadio(controller, song) })
     addAll(downloads(listOf(song)))
     if (!onAlbumPage) vm.albumIdFor(song.id)?.let { id -> add(MenuItem("Go to album", Icons.Filled.Album) { open("album/$id") }) }
@@ -126,17 +126,17 @@ internal fun SongRows.pickedMenu(own: List<MenuItem>): List<MenuItem> {
     val vm = page.vm
     val ids = picked.toList()
     val songs = vm.songsFor(ids)
-    val allFavorite = songs.isNotEmpty() && songs.all { it.id in vm.favoriteIds }
+    val allFavorite = songs.isNotEmpty() && songs.all { it.id in vm.lists.favoriteIds }
     val items = buildList {
         addAll(own)
         add(page.addToPlaylist(songs, playlist))
         addAll(queueItems { next -> page.queue(vm.withGroups(songs, playlist?.id), next) })
-        add(favorite(allFavorite) { vm.setFavorite(songs, !allFavorite) })
+        add(favorite(allFavorite) { vm.lists.setFavorite(songs, !allFavorite) })
     }
     // Each of them ends the picking, except linking a single song: that only says why it can't.
     val link = MenuItem(if (playlist != null) "Link in this playlist" else "Link", Icons.Filled.Link) {
         if (ids.size < 2) vm.showSnack("Select at least 2 songs to link")
-        else { vm.link(ids, playlist?.id); picked.clear() }
+        else { vm.lists.link(ids, playlist?.id); picked.clear() }
     }
     return listOf(link) + items.map { MenuItem(it.label, it.icon) { it.action(); picked.clear() } }
 }

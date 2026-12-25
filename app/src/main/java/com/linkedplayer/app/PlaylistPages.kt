@@ -49,7 +49,7 @@ internal fun PlaylistsPage(page: LibraryPage) {
             item { LargeTitle("Playlists") }
             // Favorite Songs: a playlist the star on any song adds to.
             item {
-                BigRow("Favorite Songs", songCount(vm.favorites.size), { page.open("favorites") }, Modifier.padding(bottom = 4.dp)) { FavoritesArtwork(64.dp) }
+                BigRow("Favorite Songs", songCount(vm.lists.favorites.size), { page.open("favorites") }, Modifier.padding(bottom = 4.dp)) { FavoritesArtwork(64.dp) }
             }
             item {
                 Column {
@@ -61,13 +61,13 @@ internal fun PlaylistsPage(page: LibraryPage) {
                     heading("Your playlists", top = 20.dp, bottom = 2.dp)
                 }
             }
-            if (vm.playlists.isEmpty()) item {
+            if (vm.lists.playlists.isEmpty()) item {
                 Text(
                     "Tap + to create a playlist, or long-press songs in Songs, then tap ⋯ → Add to playlist.",
                     color = Secondary, modifier = Modifier.padding(20.dp)
                 )
             }
-            items(vm.sortedPlaylists, key = { it.id }) { p ->
+            items(vm.lists.sortedPlaylists, key = { it.id }) { p ->
                 BigRow(p.name, songCount(p.songIds.size) + linkedGroups(p.groups.size, " · "), { page.open("playlist/${p.id}") }, favorite = p.favorite) {
                     PlaylistArtwork(p, 64.dp, corner = 8.dp)
                 }
@@ -100,22 +100,22 @@ internal fun PlaylistPage(page: LibraryPage, playlist: Playlist) {
     val searching = query.isNotBlank()
     val songs = remember(vm.songs, playlist.songIds) { vm.songsFor(playlist.songIds) }
     // This playlist's own links win over library-wide ones.
-    val tags = remember(vm.groups, playlist.groups, vm.groupArtColors, vm.artColorsEnabled) { groupTagsFor(vm, playlist) }
+    val tags = remember(vm.lists.groups, playlist.groups, vm.groupArt.colors, vm.settings.artColors) { groupTagsFor(vm, playlist) }
     val picked = rememberPicked()
     val rows = remember(page, songs, tags, playlist) {
         SongRows(page, songs, tags, playlist, picked, canPick = true, own = { song ->
-            listOf(MenuItem("Remove from playlist", Icons.Filled.RemoveCircleOutline) { vm.removeFromPlaylist(playlist.id, song.id) })
+            listOf(MenuItem("Remove from playlist", Icons.Filled.RemoveCircleOutline) { vm.lists.removeFromPlaylist(playlist.id, listOf(song.id)) })
         })
     }
     val list = rememberLazyListState()
-    val drag = rememberSongDrag(list) { song, target -> vm.movePlaylistSong(playlist.id, song, target) }
-    val blocks = remember(songs, vm.groups, playlist) { LinkedMove.blocks(songs.map { it.id }, vm.playlistGroupOf(playlist)) }
+    val drag = rememberSongDrag(list) { song, target -> vm.lists.moveInPlaylist(playlist.id, song, target) }
+    val blocks = remember(songs, vm.lists.groups, playlist) { LinkedMove.blocks(songs.map { it.id }, vm.lists.groupOf(playlist)) }
 
     CoverPage(CoverSource.OfPlaylist(playlist), list, bar = {
         if (rows.picking) PickedBar(rows) {
-            listOf(MenuItem("Remove from playlist", Icons.Filled.RemoveCircleOutline) { vm.removeFromPlaylist(playlist.id, picked.toList()) })
+            listOf(MenuItem("Remove from playlist", Icons.Filled.RemoveCircleOutline) { vm.lists.removeFromPlaylist(playlist.id, picked.toList()) })
         } else BackBar(page, playlist.name, list.pastHeader()) {
-            FavoriteToggle(playlist.favorite, playlist.name) { vm.toggleFavorite(playlist) }
+            FavoriteToggle(playlist.favorite, playlist.name) { vm.lists.toggleFavorite(playlist) }
             MoreMenu {
                 val onWatch = playlist.id in vm.watch.playlistIds
                 page.listMenu(songs, playlist) + listOf(
@@ -171,10 +171,10 @@ internal fun PlaylistPage(page: LibraryPage, playlist: Playlist) {
         PlaylistDialog.Edit -> EditPlaylistDialog(vm, playlist, close)
         PlaylistDialog.Groups -> PlaylistGroupsDialog(vm, playlist, close)
         PlaylistDialog.Missing -> MissingSongsDialog(vm, playlist, close)
-        PlaylistDialog.AddMusic -> AddMusicDialog(vm, playlist.name, playlist.songIds, { vm.addToPlaylist(playlist.id, it) }, close)
+        PlaylistDialog.AddMusic -> AddMusicDialog(vm, playlist.name, playlist.songIds, { vm.lists.addToPlaylist(playlist.id, it) }, close)
         PlaylistDialog.Delete -> ConfirmDialog(
             "Delete \"${playlist.name}\"?", "The songs stay in your library. Only the playlist (and its links) is removed.", "Delete", close,
-        ) { vm.deletePlaylist(playlist.id); page.back() }
+        ) { vm.lists.deletePlaylist(playlist.id); page.back() }
         null -> {}
     }
 }
@@ -198,11 +198,11 @@ internal fun FavoritesArtwork(size: Dp) = IconCover(Icons.Filled.Star, size, Acc
 internal fun FavoritesPage(page: LibraryPage) {
     val vm = page.vm
     var addingMusic by remember { mutableStateOf(false) }
-    val songs = remember(vm.songs, vm.favorites) { vm.songsFor(vm.favorites) }
+    val songs = remember(vm.songs, vm.lists.favorites) { vm.songsFor(vm.lists.favorites) }
     val picked = rememberPicked()
     val rows = remember(page, songs) { SongRows(page, songs, picked = picked, canPick = true) }
     val list = rememberLazyListState()
-    val drag = rememberSongDrag(list, vm::moveFavorite)
+    val drag = rememberSongDrag(list, vm.lists::moveFavorite)
     // Here every song moves on its own, linked or not.
     val each = remember(songs) { songs.indices.map { it..it } }
 
@@ -226,7 +226,7 @@ internal fun FavoritesPage(page: LibraryPage) {
         if (!rows.picking) item(key = "addMusic") { AddMusicRow { addingMusic = true } }
         if (songs.isNotEmpty()) item(key = "length") { ListLength(songs) }
     }
-    if (addingMusic) AddMusicDialog(vm, "Favorite Songs", vm.favorites, { ids -> vm.setFavorite(vm.songsFor(ids), true) }) { addingMusic = false }
+    if (addingMusic) AddMusicDialog(vm, "Favorite Songs", vm.lists.favorites, { ids -> vm.lists.setFavorite(vm.songsFor(ids), true) }) { addingMusic = false }
 }
 
 /** The links that only apply inside one playlist: recolor, reorder, unlink. */
@@ -242,7 +242,7 @@ private fun PlaylistGroupsDialog(vm: AppViewModel, playlist: Playlist, onDismiss
                         "These links only apply in this playlist, so the same songs can be grouped differently elsewhere.",
                     fontSize = 14.sp, color = Secondary
                 )
-                playlist.groups.forEachIndexed { i, group -> GroupCard(vm, group, vm.groupColor(vm.groups.size + i, group), playlist) }
+                playlist.groups.forEachIndexed { i, group -> GroupCard(vm, group, vm.groupColor(vm.lists.groups.size + i, group), playlist) }
             }
         },
         confirmButton = { RedTextButton("Done", onClick = onDismiss) }

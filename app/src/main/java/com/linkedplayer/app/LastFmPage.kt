@@ -62,7 +62,7 @@ internal fun LastFmPage(vm: AppViewModel) {
     SettingsCard {
         SwitchRow(
             "Love favorites on Last.fm", "Favoriting a song also marks it as loved on your Last.fm profile.",
-            lastFm.loveOnLastFm, lastFm::changeLoveOnLastFm
+            lastFm.loveOnLastFm, { lastFm.loveOnLastFm = it }
         )
     }
     SettingsNote("Your whole Last.fm history can be brought into the Stats tab, next to your plays in Linked Player.")
@@ -96,11 +96,11 @@ private fun SignedIn(lastFm: LastFmState) {
 private fun ScrobbleTimingChoices(lastFm: LastFmState) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("After playing", fontSize = 15.sp)
-        Segments(ScrobbleChoices.PERCENTS, lastFm.scrobblePercent, { "$it%" }) { lastFm.changeScrobbleTiming(percent = it) }
+        Segments(ScrobbleChoices.PERCENTS, lastFm.scrobblePercent, { "$it%" }) { lastFm.scrobblePercent = it }
         Text("…or after", fontSize = 15.sp)
-        Segments(ScrobbleChoices.MINUTES, lastFm.scrobbleMinutes, { if (it == 0) "No limit" else "$it min" }) { lastFm.changeScrobbleTiming(minutes = it) }
+        Segments(ScrobbleChoices.MINUTES, lastFm.scrobbleMinutes, { if (it == 0) "No limit" else "$it min" }) { lastFm.scrobbleMinutes = it }
         Text("Skip songs this short or shorter", fontSize = 15.sp)
-        Segments(ScrobbleChoices.SHORTEST_SEC, lastFm.scrobbleShortest, { if (it % 60 == 0) "${it / 60} min" else "$it s" }) { lastFm.changeScrobbleTiming(shortest = it) }
+        Segments(ScrobbleChoices.SHORTEST_SEC, lastFm.scrobbleShortest, { if (it % 60 == 0) "${it / 60} min" else "$it s" }) { lastFm.scrobbleShortest = it }
         SmallPrint(ScrobbleChoices.describe(lastFm.scrobblePercent, lastFm.scrobbleMinutes, lastFm.scrobbleShortest))
     }
 }

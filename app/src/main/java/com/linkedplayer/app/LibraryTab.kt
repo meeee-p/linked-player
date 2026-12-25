@@ -92,8 +92,8 @@ private val destinations: Map<String, Destination> = mapOf(
     "album" to Destination({ vm, id -> vm.albumById(id)?.title ?: "Album" }) { page, id ->
         page.vm.albumById(id)?.let { AlbumPage(page, it) } ?: LaunchedEffect(id) { page.back() }
     },
-    "playlist" to Destination({ vm, id -> vm.playlistById(id)?.name ?: "Playlist" }) { page, id ->
-        page.vm.playlistById(id)?.let { PlaylistPage(page, it) } ?: LaunchedEffect(id) { page.back() }
+    "playlist" to Destination({ vm, id -> vm.lists.playlistById(id)?.name ?: "Playlist" }) { page, id ->
+        page.vm.lists.playlistById(id)?.let { PlaylistPage(page, it) } ?: LaunchedEffect(id) { page.back() }
     },
 )
 
@@ -137,9 +137,9 @@ internal fun LibraryTab(vm: AppViewModel, controller: MediaController?, tags: Ma
             saveTags(d.album.songs.map { it to edit })
         }
         is LibraryDialog.AddToPlaylist -> AddToPlaylistDialog(
-            playlists = vm.sortedPlaylists.filter { it.id != d.except },
-            onPick = { id -> close(); vm.addToPlaylist(id, d.songs.map { it.id }) },
-            onCreate = { name -> close(); vm.createPlaylist(name, d.songs.map { it.id }) },
+            playlists = vm.lists.sortedPlaylists.filter { it.id != d.except },
+            onPick = { id -> close(); vm.lists.addToPlaylist(id, d.songs.map { it.id }) },
+            onCreate = { name -> close(); vm.lists.createPlaylist(name, d.songs.map { it.id }) },
             onDismiss = close,
         )
         null -> {}

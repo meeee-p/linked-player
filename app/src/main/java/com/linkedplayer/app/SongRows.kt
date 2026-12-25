@@ -1,7 +1,6 @@
 package com.linkedplayer.app
 
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -74,7 +73,7 @@ internal class SongRows(
 
     /** Plays the list from [index]; [here]: from exactly that song, also when it's inside a linked group. */
     fun play(index: Int, here: Boolean = false) {
-        val links = if (here) emptyList() else playlist?.groups.orEmpty().map { it.songIds } + LinkedStart.libraryGroups
+        val links = if (here) emptyList() else playlist?.groups.orEmpty().map { it.songIds } + LibraryLinks.groups
         page.controller?.playList(songs, index, links)
         if (playlist != null) QueueShuffle.fromPlaylist(playlist.id)
     }
@@ -97,7 +96,7 @@ internal class SongRows(
 @Composable
 internal fun rememberPicked(): SnapshotStateList<Long> {
     val picked = remember { mutableStateListOf<Long>() }
-    BackHandler(enabled = picked.isNotEmpty()) { picked.clear() }
+    PageBackHandler(enabled = picked.isNotEmpty()) { picked.clear() }
     return picked
 }
 
@@ -254,13 +253,13 @@ private fun SwipeToQueue(
 /** For [draggableSongs]: [onMove] puts a song where another one is. */
 @Composable
 internal fun rememberSongDrag(list: LazyListState, onMove: (song: Long, target: Long) -> Unit): ReorderableLazyListState {
-    val haptic = LocalHapticFeedback.current
+    val tick = rememberTick()
     return rememberReorderableLazyListState(list, scrollThresholdPadding = barsWithTop()) { from, to ->
         val song = from.key as? Long
         val target = to.key as? Long
         if (song != null && target != null) {
             onMove(song, target)
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            tick()
         }
     }
 }
@@ -381,12 +380,12 @@ internal fun GroupBar(color: Color?, joinTop: Boolean, joinBottom: Boolean, inse
  */
 internal fun AppViewModel.groupColor(index: Int, group: LinkGroup): Color =
     group.color?.let { Color(it) }
-        ?: (if (artColorsEnabled) groupArtColors[group.id]?.let { Color(it) } else null)
+        ?: (if (settings.artColors) groupArt.colors[group.id]?.let { Color(it) } else null)
         ?: GroupColors[index % GroupColors.size]
 
 /** Song id -> its group's tag. In a [playlist], the playlist's own links win over library-wide ones. */
 internal fun groupTagsFor(vm: AppViewModel, playlist: Playlist?): Map<Long, GroupTag> = buildMap {
-    (vm.groups + playlist?.groups.orEmpty()).forEachIndexed { i, g ->
+    (vm.lists.groups + playlist?.groups.orEmpty()).forEachIndexed { i, g ->
         val tag = GroupTag(g.id, vm.groupColor(i, g))
         g.songIds.forEach { put(it, tag) }
     }

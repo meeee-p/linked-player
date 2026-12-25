@@ -31,6 +31,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** True for the pages while Now Playing covers them. */
+internal val LocalCovered = compositionLocalOf { false }
+
+/** Back, on a page: not while Now Playing covers it, which Back closes first. */
+@Composable
+internal fun PageBackHandler(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled && !LocalCovered.current, onBack)
+
 /**
  * Pages opened on top of each other, like Apple Music: Library > Artists > an artist > an album.
  * [routes] says which are open, the one on screen last; empty is the first page. They are plain
@@ -69,7 +76,7 @@ internal fun rememberPageStack(reselect: Int = 0, atHome: suspend () -> Unit = {
         handled = reselect
         if (stack.routes.isEmpty()) atHome() else stack.home()
     }
-    BackHandler(enabled = stack.routes.isNotEmpty()) { stack.back() }
+    PageBackHandler(enabled = stack.routes.isNotEmpty()) { stack.back() }
     return stack
 }
 

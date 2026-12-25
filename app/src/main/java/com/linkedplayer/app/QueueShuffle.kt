@@ -20,7 +20,7 @@ object QueueShuffle {
     /** Song ids in the order they were queued, before shuffling. */
     private var original: List<String> = emptyList()
     /** The playlist the queue was started from, so its own links count when reshuffling. */
-    var playlistId: String? = null
+    var playlistId by mutableStateOf<String?>(null)
         private set
 
     /** The queue was started from [id]'s playlist (call after playList, which clears it). */
@@ -55,12 +55,12 @@ object QueueShuffle {
     fun shuffle(vm: AppViewModel, controller: MediaController?, smart: Boolean) {
         val c = controller ?: return
         if (!on) original = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
-        val upcoming = upcoming(vm, c) ?: run { on = true; vm.changeSmartShuffle(smart); return }
-        val playlist = playlistId?.let { id -> vm.playlists.firstOrNull { it.id == id } }
+        val upcoming = upcoming(vm, c) ?: run { on = true; vm.settings.smartShuffle = smart; return }
+        val playlist = vm.lists.queuePlaylist
         // The rest of the playing song's linked group stays right after it, in order; only the
         // songs after that are shuffled (still keeping their own groups together).
         val currentId = c.currentMediaItem?.mediaId?.toLongOrNull()?.let(Dedup::canonical)
-        replaceUpcoming(c, QueueOrder.plan(currentId, upcoming, vm.shuffleGroups(playlist?.id)) { vm.linkedShuffle(it, smart = smart, playlist = playlist) })
+        replaceUpcoming(c, QueueOrder.plan(currentId, upcoming, vm.lists.allGroups(playlist?.id)) { vm.linkedShuffle(it, smart = smart, playlist = playlist) })
         on = true
         vm.showSnack(if (smart) "Smart shuffle on" else "Shuffle on")
     }

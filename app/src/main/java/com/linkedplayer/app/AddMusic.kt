@@ -1,6 +1,5 @@
 package com.linkedplayer.app
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -33,8 +32,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,7 +97,7 @@ internal fun AddMusicDialog(vm: AppViewModel, name: String, inList: List<Long>, 
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val stack = rememberPageStack()
-        BackHandler(enabled = query.isNotEmpty()) { query = "" }
+        PageBackHandler(enabled = query.isNotEmpty()) { query = "" }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 // ✕   Add to "Name"   ✓
@@ -151,14 +148,14 @@ private fun PickerPage(vm: AppViewModel, picker: MusicPicker, route: String?, ba
     val about = route.orEmpty().substringAfter('/')
     val artist = if (route?.startsWith("artist/") == true) vm.findArtist(about) else null
     // Worked out once per page, not on every frame.
-    val songs: List<Song>? = remember(route, vm.songs, vm.favorites, vm.downloadStates) {
+    val songs: List<Song>? = remember(route, vm.songs, vm.lists.favorites, vm.downloads.states) {
         when (route?.substringBefore('/')) {
             "songs" -> Sorting.sortSongs(vm.songs, SongSort.Title)
-            "favorites" -> vm.songsFor(vm.favorites)
-            "downloaded" -> vm.songs.filter(vm::isDownloaded)
+            "favorites" -> vm.songsFor(vm.lists.favorites)
+            "downloaded" -> vm.songs.filter(vm.downloads::isDone)
             "smart" -> SmartList.of(about).songs(vm)
             "album" -> vm.albumById(about)?.songs
-            "playlist" -> vm.playlistById(about)?.let { vm.songsFor(it.songIds) }
+            "playlist" -> vm.lists.playlistById(about)?.let { vm.songsFor(it.songIds) }
             "artist" -> artist?.songs
             else -> null
         }
@@ -185,14 +182,14 @@ private fun PickerPage(vm: AppViewModel, picker: MusicPicker, route: String?, ba
                         CardRow("songs", "Songs", Icons.Filled.MusicNote),
                         CardRow("playlists", "Playlists", Icons.AutoMirrored.Filled.QueueMusic),
                         CardRow("favorites", "Favorite Songs", Icons.Filled.Star),
-                        CardRow("downloaded", "Downloaded", Icons.Filled.DownloadForOffline).takeIf { Downloads.State.Done in vm.downloadStates.values },
+                        CardRow("downloaded", "Downloaded", Icons.Filled.DownloadForOffline).takeIf { Downloads.State.Done in vm.downloads.states.values },
                         CardRow("smart/added", "Recently Added", Icons.Filled.Schedule),
                     ), open
                 )
             }
             "artists" -> artistRows(vm.artists, open)
             "albums" -> albumRows(vm.albums, { it.artist }, open)
-            "playlists" -> items(vm.sortedPlaylists, key = { it.id }) { p ->
+            "playlists" -> items(vm.lists.sortedPlaylists, key = { it.id }) { p ->
                 PlainRow(p.name, songCount(p.songIds.size), { open("playlist/${p.id}") }) { PlaylistArtwork(p, 48.dp) }
             }
         }
@@ -281,10 +278,10 @@ private fun AddAllRow(picker: MusicPicker, songs: List<Song>) {
 /** A row that picks [songs], with their state at the right. */
 @Composable
 private fun PickRow(picker: MusicPicker, songs: List<Song>, state: PickState, height: Dp, content: @Composable RowScope.() -> Unit) {
-    val haptic = LocalHapticFeedback.current
+    val tick = rememberTick()
     Row(
         Modifier.fillMaxWidth().height(height)
-            .clickable(enabled = state != PickState.Added) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); picker.toggle(songs) }
+            .clickable(enabled = state != PickState.Added) { tick(); picker.toggle(songs) }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

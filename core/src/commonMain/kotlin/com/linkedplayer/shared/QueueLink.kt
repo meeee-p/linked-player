@@ -6,19 +6,18 @@ package com.linkedplayer.shared
  * so the group plays together from where the first one was.
  */
 object QueueLink {
-    /** The new order of [order] (positions 0 until size) with [picked] (positions, in pick order) gathered. */
-    fun gather(size: Int, picked: List<Int>): List<Int> {
+    /** The moves (from a position, to a position), one after the other, that gather [picked] (positions, in pick order) in a queue of [size]. */
+    fun moves(size: Int, picked: List<Int>): List<Pair<Int, Int>> {
         val order = (0 until size).toMutableList()
-        val keep = picked.distinct().filter { it in 0 until size }
-        for (k in 1 until keep.size) {
-            val prev = order.indexOf(keep[k - 1])
-            val from = order.indexOf(keep[k])
-            val to = if (from > prev) prev + 1 else prev
-            if (from != to) order.add(to, order.removeAt(from))
+        return picked.distinct().filter { it in 0 until size }.zipWithNext().mapNotNull { (before, song) ->
+            val after = order.indexOf(before)
+            val from = order.indexOf(song)
+            val to = if (from > after) after + 1 else after
+            if (from == to) null else (from to to).also { order.add(to, order.removeAt(from)) }
         }
-        return order
     }
 
-    /** [items] reordered by [gather]. */
-    fun <T> gatherItems(items: List<T>, picked: List<Int>): List<T> = gather(items.size, picked).map { items[it] }
+    /** [items] with those [moves] done. */
+    fun <T> gather(items: List<T>, picked: List<Int>): List<T> =
+        items.toMutableList().apply { moves(size, picked).forEach { (from, to) -> add(to, removeAt(from)) } }
 }

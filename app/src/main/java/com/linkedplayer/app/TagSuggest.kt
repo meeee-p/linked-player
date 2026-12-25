@@ -1,8 +1,6 @@
 package com.linkedplayer.app
 
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import java.io.IOException
 import org.json.JSONObject
 
 /** Where a suggested tag value came from. */
@@ -139,44 +137,33 @@ internal object TagSuggest {
         val wait = lastRequest + 1100 - System.currentTimeMillis()
         if (wait > 0) Thread.sleep(wait)
         lastRequest = System.currentTimeMillis()
-        val conn = URL("https://musicbrainz.org/ws/2/$path").openConnection() as HttpURLConnection
-        try {
-            conn.connectTimeout = 15_000
-            conn.readTimeout = 20_000
-            conn.setRequestProperty("User-Agent", "LinkedPlayer/${BuildConfig.VERSION_NAME} ( https://github.com/meeee-p/linked-player )")
-            conn.setRequestProperty("Accept", "application/json")
-            if (conn.responseCode == 503) {
+        return webRequest(
+            "https://musicbrainz.org/ws/2/$path",
+            userAgent = "LinkedPlayer/${BuildConfig.VERSION_NAME} ( https://github.com/meeee-p/linked-player )",
+        ) {
+            if (it.responseCode == 503) {
                 Thread.sleep(2000)
-                throw java.io.IOException("MusicBrainz is busy")
+                throw IOException("MusicBrainz is busy")
             }
-            return JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            conn.disconnect()
+            JSONObject(it.text())
         }
     }
 
     private fun q(s: String) = "\"" + s.replace("\\", " ").replace("\"", " ") + "\""
-    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     fun key(s: String): String =
         Dedup.lettersOnly(s.lowercase(), "")
 
-    private fun credit(o: JSONObject): String {
-        val arr = o.optJSONArray("artist-credit") ?: return ""
-        return (0 until arr.length()).joinToString("") { i ->
-            val c = arr.getJSONObject(i)
-            c.optString("name") + c.optString("joinphrase")
-        }
-    }
+    private fun credit(o: JSONObject): String =
+        o.optJSONArray("artist-credit").objects().joinToString("") { it.optString("name") + it.optString("joinphrase") }
 
     /** Finds the release that best matches an album and returns its tracks. */
     fun findRelease(albumTitle: String, artist: String?, trackCount: Int): MbRelease? {
         var query = "release:${q(albumTitle)}"
         if (!artist.isNullOrBlank() && artist != UNKNOWN_ARTIST) query += " AND artist:${q(artist)}"
-        val found = mb("release/?fmt=json&limit=15&query=" + enc(query)).optJSONArray("releases") ?: return null
-        val candidates = (0 until found.length()).map { found.getJSONObject(it) }
-            .filter { it.optInt("score") >= 80 && key(it.optString("title")) == key(albumTitle) }
-            .ifEmpty { (0 until found.length()).map { found.getJSONObject(it) }.filter { it.optInt("score") >= 95 } }
+        val found = mb("release/?fmt=json&limit=15&query=" + urlEncoded(query)).optJSONArray("releases").objects()
+        val candidates = found.filter { it.optInt("score") >= 80 && key(it.optString("title")) == key(albumTitle) }
+            .ifEmpty { found.filter { it.optInt("score") >= 95 } }
         val best = candidates.minByOrNull { r ->
             val countPenalty = if (r.optInt("track-count") == trackCount) 0 else 10
             val official = if (r.optString("status") == "Official") 0 else 5
@@ -185,29 +172,20 @@ internal object TagSuggest {
         } ?: return null
         val id = best.getString("id")
         val r = mb("release/$id?fmt=json&inc=recordings+artist-credits+genres+release-groups")
-        val tracks = ArrayList<MbTrack>()
-        r.optJSONArray("media")?.let { media ->
-            for (i in 0 until media.length()) {
-                val m = media.getJSONObject(i)
-                val list = m.optJSONArray("tracks") ?: continue
-                for (j in 0 until list.length()) {
-                    val t = list.getJSONObject(j)
-                    val rec = t.optJSONObject("recording")
-                    tracks += MbTrack(
-                        disc = m.optInt("position", 1),
-                        number = t.optString("number").toIntOrNull() ?: t.optInt("position"),
-                        title = t.optString("title"),
-                        artist = credit(t).ifBlank { rec?.let { credit(it) }.orEmpty() },
-                        lengthMs = t.optLong("length", rec?.optLong("length") ?: 0L),
-                    )
-                }
+        val tracks = r.optJSONArray("media").objects().flatMap { disc ->
+            disc.optJSONArray("tracks").objects().map { t ->
+                val recording = t.optJSONObject("recording")
+                MbTrack(
+                    disc = disc.optInt("position", 1),
+                    number = t.optString("number").toIntOrNull() ?: t.optInt("position"),
+                    title = t.optString("title"),
+                    artist = credit(t).ifBlank { recording?.let(::credit).orEmpty() },
+                    lengthMs = t.optLong("length", recording?.optLong("length") ?: 0L),
+                )
             }
         }
-        fun topGenre(o: JSONObject?): String? {
-            val g = o?.optJSONArray("genres") ?: return null
-            return (0 until g.length()).map { g.getJSONObject(it) }.maxByOrNull { it.optInt("count") }
-                ?.optString("name")?.split(' ')?.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
-        }
+        fun topGenre(o: JSONObject?): String? = o?.optJSONArray("genres").objects().maxByOrNull { it.optInt("count") }
+            ?.optString("name")?.split(' ')?.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
         val year = (r.optString("date").ifBlank { r.optJSONObject("release-group")?.optString("first-release-date").orEmpty() })
             .take(4).takeIf { it.length == 4 }
         return MbRelease(
@@ -225,12 +203,9 @@ internal object TagSuggest {
     fun findSong(title: String, artist: String?): Pair<MbRelease, MbTrack>? {
         var query = "recording:${q(title)}"
         if (!artist.isNullOrBlank() && artist != UNKNOWN_ARTIST) query += " AND artist:${q(artist)}"
-        val recs = mb("recording/?fmt=json&limit=5&query=" + enc(query)).optJSONArray("recordings") ?: return null
-        val rec = (0 until recs.length()).map { recs.getJSONObject(it) }
-            .firstOrNull { it.optInt("score") >= 90 && key(it.optString("title")) == key(title) } ?: return null
-        val releases = rec.optJSONArray("releases") ?: return null
-        val rel = (0 until releases.length()).map { releases.getJSONObject(it) }
-            .minByOrNull { it.optString("date").take(4).toIntOrNull() ?: 9999 } ?: return null
+        val recs = mb("recording/?fmt=json&limit=5&query=" + urlEncoded(query)).optJSONArray("recordings").objects()
+        val rec = recs.firstOrNull { it.optInt("score") >= 90 && key(it.optString("title")) == key(title) } ?: return null
+        val rel = rec.optJSONArray("releases").objects().minByOrNull { it.optString("date").take(4).toIntOrNull() ?: 9999 } ?: return null
         val media = rel.optJSONArray("media")?.optJSONObject(0)
         val track = media?.optJSONArray("track")?.optJSONObject(0)
         val mbTrack = MbTrack(

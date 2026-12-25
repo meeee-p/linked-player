@@ -20,18 +20,28 @@ internal fun ConfirmDialog(title: String, text: String, confirm: String, onDismi
     dismissButton = { RedTextButton("Cancel", onClick = onDismiss) },
 )
 
-/** Asks for a new playlist's name, then opens its page. */
+/** Asks for a name, [start] being what it's called now; [note] explains what it's for. */
 @Composable
-internal fun NewPlaylistDialog(page: LibraryPage, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
+internal fun NameDialog(title: String, confirm: String, hint: String, start: String = "", note: String? = null, onDismiss: () -> Unit, onName: (String) -> Unit) {
+    var name by remember { mutableStateOf(start) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New playlist") },
-        text = { OutlinedTextField(name, { name = it }, placeholder = { Text("Road trip") }, singleLine = true) },
-        confirmButton = { RedTextButton("Create", enabled = name.isNotBlank()) { onDismiss(); page.open("playlist/" + page.vm.createPlaylist(name)) } },
+        title = { Text(title) },
+        text = {
+            Column {
+                if (note != null) Text(note, Modifier.padding(bottom = 8.dp), fontSize = 14.sp, color = Secondary)
+                OutlinedTextField(name, { name = it }, placeholder = { Text(hint) }, singleLine = true)
+            }
+        },
+        confirmButton = { RedTextButton(confirm, enabled = name.isNotBlank()) { onDismiss(); onName(name) } },
         dismissButton = { RedTextButton("Cancel", onClick = onDismiss) },
     )
 }
+
+/** Asks for a new playlist's name, then opens its page. */
+@Composable
+internal fun NewPlaylistDialog(page: LibraryPage, onDismiss: () -> Unit) =
+    NameDialog("New playlist", "Create", "Road trip", onDismiss = onDismiss) { page.open("playlist/" + page.vm.lists.createPlaylist(it)) }
 
 @Composable
 internal fun AddToPlaylistDialog(playlists: List<Playlist>, onPick: (id: String) -> Unit, onCreate: (name: String) -> Unit, onDismiss: () -> Unit) {

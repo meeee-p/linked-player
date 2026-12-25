@@ -20,8 +20,8 @@ import com.linkedplayer.shared.songCount
 internal fun ArtistsPage(page: LibraryPage) {
     val vm = page.vm
     var filter by rememberListFilter()
-    val shown = remember(vm.artists, filter, vm.favoriteArtistKeys, Offline.active, Offline.cachedIds) {
-        vm.artists.filter { a -> (!filter.favorites || vm.isFavorite(a)) && (!Offline.active || a.songs.any(Offline::canPlay)) }
+    val shown = remember(vm.artists, filter, vm.lists.favoriteArtistKeys, Offline.active, Offline.cachedIds) {
+        vm.artists.filter { a -> (!filter.favorites || vm.lists.isFavorite(a)) && (!Offline.active || a.songs.any(Offline::canPlay)) }
     }
     val sections = remember(shown) { letterSections(shown) { indexLetter(it.name).toString() } }
     val list = rememberLazyListState()
@@ -48,7 +48,7 @@ internal fun ArtistsPage(page: LibraryPage) {
 
 @Composable
 internal fun ArtistRow(page: LibraryPage, artist: Artist, subtitle: String? = null) =
-    OpenRow(artist.name, subtitle, { page.open("artist/${artist.name}") }, titleSize = 17, favorite = page.vm.isFavorite(artist)) { ArtistPicture(artist, 48.dp) }
+    OpenRow(artist.name, subtitle, { page.open("artist/${artist.name}") }, titleSize = 17, favorite = page.vm.lists.isFavorite(artist)) { ArtistPicture(artist, 48.dp) }
 
 /** An artist: the name under a big round picture, then the albums as large covers, newest first. */
 @Composable
@@ -59,7 +59,7 @@ internal fun ArtistPage(page: LibraryPage, artist: Artist) {
     val grid = rememberLazyGridState()
     GlassPage(scrolled = grid.scrolled(), bar = {
         BackBar(page, artist.name, grid.pastTitle()) {
-            FavoriteToggle(vm.isFavorite(artist), artist.name) { vm.toggleFavorite(artist) }
+            FavoriteToggle(vm.lists.isFavorite(artist), artist.name) { vm.lists.toggleFavorite(artist) }
             MoreMenu { page.listMenu(songs) }
         }
     }) {

@@ -107,7 +107,7 @@ object Backup {
                     "l" -> editor.putLong(key, o.getLong("v"))
                     "f" -> editor.putFloat(key, o.getDouble("v").toFloat())
                     "b" -> editor.putBoolean(key, o.getBoolean("v"))
-                    "set" -> editor.putStringSet(key, o.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() })
+                    "set" -> editor.putStringSet(key, o.getJSONArray("v").strings().toSet())
                 }
             }
             editor.commit()

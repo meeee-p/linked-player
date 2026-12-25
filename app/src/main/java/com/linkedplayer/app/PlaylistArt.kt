@@ -190,7 +190,7 @@ internal fun EditPlaylistDialog(vm: AppViewModel, playlist: Playlist, onDismiss:
         },
         confirmButton = {
             RedTextButton("Save", enabled = name.isNotBlank() && !busy) {
-                vm.editPlaylist(playlist.id, name, description, chosen?.jpeg, removeArt)
+                vm.lists.editPlaylist(playlist.id, name, description, chosen?.jpeg, removeArt)
                 onDismiss()
             }
         },

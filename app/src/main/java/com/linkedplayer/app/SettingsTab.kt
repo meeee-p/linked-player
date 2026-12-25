@@ -48,7 +48,7 @@ internal fun SettingsTab(vm: AppViewModel, reselect: Int) {
         SettingsCard(CATEGORY_INSET) {
             CategoryRow("Appearance", "Theme and accent color", Icons.Filled.Palette) { open(SettingsPage.Appearance) }
             CategoryRow(
-                "Sound", "Equalizer ${if (EqSettings.enabled) "on" else "off"} · volume leveling ${vm.leveling.label.lowercase()}", Icons.Filled.GraphicEq
+                "Sound", "Equalizer ${if (EqSettings.enabled) "on" else "off"} · volume leveling ${vm.settings.leveling.label.lowercase()}", Icons.Filled.GraphicEq
             ) { open(SettingsPage.Sound) }
             CategoryRow("Library", "Song order, group colors, rescan", Icons.Filled.LibraryMusic) { open(SettingsPage.Library) }
             CategoryRow("Last.fm", vm.lastFm.user?.let { "Signed in as $it" } ?: "Not signed in", Icons.Filled.Radio) { open(SettingsPage.LastFm) }
@@ -72,7 +72,7 @@ internal fun SettingsTab(vm: AppViewModel, reselect: Int) {
 @Composable
 private fun AppearancePage(vm: AppViewModel) {
     val ctx = LocalContext.current
-    ChoiceCard(ThemeMode.entries.map { it to it.label }, vm.themeMode, vm::changeTheme)
+    ChoiceCard(ThemeMode.entries.map { it to it.label }, vm.settings.theme, { vm.settings.theme = it })
     SettingsHeader("Accent color")
     SettingsCard(inset = 52.dp) {
         AccentChoice.entries.forEach { choice ->
@@ -96,7 +96,7 @@ private fun SoundPage(vm: AppViewModel) {
         OpensRow("Equalizer", if (!EqSettings.enabled) "Off" else EqSettings.activeProfile?.name ?: "On · ${EqSettings.preset}") { showEqualizer = true }
     }
     SettingsHeader("Volume leveling")
-    ChoiceCard(Leveling.entries.map { it to it.label }, vm.leveling, vm::changeLeveling)
+    ChoiceCard(Leveling.entries.map { it to it.label }, vm.settings.leveling, { vm.settings.leveling = it })
     Spacer(Modifier.height(12.dp))
     val scan = vm.loudness
     SettingsCard {
@@ -121,15 +121,15 @@ private fun SoundPage(vm: AppViewModel) {
 @Composable
 private fun LibrarySettingsPage(vm: AppViewModel) {
     SettingsHeader("Sort songs by")
-    ChoiceCard(SongSort.entries.map { it to it.label }, vm.songSort, vm::changeSongSort)
+    ChoiceCard(SongSort.entries.map { it to it.label }, vm.settings.songSort, { vm.settings.songSort = it })
     SettingsHeader("Sort albums by")
-    ChoiceCard(AlbumSort.entries.map { it to it.label }, vm.albumSort, vm::changeAlbumSort)
+    ChoiceCard(AlbumSort.entries.map { it to it.label }, vm.settings.albumSort, { vm.settings.albumSort = it })
     SettingsHeader("Linked songs")
     SettingsCard {
         SwitchRow(
             "Color groups from album art",
             "Groups without a custom color take one from their album art. When off, they use a fixed set of colors.",
-            vm.artColorsEnabled, vm::changeArtColors
+            vm.settings.artColors, { vm.settings.artColors = it }
         )
     }
     SettingsHeader("Missing info")
@@ -137,7 +137,7 @@ private fun LibrarySettingsPage(vm: AppViewModel) {
         SwitchRow(
             "Mark songs missing info",
             "Shows an orange mark on songs without a title, artist or album. Library → Missing Info lists every gap, including year, genre and artwork.",
-            vm.flagMissingInfo, vm::changeFlagMissingInfo
+            vm.settings.flagMissingInfo, { vm.settings.flagMissingInfo = it }
         )
     }
     SettingsHeader("Music on this phone")
@@ -151,8 +151,8 @@ private fun WatchPage(vm: AppViewModel) {
     val watch = vm.watch
     SettingsHeader("Copy to the watch")
     SettingsCard {
-        SwitchRow("Favorite songs", "Every song in Favorite Songs.", watch.favoriteSongs, watch::changeFavoriteSongs)
-        SwitchRow("Favorite albums", "Whole albums you've starred.", watch.favoriteAlbums, watch::changeFavoriteAlbums)
+        SwitchRow("Favorite songs", "Every song in Favorite Songs.", watch.favoriteSongs, { watch.favoriteSongs = it })
+        SwitchRow("Favorite albums", "Whole albums you've starred.", watch.favoriteAlbums, { watch.favoriteAlbums = it })
     }
     SettingsHeader("Streaming on the watch")
     SettingsCard {
@@ -175,7 +175,7 @@ private fun WatchPage(vm: AppViewModel) {
     )
     SettingsHeader("Stream cache on the watch")
     SettingsCard {
-        ChoiceRows(listOf(500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB", 0 to "No limit"), watch.cacheMb, watch::changeCacheMb)
+        ChoiceRows(listOf(500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB", 0 to "No limit"), watch.cacheMb, { watch.cacheMb = it })
         ActionRow("Clear the watch's stream cache") { watch.clearCache() }
     }
     SettingsNote(
@@ -186,7 +186,7 @@ private fun WatchPage(vm: AppViewModel) {
     )
     SettingsHeader("Playlists")
     SettingsCard {
-        val playlists = vm.sortedPlaylists
+        val playlists = vm.lists.sortedPlaylists
         if (playlists.isEmpty()) Text("No playlists yet.", color = Secondary, modifier = Modifier.padding(16.dp))
         playlists.forEach { p -> SwitchRow(p.name, songCount(p.songIds.size), p.id in watch.playlistIds) { watch.setPlaylist(p, it) } }
     }

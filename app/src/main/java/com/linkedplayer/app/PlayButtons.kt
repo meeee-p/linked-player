@@ -15,8 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,9 +65,9 @@ internal fun CoverPlayRow(page: LibraryPage, songs: List<Song>, playlist: Playli
 
 @Composable
 private fun RoundGlassButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    val haptic = LocalHapticFeedback.current
+    val tick = rememberTick()
     Box(
-        Modifier.size(48.dp).clearGlass(CircleShape).bouncyClickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() },
+        Modifier.size(48.dp).clearGlass(CircleShape).bouncyClickable { tick(); onClick() },
         contentAlignment = Alignment.Center
     ) { content() }
 }
@@ -80,7 +78,7 @@ private fun RoundGlassButton(onClick: () -> Unit, content: @Composable () -> Uni
  */
 @Composable
 private fun DownloadButton(vm: AppViewModel, songs: List<Song>) {
-    val states = vm.downloadStates
+    val states = vm.downloads.states
     val done = songs.count { states[it.id] == Downloads.State.Done }
     val pending = songs.count { states[it.id] == Downloads.State.Pending }
     val allDone = done == songs.size
@@ -90,7 +88,7 @@ private fun DownloadButton(vm: AppViewModel, songs: List<Song>) {
         when {
             allDone -> confirmRemove = true
             pending > 0 && done + pending == songs.size -> vm.showSnack("Downloading $done of ${songs.size}…")
-            else -> vm.download(songs)
+            else -> vm.downloads.ask(songs)
         }
     }) {
         when {
@@ -110,7 +108,7 @@ private fun DownloadButton(vm: AppViewModel, songs: List<Song>) {
         "Remove download?",
         "${if (songs.size == 1) "This song" else "These ${songs.size} songs"} will be deleted from your phone. They'll still stream from your server.",
         "Remove", { confirmRemove = false },
-    ) { vm.removeDownloads(songs) }
+    ) { vm.downloads.remove(songs) }
 }
 
 /** A [button] that asks how to shuffle: plain Shuffle or Smart shuffle. The last one used is checked. */
@@ -130,7 +128,7 @@ private fun ShuffleButton(
         },
         leadingIcon = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingIcon = {
-            if (page.vm.smartShuffle == smart) Icon(Icons.Filled.Check, contentDescription = "Last used", tint = MaterialTheme.colorScheme.primary)
+            if (page.vm.settings.smartShuffle == smart) Icon(Icons.Filled.Check, contentDescription = "Last used", tint = MaterialTheme.colorScheme.primary)
         },
         onClick = {
             open = false

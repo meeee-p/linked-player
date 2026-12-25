@@ -1,190 +1,129 @@
 package com.linkedplayer.app
 
 import android.app.Application
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.linkedplayer.shared.DebugLog
 import com.linkedplayer.shared.songCount
-import kotlin.concurrent.thread
 
-/**
- * The music server (Server tab): connecting, syncing, streaming quality and the song cache.
- * Part of [AppViewModel] (as `vm.server`), split out to keep that file manageable.
- */
+/** The music server (Server tab): connecting, syncing, streaming quality and the song cache. Part of [AppViewModel], as `vm.server`. */
 class ServerState(private val vm: AppViewModel) {
     private val app: Application = vm.getApplication()
-    private val main = Handler(Looper.getMainLooper())
 
-    var address by mutableStateOf(RemoteLibrary.config(app)?.baseUrl)
+    var address by mutableStateOf<String?>(null)
         private set
-    var username by mutableStateOf(RemoteLibrary.config(app)?.user)
+    var username by mutableStateOf<String?>(null)
+        private set
+    var songTotal by mutableIntStateOf(0)
         private set
     var busy by mutableStateOf(false)
         private set
     var status by mutableStateOf<String?>(null)
         private set
-    var songTotal by mutableIntStateOf(RemoteLibrary.songs(app).size)
-        private set
-    var wifiQuality by mutableStateOf(RemoteLibrary.wifiQuality(app))
-        private set
-    var mobileQuality by mutableStateOf(RemoteLibrary.mobileQuality(app))
-        private set
-    var preloadCount by mutableIntStateOf(RemoteLibrary.preloadCount(app))
-        private set
-    var wholeSong by mutableStateOf(RemoteLibrary.wholeSong(app))
-        private set
-    var cacheSizeMb by mutableIntStateOf(RemoteLibrary.cacheSizeMb(app))
-        private set
-    var cacheUsedMb by mutableIntStateOf(0)
-        private set
 
-    fun connect(url: String, user: String, password: String) {
+    init { readServer() }
+
+    private fun readServer() {
+        val server = RemoteLibrary.server(app)
+        address = server?.baseUrl
+        username = server?.user
+        songTotal = RemoteLibrary.songs(app).size
+    }
+
+    // ---- Connecting and the song list ----
+
+    /** Does [work] with the server, one thing at a time, then loads the library again. [status] shows its answer, or what went wrong. */
+    private fun ask(starting: String?, failed: String, work: () -> String) {
         if (busy) return
         busy = true
-        status = "Connecting…"
-        val ctx = app
-        thread {
-            val msg = try {
-                RemoteLibrary.connect(ctx, url, user, password)
-                ServerSync.reset(ctx) // a new server or user: the first sync combines both sides
-                main.post { status = "Connected. Loading your library…" }
-                val n = RemoteLibrary.sync(ctx)
-                com.linkedplayer.shared.DebugLog.info("server", "Connected; $n songs")
-                "Connected. $n songs added to your library."
-            } catch (e: Exception) {
-                com.linkedplayer.shared.DebugLog.warn("server", "Couldn't connect", e)
-                e.message ?: "Couldn't connect."
-            }
-            main.post {
-                busy = false
-                status = msg
-                address = RemoteLibrary.config(ctx)?.baseUrl
-                username = RemoteLibrary.config(ctx)?.user
-                songTotal = RemoteLibrary.songs(ctx).size
-                vm.loadSongs(thenSync = true)
-            }
+        if (starting != null) status = starting
+        vm.background(work) { result ->
+            result.onFailure { DebugLog.warn("server", failed, it) }
+            busy = false
+            if (starting != null) status = result.getOrElse { it.message ?: "$failed." }
+            readServer()
+            vm.loadSongs(thenSync = true)
         }
     }
 
+    fun connect(url: String, user: String, password: String) = ask("Connecting…", "Couldn't connect") {
+        RemoteLibrary.connect(app, url, user, password)
+        ServerSync.reset(app) // a new server or user: the first sync combines both sides
+        vm.onMain { status = "Connected. Loading your library…" }
+        val n = RemoteLibrary.sync(app)
+        DebugLog.info("server", "Connected; $n songs")
+        "Connected. $n songs added to your library."
+    }
+
     fun sync(quiet: Boolean = false) {
-        if (busy || address == null) return
-        busy = true
-        if (!quiet) status = "Syncing…"
-        val ctx = app
-        thread {
-            val msg = try {
-                val t0 = System.currentTimeMillis()
-                val n = RemoteLibrary.sync(ctx)
-                com.linkedplayer.shared.DebugLog.info("server", "Library synced: $n songs in ${(System.currentTimeMillis() - t0) / 1000} s")
-                "Up to date: ${songCount(n)}."
-            } catch (e: Exception) {
-                com.linkedplayer.shared.DebugLog.warn("server", "Library sync failed", e)
-                e.message ?: "Couldn't sync."
-            }
-            main.post {
-                busy = false
-                if (!quiet) status = msg
-                songTotal = RemoteLibrary.songs(ctx).size
-                vm.loadSongs(thenSync = true)
-            }
+        if (address == null) return
+        ask("Syncing…".takeIf { !quiet }, "Couldn't sync") {
+            val started = System.currentTimeMillis()
+            val n = RemoteLibrary.sync(app)
+            DebugLog.info("server", "Library synced: $n songs in ${(System.currentTimeMillis() - started) / 1000} s")
+            "Up to date: ${songCount(n)}."
         }
     }
 
     fun disconnect() {
-        val ctx = app
-        RemoteLibrary.disconnect(ctx)
-        ServerSync.reset(ctx)
-        address = null
-        username = null
-        songTotal = 0
+        RemoteLibrary.disconnect(app)
+        ServerSync.reset(app)
+        readServer()
         status = null
         vm.loadSongs()
     }
 
-    fun changeWifiQuality(q: StreamQuality) {
-        wifiQuality = q
-        RemoteLibrary.setWifiQuality(app, q)
-    }
+    // ---- Settings (the player reads the saved ones) ----
 
-    fun changeMobileQuality(q: StreamQuality) {
-        mobileQuality = q
-        RemoteLibrary.setMobileQuality(app, q)
-    }
-
-    fun changePreloadCount(n: Int) {
-        preloadCount = n
-        RemoteLibrary.setPreloadCount(app, n)
-    }
-
+    var wifiQuality by Saved(RemoteLibrary.wifiQuality(app)) { RemoteLibrary.setWifiQuality(app, it) }
+    var mobileQuality by Saved(RemoteLibrary.mobileQuality(app)) { RemoteLibrary.setMobileQuality(app, it) }
+    var preloadCount by Saved(RemoteLibrary.preloadCount(app)) { RemoteLibrary.setPreloadCount(app, it) }
     /** Takes effect the next time the app starts (the player is set up once). */
-    fun changeWholeSong(on: Boolean) {
-        wholeSong = on
-        RemoteLibrary.setWholeSong(app, on)
-    }
-
+    var wholeSong by Saved(RemoteLibrary.wholeSong(app)) { RemoteLibrary.setWholeSong(app, it) }
     /** Takes effect the next time the app starts (the cache is opened once). */
-    fun changeCacheSize(mb: Int) {
-        cacheSizeMb = mb
-        RemoteLibrary.setCacheSizeMb(app, mb)
-    }
+    var cacheSizeMb by Saved(RemoteLibrary.cacheSizeMb(app)) { RemoteLibrary.setCacheSizeMb(app, it) }
 
-    fun refreshCacheUsage() {
-        val ctx = app
-        thread {
-            val mb = (StreamCache.usedBytes(ctx) / (1024 * 1024)).toInt()
-            main.post { cacheUsedMb = mb }
-        }
-    }
+    // ---- The song cache ----
 
-    fun clearStreamCache() {
-        val ctx = app
-        thread {
-            StreamCache.clear(ctx)
-            main.post {
-                cacheUsedMb = 0
-                vm.showSnack("Cache cleared")
-            }
-        }
-    }
-
-    // ---- Server status ----
-
-    var serverStatus by mutableStateOf<RemoteLibrary.Status?>(null)
-        private set
-    var serverStatusError by mutableStateOf<String?>(null)
-        private set
-    var checkingStatus by mutableStateOf(false)
+    var cacheUsedMb by mutableIntStateOf(0)
         private set
 
-    /** Asks the server how it's doing (Server tab → Server status). */
-    fun refreshStatus() {
-        if (checkingStatus || address == null) return
-        checkingStatus = true
-        val ctx = app
-        thread {
-            val result = runCatching { RemoteLibrary.status(ctx) }
-            main.post {
-                checkingStatus = false
-                serverStatus = result.getOrNull() ?: serverStatus
-                serverStatusError = result.exceptionOrNull()?.let { it.message ?: "Couldn't reach the server." }
-            }
+    fun refreshCacheUsage() = vm.background({ (StreamCache.usedBytes(app) / (1024 * 1024)).toInt() }) { cacheUsedMb = it.getOrDefault(0) }
+
+    fun clearStreamCache() = vm.background({ StreamCache.clear(app) }) {
+        cacheUsedMb = 0
+        vm.showSnack("Cache cleared")
+    }
+
+    // ---- How the server is doing (Server tab → Server status) ----
+
+    var health by mutableStateOf<Subsonic.Status?>(null)
+        private set
+    var healthError by mutableStateOf<String?>(null)
+        private set
+    var checking by mutableStateOf(false)
+        private set
+
+    fun check() {
+        val server = RemoteLibrary.server(app)
+        if (checking || server == null) return
+        checking = true
+        vm.background(server::status) { result ->
+            checking = false
+            health = result.getOrNull() ?: health
+            healthError = result.exceptionOrNull()?.let { it.message ?: "Couldn't reach the server." }
         }
     }
 
     fun startScan() {
-        val ctx = app
-        thread {
-            val error = runCatching { RemoteLibrary.startScan(ctx) }.exceptionOrNull()
-            main.post {
-                if (error != null) vm.showSnack(error.message ?: "Couldn't start a scan.")
-                else {
-                    vm.showSnack("Scanning the server's music…")
-                    com.linkedplayer.shared.DebugLog.info("server", "Asked the server to scan")
-                    main.postDelayed({ refreshStatus() }, 3_000)
-                }
+        val server = RemoteLibrary.server(app) ?: return
+        vm.background(server::startScan) { result ->
+            result.onFailure { vm.showSnack(it.message ?: "Couldn't start a scan.") }.onSuccess {
+                vm.showSnack("Scanning the server's music…")
+                DebugLog.info("server", "Asked the server to scan")
+                vm.onMain(3_000) { check() }
             }
         }
     }

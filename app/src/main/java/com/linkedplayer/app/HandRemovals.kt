@@ -40,7 +40,7 @@ object HandRemovals {
             val f = File(context.filesDir, FILE)
             if (!f.exists()) return emptyList()
             val a = JSONArray(f.readText())
-            (0 until a.length()).map { i -> a.getJSONObject(i).let { Entry(it.getString("list"), it.getLong("id"), it.getLong("at")) } }
+            a.objects().map { Entry(it.getString("list"), it.getLong("id"), it.getLong("at")) }
         }.getOrDefault(emptyList())
     }
 

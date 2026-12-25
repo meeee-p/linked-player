@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.linkedplayer.shared.LinkedStart
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -27,7 +28,7 @@ class MainActivity : ComponentActivity() {
         // The weekly automatic backup, if a folder is set (Settings → Backup).
         Thread { Backup.autoBackupIfDue(applicationContext) }.start()
         setContent {
-            AppTheme(vm.themeMode) {
+            AppTheme(vm.settings.theme) {
                 App(vm = vm, controller = controller.value)
             }
         }
@@ -36,7 +37,7 @@ class MainActivity : ComponentActivity() {
     /** One line with the settings that matter when something goes wrong. */
     private fun logStartup() {
         val ctx = applicationContext
-        val server = RemoteLibrary.config(ctx) != null
+        val server = RemoteLibrary.server(ctx) != null
         com.linkedplayer.shared.DebugLog.info("app", "Started " + listOf(
             "server " + if (server) "connected" else "not set up",
             "Wi-Fi quality ${RemoteLibrary.wifiQuality(ctx).name}",
@@ -51,7 +52,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         com.linkedplayer.shared.DebugLog.info("app", "Opened")
         FrameLog.start(this)
-        vm.syncIfStale()
+        vm.sync.startIfStale()
         vm.lastFm.refreshIfDue()
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
@@ -88,7 +89,7 @@ class MainActivity : ComponentActivity() {
         com.linkedplayer.shared.DebugLog.info("app", "Went to the background")
         FrameLog.stop(this)
         // Going to the background: send what changed (plays, favorites…) to the server now.
-        vm.syncWithServer()
+        vm.sync.start()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         controller.value = null
@@ -117,7 +118,7 @@ fun MediaController.addToQueue(all: List<Song>) {
  * from its first song: tapping the 2nd song of a group plays the group from the top ([LinkedStart]).
  * [groups] are the links that count here (a playlist passes its own first); library-wide by default.
  */
-fun MediaController.playList(all: List<Song>, start: Int = 0, groups: List<List<Long>> = LinkedStart.libraryGroups) {
+fun MediaController.playList(all: List<Song>, start: Int = 0, groups: List<List<Long>> = LibraryLinks.groups) {
     // Offline, songs that can't play now are left out (starting from the tapped song, or the next one that can).
     val list = Offline.playable(all)
     if (list.isEmpty()) return

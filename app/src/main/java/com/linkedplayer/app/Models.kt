@@ -66,6 +66,11 @@ const val UNKNOWN_ALBUM = "Unknown album"
 /** A linked group; [name] is one given by hand (null = the automatic one, [com.linkedplayer.shared.LinkedNames]). */
 data class LinkGroup(val id: String, val songIds: List<Long>, val color: Int? = null, val name: String? = null)
 
+/** The library-wide links' songs, for code without a view model (starting a list from a linked song). Kept current by [UserLists]. */
+object LibraryLinks {
+    @Volatile var groups: List<List<Long>> = emptyList()
+}
+
 /**
  * [groups] are links that only apply inside this playlist (they win over library-wide links).
  * [artVersion] is when a custom image was set (0 = none; the image is a file, see [PlaylistArt]).
@@ -102,6 +107,17 @@ data class Artist(
 }
 
 object MusicRepository {
+    /** The library as the app shows it: the phone's songs and the server's, without copies unless you want to see those. Blocks. */
+    class Library(val phone: List<Song>, val server: List<Song>, val songs: List<Song>, val hiddenCopies: Int)
+
+    fun library(context: Context): Library {
+        val phone = loadSongs(context)
+        val server = RemoteLibrary.songs(context)
+        val hide = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("hideStreamingCopies", true)
+        val (songs, hidden) = if (hide) Dedup.merge(phone, server) else (phone + server) to 0
+        return Library(phone, server, songs, hidden)
+    }
+
     fun loadSongs(context: Context): List<Song> {
         val songs = ArrayList<Song>()
         val hasAlbumArtist = Build.VERSION.SDK_INT >= 30
@@ -169,7 +185,6 @@ object MusicRepository {
     private const val GENRE_COLUMN = "genre"
 }
 
-/** Saves link groups and playlists on the phone. */
 /**
  * Links, playlists and favorites, as the screens, the player, Auto and the watch bridge use them.
  * Backed by the shared [LibraryData] (a Room database with one copy in memory): loads are instant

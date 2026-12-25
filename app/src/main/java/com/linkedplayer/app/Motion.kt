@@ -30,6 +30,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 
 /** What's playing, available to any screen (for the "now playing" bars on song rows). */
@@ -82,4 +84,11 @@ internal fun PlayingBars(playing: Boolean, color: Color, modifier: Modifier = Mo
             )
         }
     }
+}
+
+/** The small tick a finger feels when something switches. */
+@Composable
+internal fun rememberTick(): () -> Unit {
+    val haptic = LocalHapticFeedback.current
+    return remember(haptic) { { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.session.MediaController
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
@@ -56,7 +57,8 @@ import java.util.concurrent.TimeUnit
  * picture's name, then what to do before it, separated by |. A step is what to tap (its text or
  * description), or: `~X` hold X, `<` go back (or close the menu or dialog), `>X` scroll the list to its
  * item number X (or the end), `@X` tap the last X instead of the first (a page's own buttons come after its rows),
- * `:X` pause at X seconds, `=X` type X in the page's text field, `!X` jump to page X.
+ * `:X` pause at X seconds, `=X` type X in the page's text field, `!X` jump to page X, `^turn` turn the phone
+ * (the screen is made again), `^away` leave the app and come back.
  */
 class PhoneTourSongs : PhoneTour(0) {
     @Test fun tour() = tour("""
@@ -164,9 +166,13 @@ class PhoneTourPlaying : PhoneTour(3) {
         now-loop            < | More | Loop from here (A–B)
         now-cast            Play on another device
         now-equalizer       < | More | Equalizer
-        up-next             < | Show up next
+        now-turned          < | ^turn
+        now-back            ^away
+        up-next             Show up next
         up-next-shuffle     ~Shuffle off
-        up-next-history     < | >0
+        up-next-pick        < | ~Taxi | Streetlights
+        up-next-link        Link
+        up-next-history     >0
         mini-songs          !songs
     """)
 }
@@ -263,6 +269,7 @@ abstract class PhoneTour(number: Int) {
             '>' -> rule.onAllNodes(hasScrollToIndexAction()).onLast().let { list ->
                 if (step == ">end") list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) } else list.performScrollToIndex(step.drop(1).toInt())
             }
+            '^' -> if (step == "^turn") activity.recreate() else { activity.moveToState(Lifecycle.State.CREATED); settle(400); activity.moveToState(Lifecycle.State.RESUMED) }
             ':' -> activity.onActivity { a ->
                 val c = (MainActivity::class.java.getDeclaredField("controller").apply { isAccessible = true }.get(a) as State<*>).value as MediaController
                 c.pause()

@@ -57,12 +57,12 @@ internal fun DownloadQualityDialog(vm: AppViewModel, songs: List<Song>) {
     val options by produceState<DownloadOptions?>(null, songs) {
         value = withContext(Dispatchers.IO) { describe(ctx, songs) }
     }
-    var choice by remember { mutableStateOf(vm.downloadQuality ?: StreamQuality.Original) }
+    var choice by remember { mutableStateOf(vm.settings.downloadQuality ?: StreamQuality.Original) }
     var remember by remember { mutableStateOf(false) }
     val album = songs.map { it.album }.distinct().singleOrNull()
 
     AlertDialog(
-        onDismissRequest = { vm.cancelDownloadRequest() },
+        onDismissRequest = { vm.downloads.cancelRequest() },
         title = { Text(if (album != null && songs.size > 1) "Download \"$album\"" else if (songs.size == 1) "Download \"${songs[0].title}\"" else "Download ${songCount(songs.size)}") },
         text = {
             val o = options
@@ -103,9 +103,9 @@ internal fun DownloadQualityDialog(vm: AppViewModel, songs: List<Song>) {
             }
         },
         confirmButton = {
-            RedTextButton("Download", enabled = options != null) { vm.startDownload(songs, choice, remember) }
+            RedTextButton("Download", enabled = options != null) { vm.downloads.start(songs, choice, remember) }
         },
-        dismissButton = { RedTextButton("Cancel") { vm.cancelDownloadRequest() } }
+        dismissButton = { RedTextButton("Cancel") { vm.downloads.cancelRequest() } }
     )
 }
 

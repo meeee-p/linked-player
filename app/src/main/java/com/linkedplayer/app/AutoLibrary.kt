@@ -29,10 +29,7 @@ class AutoLibrary(private val context: Context) {
 
     /** Reloads the library (blocking). */
     fun refresh() {
-        val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        val local = MusicRepository.loadSongs(context)
-        val remote = RemoteLibrary.songs(context)
-        val songs = if (settings.getBoolean("hideStreamingCopies", true)) Dedup.merge(local, remote).first else local + remote
+        val songs = MusicRepository.library(context).songs
         val albums = Sorting.albums(songs)
         val store = LibraryStore(context)
         snapshot = Snapshot(
