@@ -674,6 +674,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Music Tools → Upload: Compare adds the volume tags (switch on), then lists new / changed / removed files by album; Upload sends them with a progress bar, asking first when files would be removed from the server. Stop works, and running it again finishes the rest.
 - [ ] Music Tools → Upload (3.0.7): it compares again before it deletes anything. If more files would go than the list showed, or WinSCP printed lines the page can't read, it stops and shows them first.
 - [ ] Music Tools → Server check: shows the server's check (needs an SSH key; without one, "Open in a terminal" asks for the password in a console).
+- [ ] Music Tools → SD card (Dec 2026, copy the whole `tools` folder again): choose the HiBy's card, then Compare. The numbers look right: songs in other folders are under "to move", not "to copy".
+- [ ] Music Tools → SD card: "Move N, copy N" puts the songs in the same folders as on your PC, and Compare then says "The card has the same music as your server".
+- [ ] Music Tools → SD card: "Remove N files" asks first, and only deletes the songs that were listed.
+- [ ] Music Tools → SD card: eject the card, let the HiBy R1 scan its music again, and it shows and plays everything, covers included.
+- [ ] Music Tools → SD card: tick "Also read every song to the end", Compare, and see how long it takes for your card.
 - [ ] Closing the Music Tools window stops it within a few seconds (during an upload: once it's done). Opening it again while it runs brings up the same one.
 - [ ] `Upload music.bat` adds ReplayGain tags first (`REPLAYGAIN=yes` at the top; needs `rsgain.exe` from https://github.com/complexlogic/rsgain/releases next to the file). Songs that already have them are skipped. Songs that got tags count as changed and are uploaded again once. Without rsgain it asks whether to upload without tags.
 - [ ] After the upload and Navidrome's next scan (Server tab → Server status → Scan for new music), leveling works on every app.

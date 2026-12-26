@@ -18,6 +18,21 @@ file name) before changing something that has a story; new notes go at the top, 
 - **The switch in Search** (Your Library | YouTube Music) was picked over a page of its own in the sidebar, from mockups.
 - Aeri's code is GPL: it was read for ideas, nothing was copied.
 
+## Music Tools: a page for the music player's SD card (Dec 2026)
+
+- **Why:** the owner's HiBy R1 card had the original files, but in other folders than the server and the PC. The page
+  (`tools/sd_card.py`, its jobs in `music_tools.py`) moves them into place, copies what's missing and, with a button of its
+  own, removes what the server doesn't have.
+- **The server's list** comes from `find`, run there by WinSCP's `call` (the same site as Upload), packed with gzip and
+  base64 so names survive every console, with an end mark: a list that isn't complete is an error, never "removed" songs.
+- **Finding a song in another folder:** a FLAC holds the MD5 of its sound, so it's found even when its tags changed (moved
+  first, then replaced). Other files: size, beginning and end. Size and date alone aren't enough: a trial run mixed up two
+  songs that way.
+- **Nothing is lost quietly:** the card must be as it was when compared, songs in the way of a move step aside
+  ("… (other 1)"), and copies get their name only when complete. The server is asked again before removing.
+- **Tried with the real WinSCP 6.7.2** and Windows' Python under Wine. WinSCP says a download went well when the file
+  wasn't there, so each one is checked. `[ ]` in a `get` is a pattern in the file's name, but not in its folders.
+
 ## A new icon, and purple by default (3.0.13, Dec 2026)
 
 - **The icon** is two play buttons joined like a chain, in purple. The owner picked it from six mockups (Linked play, One play,

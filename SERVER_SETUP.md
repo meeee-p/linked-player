@@ -151,13 +151,41 @@ double-click `Music Tools.bat`. The first time:
 3. **Upload**: the Volume leveling tags switch, **Compare** (adds the tags, then lists new, changed
    and to-be-removed files by album; nothing is sent yet), then **Upload N files** with a progress
    bar. Details shows WinSCP's own output.
-4. **Server check**: runs the server's check over SSH and shows what it says. It needs an SSH key
+4. **SD card**: makes a music player's card (the HiBy R1's) hold the same music as the server, in
+   the same folders. See "A music player's SD card" below.
+5. **Server check**: runs the server's check over SSH and shows what it says. It needs an SSH key
    (the window can't type a password); without one, **Open in a terminal** runs it in a console
    that asks for the password.
 
 It needs Python (as below). It's a small web page served on 127.0.0.1 only, shown in an Edge
 window, and it stops by itself when you close the window (after an upload that's still running
 finishes). The .bat files below still work the same way.
+
+### A music player's SD card
+
+Music Tools → **SD card** compares the card with the server's music folder (the one in Settings) and
+makes it match:
+
+1. Put the card in your PC, or connect the player with its cable. Choose the folder that holds all of
+   the card's music, or the card itself. The artist folders will go right inside the folder you choose.
+2. **Compare** lists what's different. Nothing changes yet. Tick **Also read every song to the end**
+   now and then to find damaged songs. It's slow, because it reads the whole card.
+3. **Move N, copy N** first moves songs that are already on the card to the folders they have on the
+   server (nothing is copied again for that), then copies what's missing or different. They come from
+   your PC when it has the same file as the server, and from the server when it doesn't.
+4. **Remove N files** deletes songs that aren't on the server. It's a separate button, and it asks first.
+   This can't be undone.
+
+Then eject the card in Windows and let the player scan its music again. Playlists and favorites made on
+the player itself may lose songs that moved, because the player remembers where each file was.
+
+- Covers (`.jpg`, `.png`), lyrics (`.lrc`) and `.cue` files go along with the songs. Anything else on the
+  card is left alone.
+- If the server's list doesn't arrive complete, or the card changed since you compared, nothing happens.
+- Everything it moved, copied or removed is in **Show the card's log**
+  (`%APPDATA%\Linked Player\Music Tools\sd-card.txt`).
+- It uses the same WinSCP site as Upload. The login needs to be able to run commands on the server (it can
+  if PuTTY works with it).
 
 ## Uploading music from Windows
 
