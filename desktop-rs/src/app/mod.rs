@@ -46,6 +46,8 @@ pub const ACCENTS: [(&str, u32); 8] = [
     ("Indigo", 0xFF5856D6),
     ("Purple", 0xFFAF52DE),
 ];
+/// The accent until one is picked: Purple, the app icon's (the same on every platform).
+pub const DEFAULT_ACCENT: usize = 7;
 
 #[derive(Default)]
 pub struct App {
@@ -137,7 +139,7 @@ impl App {
         let text = |key: &str| prefs::string(key).unwrap_or_default();
         let accent = text("accent");
         let mut a = App {
-            accent: ACCENTS.iter().position(|(n, _)| *n == accent).unwrap_or(0),
+            accent: ACCENTS.iter().position(|(n, _)| *n == accent).unwrap_or(DEFAULT_ACCENT),
             theme: ThemeMode::parse(&text("theme")),
             song_sort: SongSort::parse(&text("songSort")),
             album_sort: AlbumSort::parse(&text("albumSort")),

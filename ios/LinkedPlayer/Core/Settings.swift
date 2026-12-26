@@ -13,7 +13,7 @@ enum ThemeMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// The accent colors (the same choices as the Android app).
+/// The accent colors (the same choices as the Android app). Purple is the app icon's, and the default.
 enum AccentChoice: String, CaseIterable, Identifiable {
     case red = "Red", pink = "Pink", orange = "Orange", green = "Green", teal = "Teal", blue = "Blue", indigo = "Indigo", purple = "Purple"
     var id: String { rawValue }
@@ -36,7 +36,7 @@ enum AccentChoice: String, CaseIterable, Identifiable {
 @Observable
 @MainActor
 final class Settings {
-    var accent: AccentChoice = saved("accent", .red) { didSet { save("accent", accent) } }
+    var accent: AccentChoice = saved("accent", .purple) { didSet { save("accent", accent) } }
     var theme: ThemeMode = saved("theme", .system) { didSet { save("theme", theme) } }
     /// The kind of shuffle last chosen: smart (artists spread out) or plain.
     var smartShuffle: Bool = saved("smartShuffle", true) { didSet { save("smartShuffle", smartShuffle) } }

@@ -4,6 +4,16 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## A new icon, and purple by default (3.0.13, Dec 2026)
+
+- **The icon** is two play buttons joined like a chain, in purple. The owner picked it from six mockups (Linked play, One play,
+  Linked wave, Kept together, Song chain, Linked notes). It replaces three white song rows with a purple bar on near-black.
+- `tools/dev/app-icon.py` draws it for all three apps from the same shapes. The two smallest Windows sizes are drawn bigger and with
+  thicker lines, or they'd be thinner than a pixel. Android's themed icon is the same drawing: the gaps where the play buttons
+  cross keep them apart in one color.
+- **Purple is the default accent** on every platform, to go with the icon (it was red). Only a color that was picked is saved, so
+  whoever picked one keeps it, and whoever never did gets purple.
+
 ## Merging and releasing apart, and logins from 1Password (3.0.12, Dec 2026)
 
 - **A merge publishes nothing any more.** The owner wants to merge when something is ready, and release when they say so.

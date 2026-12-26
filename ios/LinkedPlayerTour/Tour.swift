@@ -173,7 +173,7 @@ class Tour: XCTestCase {
             app.terminate()
             // (Set each time: before 3.0.11 the app kept what it was started with.)
             let given = rest.split(separator: " ").map(String.init)
-            app.launchArguments = ["-theme", "Light", "-accent", "Red"] + given
+            app.launchArguments = ["-theme", "Light", "-accent", "Purple"] + given
             app.launch()
             Thread.sleep(forTimeInterval: 1.5) // the library and the covers come in
         case ":":

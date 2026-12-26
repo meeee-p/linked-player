@@ -478,6 +478,11 @@ mod tests {
     }
 
     #[test]
+    fn the_default_accent_is_the_icons_purple() {
+        assert_eq!(crate::app::ACCENTS[crate::app::DEFAULT_ACCENT].0, "Purple");
+    }
+
+    #[test]
     fn a_black_and_white_cover_takes_the_accent() {
         let colors = palette((0..1000).map(|i| (i % 256) * 0x010101));
         assert!(colors.is_empty());

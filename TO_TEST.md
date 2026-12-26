@@ -9,6 +9,10 @@ Current versions: **Android 3.0.12 · iPhone 3.0.12 · Windows (Rust) 3.0.12** (
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
+### 3.0.13 (not released yet: new icon, purple by default)
+- [ ] The new icon (two linked play buttons, purple) is in the taskbar, the Start menu, the title bar and Alt+Tab. If the old one stays, restart the PC: Windows remembers icons.
+- [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings (accent color) changes it.
+
 ### 3.0.12 (only the number changed)
 - [ ] Starts and plays as before, and About says 3.0.12.
 - [ ] Signing in to your server: copy the username and the password from 1Password, and paste each with Ctrl+V. Tab goes from one to the next.
@@ -252,6 +256,10 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.13 (not released yet: new icon, purple by default)
+- [ ] The new icon (two linked play buttons, purple) is on the Home Screen, also with dark and tinted icons.
+- [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings → Appearance changes it.
+
 ### 3.0.12 (logins from 1Password, newer libraries)
 - [ ] Server tab, when not connected: tap Username or Password. The keyboard offers your 1Password login, and it fills in both.
 - [ ] Settings → Last.fm → Use username and password instead: the same with your Last.fm login.
@@ -419,6 +427,12 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.13 (not released yet: new icon, purple by default)
+- [ ] The new icon (two linked play buttons, purple) is on the home screen, in the app drawer and in the recent apps. If the old one stays, restart the phone.
+- [ ] With themed icons on (Wallpaper & style), it takes the wallpaper's colors and both play buttons can still be told apart.
+- [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings → Appearance changes it.
+- [ ] The home-screen widget's Shuffle button has the same color as the app.
 
 ### 3.0.12 (logins from 1Password, newer libraries)
 - [ ] Server tab, when not connected: tap Username or Password. 1Password offers your login, and it fills in both.

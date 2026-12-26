@@ -106,6 +106,7 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   `smart/most|recent|never|added`, `artist/<name>`, `album/<id>`, `playlist/<id>`, `downloaded/…`. A page gets a
   `LibraryPage` (the view model, the player, `open`, `back`, the menus' actions).
   Now Playing is a full-screen overlay sliding up from the mini player.
+- **App icon** (all three apps): drawn by `tools/dev/app-icon.py`, which writes every icon file. Change it there, not in the files.
 - **Checking it here:** `tools/dev/phone-tour.py run OUT` draws ~110 pictures of every screen in the cloud container
   (Robolectric, no phone needed; the stops are in `app/src/test/…/PhoneTour.kt`), `compare OUT1 OUT2` lists what
   differs between two builds.
@@ -341,8 +342,8 @@ release build-131, and its last APK is in build-85. The phone still speaks to a 
   Controls are requests `/linked-watch/state` and `/linked-watch/control`
   (`toggle|next|prev|fav|jump:<n after current>`), answered with the new state.
 
-**Settings tab**: Appearance (Light/Dark/Match phone; **accent color**: `AccentChoice` Red default,
-Pink, Orange, Green, Teal, Blue, Indigo, Purple = app icon #AF52DE; `Accent` object, prefs
+**Settings tab**: Appearance (Light/Dark/Match phone; **accent color**: `AccentChoice` Red,
+Pink, Orange, Green, Teal, Blue, Indigo, Purple = the default and the app icon's, #AF52DE; `Accent` object, prefs
 `settings/accent`, loaded in `MainActivity` before `setContent`; use `AccentColor` /
 `MaterialTheme.colorScheme.primary`, never a hard-coded red), Sound (Equalizer, volume leveling, loudness
 scan), Library (default sorts, album-art group colors, missing-info marks, rescan), About.

@@ -14,7 +14,7 @@ import androidx.core.view.WindowCompat
 import com.linkedplayer.app.NowPlayingWidget
 import com.linkedplayer.app.library.ThemeMode
 
-/** Accent colors to pick from in Settings → Appearance. Red is Apple Music's; Purple is the app icon's. */
+/** Accent colors to pick from in Settings → Appearance. Purple is the app icon's, and the default. */
 enum class AccentChoice(val label: String, private val argb: Long) {
     Red("Red", 0xFFFA2D48),
     Pink("Pink", 0xFFFF375F),
@@ -26,14 +26,19 @@ enum class AccentChoice(val label: String, private val argb: Long) {
     Purple("Purple (app icon)", 0xFFAF52DE);
 
     val color: Color get() = Color(argb)
+
+    companion object {
+        /** Until one is picked (the same on every platform). */
+        val Default = Purple
+    }
 }
 
 /** The chosen accent color, used for buttons, links, highlights and the theme's primary color. */
 object Accent {
-    var choice by mutableStateOf(AccentChoice.Red)
+    var choice by mutableStateOf(AccentChoice.Default)
         private set
 
-    /** Call before the first screen is drawn, so it doesn't flash red. */
+    /** Call before the first screen is drawn, so it doesn't flash the default color. */
     fun load(context: Context) {
         choice = saved(context)
     }
@@ -41,7 +46,7 @@ object Accent {
     /** The saved choice (also read by the home-screen widget, outside Compose). */
     fun saved(context: Context): AccentChoice {
         val name = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("accent", null)
-        return AccentChoice.entries.firstOrNull { it.name == name } ?: AccentChoice.Red
+        return AccentChoice.entries.firstOrNull { it.name == name } ?: AccentChoice.Default
     }
 
     fun set(context: Context, value: AccentChoice) {
