@@ -3,6 +3,7 @@ Music Tools: one window for getting music from this PC onto the server.
 
   Check & fix   the music check (names, covers, tags) with its Rename / Fix buttons
   Upload        adds volume leveling tags (rsgain), shows what would change, then uploads (WinSCP)
+  SD card       makes a music player's card hold the same files as the server, in the same folders
   Server check  runs the same check on the server, over SSH
   Settings      the folders, the WinSCP site and SSH login, and whether the tools are installed
 
@@ -36,6 +37,7 @@ sys.path.insert(0, HERE)
 
 import check_music_names as cm  # noqa: E402
 import music_fix  # noqa: E402
+import sd_card  # noqa: E402
 
 WINDOWS = os.name == "nt"
 NO_WINDOW = 0x08000000 if WINDOWS else 0  # CREATE_NO_WINDOW: no console flashing up
@@ -43,6 +45,7 @@ DATA_DIR = (os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "
             if WINDOWS else os.path.join(os.path.expanduser("~"), ".config", "linked-player", "music-tools"))
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
 INSTANCE_FILE = os.path.join(DATA_DIR, "running.json")
+CARD_LOG = os.path.join(DATA_DIR, "sd-card.txt")  # what was moved, copied and removed on the card
 ERROR_LOG = os.path.join(DATA_DIR, "errors.txt")
 FILEMASK = "|desktop.ini; Thumbs.db; *.tmp; .*"
 QUIET_EXIT_S = 180  # no sign of the window for this long: stop (hidden windows check in rarely)
@@ -52,6 +55,7 @@ DEFAULTS = {
     "site": "Music server",  # the WinSCP site
     "remote": "",           # the Lossless folder on the server
     "ssh": "",              # user@server, for the server check
+    "card": "",             # the music folder on the SD card (often the card itself)
     "replaygain": True,     # add volume leveling tags before uploading
     "winscp": "",           # WinSCP.com, if not in the usual places
     "rsgain": "",           # rsgain.exe, if not next to this or on PATH
@@ -223,22 +227,24 @@ def by_album(paths):
     return [{"album": a, "count": n} for a, n in sorted(groups.items(), key=lambda kv: kv[0].lower())]
 
 
-def winscp_script(s, preview, delete=True):
-    """A WinSCP script file (quotes in its own syntax, so nothing goes through the command line).
-    Without [delete], songs that are only on the server stay there."""
-    q = lambda text: '"' + text.replace('"', '""') + '"'  # noqa: E731
-    lines = [
-        "option batch abort",
-        "option confirm off",
-        "open " + q(s["site"]),
-        "synchronize remote" + (" -delete" if delete else "") + " -criteria=time,size -filemask=" + q(FILEMASK)
-        + (" -preview" if preview else "") + " " + q(s["local"]) + " " + q(s["remote"]),
-        "exit",
-    ]
+def script_file(site, commands, on_error="abort"):
+    """A WinSCP script file (quotes in its own syntax, so nothing goes through the command line)."""
+    lines = [f"option batch {on_error}", "option confirm off", "open " + quoted(site), *commands, "exit"]
     fd, path = tempfile.mkstemp(prefix="music-tools-", suffix=".txt")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write("\r\n".join(lines) + "\r\n")
     return path
+
+
+def quoted(text):
+    return '"' + text.replace('"', '""') + '"'
+
+
+def winscp_script(s, preview, delete=True):
+    """The upload. Without [delete], songs that are only on the server stay there."""
+    return script_file(s["site"], [
+        "synchronize remote" + (" -delete" if delete else "") + " -criteria=time,size -filemask=" + quoted(FILEMASK)
+        + (" -preview" if preview else "") + " " + quoted(s["local"]) + " " + quoted(s["remote"])])
 
 
 def short_path(path):
@@ -270,7 +276,7 @@ class Job:
         self.seq = 0  # number of lines ever added
         self.state = "running"  # running / done / failed / stopped
         self.message = ""
-        self.progress = None  # [done, of]
+        self.progress = None  # [done, of], and a unit if it isn't files
         self.result = None
         self.proc = None
         self.stop_asked = False
@@ -292,8 +298,9 @@ class Job:
                     "progress": self.progress, "result": self.result, "seq": self.seq,
                     "lines": list(self.lines)[start - first:], "seconds": int(time.time() - self.started)}
 
-    def run(self, args, on_line=None):
-        """Runs a program, its output into the log. Returns its exit code (None if it couldn't start)."""
+    def run(self, args, on_line=None, show=lambda text: True):
+        """Runs a program, its output into the log (the lines [show] says yes to). Returns its exit
+        code (None if it couldn't start)."""
         self.add("> " + " ".join(os.path.basename(a) if i == 0 else a for i, a in enumerate(args)))
         try:
             self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -310,7 +317,8 @@ class Job:
             *done, buf = re.split(rb"\r\n|\n|\r", buf)
             for line in done:
                 text = decode(line)
-                self.add(text)
+                if show(text):
+                    self.add(text)
                 if on_line:
                     on_line(ANSI.sub("", text))
         if buf:
@@ -338,6 +346,7 @@ class Tools:
         self.check_gen = 0  # goes up with each finished check, so the page reloads the report
         self.check_summary = ""
         self.preview = None  # the last upload preview, with the settings it was made with
+        self.card = None  # the last look at the SD card (sd_card.Plan and what it was made from)
         self.last_seen = time.time()
         self.bye_at = None
 
@@ -360,6 +369,7 @@ class Tools:
             "checkGen": self.check_gen,
             "checkSummary": self.check_summary,
             "preview": self.preview,
+            "card": self.card and self.card["view"],
             "windows": WINDOWS,
             "dataDir": DATA_DIR,
         }
@@ -391,7 +401,8 @@ class Tools:
     def need(self, *keys):
         s = self.settings
         names = {"local": "the music folder on this PC", "site": "the WinSCP site",
-                 "remote": "the music folder on the server", "ssh": "the server login (user@server)"}
+                 "remote": "the music folder on the server", "ssh": "the server login (user@server)",
+                 "card": "the music folder on the card"}
         missing = [names[k] for k in keys if not str(s.get(k) or "").strip()]
         if missing:
             raise music_fix.FixError("Set " + " and ".join(missing) + " in Settings first.")
@@ -575,6 +586,294 @@ class Tools:
                            else "The server found music to fix: see below.")
         return self.start("server", "Checking the server", work)
 
+    # ---- the SD card ----
+
+    def card_ready(self):
+        """The settings for the card's jobs, once it's sure the card's folder can be the card's."""
+        s = dict(self.settings)
+        if not s["card"]:
+            raise music_fix.FixError("Choose your card first.")
+        self.need("local", "site", "remote")
+        if not os.path.isdir(s["card"]):
+            raise music_fix.FixError(f"Can't find {s['card']}. Is the card in? It may have another drive letter now: "
+                                     "choose it again.")
+        card, local = (os.path.normcase(os.path.realpath(s[k])) for k in ("card", "local"))
+        inside = [os.path.join(p, "") for p in (card, local)]
+        if inside[0].startswith(inside[1]) or inside[1].startswith(inside[0]):
+            raise music_fix.FixError("That's your music on this PC, not the card. Choose the card.")
+        if WINDOWS and os.path.splitdrive(card)[0].lower() == os.environ.get("SystemDrive", "C:").lower():
+            raise music_fix.FixError("That folder is on Windows' own drive, not on a card. Choose the card.")
+        return s
+
+    @staticmethod
+    def server_list(job, s):
+        """What the server has: {path: (size, time)}."""
+        winscp = find_winscp(s)
+        if not winscp:
+            raise music_fix.FixError("WinSCP isn't installed. Get it from winscp.net, then try again.")
+        job.title, job.progress = "Asking the server what it has", None
+        lines, inside = [], [False]
+
+        def show(text):  # the list itself is packed: thousands of letters nobody can read
+            inside[0] = text.strip() == sd_card.START or inside[0] and text.strip() != sd_card.END
+            return not inside[0] and text.strip() != sd_card.END
+        script = script_file(s["site"], ["call " + sd_card.list_command(s["remote"])])
+        try:
+            code = job.run([winscp, "/script=" + short_path(script), "/nointeractiveinput"], lines.append, show)
+        finally:
+            os.remove(script)
+        if job.stop_asked:
+            raise sd_card.Stopped
+        if code != 0 and sd_card.START not in [line.strip() for line in lines]:
+            raise music_fix.FixError("WinSCP couldn't get the server's list (see Details). Check the site name in "
+                                     "Settings, and that the site has its password or key saved in WinSCP.")
+        files = sd_card.read_listing(lines)
+        job.add(f"The server has {cm.plural(len(files), 'file')} (songs, covers and lyrics).")
+        return files
+
+    @staticmethod
+    def card_step(job, title, done=0, of=0, unit=""):
+        """What the page shows now. Stop works here."""
+        if job.stop_asked:
+            raise sd_card.Stopped
+        if title != job.title:
+            job.add(title + "…")
+        job.title, job.progress = title, [done, of, unit] if of else None
+
+    def look_at_card(self, job, s, server, damaged=()):
+        """Lists the card and this PC, and makes the plan and what the page shows of it."""
+        def counting(title):
+            return lambda n: self.card_step(job, title) if n % 100 == 0 else None
+        self.card_step(job, "Reading the card")
+        card = sd_card.scan(s["card"], counting("Reading the card"))
+        self.card_step(job, "Reading this PC's music")
+        pc = sd_card.scan(s["local"], counting("Reading this PC's music"))
+        plan = sd_card.make_plan(server, card, pc, s["card"], s["local"], damaged,
+                                 lambda title, i, n: self.card_step(job, title, i, n))
+        self.card = {"plan": plan, "pc": pc, "damaged": set(damaged), "key": self.card_key(s)}
+        self.show_card(s)
+        return plan
+
+    @staticmethod
+    def card_key(s):
+        return [s["card"], s["local"], s["site"], s["remote"]]
+
+    def show_card(self, s):
+        plan = self.card["plan"]
+        free = shutil.disk_usage(s["card"]).free
+        self.card["view"] = {
+            "moves": len(plan.moves), "copies": len(plan.copies), "extras": len(plan.extras),
+            "songs": sum(map(sd_card.is_song, plan.server)), "cardSongs": sum(map(sd_card.is_song, plan.card)),
+            "extraSongs": sum(map(sd_card.is_song, plan.extras)),
+            "movedAlbums": by_album([dst for _, dst in plan.moves]), "newAlbums": by_album(plan.new),
+            "changedAlbums": by_album(plan.changed), "extraAlbums": by_album(plan.extras),
+            "newer": len(plan.newer), "unusable": plan.unusable, "damaged": len(self.card["damaged"]),
+            "downloads": sum(f not in plan.on_pc for f in plan.copies),
+            "bytes": sum(plan.server[f][0] for f in plan.copies),
+            "need": plan.room_needed(), "free": free, "fits": plan.room_needed() <= free,
+            "matches": plan.matches, "key": self.card["key"], "when": time.strftime("%H:%M"),
+        }
+
+    def start_card(self, title, work):
+        """A job for the card. Whatever happens, no half-copied files stay behind."""
+        s = self.card_ready()
+
+        def body(job):
+            try:
+                work(job, s)
+            except sd_card.Stopped:
+                pass
+            finally:
+                sd_card.clear_temp(s["card"])
+        return self.start("card", title, body)
+
+    def start_card_compare(self, every_byte=False):
+        def work(job, s):
+            self.card = None
+            server = self.server_list(job, s)
+            plan = self.look_at_card(job, s, server)
+            if every_byte:
+                damaged = self.read_all(job, s, plan)
+                if damaged:
+                    self.card = None
+                    plan = self.look_at_card(job, s, server, damaged)
+            job.message = "Finished comparing." if plan.matches else "Here's what's different."
+        return self.start_card("Comparing the card with the server", work)
+
+    def read_all(self, job, s, plan):
+        """Reads the card's songs to the end and compares them with this PC's: finds damaged ones."""
+        copies = set(plan.copies)
+        at = {dst: src for src, dst in plan.moves}
+        here = {sd_card.key(c): c for c in plan.card}
+        check = [(at.get(f) or here[sd_card.key(f)], f) for f in plan.server
+                 if f in plan.on_pc and f not in copies and f not in plan.unusable]
+        total, read, damaged = sum(plan.server[f][0] for _, f in check), [0], []
+        title = "Reading every song on the card"
+
+        def on_bytes(n):
+            read[0] += n
+            self.card_step(job, title, read[0] >> 20, total >> 20, "MB")
+        for c, f in check:
+            if not sd_card.same_bytes(sd_card.full(s["local"], plan.on_pc[f]), sd_card.full(s["card"], c), on_bytes):
+                if not os.path.isdir(s["card"]):
+                    raise music_fix.FixError("The card is gone. Put it back in and compare again.")
+                damaged.append(f)
+                job.add(f"Not the same as on this PC: {c}")
+        job.add(f"Read {cm.plural(len(check), 'file')}: {len(damaged)} damaged or different.")
+        return damaged
+
+    def shown_card(self, s):
+        """The last comparison, if it still fits the card that's in now."""
+        if not self.card or self.card["key"] != self.card_key(s):
+            raise music_fix.FixError("Compare the card first.")
+        if sd_card.scan(s["card"]) != self.card["plan"].card:
+            self.card = None
+            raise music_fix.FixError("Nothing was changed: the card isn't the same as when you compared it. Compare again.")
+        return self.card
+
+    def start_card_update(self):
+        """Moves songs to their folders, then copies what's missing or different (if it fits)."""
+        def work(job, s):
+            self.card_step(job, "Checking the card")
+            shown = self.shown_card(s)
+            plan, pc, damaged = shown["plan"], shown["pc"], set(shown["damaged"])
+            fits = shown["view"]["fits"]
+            counts, problems = {"moved": 0, "copied": 0}, []
+
+            def failed(f, e):
+                problems.append(f)
+                card_log("E", f"{f}: {e}")
+                job.add(f"Couldn't do {f}: {getattr(e, 'strerror', None) or e}")
+
+            def moved(src, dst):
+                counts["moved"] += 1
+                card_log("I", f"moved {src} -> {dst}")
+                job.progress = [counts["moved"], len(plan.moves)]
+
+            def copied(f):
+                counts["copied"] += 1
+                damaged.discard(f)
+                card_log("I", f"copied {f}")
+            try:
+                if plan.moves:
+                    self.card_step(job, "Moving songs to the right folders", 0, len(plan.moves))
+                    sd_card.move_files(s["card"], plan, moved, failed, lambda: job.stop_asked)
+                if plan.copies and fits and not job.stop_asked:
+                    self.copy_to_card(job, s, plan, pc, copied, failed)
+            except sd_card.Stopped:
+                pass
+            except music_fix.FixError as e:
+                self.card = None
+                card_log("E", str(e))
+                raise
+            stopped, job.stop_asked = job.stop_asked, False
+            sd_card.clear_temp(s["card"])
+            self.card = None
+            self.look_at_card(job, s, plan.server, damaged)
+            did = f"{counts['moved']:,} moved, {counts['copied']:,} copied."
+            if stopped:
+                job.stop_asked, job.message = True, f"Stopped: {did} Press the button again to go on."
+            elif problems:
+                raise music_fix.FixError(f"{did} {cm.plural(len(problems), 'file')} didn't work (see Details).")
+            elif not fits:
+                raise music_fix.FixError(f"{did} There isn't enough room on the card to copy the rest: see below.")
+            else:
+                job.message = "Done: " + did + (" The card has the same music as your server now."
+                                                if self.card["plan"].matches else "")
+        return self.start_card("Updating the card", work)
+
+    def copy_to_card(self, job, s, plan, pc, copied, failed):
+        total = sum(plan.server[f][0] for f in plan.copies)
+        sent, names, title = [0], set(), "Copying songs to the card"
+        sd_card.clear_temp(s["card"])
+        sd_card.temp_folder(s["card"])
+        temp = os.path.join(s["card"], sd_card.TEMP_DIR)
+
+        def on_bytes(n):
+            sent[0] += n
+            self.card_step(job, title, sent[0] >> 20, max(1, total >> 20), "MB")
+
+        def place(part, f):
+            sd_card.put_in_place(s["card"], part, f, *plan.server[f], names)
+            copied(f)
+        downloads = [f for f in plan.copies if f not in plan.on_pc]
+        for f in plan.copies:
+            if f not in plan.on_pc:
+                continue
+            p, part = plan.on_pc[f], sd_card.full(s["card"], sd_card.TEMP_DIR + "/copy.part")
+            try:
+                src = sd_card.full(s["local"], p)
+                st = os.stat(src)
+                if (st.st_size, int(st.st_mtime)) != pc[p]:
+                    raise OSError(5, "It changed on this PC in the meantime: compare again")
+                on_bytes(0)
+                sd_card.copy_file(src, part, on_bytes)
+                place(part, f)
+            except OSError as e:
+                if not os.path.isdir(s["card"]):
+                    raise music_fix.FixError("The card is gone. Put it back in and compare again.")
+                failed(f, e)
+        if not downloads:
+            return
+        self.card_step(job, "Downloading songs from the server", 0, len(downloads))
+        parts = [(f, os.path.join(temp, f"{i}.part")) for i, f in enumerate(downloads)]
+        got = [0]
+
+        def line(text):
+            if re.search(r"\|\s*100\s*%\s*$", text):
+                got[0] += 1
+                job.progress = [min(got[0], len(downloads)), len(downloads)]
+        script = script_file(s["site"], sd_card.download_lines(s["remote"], parts), on_error="continue")
+        try:
+            job.run([find_winscp(s), "/script=" + short_path(script), "/nointeractiveinput"], line)
+        finally:
+            os.remove(script)
+        # WinSCP also says it went well when a file wasn't there, so each one is looked at. After a Stop,
+        # the ones that are complete still count.
+        for f, part in parts:
+            try:
+                if not os.path.isfile(part):
+                    if not job.stop_asked:
+                        raise FileNotFoundError(2, "It didn't arrive from the server")
+                elif not job.stop_asked or os.path.getsize(part) == plan.server[f][0]:
+                    place(part, f)
+            except OSError as e:
+                if not os.path.isdir(s["card"]):
+                    raise music_fix.FixError("The card is gone. Put it back in and compare again.")
+                failed(f, e)
+
+    def start_card_remove(self):
+        """Removes the songs that were shown as not on the server, after asking the server once more."""
+        def work(job, s):
+            self.card_step(job, "Checking the card")
+            shown = self.shown_card(s)
+            plan, damaged = shown["plan"], shown["damaged"]
+            server = self.server_list(job, s)
+            there = {sd_card.key(f) for f in server}
+            go = [f for f in plan.extras if sd_card.key(f) not in there]
+            removed, problems = [], []
+            self.card_step(job, "Removing songs from the card", 0, len(go))
+
+            def done(f):
+                removed.append(f)
+                card_log("I", f"removed {f}")
+                job.progress = [len(removed), len(go)]
+
+            def failed(f, e):
+                problems.append(f)
+                card_log("E", f"{f}: {e}")
+                job.add(f"Couldn't remove {f}: {getattr(e, 'strerror', None) or e}")
+            self.card = None
+            sd_card.remove_files(s["card"], go, done, failed, lambda: job.stop_asked)
+            stopped, job.stop_asked = job.stop_asked, False
+            self.look_at_card(job, s, server, damaged)
+            job.stop_asked = stopped
+            did = f"{cm.plural(len(removed), 'file')} removed from the card."
+            if problems:
+                raise music_fix.FixError(f"{did} {cm.plural(len(problems), 'file')} couldn't be removed (see Details).")
+            job.message = ("Stopped: " if stopped else "Done: ") + did
+        return self.start_card("Removing songs from the card", work)
+
     def start_install_mutagen(self):
         def work(job):
             code = job.run([python_exe(), "-m", "pip", "install", "--user", "mutagen"])
@@ -582,6 +881,18 @@ class Tools:
                 raise music_fix.FixError("Couldn't install mutagen (see Details).")
             job.message = "Installed. Close Music Tools and open it again to use it."
         return self.start("install", "Installing mutagen", work)
+
+
+def card_log(level, text):
+    """What happened to the card, one line each. At 5 MB it starts a new file and keeps the one before."""
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        if os.path.isfile(CARD_LOG) and os.path.getsize(CARD_LOG) > 5 << 20:
+            os.replace(CARD_LOG, CARD_LOG + ".old")
+        with open(CARD_LOG, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + f"{level} card: {text}\n")
+    except OSError:
+        pass  # a log that's open elsewhere mustn't stop the card halfway
 
 
 def python_exe():
@@ -725,6 +1036,8 @@ def serve(tools, port=0, open_window=True):
                 for key, default in DEFAULTS.items():
                     if key in new:
                         tools.settings[key] = bool(new[key]) if isinstance(default, bool) else str(new[key]).strip()
+                if re.fullmatch("[A-Za-z]:", tools.settings["card"]):
+                    tools.settings["card"] += "\\"  # "E:" alone isn't the card but "wherever we are on E:"
                 save_settings(tools.settings)
                 return dict(ok, **tools.status())
             if path == "/api/pick":
@@ -741,6 +1054,18 @@ def serve(tools, port=0, open_window=True):
                 return ok
             if path == "/api/server":
                 tools.start_server_check()
+                return ok
+            if path == "/api/card":
+                tools.start_card_compare(bool(req.get("full")))
+                return ok
+            if path == "/api/cardupdate":
+                tools.start_card_update()
+                return ok
+            if path == "/api/cardremove":
+                tools.start_card_remove()
+                return ok
+            if path == "/api/cardlog":
+                show_file(CARD_LOG)
                 return ok
             if path == "/api/terminal":
                 tools.need("ssh")
@@ -901,6 +1226,7 @@ transition:transform .08s,opacity .15s}
 .steps{counter-reset:step}
 .step{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center}
 .step+.step{border-top:1px solid var(--sep);margin-top:12px;padding-top:12px}
+.step .wide{grid-column:2/4}
 .num{width:26px;height:26px;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-size:13px;font-weight:700}
 .num.done{background:var(--ok);color:#fff}
 .switch{appearance:none;width:44px;height:26px;border-radius:13px;background:var(--chip);position:relative;cursor:pointer;
@@ -951,12 +1277,15 @@ iframe{border:0;flex:1;width:100%;background:var(--bg)}
 padding:10px 18px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;max-width:560px;font-size:14px}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .toast.bad{background:var(--warn);color:#fff}
+.check{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13.5px;color:var(--mut);cursor:pointer}
+.check input{margin:0;accent-color:var(--accent)}
 .note{font-size:13px;color:var(--mut);margin-top:10px}
 </style></head><body>
 <nav>
   <h1>MUSIC TOOLS</h1>
   <button data-page="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>Check &amp; fix<i class="dot"></i></button>
   <button data-page="upload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l-4-4-4 4"/><path d="M12 12v9"/><path d="M20.4 18.4A5 5 0 0 0 18 9h-1.3A8 8 0 1 0 3 16.3"/></svg>Upload<i class="dot"></i></button>
+  <button data-page="card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6z"/><path d="M10 6v3M13 6v3M16 6v3"/></svg>SD card<i class="dot"></i></button>
   <button data-page="server"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Server check<i class="dot"></i></button>
   <button data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings<i class="dot"></i></button>
   <div class="foot">Close this window when you're done.</div>
@@ -999,6 +1328,37 @@ padding:10px 18px;border-radius:12px;opacity:0;transition:.25s;pointer-events:no
     </div>
     <div id="upload-job"></div>
     <div id="preview-out"></div>
+  </section>
+
+  <section id="card">
+    <h2>SD card</h2>
+    <p class="sub">Makes your music player's card hold the same music as your server, in the same folders. You see what's different before anything changes.</p>
+    <div class="card steps">
+      <div class="step">
+        <div class="num" id="c1">1</div>
+        <div class="wide"><h3>Your card</h3><p>Put it in this PC, or connect the player with its cable. Choose the folder that holds all its music, or the card itself.</p>
+          <div class="field-row"><input type="text" id="s-card" placeholder="E:\" aria-label="The card's music folder"><button class="btn alt small" data-pick="card">Choose…</button></div></div>
+      </div>
+      <div class="step">
+        <div class="num" id="c2">2</div>
+        <div><h3>See what's different</h3><p>Compares the card with <span id="card-remote">the server's music folder</span>. Nothing changes yet.</p>
+          <label class="check"><input type="checkbox" id="card-full"> Also read every song to the end, to find damaged ones (slow)</label></div>
+        <button class="btn" id="card-go">Compare</button>
+      </div>
+      <div class="step">
+        <div class="num" id="c3">3</div>
+        <div><h3>Update the card</h3><p id="card-note">Moves songs to the right folders, then copies what's missing or different.</p></div>
+        <button class="btn" id="card-update" disabled>Update</button>
+      </div>
+      <div class="step">
+        <div class="num" id="c4">4</div>
+        <div><h3>Remove what's not on the server</h3><p>Only the songs listed below, and it asks first.</p></div>
+        <button class="btn alt" id="card-remove" disabled>Remove</button>
+      </div>
+    </div>
+    <div id="card-job"></div>
+    <div id="card-out"></div>
+    <p class="note">Afterwards, eject the card in Windows, then let the player scan its music again. Playlists and favorites you made on the player itself may lose songs that moved. <a href="#" id="card-log">Show the card's log</a></p>
   </section>
 
   <section id="server">
@@ -1081,7 +1441,7 @@ function jobView(kind){
   const p=job.progress, run=job.state==="running";
   let bar="";
   if(run){bar=p&&p[1]>0?`<div class="bar"><i style="width:${Math.round(100*p[0]/p[1])}%"></i></div>`:`<div class="bar spin"><i></i></div>`}
-  const count=run&&p?(p[1]>0?`${p[0].toLocaleString()} of ${p[1].toLocaleString()}`:(job.kind==="preview"?plural(p[0],"album")+" tagged so far":"")):"";
+  const count=run&&p?(p[1]>0?`${p[0].toLocaleString()} of ${p[1].toLocaleString()}${p[2]?" "+p[2]:""}`:(job.kind==="preview"?plural(p[0],"album")+" tagged so far":"")):"";
   const msg=run?esc(job.title)+"…":esc(job.message||(job.state==="done"?"Done.":job.state==="stopped"?"Stopped.":"It didn't work."));
   return `<div class="card"><div class="status ${run?"":job.state}"><div class="grow">${msg}${count?` <span style="color:var(--mut)">· ${count}</span>`:""}</div>
   ${run?`<button class="btn alt small" onclick="api('/api/stop')">Stop</button>`:""}
@@ -1127,13 +1487,29 @@ function render(){
   $("upload-job").innerHTML=jobView("upload");
   $("preview-out").innerHTML=fresh?previewView(pv):"";
 
+  // SD card
+  const c=S.card&&JSON.stringify(S.card.key)===JSON.stringify([s.card,s.local,s.site,s.remote])?S.card:null;
+  const todo=c?c.moves+(c.fits?c.copies:0):0;
+  $("card-remote").textContent=s.remote||"the server's music folder";
+  $("card-go").disabled=!!running||!s.card;
+  $("card-update").disabled=!!running||!todo;
+  $("card-update").textContent=!todo?"Update":[c.moves?`Move ${c.moves.toLocaleString()}`:"",c.fits&&c.copies?`${c.moves?"copy":"Copy"} ${c.copies.toLocaleString()}`:""].filter(Boolean).join(", ");
+  $("card-remove").disabled=!!running||!c||!c.extras;
+  $("card-remove").textContent=c&&c.extras?"Remove "+plural(c.extras,"file"):"Remove";
+  $("c1").classList.toggle("done",!!s.card);
+  $("c2").classList.toggle("done",!!c);
+  $("c3").classList.toggle("done",!!c&&!c.moves&&!c.copies);
+  $("c4").classList.toggle("done",!!c&&!c.extras);
+  $("card-job").innerHTML=jobView("card");
+  $("card-out").innerHTML=c?cardView(c):"";
+
   // Server
   $("server-who").textContent=s.ssh||"The server";
   $("server-term").hidden=!(S.windows&&s.ssh&&job&&job.kind==="server"&&job.result&&job.result.needsWindow);
   $("server-job").innerHTML=job&&job.kind==="server"?serverView():"";
 
   // Settings
-  for(const k of ["local","site","remote","ssh"]){const el=$("s-"+k);if(document.activeElement!==el)el.value=s[k]||""}
+  for(const k of ["local","site","remote","ssh","card"]){const el=$("s-"+k);if(document.activeElement!==el)el.value=s[k]||""}
   $("tools-card").innerHTML=toolsView(t,s);
   $("log-path").textContent=s.log;
   $("install-job").innerHTML=jobView("install");
@@ -1163,6 +1539,20 @@ function previewView(p){
   ${p.removed?`<div class="card"><p>Removed: these are on the server but not on this PC (deleted or renamed here). They'll be deleted from the server.</p></div>`:""}
   ${albumList("New",p.newAlbums,"file")}${albumList("Changed",p.changedAlbums,"file")}${albumList("Removed from the server",p.removedAlbums,"file")}`;
 }
+const size=b=>b>=1e9?(b/1e9).toFixed(1)+" GB":Math.max(1,Math.round(b/1e6))+" MB";
+function cardView(c){
+  const tile=(n,text,warn)=>`<div class="tile ${warn&&n?"warn":""}"><b>${n.toLocaleString()}</b><span>${text}</span></div>`;
+  const info=(title,text,more="")=>`<div class="card"><h3>${title}</h3><p>${text}</p>${more}</div>`;
+  const newer=c.newer?info(plural(c.newer,"file")+" newer on the server","They're as big as this PC's, so they count as the same. That's normal if they were uploaded without keeping their dates. If you change tags on the server itself, copy those songs to this PC first."):"";
+  if(c.matches)return `<div class="card"><div class="status done">The card has the same music as your server: ${plural(c.songs,"song")} (checked at ${esc(c.when)}).</div></div>`+newer;
+  return `<div class="tiles">${tile(c.moves,"to move to another folder")}${tile(c.copies,"to copy"+(c.copies?` (${size(c.bytes)})`:""))}${tile(c.extras,"not on the server",true)}</div>
+  ${c.copies&&!c.fits?info("Not enough room on the card",`Copying needs about ${size(c.need)}, and ${size(c.free)} is free. ${c.moves?"Moving works without extra room. ":""}${c.extras?"Remove what's not on the server first, then compare again.":"Your server's music doesn't fit on this card."}`):""}
+  ${c.damaged?info(plural(c.damaged,"damaged song"),"Not the same as on this PC when read to the end. Updating copies them again. If this keeps happening, the card may be wearing out."):""}
+  ${c.downloads?info(plural(c.downloads,"file")+" will come from the server","This PC doesn't have the same copy. If you changed music here since your last upload, upload it first and compare again."):""}
+  ${newer}
+  ${c.unusable.length?info(plural(c.unusable.length,"file")+" can't go on a card","Cards don't allow characters like : or ? in names, or two names that differ only in capitals. Rename on this PC or the server, then compare again.",`<pre>${c.unusable.slice(0,200).map(esc).join("\n")}</pre>`):""}
+  ${albumList("Not on the server",c.extraAlbums,"file")}${albumList("Missing from the card",c.newAlbums,"file")}${albumList("Different on the card",c.changedAlbums,"file")}${albumList("Moving to",c.movedAlbums,"file")}`;
+}
 function serverView(){
   const run=job.state==="running";
   return `<div class="card"><div class="status ${run?"":job.state}">${run?'<div class="grow">Checking the server…</div><button class="btn alt small" onclick="api(\'/api/stop\')">Stop</button>':esc(job.message||"")}</div>
@@ -1185,13 +1575,19 @@ $("preview-go").onclick=async()=>{if(await api("/api/preview",{tags:$("tags").ch
 $("upload-go").onclick=async()=>{const p=S.preview;
   if(p&&p.removed&&!confirm(`Upload ${plural(p.new+p.changed,"file")} and delete ${plural(p.removed,"file")} from the server?`))return;
   if(await api("/api/upload")){lines=[];refresh()}};
+$("card-go").onclick=async()=>{if(await api("/api/card",{full:$("card-full").checked})){lines=[];refresh()}};
+$("card-update").onclick=async()=>{if(await api("/api/cardupdate")){lines=[];refresh()}};
+$("card-remove").onclick=async()=>{const c=S.card;
+  if(!confirm(`Delete ${plural(c.extras,"file")} from the card? They aren't on your server.`+(c.extraSongs*4>c.cardSongs?`\n\nThat's ${c.extraSongs.toLocaleString()} of the ${plural(c.cardSongs,"song")} on the card. Look through the list first.`:"")))return;
+  if(await api("/api/cardremove")){lines=[];refresh()}};
+$("card-log").onclick=e=>{e.preventDefault();api("/api/cardlog")};
 async function checkServer(){show("server");if(await api("/api/server")){lines=[];refresh()}}
 $("server-go").onclick=checkServer;
 $("show-log").onclick=()=>api("/api/showlog");
 $("server-term").onclick=()=>api("/api/terminal");
 $("shortcut").onclick=async()=>{const j=await api("/api/shortcut");if(j)toast(j.message)};
 let saveTimer;
-for(const k of ["local","site","remote","ssh"])$("s-"+k).oninput=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveSettings({[k]:$("s-"+k).value}),400)};
+for(const k of ["local","site","remote","ssh","card"])$("s-"+k).oninput=()=>{clearTimeout(saveTimer);saveTimer=setTimeout(()=>saveSettings({[k]:$("s-"+k).value}),400)};
 async function saveSettings(part){const j=await api("/api/settings",{settings:part});if(j){S={...S,...j};render();$("saved-note").textContent="Saved."}}
 document.querySelectorAll("[data-pick]").forEach(b=>b.onclick=async()=>{const k=b.dataset.pick;
   const j=await api("/api/pick",{kind:"folder",start:S.settings[k]});if(j&&j.path){$("s-"+k).value=j.path;saveSettings({[k]:j.path})}});
