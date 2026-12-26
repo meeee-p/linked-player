@@ -8,8 +8,9 @@ file name) before changing something that has a story; new notes go at the top, 
 
 - **The icon** is two play buttons joined like a chain, in purple. The owner picked it from six mockups (Linked play, One play,
   Linked wave, Kept together, Song chain, Linked notes). It replaces three white song rows with a purple bar on near-black.
-- `tools/dev/app-icon.py` draws it for all three apps from the same shapes. The two smallest Windows sizes are drawn bigger and with
-  thicker lines, or they'd be thinner than a pixel. Android's themed icon is the same drawing: the gaps where the play buttons
+- `tools/dev/app-icon.py` draws it for all three apps from the same shapes. The smallest Windows sizes are drawn bigger and with
+  thicker lines, or they'd be thinner than a pixel; the running window takes them from the exe too (`win32.rs`), as the window
+  toolkit would shrink one big picture. Android's themed icon is the same drawing: the gaps where the play buttons
   cross keep them apart in one color.
 - **Purple is the default accent** on every platform, to go with the icon (it was red). Only a color that was picked is saved, so
   whoever picked one keeps it, and whoever never did gets purple.

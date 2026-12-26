@@ -182,6 +182,6 @@ export component AppWindow inherits Window {
     if Ui.menu-open: MenuLayer { }
     if dialog-open: DialogLayer { }
     // Over everything, so the window can always be moved and closed.
-    TitleBar { x: 0; y: 0; width: root.width; title: root.window-title; icon: root.icon; on-dark: Ui.nowplaying-open; }
+    TitleBar { x: 0; y: 0; width: root.width; title: root.window-title; icon: @image-url("icon-small.png"); on-dark: Ui.nowplaying-open; }
     if Tip.on: TipBox { window-w: root.width; window-h: root.height; }
 }

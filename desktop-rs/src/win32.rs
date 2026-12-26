@@ -70,7 +70,8 @@ mod own_title_bar {
     use crate::core::title_bar::{part, Part};
     use crate::Ui;
     use slint::ComponentHandle;
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
     use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
@@ -93,6 +94,24 @@ mod own_title_bar {
         static PRESSED: Cell<i32> = const { Cell::new(0) };
     }
 
+    /// The exe's own icon at the size the window needs now (icon.ico has a drawing for each: at the
+    /// small ones, the window toolkit's one shrunk picture gets thin and blurry). None = not found.
+    unsafe fn icon(hwnd: HWND, which: WPARAM) -> Option<LPARAM> {
+        thread_local!(static LOADED: RefCell<HashMap<i32, LPARAM>> = RefCell::new(HashMap::new()));
+        let size = GetSystemMetricsForDpi(if which as u32 == ICON_BIG { SM_CXICON } else { SM_CXSMICON }, GetDpiForWindow(hwnd));
+        let load = || LoadImageW(GetWindowLongPtrW(hwnd, GWLP_HINSTANCE) as _, 1 as _, IMAGE_ICON, size, size, 0) as LPARAM;
+        Some(LOADED.with_borrow_mut(|l| *l.entry(size).or_insert_with(load))).filter(|i| *i != 0)
+    }
+
+    /// Asks for both icons again: `messages` puts in the right ones.
+    unsafe fn set_icons(hwnd: HWND) {
+        for which in [ICON_SMALL, ICON_BIG] {
+            if let Some(icon) = icon(hwnd, which as WPARAM) {
+                SendMessageW(hwnd, WM_SETICON, which as WPARAM, icon);
+            }
+        }
+    }
+
     pub fn install(hwnd: HWND) {
         if INSTALLED.replace(true) {
             return;
@@ -102,6 +121,7 @@ mod own_title_bar {
                 crate::debug_log::error("app", "The title bar couldn't be hooked up: the window can't be dragged or resized");
                 return;
             }
+            set_icons(hwnd);
             // Windows' shadow and Windows 11's round corners, which a window without its bar loses.
             let line = MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 0, cyBottomHeight: 1 };
             DwmExtendFrameIntoClientArea(hwnd, &line);
@@ -198,6 +218,10 @@ mod own_title_bar {
     unsafe extern "system" fn messages(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _: usize, _: usize) -> LRESULT {
         match msg {
             WM_NCHITTEST => return hit(hwnd, lparam) as LRESULT,
+            // The window toolkit sets its own picture, whenever it likes: ours goes in its place.
+            WM_SETICON => return DefSubclassProc(hwnd, msg, wparam, icon(hwnd, wparam).unwrap_or(lparam)),
+            // Moved to a screen with another scaling.
+            WM_DPICHANGED => set_icons(hwnd),
             WM_NCCALCSIZE if wparam != 0 && IsZoomed(hwnd) != 0 => {
                 let result = DefSubclassProc(hwnd, msg, wparam, lparam);
                 leave_room_for_hidden_taskbar(&mut (*(lparam as *mut NCCALCSIZE_PARAMS)).rgrc[0]);

@@ -3,7 +3,8 @@
 
   Android  res/drawable/ic_launcher_foreground.xml and ic_launcher_background.xml
   iPhone   ios/LinkedPlayer/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-  Windows  desktop-rs/ui/icon.png (the window) and desktop-rs/icon.ico (the exe, the shortcuts, the installer)
+  Windows  desktop-rs/icon.ico (the exe, the shortcuts, the installer, the taskbar), and in desktop-rs/ui/ icon.png
+           (the window, if the exe's can't be loaded) and icon-small.png (the app's own title bar)
 
 Usage: tools/dev/app-icon.py        (needs `pip install shapely pillow`, and Playwright's Chromium)
 Change the colors or the shape here, run it, and commit what it wrote.
@@ -138,12 +139,14 @@ const {{ chromium }} = require('playwright');
 
 def main():
     android()
-    sizes = [16, 24, 32, 48, 64, 128, 256]
+    sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]  # 20 and 40: a screen at 125%
     # At the smallest sizes the lines would be thinner than a pixel: drawn bigger and thicker there.
-    small = {16: dict(zoom=1.2, line=70, gap=22), 24: dict(zoom=1.15, line=64, gap=20), 32: dict(zoom=1.08)}
-    phone, *windows = pictures([(svg(1024, False), 1024)] + [(svg(s, True, **small.get(s, {})), s) for s in sizes])
+    small = {16: dict(zoom=1.2, line=70, gap=22), 20: dict(zoom=1.17, line=67, gap=21), 24: dict(zoom=1.15, line=64, gap=20), 32: dict(zoom=1.08)}
+    # The title bar's is 16 px, 32 on a screen at 200%.
+    phone, title, *windows = pictures([(svg(1024, False), 1024), (svg(32, True, **small[16]), 32)] + [(svg(s, True, **small.get(s, {})), s) for s in sizes])
     phone.convert("RGB").save(ROOT / "ios/LinkedPlayer/Assets.xcassets/AppIcon.appiconset/icon-1024.png", optimize=True)
     windows[-1].save(ROOT / "desktop-rs/ui/icon.png", optimize=True)
+    title.save(ROOT / "desktop-rs/ui/icon-small.png", optimize=True)
     windows[-1].save(ROOT / "desktop-rs/icon.ico", sizes=[(s, s) for s in sizes], append_images=windows[:-1])
 
 
