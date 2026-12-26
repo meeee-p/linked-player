@@ -27,7 +27,7 @@ use crate::store::{self, prefs};
 use serde::{Deserialize, Serialize};
 use slint::{Timer, TimerMode};
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -45,6 +45,7 @@ pub enum Source {
     Local,
     Downloaded,
     Streaming,
+    YouTube,
 }
 
 impl Source {
@@ -53,7 +54,12 @@ impl Source {
             Source::Local => "On this PC",
             Source::Downloaded => "Downloaded",
             Source::Streaming => "Streaming",
+            Source::YouTube => "YouTube Music",
         }
+    }
+    /// It comes over the network as it plays.
+    pub fn is_stream(self) -> bool {
+        matches!(self, Source::Streaming | Source::YouTube)
     }
 }
 
@@ -228,7 +234,7 @@ impl Player {
     fn seek_to(&mut self, seconds: f64) {
         let t = seconds.max(0.0);
         if let Some(m) = &self.mpv {
-            m.command(&["seek", &format!("{t:.3}"), if self.source() == Source::Streaming { "absolute" } else { "absolute+exact" }]);
+            m.command(&["seek", &format!("{t:.3}"), if self.source().is_stream() { "absolute" } else { "absolute+exact" }]);
         }
         self.position = t;
         self.heard.last_tick = t;
@@ -268,6 +274,7 @@ impl Player {
             shuffle: self.shuffle.name().into(),
             playlist_id: self.playlist_id.clone(),
             original: self.unshuffled.as_ref().map(ids),
+            youtube: self.queue.iter().filter(|s| s.is_youtube()).map(|s| (**s).clone()).collect(),
         }
     }
 }
@@ -414,6 +421,9 @@ struct Saved {
     /// The queue before it was shuffled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     original: Option<Vec<String>>,
+    /// The queue's songs from YouTube Music, whole: they aren't in the library to be found again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    youtube: Vec<Song>,
 }
 
 impl Saved {
@@ -421,8 +431,10 @@ impl Saved {
     /// shift the rest, so the saved song's place is found again (its position only counts if it's
     /// that song). A song that's in the queue twice stays in it twice.
     fn songs(&self, a: &App) -> (Vec<SongRef>, Option<Vec<SongRef>>, (usize, bool)) {
-        let songs = |ids: &[String]| ids.iter().filter_map(|id| a.song(id)).collect();
-        let place = linked::resume_at(&self.ids, self.index, |id| a.song(id).is_some());
+        let youtube: HashMap<&str, SongRef> = self.youtube.iter().map(|s| (s.id.as_str(), Arc::new(s.clone()))).collect();
+        let song = |id: &str| a.song(id).or_else(|| youtube.get(id).cloned());
+        let songs = |ids: &[String]| ids.iter().filter_map(|id| song(id)).collect();
+        let place = linked::resume_at(&self.ids, self.index, |id| song(id).is_some());
         (songs(&self.ids), self.original.as_deref().map(songs), place)
     }
 }
@@ -432,7 +444,10 @@ pub fn restore() {
     if with_mut(|p| std::mem::replace(&mut p.restored, true) || !p.queue.is_empty()) {
         return;
     }
-    let Some(saved) = store::load::<Saved>("queue.json") else { return };
+    let Some(mut saved) = store::load::<Saved>("queue.json") else { return };
+    if !crate::youtube::on() {
+        saved.youtube.clear();
+    }
     let (queue, unshuffled, (index, same_song)) = app::with(|a| saved.songs(a));
     if queue.is_empty() {
         return;
@@ -497,10 +512,21 @@ mod tests {
         a.rebuild_library();
         // "c" is gone from the library; the second "a" was playing.
         let ids = ["a", "b", "c", "a", "d"].map(|t| format!("file:{t}")).to_vec();
-        let saved = Saved { ids: ids.clone(), index: 3, position: 90.0, repeat: "Off".into(), shuffle: "Off".into(), playlist_id: None, original: Some(ids) };
+        let saved = Saved { ids: ids.clone(), index: 3, position: 90.0, repeat: "Off".into(), shuffle: "Off".into(), playlist_id: None, original: Some(ids), youtube: Vec::new() };
         let (queue, before, place) = saved.songs(&a);
         let titles: Vec<&str> = queue.iter().map(|s| s.title.as_str()).collect();
         assert_eq!((titles, place), (vec!["a", "b", "a", "d"], (2, true)));
         assert_eq!(before.unwrap().len(), 4);
+    }
+
+    #[test]
+    fn youtube_songs_come_back_with_the_queue() {
+        let a = App::load();
+        let song = Song { id: "youtube:abcdefghij1".into(), title: "Slow Orbit".into(), ..Default::default() };
+        let mut saved = Saved { ids: vec!["gone".into(), song.id.clone()], index: 1, position: 9.0, repeat: "Off".into(), shuffle: "Off".into(), playlist_id: None, original: None, youtube: vec![song] };
+        let (queue, _, place) = saved.songs(&a);
+        assert_eq!((queue[0].title.as_str(), queue.len(), place), ("Slow Orbit", 1, (0, true)));
+        saved.youtube.clear(); // turned off meanwhile
+        assert!(saved.songs(&a).0.is_empty());
     }
 }

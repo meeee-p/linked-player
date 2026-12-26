@@ -256,6 +256,8 @@ screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `playe
 - `RUST_PORT_NOTES.md`: every problem and decision of the Windows app's Rust port, and the
   Windows measurements. Read it before working on `desktop-rs/`; add to it as you go.
 - `WINDOWS_SETUP.md`: installing the Windows app.
+- `tools/youtube-helper/README.md`: the YouTube Music trial's helper on the server (install, update, remove). Its songs
+  (`youtube:…` ids, Windows only) must never get into what syncs.
 
 - `README.md`: feature overview and setup.
 - `SERVER_SETUP.md`: Navidrome + Tailscale on Arch Linux without a web browser (pacman, the

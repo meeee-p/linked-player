@@ -6,7 +6,8 @@ use super::{dialogs, look, menus, page_row, ss, with_ui};
 use crate::app::{self, App};
 use crate::model::{ago_text, SongRef};
 use crate::player::{self, Repeat};
-use crate::{Item, RowKind, Ui};
+use crate::runtime::snack;
+use crate::{youtube, Item, RowKind, Ui};
 use slint::Color;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -227,9 +228,14 @@ fn pick(on: bool) -> Vec<usize> {
 
 fn save_as_playlist() {
     dialogs::name("Save Up Next as a Playlist", "Up Next", |name| {
-        let ids: Vec<String> = player::with(|p| p.current().into_iter().chain(p.up_next()).map(|s| s.id.clone()).collect());
+        let all: Vec<String> = player::with(|p| p.current().into_iter().chain(p.up_next()).map(|s| s.id.clone()).collect());
+        let ids = youtube::without(&all);
+        if ids.is_empty() && !all.is_empty() {
+            snack("Songs from YouTube Music can't go in playlists yet");
+            return;
+        }
         app::with_mut(|a| a.create_playlist(&name, &ids));
-        crate::runtime::snack(format!("Saved “{name}”"));
+        snack(if ids.len() == all.len() { format!("Saved “{name}”") } else { format!("Saved “{name}” without the songs from YouTube Music") });
     });
 }
 

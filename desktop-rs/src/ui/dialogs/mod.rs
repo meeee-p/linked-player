@@ -303,7 +303,9 @@ pub fn quality() {
         let song = p.current()?;
         let playable = p.playable.as_ref()?;
         let from = &playable.song;
-        let mut lines = vec![audio_format::describe(&audio_format::codec(&from.suffix, from.bit_depth, from.bit_rate))];
+        // What YouTube sends is only known once it plays ("Decoded").
+        let codec = (!from.is_youtube()).then(|| audio_format::codec(&from.suffix, from.bit_depth, from.bit_rate));
+        let mut lines: Vec<String> = codec.iter().map(|c| audio_format::describe(c)).collect();
         let known = [
             (from.bit_rate > 0, format!("Bit rate: {} kbps", from.bit_rate)),
             (from.sample_rate > 0, format!("Sample rate: {} Hz", from.sample_rate)),
@@ -316,6 +318,7 @@ pub fn quality() {
         let source = match playable.source {
             Source::Streaming if playable.quality == Some(StreamQuality::Original) => "Streaming the original file.",
             Source::Streaming => "Streaming as MP3 (the server converts it).",
+            Source::YouTube => "Streaming from YouTube Music, through your server.",
             Source::Downloaded => "Playing the downloaded file.",
             Source::Local => "Playing the file on this PC.",
         };

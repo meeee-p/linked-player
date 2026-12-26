@@ -141,8 +141,8 @@ component Song inherits VerticalLayout {
                 width: side;
                 height: side;
                 Artwork { width: side; height: side; image: Ui.np-large; corner: 20px; on-dark: true; }
-                Rectangle { border-radius: 20px; background: cover-ta.has-hover && Ui.np-has ? #ffffff14 : transparent; animate background { duration: 150ms; } }
-                cover-ta := TouchArea { enabled: Ui.np-has; mouse-cursor: pointer; clicked => { Ui.np-go("album"); } }
+                Rectangle { border-radius: 20px; background: cover-ta.has-hover ? #ffffff14 : transparent; animate background { duration: 150ms; } }
+                cover-ta := TouchArea { enabled: Ui.np-has && !Ui.np-online; mouse-cursor: pointer; clicked => { Ui.np-go("album"); } }
             }
         }
     }
@@ -157,21 +157,21 @@ component Song inherits VerticalLayout {
                 alignment: start;
                 title := Text {
                     text: Ui.np-has ? Ui.np-title : "Not Playing";
-                    color: title-ta.has-hover && Ui.np-has ? #ffffffc0 : white;
+                    color: title-ta.has-hover && Ui.np-has && !Ui.np-online ? #ffffffc0 : white;
                     font-size: 24px;
                     font-weight: 700;
                     overflow: elide;
-                    title-ta := Selectable { enabled: Ui.np-has; text: title.text; font-size: title.font-size; bold: true; single-line: true; link: true; clicked => { Ui.np-go("song"); } }
+                    title-ta := Selectable { enabled: Ui.np-has; text: title.text; font-size: title.font-size; bold: true; single-line: true; link: !Ui.np-online; clicked => { Ui.np-go("song"); } }
                 }
             }
             HorizontalLayout {
                 alignment: start;
                 artist := Text {
                     text: Ui.np-artist;
-                    color: artist-ta.has-hover ? #ffffffe6 : #ffffffa6;
+                    color: artist-ta.has-hover && !Ui.np-online ? #ffffffe6 : #ffffffa6;
                     font-size: 20px;
                     overflow: elide;
-                    artist-ta := Selectable { enabled: Ui.np-has; text: artist.text; font-size: artist.font-size; single-line: true; link: true; clicked => { Ui.np-go("artist"); } }
+                    artist-ta := Selectable { enabled: Ui.np-has; text: artist.text; font-size: artist.font-size; single-line: true; link: !Ui.np-online; clicked => { Ui.np-go("artist"); } }
                 }
             }
             Rectangle { height: 12px; }

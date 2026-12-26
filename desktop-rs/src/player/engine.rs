@@ -7,7 +7,7 @@ use crate::core::{leveling, linked};
 use crate::model::*;
 use crate::mpv::{self, Event, Mpv};
 use crate::runtime::{bg, changed, notify, snack, ui};
-use crate::{app, debug_log, downloads, equalizer, http, offline, subsonic};
+use crate::{app, debug_log, downloads, equalizer, http, offline, subsonic, youtube};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -89,6 +89,10 @@ pub fn refresh_devices() {
 /// download, else streams. [fallback], when that didn't work: the file after all, or MP3.
 fn resolve(s: &SongRef, fallback: bool) -> Option<Playable> {
     let file = |url: String, source| Some(Playable { url, song: s.clone(), source, quality: None });
+    if s.is_youtube() {
+        // The helper has one way to play it.
+        return youtube::stream_url(s).filter(|_| !fallback).and_then(|url| file(url, Source::YouTube));
+    }
     if s.is_local() {
         let better = if fallback { None } else { app::with(|a| a.better_server_copy(s)) };
         return better.and_then(|b| stream(&b, false)).or_else(|| file(s.path.clone()?, Source::Local));
@@ -152,7 +156,7 @@ impl Player {
         let Some(song) = self.current().cloned() else { return };
         self.in_mpv = InMpv { seek: at.filter(|t| *t > 1.0), ..Default::default() };
         let Some(r) = self.resolve(&song) else {
-            snack(format!("Can't play {}: no server connected", song.title));
+            snack(format!("Can't play {}: {}", song.title, if song.is_youtube() { "YouTube Music is off" } else { "no server connected" }));
             self.started_song(&song, None);
             self.stopped();
             return;
@@ -225,7 +229,7 @@ impl Player {
     /// Another song is on: [playable] None if it can't play.
     fn started_song(&mut self, s: &SongRef, playable: Option<Playable>) {
         let can_play = playable.is_some();
-        let source = if s.is_local() { Source::Local } else { Source::Streaming };
+        let source = if s.is_youtube() { Source::YouTube } else if s.is_local() { Source::Local } else { Source::Streaming };
         let r = playable.unwrap_or_else(|| Playable { url: String::new(), song: s.clone(), source, quality: None });
         // Logged once the file is loaded, with how long that took.
         let quality = r.quality.map(|q| format!(", {}", q.name())).unwrap_or_default();
@@ -309,7 +313,7 @@ impl Player {
             self.current_failed();
         } else if reason == mpv::END_EOF {
             // A stream that stopped well before the end (connection dropped): worth knowing.
-            if let Some(s) = self.current().filter(|s| self.source() == Source::Streaming && s.duration > 30.0 && self.position > 3.0 && self.position < s.duration - 10.0) {
+            if let Some(s) = self.current().filter(|s| self.source().is_stream() && s.duration > 30.0 && self.position > 3.0 && self.position < s.duration - 10.0) {
                 debug_log::warn("player", &format!("Stream of \"{}\" ended early at {} of {}", s.title, format_time(self.position), format_time(s.duration)));
             }
             // The last song ended with nothing behind it: stay on it, ready to play again. A sleep
@@ -327,7 +331,7 @@ impl Player {
     fn current_failed(&mut self) {
         let Some(s) = self.current().cloned() else { return };
         // Not its own file: there's still another way to play it.
-        let can_fall_back = self.source() != Source::Local && self.tried_fallback.insert(s.id.clone()) && self.resolve(&s).is_some();
+        let can_fall_back = !matches!(self.source(), Source::Local | Source::YouTube) && self.tried_fallback.insert(s.id.clone()) && self.resolve(&s).is_some();
         let instead = match (can_fall_back, s.is_local()) {
             (false, _) => "",
             (_, true) => "; trying the file on this PC instead",
@@ -337,6 +341,9 @@ impl Player {
         if can_fall_back {
             self.load(true, None);
             return;
+        }
+        if s.is_youtube() {
+            youtube::log_why(&s);
         }
         offline::check();
         self.failed_in_a_row += 1;

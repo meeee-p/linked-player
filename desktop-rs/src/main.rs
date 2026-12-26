@@ -26,6 +26,7 @@ mod subsonic;
 mod sync;
 mod ui;
 mod win32;
+mod youtube;
 
 mod build_info {
     include!(concat!(env!("OUT_DIR"), "/build_info.rs"));

@@ -7,7 +7,7 @@ use crate::app::{self, AlbumSort, App, GroupAt, SongSort, FAVORITES};
 use crate::core::linked;
 use crate::core::shuffle::name_key;
 use crate::model::{count, dotted, format_time, index_letter, length_text, match_key, Album, Artist, LinkGroup, SongRef};
-use crate::{downloads, offline};
+use crate::{downloads, offline, youtube};
 use crate::{Action, Item, RowKind};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -56,6 +56,8 @@ pub struct Filters {
     pub songs_artist: Option<String>,
     pub albums_favorites: bool,
     pub artists_favorites: bool,
+    /// Search looks on YouTube Music, not in the library (while that's on).
+    pub search_youtube: bool,
     /// The Linked page's folded sections.
     pub linked_collapsed: HashSet<String>,
     /// The sets of duplicates, once they're worked out.
@@ -78,7 +80,7 @@ pub fn build(route: &Route, filters: &Filters, columns: usize, search: &str, fil
         Route::Smart(k) => smart(a, k),
         Route::Linked => linked_page(a, filters, filter),
         Route::Duplicates => duplicates(filters),
-        Route::Search => search_page(a, search),
+        Route::Search => search_page(a, filters, search),
         Route::Stats | Route::StatsPeriod(..) | Route::StatsOf(..) | Route::Server | Route::Settings => Page::default(),
     })
 }
@@ -466,7 +468,38 @@ fn linked_page(a: &App, f: &Filters, query: &str) -> Page {
 
 // ---------------- Search ----------------
 
-fn search_page(a: &App, query: &str) -> Page {
+fn search_page(a: &App, filters: &Filters, query: &str) -> Page {
+    let on = youtube::on();
+    let mut p = if on && filters.search_youtube { youtube_page(query) } else { library_search(a, query) };
+    if on {
+        let place = |id, label, on| Action { on, ..action(id, label, icon::NONE) };
+        p.header.actions = vec![place("inlibrary", "Your Library", !filters.search_youtube), place("youtube", "YouTube Music", filters.search_youtube)];
+    }
+    p
+}
+
+/// What YouTube Music has: songs to play, and nothing else yet.
+fn youtube_page(query: &str) -> Page {
+    use youtube::Found;
+    if query.trim().is_empty() {
+        return gone("Search", "Type in the search box (top left) to search YouTube Music.");
+    }
+    let mut p = page(format!("Results for “{}”", query.trim()), "");
+    match youtube::found() {
+        Found::Searching => p.rows.push(note("Searching YouTube Music…")),
+        Found::Problem(text) => p.rows.push(note(&format!("{text} To try again, click YouTube Music above."))),
+        Found::Songs(songs) if songs.is_empty() => p.rows.push(note("Nothing matches.")),
+        Found::Songs(songs) => {
+            p.rows.push(note("Trial: these songs stream from YouTube through your server. They can't be linked, favorited or put in playlists yet."));
+            p.rows.push(plain(RowKind::Section, "Songs"));
+            p.rows.extend(song_rows(&songs));
+            p.songs = songs;
+        }
+    }
+    p
+}
+
+fn library_search(a: &App, query: &str) -> Page {
     let q = query.trim().to_lowercase();
     if q.is_empty() {
         return gone("Search", "Type in the search box (top left) to search songs, artists, albums and playlists.");

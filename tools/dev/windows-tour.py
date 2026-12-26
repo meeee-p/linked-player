@@ -19,7 +19,7 @@ def song(album, n):
     return "file:" + os.path.join(folder, next(f for f in sorted(os.listdir(folder)) if f.startswith(f"{n:02d}")))
 
 
-def seed(data, port):
+def seed(data, port, youtube):
     """Two of the artists are on the PC, the rest only on the server; links, playlists and plays."""
     now, day = int(time.time()), 86400
     server = lambda album, n: f"al-{album.replace(' ', '')}-{n}"
@@ -47,7 +47,7 @@ def seed(data, port):
     put("library.json", library)
     put("server.json", {"url": f"http://127.0.0.1:{port}", "user": "tour", "salt": "00", "token": "00"})
     put("settings.json", {"musicFolders": folders, "theme": "Light" if "--light" in sys.argv else "Dark", "showUpNext": True, "downloadFolder": os.path.join(data, "downloads"),
-                          "volume": 70})
+                          "volume": 70} | ({"youtubeOn": True, "youtubeHelper": f"http://127.0.0.1:{youtube}"} if youtube else {}))
 
 
 # The tours, run side by side, each in an app of its own. One stop a line: a name, then what to do
@@ -159,6 +159,24 @@ TOURS = {
         settings-low    s 600 600 30
         stats           c 78 740 w .7
     """,
+    # With the trial on, and a made-up helper (fake-youtube.py).
+    "youtube": """
+        in-library      c 130 63 t night w .5
+        songs           c 860 164 w 1.5
+        song-menu       r 560 420
+        playing         k Escape w .3 cc 560 320 w 2 c 390 74 w .5
+        now-playing     c 560 74 w 1
+        quality         c 372 625 w .3
+        queue-menu      k Escape w .3 k Escape w .5 r 1100 390
+        after-failing   k Escape w .3 cc 560 372 w 4
+        nothing         c 130 63 k ctrl+a t nothing w 1.2
+        problem         k ctrl+a t broken w 1.2
+        searching       k ctrl+a t slow w 1
+        server          c 82 776 w .4 c 710 196 w .3
+        checked         c 866 355 w 1.5
+        off             c 884 281 w .5
+        small           c 884 281 w .3 c 130 63 k ctrl+a t orbit w 1.2 z 920 620 w .5
+    """,
 }
 
 
@@ -170,7 +188,7 @@ class Tour:
         self.env = os.environ | {"LP_STATE": self.state, "LP_DISPLAY": f":{self.n}", "DISPLAY": f":{self.n}", "LP_SHOTS": os.path.abspath(out), "LP_KEEP": "1"}
         if app:
             self.env["LP_APP"] = os.path.abspath(app)
-        self.stops, self.shots = 0, []
+        self.stops, self.shots, self.youtube = 0, [], None
         os.makedirs(out, exist_ok=True)
 
     def tool(self, *args):
@@ -184,7 +202,10 @@ class Tour:
         self.server = subprocess.Popen([sys.executable, os.path.join(HERE, "fake-server.py"), LIB, str(self.n)], stdout=subprocess.PIPE, text=True)
         port = self.server.stdout.readline().rsplit(":", 1)[-1].strip()
         subprocess.Popen(["cp", "/dev/stdin", os.path.join(self.env["LP_SHOTS"], f"{name}.requests.txt")], stdin=self.server.stdout)
-        seed(self.data, port)
+        youtube = self.n + 1000 if name == "youtube" else None
+        if youtube:
+            self.youtube = subprocess.Popen([sys.executable, os.path.join(HERE, "fake-youtube.py"), LIB, str(youtube)], stdout=open(os.path.join(self.env["LP_SHOTS"], "helper.requests.txt"), "w"), stderr=subprocess.STDOUT)
+        seed(self.data, port, youtube)
         self.tool("start")
         tree = subprocess.run(["xwininfo", "-root", "-tree"], env=self.env, capture_output=True, text=True, check=True).stdout
         self.window = next(line.split()[0] for line in tree.splitlines() if '"linked-player"' in line)
@@ -194,6 +215,8 @@ class Tour:
             shot.wait()
         self.tool("stop")
         self.server.terminate()
+        if self.youtube:
+            self.youtube.terminate()
         shutil.rmtree(self.state, ignore_errors=True)
 
     def stop(self, tour, line):
@@ -271,7 +294,7 @@ if __name__ == "__main__":
             finally:
                 tour.close()
 
-        with ThreadPoolExecutor(4) as pool:
-            list(pool.map(go, range(4), [t for t in TOURS if only in (None, t)]))
+        with ThreadPoolExecutor(len(TOURS)) as pool:
+            list(pool.map(go, range(len(TOURS)), [t for t in TOURS if only in (None, t)]))
     else:
         sys.exit(__doc__)

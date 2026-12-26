@@ -8,6 +8,9 @@ it moves to TO_TEST.md, and anything you decide against moves to "Decided agains
 ## Waiting on you (questions and decisions)
 Answer any of these whenever you like; nothing below is blocked on them except the item itself.
 
+- [ ] **YouTube Music: keep it, and what's next?** After a few weeks of the Windows trial: does it play reliably? If so,
+      possible next steps are songs from YouTube in playlists and links (they'd have to sync, so every app has to know
+      them), albums and artists in the search, and the phones. If not, it comes out again.
 - [ ] **Glass play buttons on Android too?** The iPhone's Now Playing has previous, play and next in glass
       circles since 3.0.4. Android still shows them as plain icons.
 - [ ] **Windows album pages in the cover's colors too?** The phones have them since 3.0.4; the Windows app

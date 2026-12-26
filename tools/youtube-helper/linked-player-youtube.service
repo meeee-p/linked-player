@@ -1,0 +1,30 @@
+# Linked Player's YouTube helper (tools/youtube-helper/README.md). install.sh puts this in place.
+[Unit]
+Description=Linked Player's YouTube helper
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/linked-player-youtube.env
+Environment=HOME=/var/cache/linked-player-youtube PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/linked-player-youtube/venv/bin/python /opt/linked-player-youtube/youtube_helper.py
+Restart=on-failure
+RestartSec=10
+# A user of its own that only exists while it runs, and can't see your files or change the system.
+DynamicUser=yes
+CacheDirectory=linked-player-youtube
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryMax=1G
+TasksMax=200
+
+[Install]
+WantedBy=multi-user.target

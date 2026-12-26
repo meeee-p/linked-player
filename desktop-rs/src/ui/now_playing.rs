@@ -5,8 +5,8 @@ use super::{clicks, dialogs, list, look, nav, ss, win, with_ui, Route};
 use crate::app;
 use crate::artwork;
 use crate::core::{audio_format, linked};
-use crate::model::{format_time, Song, SongRef, StreamQuality};
-use crate::player::{self, QueueShuffle, Source};
+use crate::model::{dotted, format_time, Song, SongRef, StreamQuality};
+use crate::player::{self, QueueShuffle};
 use crate::runtime::snack;
 use crate::{GroupPiece, GroupSong, Ui};
 use slint::{Color, ComponentHandle, Image, ModelRc};
@@ -54,7 +54,7 @@ pub fn cover_arrived(key: &str) {
 
 /// Twice a second while playing: only the bar and the times, nothing that touches covers.
 pub fn refresh_position() {
-    let (position, duration, loaded) = player::with(|p| (p.position, p.duration, if p.source() == Source::Streaming { p.buffered } else { 0.0 }));
+    let (position, duration, loaded) = player::with(|p| (p.position, p.duration, if p.source().is_stream() { p.buffered } else { 0.0 }));
     let part = |x: f64| (x / duration.max(1.0)) as f32;
     with_ui(|ui| {
         ui.set_np_position(part(position));
@@ -92,7 +92,7 @@ fn group_bar(ui: &Ui, lengths: &[i64], fraction: f64) {
 pub fn refresh() {
     let Some(w) = win() else { return };
     let ui = w.global::<Ui>();
-    let (song, playable, bit_perfect) = player::with(|p| {
+    let (song, playable, bit_perfect, format) = player::with(|p| {
         ui.set_player_available(p.available);
         ui.set_np_playing(p.playing);
         ui.set_np_shuffle(p.shuffle as i32);
@@ -100,7 +100,9 @@ pub fn refresh() {
         ui.set_np_volume((p.volume / 100.0) as f32);
         ui.set_np_bit_perfect(p.bit_perfect);
         ui.set_np_tools_on(p.any_tool_on());
-        (p.current().cloned(), p.playable.clone(), p.bit_perfect)
+        // "OPUS · 48 kHz · …": what mpv found; only the first part is for the pill.
+        let format = p.format_info.split(" · ").next().unwrap_or_default().to_string();
+        (p.current().cloned(), p.playable.clone(), p.bit_perfect, format)
     });
     refresh_page_shuffle();
     let title = player::title();
@@ -119,7 +121,8 @@ pub fn refresh() {
     with(|x| x.cover = cover_name(&s));
     ui.set_np_title(ss(&s.title));
     ui.set_np_artist(ss(&s.artist));
-    ui.set_np_album_line(ss(format!("{} — {}", s.artist, s.album)));
+    ui.set_np_online(s.is_youtube());
+    ui.set_np_album_line(ss(if s.is_youtube() { dotted([&s.artist, "YouTube Music"]) } else { format!("{} — {}", s.artist, s.album) }));
     ui.set_np_favorite(app::with(|a| a.is_favorite(&s.id)));
     ui.set_np_image(artwork::cover(&s, 200).unwrap_or_default());
     let large = ui.get_nowplaying_open().then(|| artwork::cover(&s, 1000)).flatten();
@@ -128,7 +131,7 @@ pub fn refresh() {
     }
     ui.set_np_large(large.unwrap_or_default());
     if let Some(p) = playable {
-        let (text, color) = quality_pill(&p.song, p.quality);
+        let (text, color) = if s.is_youtube() { (format, look::opaque(0xc7c7cc)) } else { quality_pill(&p.song, p.quality) };
         ui.set_np_quality(ss(text));
         ui.set_np_quality_color(color);
         ui.set_np_source(ss(format!("{}{}", p.source.label(), if bit_perfect { " · Bit-perfect" } else { "" })));
@@ -169,6 +172,7 @@ pub fn refresh_details() {
             (a.group_name(g), list(songs.collect::<Vec<_>>()), at.map_or(-1, |i| i as i32), run)
         });
         let plays = match a.play_count(&song) {
+            _ if song.is_youtube() => String::new(), // not counted
             0 => "1st play".into(),
             1 => "Played once".into(),
             n => format!("Played {n} times"),
@@ -292,6 +296,9 @@ pub fn start(ui: &Ui) {
     // artist's page. Now Playing slides away first.
     ui.on_np_go(|what| {
         let Some(s) = player::with(|p| p.current().cloned()) else { return };
+        if s.is_youtube() {
+            return; // no pages for these
+        }
         with_ui(|ui| ui.set_nowplaying_open(false));
         match what.as_str() {
             "song" => nav::open_album_at(&s.album_id, &s.id),

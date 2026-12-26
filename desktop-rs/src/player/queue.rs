@@ -234,6 +234,10 @@ pub fn link_in_up_next(offsets: &[usize]) {
         snack("Select at least 2 songs to link");
         return;
     }
+    if picked.iter().any(|i| rest[*i].is_youtube()) {
+        snack("Songs from YouTube Music can't be linked yet");
+        return;
+    }
     let ids: Vec<String> = picked.iter().map(|i| rest[*i].id.clone()).collect();
     app::with_mut(|a| a.link(&ids, None));
     with_mut(|p| {

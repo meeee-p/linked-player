@@ -4,6 +4,20 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## YouTube Music, a trial on Windows (Dec 2026)
+
+- The owner asked about Aeri (`grapedjuice/ytm-rs`), a YouTube Music player, and whether Linked Player could stream from there
+  too. They chose a small trial: a helper on their server, and search and play in the Windows app. Off until turned on.
+- **Why a helper on the server, and not in the app:** YouTube changes something every few weeks, and only the
+  `yt-dlp` project keeps up. On the server it's one command to update, without a new version of the app, and the phones
+  could use the same helper later. A song's address only works from the machine that opened it, so the helper passes the
+  sound on as well (`tools/youtube-helper/`).
+- **No sign-in, no downloads, nothing in what syncs.** The other devices don't know these songs, so favorites, playlists, links,
+  plays and History leave them out (`youtube::without`, `App::set_favorite`, `record_play`, `add_history`). They are scrobbled
+  to Last.fm: the owner's choice.
+- **The switch in Search** (Your Library | YouTube Music) was picked over a page of its own in the sidebar, from mockups.
+- Aeri's code is GPL: it was read for ideas, nothing was copied.
+
 ## A new icon, and purple by default (3.0.13, Dec 2026)
 
 - **The icon** is two play buttons joined like a chain, in purple. The owner picked it from six mockups (Linked play, One play,

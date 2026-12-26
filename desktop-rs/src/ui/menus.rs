@@ -144,6 +144,11 @@ fn edit_info_item(label: &str, songs: &Vec<SongRef>) -> MenuItem {
 
 /// A song's menu. [playlist_id]: the list it's shown in.
 pub fn song_menu(s: &SongRef, playlist_id: Option<&str>, on_album_page: bool) -> Vec<MenuItem> {
+    if s.is_youtube() {
+        // It isn't in the library: it can be queued, that's all (`youtube.rs`).
+        let alone = vec![s.clone()];
+        return vec![item_for(icon::PLAYLIST_PLAY, "Play Next", &alone, player::play_next), item_for(icon::QUEUE, "Add to Queue", &alone, player::add_to_queue)];
+    }
     let mut m = Vec::new();
     let playlist = playlist_id.filter(|p| *p != FAVORITES);
     if let Some(pid) = playlist {

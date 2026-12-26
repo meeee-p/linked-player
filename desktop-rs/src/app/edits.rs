@@ -6,6 +6,7 @@ use crate::core::shuffle::{linked_shuffle_ids, name_key};
 use crate::core::sync::{distinct, SyncRemoval, FAVORITES_LIST, REMOVAL_DAYS};
 use crate::debug_log;
 use crate::runtime::{bg, later, snack};
+use crate::youtube;
 
 /// What a change touched: library edits sync in half a minute, plays and History in 15.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -110,7 +111,7 @@ impl App {
     }
 
     pub fn set_favorite(&mut self, list: &[SongRef], on: bool) {
-        let changed: Vec<SongRef> = list.iter().filter(|s| self.is_favorite(&s.id) != on).cloned().collect();
+        let changed: Vec<SongRef> = list.iter().filter(|s| !s.is_youtube() && self.is_favorite(&s.id) != on).cloned().collect();
         if changed.is_empty() {
             return;
         }
@@ -224,7 +225,7 @@ impl App {
 
     /// Links songs in the given order; a song is in one group at most (per playlist).
     pub fn link(&mut self, ids: &[String], playlist_id: Option<&str>) {
-        let ids = distinct(ids.iter().cloned());
+        let ids = distinct(youtube::without(ids));
         let n = ids.len();
         if n < 2 {
             return;
@@ -316,7 +317,7 @@ impl App {
 
     pub fn create_playlist(&mut self, name: &str, song_ids: &[String]) -> String {
         let name = if name.trim().is_empty() { "New Playlist" } else { name.trim() };
-        let p = Playlist { id: uuid::Uuid::new_v4().to_string(), name: name.into(), song_ids: distinct(song_ids.iter().cloned()), ..Default::default() };
+        let p = Playlist { id: uuid::Uuid::new_v4().to_string(), name: name.into(), song_ids: distinct(youtube::without(song_ids)), ..Default::default() };
         let (id, n) = (p.id.clone(), p.song_ids.len());
         self.change(Change::Library, |s| s.playlists.push(p));
         debug_log::info("library", &format!("Created playlist \"{name}\" with {n} songs"));
@@ -341,6 +342,7 @@ impl App {
 
     pub fn add_to_playlist(&mut self, id: &str, ids: &[String]) {
         let Some(p) = self.playlist(id) else { return };
+        let ids = youtube::without(ids);
         let name = p.name.clone();
         let had: HashSet<&String> = p.song_ids.iter().collect();
         let new = distinct(ids.iter().filter(|x| !had.contains(x)).cloned());
@@ -410,11 +412,17 @@ impl App {
     // ---------------- Plays and History ----------------
 
     pub fn record_play(&mut self, s: &Song, started_at_sec: i64, length: f64) {
+        if s.is_youtube() {
+            return;
+        }
         let rec = PlayRecord { song: s.id.clone(), start: started_at_sec, length: length as i64 };
         self.change(Change::Listening, |st| st.plays.push(rec));
     }
 
     pub fn add_history(&mut self, s: &Song) {
+        if s.is_youtube() {
+            return;
+        }
         let e = HistoryEntry { song: s.id.clone(), at: now_ms() };
         self.change(Change::Listening, |st| {
             st.history.push(e);

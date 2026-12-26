@@ -341,6 +341,36 @@ component Streaming inherits VerticalLayout {
     }
 }
 
+/// The trial: songs from YouTube Music, through the helper on the server.
+component YouTubeCard inherits Card {
+    title: "YouTube Music (trial)";
+    footer: Settings.youtube-on ? "Songs play when you search for them: type in the search box, then choose YouTube Music. They're scrobbled to Last.fm, but they can't be linked, favorited or put in playlists yet, and they don't count in Listening Stats." : "";
+    SwitchRow {
+        title: "Search and play YouTube Music";
+        detail: "Needs the YouTube helper on your server. Unofficial: YouTube's terms don't allow it, and it can stop working when YouTube changes something.";
+        checked: Settings.youtube-on;
+        toggled(on) => { Settings.change-youtube(on); }
+    }
+    if Settings.youtube-on: Part {
+        Text { text: "Helper's address"; font-size: 12px; color: Theme.secondary; }
+        HorizontalLayout {
+            spacing: 8px;
+            TextField { horizontal-stretch: 1; text <=> Settings.youtube-input; placeholder-text: "https://your-server.ts.net:8445"; accepted => { Settings.check-youtube(); } }
+            FilledButton { text: Settings.youtube-checking ? "Checking…" : "Check"; enabled: !Settings.youtube-checking && Settings.youtube-input != ""; clicked => { Settings.check-youtube(); } }
+        }
+        if Settings.youtube-checked: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout { alignment: start; padding-top: 4px; Rectangle { width: 10px; height: 10px; border-radius: 5px; background: Settings.youtube-color; } }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text { text: Settings.youtube-status; font-size: 14px; color: Theme.fg; wrap: word-wrap; }
+                if Settings.youtube-note != "": Note { text: Settings.youtube-note; }
+            }
+        }
+    }
+}
+
 /// Songs kept on this PC.
 component DownloadsCard inherits Card {
     title: "Downloads";
@@ -367,13 +397,14 @@ export component ServerPage inherits Page {
         padding-left: 20px;
         padding-right: 20px;
         ChipRow {
-            options: [{ id: "overview", label: "Overview" }, { id: "sync", label: "Sync" }, { id: "streaming", label: "Streaming" }, { id: "downloads", label: "Downloads" }];
+            options: [{ id: "overview", label: "Overview" }, { id: "sync", label: "Sync" }, { id: "streaming", label: "Streaming" }, { id: "downloads", label: "Downloads" }, { id: "youtube", label: "YouTube Music" }];
             current: root.tab;
             picked(id) => { root.tab = id; }
         }
     }
     Column {
         if !Settings.connected: ConnectCard { }
+        if Settings.youtube-on ? !Settings.connected || root.tab == "youtube" : Settings.connected && root.tab == "youtube": YouTubeCard { }
         if Settings.connected && root.tab == "overview": Overview { }
         if Settings.connected && root.tab == "sync": SyncCard { }
         if Settings.connected && root.tab == "streaming": Streaming { }

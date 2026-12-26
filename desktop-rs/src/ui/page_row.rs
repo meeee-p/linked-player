@@ -153,7 +153,7 @@ fn song_item(row: &SongRow, i: usize, list: &PageList) -> Item {
             Mark::Downloading
         } else if downloads::is_downloaded(&song.id) {
             Mark::Downloaded
-        } else if !song.is_local() && ctx.local_exists {
+        } else if !song.is_local() && !song.is_youtube() && ctx.local_exists {
             Mark::Server
         } else {
             Mark::None

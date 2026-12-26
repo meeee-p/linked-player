@@ -7,7 +7,7 @@ use super::{list, now_playing, selection, ss, stats, win, with_ui, Route};
 use crate::app;
 use crate::model::SongRef;
 use crate::store::prefs;
-use crate::{player, runtime, Ui};
+use crate::{player, runtime, youtube, Ui};
 use slint::{ComponentHandle, Image, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -205,6 +205,9 @@ pub fn rebuild() {
     ui.set_can_back(with(|s| s.stack.len() > 1));
     if route == Route::Duplicates {
         find_duplicates();
+    }
+    if route == Route::Search && with(|s| s.filters.search_youtube) && youtube::on() {
+        youtube::want(&with(|s| s.search.clone()));
     }
     let mut page = if route.is_stats() {
         stats::page(&route)

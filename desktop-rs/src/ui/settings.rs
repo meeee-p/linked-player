@@ -5,7 +5,7 @@ use crate::app::{self, App, ThemeMode};
 use crate::model::{ago_text, count, digits, StreamQuality};
 use crate::runtime::{self, changed, notify, snack};
 use crate::store::{self, prefs};
-use crate::{debug_log, downloads, equalizer, lastfm, offline, player, subsonic, sync};
+use crate::{debug_log, downloads, equalizer, lastfm, offline, player, subsonic, sync, youtube};
 use crate::{AppWindow, Choice, Settings};
 use slint::{Color, ComponentHandle, ModelRc, SharedString};
 use std::cell::RefCell;
@@ -173,6 +173,14 @@ fn start_server(s: &Settings) {
     s.on_sync_history(dialogs::sync_history);
     s.on_change_copy_to_navidrome(sync::change_copy_to_navidrome);
     s.on_change_offline(offline::change_manual);
+    s.set_youtube_input(ss(youtube::address()));
+    s.on_change_youtube(youtube::change_on);
+    s.on_check_youtube(|| {
+        with_settings(|s| {
+            youtube::check(&s.get_youtube_input());
+            s.set_youtube_input(ss(youtube::address()));
+        })
+    });
 }
 
 /// Is the server up, what it is, how much music, when it last scanned. Unless [force]d, only once
@@ -246,6 +254,7 @@ pub fn refresh(what: u32) {
         }
         if any(SETTINGS | SERVER | LIBRARY) {
             refresh_server(s);
+            refresh_youtube(s);
         }
         if any(SERVER | SYNC) {
             refresh_sync(s);
@@ -354,6 +363,25 @@ fn refresh_server(s: &Settings) {
         s.set_status_title(ss(title));
         s.set_status_lines(list(lines.iter().map(ss)));
     });
+}
+
+fn refresh_youtube(s: &Settings) {
+    use youtube::Check;
+    s.set_youtube_on(youtube::switched_on());
+    let check = youtube::last_check();
+    s.set_youtube_checking(check == Check::Busy);
+    s.set_youtube_checked(!matches!(check, Check::Never | Check::Busy));
+    let (color, status, note) = match check {
+        Check::Works(ms, version) => {
+            let took = format!("Working · found a test song and opened it in {:.1} s", ms as f64 / 1000.0);
+            (0xff34c759, took, format!("yt-dlp {version}. If songs stop playing, update the helper on the server first."))
+        }
+        Check::Problem(text) => (0xffff3b30, "Not working".into(), text),
+        _ => Default::default(),
+    };
+    s.set_youtube_color(Color::from_argb_encoded(color));
+    s.set_youtube_status(ss(status));
+    s.set_youtube_note(ss(note));
 }
 
 fn status_lines(x: &subsonic::Status) -> Vec<String> {

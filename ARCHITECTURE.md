@@ -33,6 +33,7 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   | `sync/` | `mod` (when and how), `convert` (library ↔ shared document, the songs' server names), `days` (sync history), `navidrome` (Copy to Navidrome) |
   | `lastfm/` | `mod` (sign-in, requests), `scrobbles` (queue, now playing, love), `history` (import, shared through the server) |
   | `subsonic.rs`, `http.rs`, `json.rs` | The server's API; one HTTP client; reading loose JSON |
+  | `youtube.rs` | The YouTube Music trial: the helper's address, search, streams, Check. Its songs' ids start with `youtube:` (`Song::is_youtube`) and stay out of everything that syncs |
   | `artwork.rs`, `color.rs`, `local_music.rs`, `downloads.rs`, `equalizer.rs`, `offline.rs`, `mpv.rs`, `win32.rs`, `debug_log.rs` | One job each, as named |
   | `ui/` | `nav` + `route` (the open page, Back), `pages` + `stats` (build a page's rows), `page_row` + `lazy_list` (rows drawn as they scroll in), `upnext`, `now_playing`, `selection`, `reorder` (dragging), `menus`, `clicks`, `settings`, `look` (theme, glass, colors), `dialogs/` (one file per kind) |
 
@@ -49,6 +50,10 @@ Work happens on a `claude/…` branch; merging to `main` needs the owner's OK.
   (~95 pictures in about a minute, against `fake-server.py`; `compare` lists what differs between two builds). Windows itself is tested by a Claude session on the owner's PC that builds
   the branch and measures memory/CPU (`RUST_PORT_NOTES.md` → Measurements); it works on a copy of
   the data folder with sync off and Last.fm signed out.
+- **YouTube Music (a trial, Dec 2026):** `tools/youtube-helper/youtube_helper.py` runs on the owner's server and answers
+  `/status`, `/search?q=`, `/song/ID` and `/stream/ID` (with `Range`), only for the owner's Tailscale login. Its README has the
+  setup. The app plays a stream like the server's (`Source::YouTube`), without the MP3 fallback; when a song fails, the
+  helper's reason goes in the debug log. Here, `tools/dev/fake-youtube.py` stands in for YouTube (tour `youtube`).
 - **Look (3.0.3):** Liquid Glass without blur behind panels. `core/glass.rs` picks the playing cover's
   strongest colors (`palette`), lays them out as soft pools dark or light enough for text (`Field::pools`) and
   draws them at the window's real size (`Field::draw`, on its own thread). `ui/look.rs` does this per

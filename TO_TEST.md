@@ -9,6 +9,17 @@ Current versions: **Android 3.0.13 · iPhone 3.0.13 · Windows (Rust) 3.0.13** (
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
+### 3.0.14 (not released yet: YouTube Music, a trial)
+First put the helper on your server: [tools/youtube-helper/README.md](tools/youtube-helper/README.md).
+- [ ] The helper's own check on the server ends with "All good." (it reads a whole song from YouTube).
+- [ ] Server → YouTube Music: turn it on, type the helper's address, press Check. It says "Working" and how long a test song took.
+- [ ] Search for something: Your Library and YouTube Music are above the results, and YouTube Music finds songs with covers.
+- [ ] Double-click one: it starts within a few seconds and plays to its end, a song longer than 5 minutes too. The next one follows.
+- [ ] Drag along the song, also far ahead: it goes on from there.
+- [ ] Pause for 10 minutes, then play: it goes on.
+- [ ] The song shows up on Last.fm, but not in Listening Stats or History, and not on your phone.
+- [ ] Turned off again, the app is as it was: no choice above the search results.
+
 ### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is in the taskbar, the Start menu, the title bar and Alt+Tab. If the old one stays, restart the PC: Windows remembers icons.
 - [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings (accent color) changes it.

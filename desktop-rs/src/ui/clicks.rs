@@ -7,7 +7,7 @@ use crate::app::{self, AlbumSort, GroupAt, SongSort};
 use crate::core::stats::Kind;
 use crate::model::{match_key, SongRef};
 use crate::store::prefs;
-use crate::{downloads, player, RowKind, Ui};
+use crate::{downloads, player, youtube, RowKind, Ui};
 
 // ---------------- Playing the page ----------------
 
@@ -172,6 +172,11 @@ fn header_action(id: &str, x: f32, y: f32) {
         "where" => menus::choices(pages::WHERE.iter().map(|w| w.to_string()).enumerate(), nav::filters(|f| f.songs_where), |i| nav::filter(|f| f.songs_where = *i)),
         "more" => more_menu(),
         "favorites" => return nav::filter(|f| f.songs_favorites ^= true),
+        "inlibrary" => return nav::filter(|f| f.search_youtube = false),
+        "youtube" => {
+            youtube::forget_problem();
+            return nav::filter(|f| f.search_youtube = true);
+        }
         "albumfavorites" => return nav::filter(|f| f.albums_favorites ^= true),
         "artistfavorites" => return nav::filter(|f| f.artists_favorites ^= true),
         "artist" if nav::filters(|f| f.songs_artist.is_some()) => return nav::filter(|f| f.songs_artist = None),

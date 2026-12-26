@@ -41,11 +41,16 @@ impl Pending {
 
 /// Tells Last.fm something about a song now; it's fine if that fails.
 fn tell(method: &'static str, s: &Song, more: &[(&str, String)]) {
-    let mut p = Params::from([("artist".into(), s.artist.clone()), ("track".into(), s.title.clone())]);
+    let mut p = Params::from([("artist".into(), artist(s).to_string()), ("track".into(), s.title.clone())]);
     p.extend(more.iter().map(|(k, v)| (k.to_string(), v.clone())));
     bg("lastfm", move || {
         let _ = post_as_user(method, p);
     });
+}
+
+/// Who Last.fm gets: the artist, or the first of several on YouTube Music ("A, B" would be a made-up one there).
+fn artist(s: &Song) -> &str {
+    if s.is_youtube() { s.library_artist() } else { &s.artist }
 }
 
 fn wanted(s: &Song) -> bool {
@@ -68,7 +73,7 @@ pub fn scrobble(s: &Song, started_at: i64, length: f64) {
     if !wanted(s) {
         return;
     }
-    let item = Pending { artist: s.artist.clone(), track: s.title.clone(), album: s.album.clone(), duration: length as i64, timestamp: started_at };
+    let item = Pending { artist: artist(s).to_string(), track: s.title.clone(), album: s.album.clone(), duration: length as i64, timestamp: started_at };
     update(|st| {
         st.queue.push(item);
         store::save(&st.queue, FILE);

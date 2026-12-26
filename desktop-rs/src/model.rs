@@ -47,6 +47,10 @@ impl Song {
     pub fn is_local(&self) -> bool {
         self.id.starts_with("file:")
     }
+    /// Found on YouTube Music (`youtube.rs`): it isn't in the library, and never in what syncs.
+    pub fn is_youtube(&self) -> bool {
+        crate::youtube::is_id(&self.id)
+    }
     /// The artist the library files it under (the album artist when there is one).
     pub fn library_artist(&self) -> &str {
         if self.album_artist.trim().is_empty() { &self.artist } else { &self.album_artist }

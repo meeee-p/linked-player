@@ -122,6 +122,8 @@ export global Ui {
     callback dark-changed();
     in property <bool> np-playing;
     in property <bool> np-favorite;
+    /// A song from YouTube Music: no star, and no pages for its album and artist.
+    in property <bool> np-online;
     in property <float> np-position;
     in property <float> np-loaded;
     in property <string> np-elapsed;
@@ -428,4 +430,14 @@ export global Settings {
     in property <string> offline-note;
     in property <bool> offline-on;
     callback change-offline(bool);
+    // YouTube Music (a trial), through the helper on the server
+    in property <bool> youtube-on;
+    in-out property <string> youtube-input;
+    in property <bool> youtube-checking;
+    in property <bool> youtube-checked;
+    in property <color> youtube-color;
+    in property <string> youtube-status;
+    in property <string> youtube-note;
+    callback change-youtube(bool);
+    callback check-youtube();
 }

@@ -1,7 +1,7 @@
 //! While a song plays, twice a second (every 2 s while minimized): the position, whether it counts
 //! as a play or a scrobble by now, and the sleep timer.
 
-use super::{with_mut, Player, Source};
+use super::{with_mut, Player};
 use crate::app;
 use crate::core::shuffle::{counts_as_play, counts_as_scrobble};
 use crate::lastfm;
@@ -109,7 +109,7 @@ impl Player {
         let m = self.mpv.clone()?;
         let t = m.get_f64("time-pos")?;
         self.position = t;
-        if self.source() == Source::Streaming {
+        if self.source().is_stream() {
             self.buffered = m.get_f64("demuxer-cache-time").unwrap_or(self.buffered);
         }
         notify(changed::POSITION);

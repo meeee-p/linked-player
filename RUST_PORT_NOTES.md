@@ -134,6 +134,10 @@ reason, so it can be revisited.
     **Tried under Wine:** `cargo build --target x86_64-pc-windows-gnu` (apt: gcc-mingw-w64-x86-64, wine64), run with a clean
     environment (`env -i`), `SLINT_DEFAULT_FONT` set to a font file and Wine's X11 driver set to `Managed=N`. Good for
     window messages; Wine has no snap layouts, shadow or round corners.
+34. **YouTube Music songs are ordinary `Song`s with ids of their own** (`youtube:…`, a trial, Dec 2026): the queue, player bar,
+    covers and shuffle work on them unchanged. What must not happen is stopped where it would be saved (`edits.rs`), not only
+    in the menus. The library doesn't know them, so `queue.json` keeps them whole (`youtube`, left out when there are none);
+    `App::song` / `songs_for` don't find them. mpv's own yt-dlp support stays off (`ytdl=no`): the helper does that.
 
 ## Measurements
 

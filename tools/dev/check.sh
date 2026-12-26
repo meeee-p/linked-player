@@ -6,7 +6,7 @@
 #           sees the Linux side of it. Installs the small Windows compiler (mingw) the first time.
 #   syntax  a syntax pass over the Android app, :shared and :core (unresolved names are expected
 #           without the Android SDK; only real syntax mistakes are reported)
-#   tools   the Music Tools' tests
+#   tools   the tests of Music Tools and of the YouTube helper
 #   release the release scripts, in a made-up project (tools/release/test_publish.sh)
 #   iphone  a syntax pass over the iPhone app, and its song downloads against a server that fails in
 #           every way (ios/playback-tests). Needs the Swift compiler: asked for by name, it's fetched
@@ -114,7 +114,11 @@ run_syntax() {
   echo "No syntax errors in $(echo "$files" | wc -l) Kotlin files."
 }
 
-run_tools() { python3 "$ROOT/tools/test_music_tools.py" 2>&1 | tail -20; return "${PIPESTATUS[0]}"; }
+run_tools() {
+  python3 "$ROOT/tools/test_music_tools.py" 2>&1 | tail -20; local ok=${PIPESTATUS[0]}
+  python3 "$ROOT/tools/youtube-helper/test_youtube_helper.py" 2>&1 | tail -20
+  return $((ok + PIPESTATUS[0]))
+}
 
 run_release() {
   local f; for f in "$ROOT"/tools/release/*.sh "$ROOT"/tools/dev/*.sh "$ROOT"/.github/scripts/*.sh; do bash -n "$f" || return 1; done

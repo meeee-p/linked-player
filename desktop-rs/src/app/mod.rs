@@ -226,7 +226,9 @@ impl App {
 
     /// The server copy of a song (itself, for a server song), for streaming, radio and sync.
     pub fn server_song(&self, s: &Song) -> Option<SongRef> {
-        if s.is_local() {
+        if s.is_youtube() {
+            None
+        } else if s.is_local() {
             self.server_copy_of_local.get(&s.id).and_then(|id| self.server_by_id.get(id)).cloned()
         } else {
             self.server_by_id.get(&s.id).cloned().or_else(|| Some(Arc::new(s.clone())))
@@ -247,6 +249,9 @@ impl App {
 
     /// The cover from the server (for a PC song, its server copy's), if there is one.
     pub fn cover_url(&self, s: &Song, size: u32) -> Option<String> {
+        if s.is_youtube() {
+            return crate::youtube::cover_url(s, size);
+        }
         let c = self.server.as_ref()?;
         let art = s.cover_art.clone().or_else(|| self.server_copy_of_local.get(&s.id).and_then(|id| self.server_by_id.get(id)).and_then(|x| x.cover_art.clone()))?;
         Some(subsonic::cover_url(c, &art, size))
