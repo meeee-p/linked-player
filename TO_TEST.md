@@ -4,12 +4,12 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.12 · iPhone 3.0.12 · Windows (Rust) 3.0.12** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.13 · iPhone 3.0.13 · Windows (Rust) 3.0.13** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
-### 3.0.13 (not released yet: new icon, purple by default)
+### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is in the taskbar, the Start menu, the title bar and Alt+Tab. If the old one stays, restart the PC: Windows remembers icons.
 - [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings (accent color) changes it.
 
@@ -256,7 +256,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
-### 3.0.13 (not released yet: new icon, purple by default)
+### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is on the Home Screen, also with dark and tinted icons.
 - [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings → Appearance changes it.
 
@@ -428,7 +428,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## Android app
 
-### 3.0.13 (not released yet: new icon, purple by default)
+### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is on the home screen, in the app drawer and in the recent apps. If the old one stays, restart the phone.
 - [ ] With themed icons on (Wallpaper & style), it takes the wallpaper's colors and both play buttons can still be told apart.
 - [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings → Appearance changes it.
