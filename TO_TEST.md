@@ -4,12 +4,12 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.13 · iPhone 3.0.13 · Windows (Rust) 3.0.13** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.14 · iPhone 3.0.13 · Windows (Rust) 3.0.14** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
-### 3.0.14 (not released yet: YouTube Music, a trial)
+### 3.0.14 (YouTube Music, a trial)
 First put the helper on your server: [tools/youtube-helper/README.md](tools/youtube-helper/README.md).
 - [ ] The helper's own check on the server ends with "All good." (it reads a whole song from YouTube).
 - [ ] Server → YouTube Music: turn it on, type the helper's address, press Check. It says "Working" and how long a test song took.
@@ -439,7 +439,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## Android app
 
-### 3.0.14 (not released yet: Android Auto)
+### 3.0.14 (Android Auto)
 - [ ] Plug the phone into the car: Linked Player opens in Android Auto, and the app on the phone doesn't freeze.
 - [ ] Also when the app was closed before connecting, and when it's opened on the phone while the car is connected.
 - [ ] In the car: Playlists, Albums, Artists and Songs all show something, and picking a song plays its whole list from there.
