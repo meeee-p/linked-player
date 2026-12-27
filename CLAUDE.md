@@ -139,7 +139,8 @@ There's no phone, iPhone or emulator in the cloud container. After `tools/dev/se
 Android app here (`./gradlew :app:testDebugUnitTest`). The `verify` skill has the full steps.
 
 - **The Android screens** can be drawn here too, without a phone: `tools/dev/phone-tour.py run OUT` (~110 pictures of
-  every screen, under 2 minutes; add a part's name for less), `compare OUT1 OUT2`. Do it before and after a clean-up. `--only Login` checks that 1Password can fill in the login.
+  every screen, under 2 minutes; add a part's name for less), `compare OUT1 OUT2`. Do it before and after a clean-up. `--only Login` checks that 1Password can fill in the login, `--only Auto` that Android Auto can connect, browse and play
+  (run it after any change to the player service or a Media3 update).
 - **`tools/dev/setup.sh`** first in a fresh session: it installs the tools (under a minute).
 - **`tools/dev/check.sh`** (under a minute, about 11 the first time): the `:core` tests, `cargo test` for the
   Windows app, a compile of it for real Windows (code under `#[cfg(windows)]` isn't seen otherwise), a Kotlin syntax pass over the Android sources (unresolved references are expected there; only
@@ -190,6 +191,8 @@ screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `playe
   the extractor uses constant-bitrate seeking and the session falls back to library lengths.
 - A download that finishes while the app is closed is re-checked in `Downloads.localUri`.
 - Tag edits on Android 11+ need `MediaStore.createWriteRequest` consent (see `rememberTagSaver`).
+- **`onGetLibraryRoot` must return a finished answer** (`immediateFuture`): Media3 1.11 blocks the main thread on it and needs
+  that thread for a later answer, so the app froze for good when the car connected (Android 2.8 to 3.0.13).
 - `WearBridge` (a short-lived `WearableListenerService`) must build its `MediaController` with the
   **application context** and only touch it on the main thread. One built with the service's own
   context was unbound by Android when the service stopped, and releasing it later crashed the app

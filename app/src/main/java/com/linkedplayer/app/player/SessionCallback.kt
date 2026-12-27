@@ -14,6 +14,7 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.ListeningExecutorService
+import com.linkedplayer.shared.DebugLog
 
 /** Answers what is asked of the player from outside the app: Android Auto, voice, headphones and the system's media controls. */
 @OptIn(UnstableApi::class)
@@ -60,13 +61,18 @@ internal class SessionCallback(
         }
     }
 
+    /**
+     * The car is connecting. Answered right away, never from [work]: Media3 (1.11) keeps the main thread waiting for this
+     * and needs that same thread to take in a later answer, so the app froze for good. What the car asks for next waits
+     * for the library, as [work] does one thing at a time.
+     */
     override fun onGetLibraryRoot(
         session: MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
         params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<MediaItem>> = work.submit<LibraryResult<MediaItem>> {
-        library.refresh()
-        LibraryResult.ofItem(library.root(), LibraryParams.Builder().setExtras(AutoLibrary.rootExtras()).build())
+    ): ListenableFuture<LibraryResult<MediaItem>> {
+        work.execute { runCatching { library.refresh() }.onFailure { DebugLog.warn("auto", "Couldn't load the library for ${browser.packageName}", it) } }
+        return Futures.immediateFuture(LibraryResult.ofItem(library.root(), LibraryParams.Builder().setExtras(AutoLibrary.rootExtras()).build()))
     }
 
     override fun onGetChildren(

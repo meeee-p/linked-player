@@ -439,6 +439,12 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## Android app
 
+### 3.0.14 (not released yet: Android Auto)
+- [ ] Plug the phone into the car: Linked Player opens in Android Auto, and the app on the phone doesn't freeze.
+- [ ] Also when the app was closed before connecting, and when it's opened on the phone while the car is connected.
+- [ ] In the car: Playlists, Albums, Artists and Songs all show something, and picking a song plays its whole list from there.
+- [ ] "Play (an artist) on Linked Player" by voice.
+
 ### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is on the home screen, in the app drawer and in the recent apps. If the old one stays, restart the phone.
 - [ ] With themed icons on (Wallpaper & style), it takes the wallpaper's colors and both play buttons can still be told apart.

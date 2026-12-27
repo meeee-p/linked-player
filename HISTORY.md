@@ -4,6 +4,14 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Android Auto froze the app (Dec 2026)
+
+- **What happened:** connecting the car froze the app, and it froze again when it was reopened with the car still connected.
+- **Why:** Media3 1.11 (since Android 2.8) keeps the main thread waiting for `onGetLibraryRoot`, and takes in an answer that
+  comes later on that same thread. Ours came from the library's background thread, so both waited forever. Up to
+  Media3 1.10.1 that worked. The top of the library is now answered at once, and the songs are read meanwhile.
+- `PhoneTourAuto` connects like a car does, browses, and plays. It froze on the old code too.
+
 ## YouTube Music, a trial on Windows (Dec 2026)
 
 - The owner asked about Aeri (`grapedjuice/ytm-rs`), a YouTube Music player, and whether Linked Player could stream from there

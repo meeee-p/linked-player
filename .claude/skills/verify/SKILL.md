@@ -32,7 +32,7 @@ wasn't checked.
   programs they call (fake WinSCP / rsgain / ssh scripts on `PATH`). Drive them with Playwright
   (`require('playwright')`, already installed).
 - **Android app:** `tools/dev/phone-tour.py run OUT` opens it on a made-up phone and takes pictures of every screen
-  (under 2 minutes; `--only Songs|Lists|Tabs|Playing|Dark|New` for a part, `--only Login` to check that 1Password can fill in
+  (under 2 minutes; `--only Songs|Lists|Tabs|Playing|Dark|New` for a part, `--only Auto` to check that Android Auto connects, browses and plays, `--only Login` to check that 1Password can fill in
   the login). `compare OUT1 OUT2` says which differ from
   the old build's: look at each. New screens get a stop in `app/src/test/…/PhoneTour.kt`. Real playing can't be heard here.
 - **iPhone:** it can't run here, but GitHub's Mac takes pictures of every screen: `tools/dev/iphone-tour.py run OUT`

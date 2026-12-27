@@ -321,6 +321,8 @@ SwiftUI, iOS 26, Swift 5 language mode; the Xcode project is made by XcodeGen fr
   Songs. Picking a song plays its whole list from there; every list has a linked-aware Shuffle
   item; search and voice ("play X on Linked Player"). Art via `ArtProvider`.
 - Sideloaded apps need Android Auto developer settings → Unknown sources.
+- Connecting (`SessionCallback.onGetLibraryRoot`) must be answered at once, never from a background thread (see the
+  gotcha in CLAUDE.md). `phone-tour.py run OUT --only Auto` connects like a car does.
 
 **The watch, seen from the phone** (the Wear OS app's own code was deleted in Dec 2026: it's in git up to
 release build-131, and its last APK is in build-85. The phone still speaks to a watch that has it.)
