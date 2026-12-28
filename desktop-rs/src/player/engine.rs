@@ -197,7 +197,7 @@ impl Player {
     fn load_next(&mut self) {
         self.in_mpv.next = None;
         let Some(index) = self.next_index() else { return };
-        let Some(s) = self.queue.get(index).cloned() else { return };
+        let Some(s) = self.queue.get(index).map(|q| q.song.clone()) else { return };
         let Some(r) = self.resolve(&s) else { return };
         let entry = self.load_file(&r.url, "append", self.fallback_gain(&s));
         self.in_mpv.next = Some(Ready { entry, index, song: s.id.clone() });
@@ -263,7 +263,7 @@ impl Player {
     fn entry_started(&mut self, entry: i64) {
         // Anything else is the song `load` just started, or one that's no longer wanted.
         let Some(next) = self.in_mpv.next.take_if(|n| n.entry == Some(entry)) else { return };
-        let Some(s) = self.queue.get(next.index).cloned() else { return };
+        let Some(s) = self.queue.get(next.index).map(|q| q.song.clone()) else { return };
         let sleep = match &self.sleep {
             Sleep::EndOfSong => true,
             Sleep::EndOfGroup(ids) => self.current().is_none_or(|cur| linked::stops_after(&cur.id, Some(&s.id), ids)),
@@ -273,7 +273,7 @@ impl Player {
             self.sleep = Sleep::Off;
             self.set("pause", "yes");
         }
-        self.index = next.index;
+        self.go_on(next.index);
         self.in_mpv.current = Some(entry);
         self.started_song(&s, self.resolve(&s));
         self.reload_next();
@@ -349,7 +349,8 @@ impl Player {
         self.failed_in_a_row += 1;
         if let Some(next) = self.after().filter(|_| self.failed_in_a_row < MAX_FAILED) {
             snack(format!("Couldn't play {}", s.title));
-            self.jump(next, None);
+            self.go_on(next);
+            self.load(true, None);
             return;
         }
         snack(if self.failed_in_a_row > 1 { "Stopped: several songs in a row couldn't play".into() } else { format!("Couldn't play {}", s.title) });

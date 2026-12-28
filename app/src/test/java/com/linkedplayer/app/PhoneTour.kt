@@ -204,6 +204,11 @@ class PhoneTourPlaying : PhoneTour(3) {
         up-next-link        Link
         up-next-history     >0
         mini-songs          !songs
+        queue               !playlist/p1 | Launch | :8 | !songs | More | Add to queue | !songs | >9 | More | Play next | @Launch | Show up next
+        queue-shuffled      Shuffle off
+        queue-clear         Clear
+        queue-undo          Undo
+        queue-linked        !playlist/p1 | Orbit II | :8 | @Orbit I | Show up next
     """)
 }
 

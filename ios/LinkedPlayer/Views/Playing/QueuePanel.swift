@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The queue inside Now Playing: shuffle and repeat, "Continue Playing" with the songs after this
-/// one (drag the handles to reorder, swipe to remove), and History above it, reached by scrolling up.
+/// Up Next inside Now Playing: shuffle and repeat, then the songs after this one (drag the handles to reorder,
+/// swipe to remove): the Queue, added by hand, and "Continue Playing". History is above, reached by scrolling up.
 struct QueuePanel: View {
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
@@ -21,6 +21,7 @@ struct QueuePanel: View {
 
     var body: some View {
         let history = Array(model.lists.state.history.suffix(100))
+        let parts = player.queue.parts
         ScrollViewReader { proxy in
             List {
                 if !history.isEmpty {
@@ -47,25 +48,7 @@ struct QueuePanel: View {
                             shuffleButton
                             repeatButton
                         }
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text("Continue Playing").font(.title3.bold())
-                                if let from = model.lists.playlistName(player.queue.playlistId) { Text("From \(from)").font(.subheadline).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            Button {
-                                picking.toggle(); picked = []
-                                Haptics.tap()
-                            } label: {
-                                Image(systemName: "link").font(.body.weight(.semibold))
-                                    .foregroundStyle(picking ? Color.black.opacity(0.75) : Color.primary)
-                                    .frame(width: 44, height: 44)
-                                    .drawnGlass(Circle(), strength: picking ? 0.75 : 0.14)
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(player.queue.upNext.count < 2)
-                        }
+                        if parts.queued == 0 { continueTitle } else if parts.lead == 0 { queueTitle } else { linkedTitle }
                         if picking {
                             Note("Tap the songs to link, in the order they should play.")
                         }
@@ -83,31 +66,50 @@ struct QueuePanel: View {
                     // places, every row after a dragged one changed identity and redrew in place,
                     // which made reordering flicker.
                     let up = player.queue.upNext
-                    ForEach(queueEntries(up), id: \.key) { entry in
-                        let i = entry.offset
-                        let s = entry.song
-                        let g = model.lists.group(of: s.id, playlistId: player.queue.playlistId)
-                        let gid = { (k: Int) in up.indices.contains(k) ? model.lists.group(of: up[k].id, playlistId: player.queue.playlistId)?.id : nil }
-                        QueueRow(song: s, bar: g.map { groupColor($0, model) },
-                                 barFirst: g != nil && gid(i - 1) != g?.id, barLast: g != nil && gid(i + 1) != g?.id,
-                                 handle: !picking) {
-                            if picking {
-                                if let k = picked.firstIndex(of: i) { picked.remove(at: k) } else { picked.append(i) }
-                                Haptics.tap()
-                            } else if Date().timeIntervalSince(movedAt) > 0.6 {
-                                player.jump(to: player.queue.index + 1 + i)
+                    let rows = queueRows(up, lead: parts.lead, queued: parts.queued)
+                    ForEach(rows, id: \.key) { row in
+                        switch row {
+                        case .title(let queue):
+                            Group { if queue { queueTitle } else { continueTitle } }
+                                .padding(.top, 10)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                                .moveDisabled(true)
+                                .deleteDisabled(true)
+                        case .song(_, let i, let s):
+                            let g = model.lists.group(of: s.id, playlistId: player.queue.playlistId)
+                            // The bar doesn't run on past a title.
+                            let part = { (k: Int) in k < parts.lead ? 0 : k < parts.lead + parts.queued ? 1 : 2 }
+                            let gid = { (k: Int) in up.indices.contains(k) && part(k) == part(i) ? model.lists.group(of: up[k].id, playlistId: player.queue.playlistId)?.id : nil }
+                            QueueRow(song: s, bar: g.map { groupColor($0, model) },
+                                     barFirst: g != nil && gid(i - 1) != g?.id, barLast: g != nil && gid(i + 1) != g?.id,
+                                     handle: !picking) {
+                                if picking {
+                                    if let k = picked.firstIndex(of: i) { picked.remove(at: k) } else { picked.append(i) }
+                                    Haptics.tap()
+                                } else if Date().timeIntervalSince(movedAt) > 0.6 {
+                                    player.jump(to: player.queue.index + 1 + i)
+                                }
                             }
-                        }
-                        .overlay(alignment: .trailing) {
-                            if let k = picked.firstIndex(of: i) {
-                                Text("\(k + 1)").font(.caption.bold()).foregroundStyle(.white)
-                                    .frame(width: 22, height: 22).background(Circle().fill(Color.accentColor))
-                                    .padding(.trailing, 8)
+                            .overlay(alignment: .trailing) {
+                                if let k = picked.firstIndex(of: i) {
+                                    Text("\(k + 1)").font(.caption.bold()).foregroundStyle(.white)
+                                        .frame(width: 22, height: 22).background(Circle().fill(Color.accentColor))
+                                        .padding(.trailing, 8)
+                                }
                             }
                         }
                     }
-                    .onMove { movedAt = Date(); player.moveInUpNext(from: $0, to: $1) }
-                    .onDelete { player.removeFromUpNext($0) }
+                    .onMove { from, to in
+                        movedAt = Date()
+                        guard let at = from.first, case .song(_, let i, _) = rows[at] else { return }
+                        // The first title is above these rows, with Shuffle and Repeat.
+                        let above = parts.queued > 0 && parts.lead == 0 ? 1 : 0
+                        player.moveInUpNext(i, toRow: (to > at ? to - 1 : to) + above)
+                    }
+                    .onDelete { offsets in
+                        player.removeFromUpNext(IndexSet(offsets.compactMap { if case .song(_, let i, _) = rows[$0] { i } else { nil } }))
+                    }
 
                     if picking {
                         HStack {
@@ -128,8 +130,8 @@ struct QueuePanel: View {
                         .deleteDisabled(true)
                     }
 
-                    if player.queue.upNext.isEmpty {
-                        Text(player.queue.repeatMode == .all ? "The queue starts again after this song." : "Nothing after this song.")
+                    if up.count == parts.lead + parts.queued {
+                        Text(player.queue.repeatMode == .all ? "Then it starts again from the top." : "Nothing after this.")
                             .foregroundStyle(.secondary)
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
@@ -178,6 +180,45 @@ struct QueuePanel: View {
             }
         }
         .padding(.top, 8)
+    }
+
+    /// What's left of the linked songs that play.
+    private var linkedTitle: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("Linked Songs").font(.title3.bold())
+            Text("They finish before your queue").font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private var queueTitle: some View {
+        HStack {
+            Text("Queue").font(.title3.bold())
+            Spacer()
+            Button("Clear") { player.clearQueue() }.buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
+                .frame(minHeight: 44)
+        }
+    }
+
+    private var continueTitle: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Continue Playing").font(.title3.bold())
+                if let from = model.lists.playlistName(player.queue.playlistId) { Text("From \(from)").font(.subheadline).foregroundStyle(.secondary) }
+            }
+            Spacer()
+            Button {
+                picking.toggle(); picked = []
+                Haptics.tap()
+            } label: {
+                Image(systemName: "link").font(.body.weight(.semibold))
+                    .foregroundStyle(picking ? Color.black.opacity(0.75) : Color.primary)
+                    .frame(width: 44, height: 44)
+                    .drawnGlass(Circle(), strength: picking ? 0.75 : 0.14)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(player.queue.upNext.count < 2)
+        }
     }
 
     private var shuffleButton: some View {
@@ -254,19 +295,31 @@ private struct QueueRow: View {
     }
 }
 
-/// One Up Next row: the song, its place, and a key that stays with it when rows move (its id and
-/// which copy of it, for a song queued more than once).
-private struct QueueEntry {
-    let key: String
-    let offset: Int
-    let song: Song
+/// One Up Next row: a song, with its place and a key that stays with it when rows move (its id and which copy
+/// of it, for a song queued more than once), or the title of a part (the Queue's, or Continue Playing's).
+private enum UpNextRow {
+    case song(key: String, place: Int, Song)
+    case title(queue: Bool)
+
+    var key: String {
+        switch self {
+        case .song(let key, _, _): key
+        case .title(let queue): queue ? "title-queue" : "title-continue"
+        }
+    }
 }
 
-private func queueEntries(_ songs: [Song]) -> [QueueEntry] {
+/// The rows for [songs]: [lead] songs of the playing linked group, the Queue's [queued], and Continue Playing. The first
+/// part's title isn't one of them: it's above, with Shuffle and Repeat.
+private func queueRows(_ songs: [Song], lead: Int, queued: Int) -> [UpNextRow] {
     var seen: [String: Int] = [:]
-    return songs.enumerated().map { i, s in
+    var rows = songs.enumerated().map { i, s in
         let n = seen[s.id, default: 0]
         seen[s.id] = n + 1
-        return QueueEntry(key: "\(s.id)#\(n)", offset: i, song: s)
+        return UpNextRow.song(key: "\(s.id)#\(n)", place: i, s)
     }
+    guard queued > 0 else { return rows }
+    rows.insert(.title(queue: false), at: lead + queued)
+    if lead > 0 { rows.insert(.title(queue: true), at: lead) }
+    return rows
 }

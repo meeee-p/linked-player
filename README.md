@@ -44,7 +44,7 @@ The keys stay out of the code. They're only added inside the built app.
 - **Now Playing:** tap the mini player at the bottom for the full player: big artwork, progress, volume, repeat, and Up Next. Swipe down to close.
 - **Settings:** light or dark look, default song sort, album-art group colors, Last.fm, and rescanning your music.
 - **Favorites:** songs (☆ on Now Playing or Favorite in a song's ⋯ menu), albums and artists (☆ at the top of their pages). Use the Favorites filter to see them. If you're logged in to Last.fm, they're also "loved" there (you can turn that off in Settings). the Last.fm tab → **Sync loved tracks and favorites** brings your existing Last.fm loved tracks into Favorite Songs, and loves your favorites on Last.fm. Nothing is ever removed.
-- **Queue:** Play next and Add to queue in every ⋯ menu (and on album and playlist pages). Queuing a linked song brings its whole group. In Now Playing → Up Next, drag ≡ to reorder or tap ⊖ to remove.
+- **Queue:** Play next and Add to queue in every ⋯ menu (and on album and playlist pages). Queuing a linked song brings its whole group. Now Playing → Up Next shows your **Queue** (what you added) first, then **Continue Playing** (the rest of the playlist or album, shuffled if you like). Drag ≡ to reorder or tap ⊖ to remove.
 - **Smart playlists:** Most Played, Recently Played, Never Played and Recently Added, on the Playlists page. Play counts are kept by the app; the Last.fm tab → Import play counts brings in your Last.fm history.
 - **Genres:** in the Library (Android 11 or newer). Edit info can set a song's genre.
 - **Playlists:** drag ≡ to reorder songs.

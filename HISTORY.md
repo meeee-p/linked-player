@@ -4,6 +4,21 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Queue and Continue Playing (Dec 2026)
+
+- **Why:** songs added with Play Next or Add to Queue went into the one list with the whole playlist, so Add to Queue meant
+  "after 400 songs", and shuffling mixed them in. The owner asked for two parts, like Apple Music: the Queue for what's added
+  by hand, and Continue Playing, which is what the queue was.
+- **Still one list in every player,** with a mark on the songs added by hand (`HandQueue` in :core, `core/hand_queue.rs`). Gapless
+  playing, casting, Auto, the notification and the watch all go on working from that list. The rule is only where songs sit:
+  the playing song, the rest of its linked group, the Queue, the rest of Continue Playing.
+- **Linked songs finish first:** Add to Queue used to put songs at the far end, so it never cut a linked group in two. Now that the
+  Queue plays next it would, every time. The rest of the group is shown above it as "Linked Songs".
+- **Jumping ahead, going back and starting something else keep the Queue,** right after the song that plays then.
+- **Each song in it plays once:** around again with Repeat All, the marked songs are taken out.
+- Shuffle off with a song from the Queue playing goes on after the last song of the playlist that played.
+- `PhoneTourAuto` tries the Queue in the real Android player (adding, jumping, going back, around again, starting something else).
+
 ## Android Auto froze the app (Dec 2026)
 
 - **What happened:** connecting the car froze the app, and it froze again when it was reopened with the car still connected.

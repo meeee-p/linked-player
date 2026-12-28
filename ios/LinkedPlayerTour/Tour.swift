@@ -119,6 +119,10 @@ final class TourPlaying: Tour {
             up-next-down        >1
             now-group           ^ | Playlists | Night Drive | Orbit II | :1 | Pause | *
             now-quality         FLAC
+            queue               ^ | Playlists | Night Drive | Launch | :1 | Pause | ~Taxi | Play Next | :1 | * | :1 | .83,93
+            queue-down          >1
+            queue-clear         < | Clear
+            queue-linked        ^ | Playlists | Night Drive | Orbit II | :1 | Pause | ~Taxi | Play Next | :1 | * | :1 | .83,93
         """)
     }
 }

@@ -7,13 +7,16 @@ enum RepeatMode: String, Codable { case off, all, one }
 enum QueueShuffle: String, Codable { case off, shuffle, smart }
 
 /// The queue: the songs in the order they play (the ones already played too), which one is playing,
-/// shuffle and repeat. Plain data; the [Player] plays it.
+/// shuffle and repeat. What's up next has two parts: the Queue (songs added by hand) and Continue Playing (what
+/// you started); :core's `HandQueue` says where they go. Plain data; the [Player] plays it.
 struct PlayQueue {
     private(set) var songs: [Song] = []
-    var index = 0
+    /// For each song, whether it was added by hand (Play Next, Add to Queue).
+    private var byHand: [Bool] = []
+    private(set) var index = 0
     var repeatMode: RepeatMode = .off
     private(set) var shuffle: QueueShuffle = .off
-    /// The songs in the order they were before shuffling, to go back to.
+    /// Continue Playing in the order it was before shuffling, to go back to.
     private var unshuffled: [Song]?
     /// The playlist it came from, so that playlist's own links count when shuffling Up Next.
     private(set) var playlistId: String?
@@ -23,16 +26,25 @@ struct PlayQueue {
     /// [songs] to play from [index]; shuffled ones come with their order before ([unshuffled]).
     init(_ songs: [Song], from index: Int = 0, playlistId: String?, repeatMode: RepeatMode, shuffle: QueueShuffle = .off, unshuffled: [Song]? = nil) {
         (self.songs, self.index, self.playlistId, self.repeatMode, self.shuffle, self.unshuffled) = (songs, index, playlistId, repeatMode, shuffle, unshuffled)
+        byHand = songs.map { _ in false }
     }
 
     var isEmpty: Bool { songs.isEmpty }
     var current: Song? { songs.indices.contains(index) ? songs[index] : nil }
     var upNext: [Song] { index + 1 < songs.count ? Array(songs[(index + 1)...]) : [] }
 
-    /// The song that follows when you skip ahead.
+    /// The Queue among [upNext]: [lead] songs of the playing linked group come before it, then its [queued] songs.
+    var parts: (lead: Int, queued: Int) {
+        let parts = HandQueue.shared.parts(byHand: marks, index: Int32(index))
+        return (Int(parts.lead), Int(parts.queued))
+    }
+
+    private var marks: [KotlinBoolean] { byHand.map { KotlinBoolean(bool: $0) } }
+
+    /// The song that follows when you skip ahead (around again: not one added by hand, those play once).
     var following: Int? {
         if index + 1 < songs.count { return index + 1 }
-        return repeatMode == .all && !songs.isEmpty ? 0 : nil
+        return repeatMode == .all && !songs.isEmpty ? byHand.firstIndex(of: false) ?? 0 : nil
     }
 
     /// The song that plays after this one: the same one again with Repeat One.
@@ -43,57 +55,127 @@ struct PlayQueue {
     // Places are places in [songs]. One that isn't up next any more (that song just started) is left alone.
     private func isUpNext(_ place: Int) -> Bool { place > index && place < songs.count }
 
-    mutating func insertNext(_ new: [Song]) {
-        songs.insert(contentsOf: new, at: min(index + 1, songs.count))
-        unshuffled?.append(contentsOf: new)
+    /// Puts songs in the Queue, at its start ([next]) or its end. [group]: the playing song's linked group, which finishes first.
+    mutating func add(_ new: [Song], next: Bool, group: [String]) {
+        let at = HandQueue.shared.place(ids: songs.map(\.id), byHand: marks, index: Int32(index), group: group, next: next)
+        songs.insert(contentsOf: new, at: Int(at))
+        byHand.insert(contentsOf: new.map { _ in true }, at: Int(at))
     }
 
-    mutating func append(_ new: [Song]) {
-        songs.append(contentsOf: new)
-        unshuffled?.append(contentsOf: new)
+    /// Something else was started: what's still in the Queue of [old] stays in it.
+    mutating func keepQueue(of old: PlayQueue, group: [String]) {
+        let (lead, queued) = old.parts
+        add(Array(old.upNext.dropFirst(lead).prefix(queued)), next: true, group: group)
+    }
+
+    /// A song from History, to play right now.
+    mutating func insertAgain(_ song: Song) {
+        songs.insert(song, at: min(index + 1, songs.count))
+        byHand.insert(false, at: min(index + 1, byHand.count))
+        unshuffled?.append(song)
+    }
+
+    /// Goes to the song at [place]; the Queue comes after it (and the rest of its linked [group]).
+    mutating func go(to place: Int, group: [String]) {
+        guard songs.indices.contains(place) else { return }
+        for m in HandQueue.shared.moves(ids: songs.map(\.id), byHand: marks, from: Int32(index), to: Int32(place), group: group) {
+            let (from, until, to) = (Int(m.from), Int(m.until), Int(m.to))
+            let block = (songs[from..<until], byHand[from..<until])
+            songs.removeSubrange(from..<until)
+            byHand.removeSubrange(from..<until)
+            songs.insert(contentsOf: block.0, at: to)
+            byHand.insert(contentsOf: block.1, at: to)
+            // The Queue was before this song, and is after it now.
+            if place > index { index = place - (until - from); return }
+        }
+        index = place
+    }
+
+    /// Goes on to [next] (one of [following], [nextIndex]). Around again, the songs added by hand are gone: they've been played.
+    mutating func goOn(to next: Int) {
+        if next < index {
+            let stays = songs.indices.filter { !byHand[$0] || $0 == next }
+            (songs, byHand, index) = (stays.map { songs[$0] }, stays.map { byHand[$0] }, 0)
+        } else {
+            index = next
+        }
     }
 
     mutating func remove(_ places: IndexSet) {
         let gone = places.filteredIndexSet(includeInteger: isUpNext)
-        for i in gone { // (a song can be queued twice)
+        for i in gone where !byHand[i] { // (a song can be queued twice)
             if let at = unshuffled?.firstIndex(where: { $0.id == songs[i].id }) { unshuffled?.remove(at: at) }
         }
         songs.remove(atOffsets: gone)
+        byHand.remove(atOffsets: gone)
     }
 
-    mutating func move(from: IndexSet, to: Int) {
-        songs.move(fromOffsets: from.filteredIndexSet(includeInteger: isUpNext), toOffset: min(max(to, index + 1), songs.count))
+    /// Empties the Queue; Continue Playing stays.
+    mutating func clearQueue() {
+        let (lead, queued) = parts
+        remove(IndexSet(integersIn: index + 1 + lead ..< index + 1 + lead + queued))
     }
 
-    /// Gathers the songs at [picked] (in the order picked) after the first one picked.
+    /// Moves the song at [from] to [to] (counted without it), into the Queue ([hand]) or into Continue Playing.
+    mutating func move(_ from: Int, to: Int, byHand hand: Bool) {
+        guard isUpNext(from) else { return }
+        mark(from, hand)
+        let at = min(max(to, index + 1), songs.count - 1)
+        songs.insert(songs.remove(at: from), at: at)
+        byHand.insert(byHand.remove(at: from), at: at)
+    }
+
+    /// Puts a song in the Queue, or takes it out. Continue Playing's own order (shuffle off) follows.
+    private mutating func mark(_ i: Int, _ hand: Bool) {
+        guard byHand[i] != hand else { return }
+        byHand[i] = hand
+        if !hand { unshuffled?.append(songs[i]) } else if let at = unshuffled?.firstIndex(where: { $0.id == songs[i].id }) { unshuffled?.remove(at: at) }
+    }
+
+    /// Gathers the songs at [picked] (in the order picked) after the first one picked: in the Queue, if that one is.
     mutating func gather(_ picked: [Int]) {
-        var rest = upNext
-        let picked = picked.filter(isUpNext).map { $0 - index - 1 }
+        let first = index + 1
+        let picked = picked.filter(isUpNext)
         guard picked.count >= 2 else { return }
-        for move in QueueLink.shared.moves(size: Int32(rest.count), picked: picked.map { KotlinInt(int: Int32($0)) }) {
+        let hand = byHand[picked[0]]
+        for i in picked { mark(i, hand) }
+        for move in QueueLink.shared.moves(size: Int32(songs.count - first), picked: picked.map { KotlinInt(int: Int32($0 - first)) }) {
             guard let from = move.first?.intValue, let to = move.second?.intValue else { continue }
-            rest.insert(rest.remove(at: from), at: to)
+            songs.insert(songs.remove(at: first + from), at: first + to)
+            byHand.insert(byHand.remove(at: first + from), at: first + to)
         }
-        songs = songs[...index] + rest
     }
 
-    /// Reshuffles what's after the playing song, or puts the queue back in its order from before. [group]:
-    /// the playing song's linked group; the rest of it stays right after it.
+    /// Reshuffles Continue Playing after the playing song, or puts it back in its order from before; the Queue stays as
+    /// it is. [group]: the playing song's linked group; the rest of it stays right after it.
     mutating func setShuffle(_ mode: QueueShuffle, group: [String], shuffled: ([Song]) -> [Song]) {
         shuffle = mode
         guard let playing = current else { return }
+        let old = self
+        let rest = songs.indices.filter { isUpNext($0) && !byHand[$0] }.map { songs[$0] }
+        var next: [Song]
         if mode == .off {
-            if let original = unshuffled, let at = original.firstIndex(where: { $0.id == playing.id }) {
-                (songs, index) = (Array(original[at...]), 0)
-            }
+            guard let original = unshuffled else { return }
             unshuffled = nil
-            return
+            next = backInOrder(original, rest)
+        } else {
+            if unshuffled == nil { unshuffled = songs.indices.filter { !byHand[$0] }.map { songs[$0] } }
+            let after = Array(group.drop { $0 != playing.id }.dropFirst())
+            next = rest.filter { after.contains($0.id) }.sorted(byKey: { after.firstIndex(of: $0.id) ?? 0 }, by: <)
+            next += shuffled(rest.filter { !after.contains($0.id) })
         }
-        if unshuffled == nil { unshuffled = songs }
-        let rest = Array(group.drop { $0 != playing.id }.dropFirst())
-        let linked = upNext.filter { rest.contains($0.id) }.sorted(byKey: { rest.firstIndex(of: $0.id) ?? 0 }, by: <)
-        let others = upNext.filter { !rest.contains($0.id) }
-        (songs, index) = ([playing] + linked + shuffled(others), 0)
+        (songs, byHand, index) = ([playing] + next, [byHand[index]] + next.map { _ in false }, 0)
+        keepQueue(of: old, group: group)
+    }
+
+    /// What follows in the [original] order, from the last song of it that played (the playing one can be from the Queue).
+    /// If none of it did, the [rest] in that order.
+    private func backInOrder(_ original: [Song], _ rest: [Song]) -> [Song] {
+        let place = { (song: Song) in original.firstIndex { $0.id == song.id } }
+        for i in songs.indices.prefix(index + 1).reversed() where !byHand[i] {
+            if let at = place(songs[i]) { return Array(original[(at + 1)...]) }
+        }
+        return rest.sorted(byKey: { place($0) ?? Int.max }, by: <)
     }
 
     // MARK: Kept for the next time the app opens
@@ -107,10 +189,13 @@ struct PlayQueue {
         var playlistId: String?
         /// The queue before it was shuffled, for turning shuffle off.
         var original: [String]?
+        /// The places of the songs added by hand (nil: saved before there was a Queue).
+        var byHand: [Int]?
     }
 
     func saved(at position: Double) -> Saved {
-        Saved(ids: songs.map(\.id), index: index, position: position, repeatMode: repeatMode, shuffle: shuffle, playlistId: playlistId, original: unshuffled?.map(\.id))
+        Saved(ids: songs.map(\.id), index: index, position: position, repeatMode: repeatMode, shuffle: shuffle, playlistId: playlistId, original: unshuffled?.map(\.id),
+              byHand: byHand.indices.filter { byHand[$0] })
     }
 
     /// The saved queue, and where to go on in its song; nil when none of its songs are there any more.
@@ -120,8 +205,9 @@ struct PlayQueue {
         let songs = found.compactMap { $0 }
         guard !songs.isEmpty else { return nil }
         let spot = SavedPlace.shared.resumeAt(kept: found.map { KotlinBoolean(bool: $0 != nil) }, index: Int32(max(0, saved.index)))
-        let queue = PlayQueue(songs, from: Int(spot.index), playlistId: saved.playlistId, repeatMode: saved.repeatMode, shuffle: saved.shuffle,
+        var queue = PlayQueue(songs, from: Int(spot.index), playlistId: saved.playlistId, repeatMode: saved.repeatMode, shuffle: saved.shuffle,
                               unshuffled: saved.original?.compactMap(find))
+        queue.byHand = found.indices.filter { found[$0] != nil }.map { saved.byHand?.contains($0) ?? false }
         return (queue, spot.same ? saved.position : 0)
     }
 }

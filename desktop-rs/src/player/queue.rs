@@ -1,8 +1,10 @@
 //! The queue: starting songs, Up Next, shuffle and radio. Linked groups stay whole.
+//!
+//! Up Next has two parts in one list: the Queue (songs added by hand) and Continue Playing. See `core::hand_queue`.
 
-use super::{with, with_mut, Player, QueueShuffle, Repeat};
+use super::{with, with_mut, Player, Queued, QueueShuffle, Repeat};
 use crate::app;
-use crate::core::linked;
+use crate::core::{hand_queue, linked};
 use crate::core::shuffle::name_key;
 use crate::core::sync::distinct;
 use crate::model::{count, SongRef};
@@ -22,32 +24,91 @@ fn playable(all: Vec<SongRef>) -> Option<Vec<SongRef>> {
     (!songs.is_empty()).then_some(songs)
 }
 
+fn started(songs: Vec<SongRef>) -> Vec<Queued> {
+    songs.into_iter().map(|song| Queued { song, by_hand: false }).collect()
+}
+
 impl Player {
-    /// Plays a new queue from its song [index].
+    /// Plays a new queue from its song [index]. Songs still in the Queue stay in it.
     fn start_queue(&mut self, queue: Vec<SongRef>, index: usize, shuffle: QueueShuffle, unshuffled: Option<Vec<SongRef>>, playlist_id: Option<String>) {
-        self.queue = queue;
+        let by_hand = self.up_next().iter().filter(|q| q.by_hand).cloned().collect();
+        self.queue = started(queue);
+        self.index = index;
         self.shuffle = shuffle;
         self.unshuffled = unshuffled;
         self.playlist_id = playlist_id;
         self.from_page = None;
+        self.put_in_queue(by_hand, true);
         self.queue_changed();
         self.jump(index, None);
     }
 
-    /// Plays the queue's song [index] (from [at] seconds in).
+    fn ids(&self) -> Vec<String> {
+        self.queue.iter().map(|q| q.id.clone()).collect()
+    }
+
+    fn marks(&self) -> Vec<bool> {
+        self.queue.iter().map(|q| q.by_hand).collect()
+    }
+
+    /// The linked group of the queue's song at [index] (its playlist's own links first), or nothing.
+    fn group_at(&self, index: usize) -> Vec<String> {
+        let list = self.playlist_id.as_deref();
+        self.queue.get(index).and_then(|q| app::with(|a| a.group(&q.id, list).map(|g| g.song_ids.clone()))).unwrap_or_default()
+    }
+
+    /// The Queue and what's around it, after the playing song.
+    pub fn parts(&self) -> hand_queue::Parts {
+        hand_queue::parts(&self.marks(), self.index)
+    }
+
+    /// Puts songs in the Queue: at its start ([next]) or its end.
+    fn put_in_queue(&mut self, songs: Vec<Queued>, next: bool) {
+        let at = hand_queue::place(&self.ids(), &self.marks(), self.index, &self.group_at(self.index), next);
+        self.queue.splice(at..at, songs);
+    }
+
+    /// Plays the queue's song [index] (from [at] seconds in). The Queue comes after it.
     pub(super) fn jump(&mut self, index: usize, at: Option<f64>) {
-        if index < self.queue.len() {
-            self.index = index;
-            self.load(true, at);
+        if index >= self.queue.len() {
+            return;
+        }
+        let moves = hand_queue::moves(&self.ids(), &self.marks(), self.index, index, &self.group_at(index));
+        // The Queue was before this song, and moves after it.
+        let before: usize = moves.iter().filter(|(block, _)| block.end <= index).map(|(block, _)| block.len()).sum();
+        if !moves.is_empty() {
+            hand_queue::apply(&mut self.queue, moves);
+            self.queue_changed();
+        }
+        self.index = index - before;
+        self.load(true, at);
+    }
+
+    /// On to the song `after` gave. Around again with Repeat All, the songs added by hand are gone: they've been played.
+    pub(super) fn go_on(&mut self, next: usize) {
+        if next < self.index && self.queue.iter().any(|q| q.by_hand) {
+            let mut at = 0..;
+            self.queue.retain(|q| at.next() == Some(next) || !q.by_hand);
+            self.index = 0;
+            self.queue_changed();
+        } else {
+            self.index = next;
         }
     }
 
-    /// Puts songs into the queue at [at].
-    fn insert(&mut self, at: usize, songs: Vec<SongRef>) {
-        if let Some(u) = &mut self.unshuffled {
-            u.extend(songs.iter().cloned());
+    /// Puts the song at [i] in the Queue, or takes it out. Continue Playing's own order (shuffle off) follows.
+    fn mark(&mut self, i: usize, by_hand: bool) {
+        let q = &mut self.queue[i];
+        if std::mem::replace(&mut q.by_hand, by_hand) == by_hand {
+            return;
         }
-        self.queue.splice(at..at, songs);
+        if let Some(u) = &mut self.unshuffled {
+            if !by_hand {
+                u.push(q.song.clone());
+            } else if let Some(at) = u.iter().position(|s| s.id == q.id) {
+                u.remove(at);
+            }
+        }
     }
 
     /// What comes after the playing song changed.
@@ -146,7 +207,7 @@ pub fn add_to_queue(all: Vec<SongRef>) {
     add(all, false);
 }
 
-/// Adds songs right after the playing one, or at the end. With nothing in the queue, they play.
+/// Adds songs to the Queue, at its start or its end. With nothing playing, they play.
 fn add(all: Vec<SongRef>, next: bool) {
     let Some(songs) = playable(all) else { return };
     if with(|p| p.queue.is_empty()) {
@@ -161,8 +222,7 @@ fn add(all: Vec<SongRef>, next: bool) {
         (_, false) => format!("Added {songs_text} to queue"),
     });
     with_mut(|p| {
-        let at = if next { p.index + 1 } else { p.queue.len() };
-        p.insert(at, songs);
+        p.put_in_queue(songs.into_iter().map(|song| Queued { song, by_hand: true }).collect(), next);
         p.queue_edited();
     });
 }
@@ -176,7 +236,10 @@ pub fn play_from_history(s: SongRef) {
     }
     with_mut(|p| {
         let at = p.index + 1;
-        p.insert(at, vec![s]);
+        if let Some(u) = &mut p.unshuffled {
+            u.push(s.clone());
+        }
+        p.queue.insert(at, Queued { song: s, by_hand: false });
         p.queue_changed();
         p.jump(at, None);
     });
@@ -205,7 +268,7 @@ pub fn remove_from_up_next(offset: usize) {
         let i = p.index + 1 + offset;
         if i < p.queue.len() {
             let removed = p.queue.remove(i);
-            if let Some(u) = &mut p.unshuffled {
+            if let Some(u) = p.unshuffled.as_mut().filter(|_| !removed.by_hand) {
                 u.retain(|s| s.id != removed.id);
             }
             p.queue_edited();
@@ -213,11 +276,23 @@ pub fn remove_from_up_next(offset: usize) {
     });
 }
 
-pub fn move_in_up_next(from: usize, to: usize) {
+/// Empties the Queue; Continue Playing stays.
+pub fn clear_queue() {
+    with_mut(|p| {
+        let first = p.index + 1 + p.parts().lead;
+        p.queue.drain(first..first + p.parts().queued);
+        p.queue_edited();
+    });
+    snack("Queue cleared");
+}
+
+/// Moves an Up Next song, into the Queue ([by_hand]) or into Continue Playing.
+pub fn move_in_up_next(from: usize, to: usize, by_hand: bool) {
     with_mut(|p| {
         let n = p.up_next().len();
-        if from < n && to < n && from != to {
+        if from < n && to < n {
             let first = p.index + 1;
+            p.mark(first + from, by_hand);
             let x = p.queue.remove(first + from);
             p.queue.insert(first + to, x);
             p.queue_edited();
@@ -226,7 +301,7 @@ pub fn move_in_up_next(from: usize, to: usize) {
 }
 
 /// Links the Up Next songs at [offsets] (in the order picked) everywhere, and gathers them in the
-/// queue right after the first one picked, as on the Android phone.
+/// queue right after the first one picked (in the Queue, if that one is), as on the Android phone.
 pub fn link_in_up_next(offsets: &[usize]) {
     let rest = with(|p| p.up_next().to_vec());
     let picked: Vec<usize> = distinct(offsets.iter().copied()).into_iter().filter(|i| *i < rest.len()).collect();
@@ -241,7 +316,10 @@ pub fn link_in_up_next(offsets: &[usize]) {
     let ids: Vec<String> = picked.iter().map(|i| rest[*i].id.clone()).collect();
     app::with_mut(|a| a.link(&ids, None));
     with_mut(|p| {
-        p.queue.truncate(p.index + 1);
+        let first = p.index + 1;
+        let by_hand = rest[picked[0]].by_hand;
+        picked.iter().for_each(|i| p.mark(first + i, by_hand));
+        let rest = p.queue.split_off(first);
         p.queue.extend(linked::queue_gather_items(&rest, &picked));
         p.queue_edited();
     });
@@ -262,31 +340,122 @@ pub fn cycle_repeat() {
     notify(changed::PLAYBACK);
 }
 
-/// Up Next's shuffle: reshuffles what's after the playing song (the rest of its linked group stays
-/// right after it), or puts the queue back.
+/// Up Next's shuffle: reshuffles Continue Playing after the playing song (the rest of its linked group stays
+/// right after it), or puts it back in its order. The Queue stays as it is.
 pub fn change_shuffle(mode: QueueShuffle) {
     with_mut(|p| {
         p.shuffle = mode;
-        let Some(playing) = p.current().cloned() else { return };
-        if mode != QueueShuffle::Off {
-            let queue = app::with(|a| {
-                let list = p.playlist_id.as_deref();
-                let group = a.group(&playing.id, list).map_or(&[][..], |g| &g.song_ids);
-                let after = group.iter().position(|id| *id == playing.id).map_or(&[][..], |at| &group[at + 1..]);
-                let (mut stay, others): (Vec<SongRef>, Vec<SongRef>) = p.up_next().iter().cloned().partition(|s| after.contains(&s.id));
-                stay.sort_by_key(|s| after.iter().position(|id| *id == s.id));
-                [vec![playing], stay, a.linked_shuffle(&others, mode == QueueShuffle::Smart, list)].concat()
-            });
-            let before = std::mem::replace(&mut p.queue, queue);
+        let Some(playing) = p.queue.get(p.index).cloned() else { return };
+        let (by_hand, rest): (Vec<Queued>, Vec<Queued>) = p.up_next().iter().cloned().partition(|q| q.by_hand);
+        let rest: Vec<SongRef> = rest.into_iter().map(|q| q.song).collect();
+        let next = if mode != QueueShuffle::Off {
+            let before = p.queue.iter().filter(|q| !q.by_hand).map(|q| q.song.clone()).collect();
             p.unshuffled.get_or_insert(before);
-            p.index = 0;
+            let group = p.group_at(p.index);
+            let after = group.iter().position(|id| *id == playing.id).map_or(&[][..], |at| &group[at + 1..]);
+            let (mut stay, others): (Vec<SongRef>, Vec<SongRef>) = rest.into_iter().partition(|s| after.contains(&s.id));
+            stay.sort_by_key(|s| after.iter().position(|id| *id == s.id));
+            stay.extend(app::with(|a| a.linked_shuffle(&others, mode == QueueShuffle::Smart, p.playlist_id.as_deref())));
+            stay
         } else if let Some(original) = p.unshuffled.take() {
-            if let Some(at) = original.iter().position(|s| s.id == playing.id) {
-                p.queue = original[at..].to_vec();
-                p.index = 0;
-            }
-        }
+            let played = &p.queue[..=p.index];
+            back_in_order(&original, played, rest)
+        } else {
+            return p.queue_edited();
+        };
+        p.queue = std::iter::once(playing).chain(started(next)).collect();
+        p.index = 0;
+        p.put_in_queue(by_hand, true);
         p.queue_edited();
     });
     notify(changed::PLAYBACK);
+}
+
+/// Shuffle off: what follows in Continue Playing's [original] order, from the last song of it that played ([played] ends
+/// with the playing one, which can be from the Queue). If none of it did, the [rest] in that order.
+fn back_in_order(original: &[SongRef], played: &[Queued], mut rest: Vec<SongRef>) -> Vec<SongRef> {
+    let place = |id: &str| original.iter().position(|s| s.id == id);
+    match played.iter().rev().filter(|q| !q.by_hand).find_map(|q| place(&q.id)) {
+        Some(at) => original[at + 1..].to_vec(),
+        None => {
+            rest.sort_by_key(|s| place(&s.id).unwrap_or(usize::MAX));
+            rest
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Song;
+    use std::sync::Arc;
+
+    /// A capital is a song added by hand.
+    fn player(songs: &str, index: usize) -> Player {
+        let mut p = Player::new();
+        p.queue = songs.chars().map(|c| Queued { song: song(c), by_hand: c.is_uppercase() }).collect();
+        p.index = index;
+        p
+    }
+    fn song(c: char) -> SongRef {
+        Arc::new(Song { id: c.to_lowercase().to_string(), ..Default::default() })
+    }
+    fn shown(p: &Player) -> String {
+        p.queue.iter().map(|q| if q.by_hand { q.id.to_uppercase() } else { q.id.clone() }).collect()
+    }
+
+    #[test]
+    fn songs_added_by_hand_play_once_with_repeat_all() {
+        let mut p = player("aXbY", 3);
+        assert_eq!(p.after(), None);
+        p.repeat = Repeat::All;
+        p.go_on(p.after().unwrap());
+        assert_eq!((shown(&p).as_str(), p.index), ("ab", 0));
+        // The playing song was from the Queue, and first since shuffle was turned on.
+        let mut p = player("Xab", 2);
+        p.repeat = Repeat::All;
+        assert_eq!(p.after(), Some(1));
+        p.go_on(1);
+        assert_eq!((shown(&p).as_str(), p.index), ("ab", 0));
+        let mut p = player("X", 0);
+        p.repeat = Repeat::All;
+        p.go_on(p.after().unwrap());
+        assert_eq!((shown(&p).as_str(), p.index), ("X", 0));
+    }
+
+    #[test]
+    fn starting_something_else_keeps_the_queue() {
+        let mut p = player("aXYb", 0);
+        p.start_queue("cde".chars().map(song).collect(), 1, QueueShuffle::Off, None, None);
+        assert_eq!((shown(&p).as_str(), p.index), ("cdXYe", 1));
+    }
+
+    #[test]
+    fn jumping_keeps_the_queue_next() {
+        let mut p = player("aXYbcd", 0);
+        p.jump(4, None); // c
+        assert_eq!((shown(&p).as_str(), p.index), ("abcXYd", 2));
+        p.jump(1, None);
+        assert_eq!((shown(&p).as_str(), p.index), ("abXYcd", 1));
+    }
+
+    #[test]
+    fn shuffle_off_goes_on_after_the_last_song_of_the_playlist() {
+        let original: Vec<SongRef> = "abcde".chars().map(song).collect();
+        let ids = |songs: Vec<SongRef>| songs.iter().map(|s| s.id.clone()).collect::<String>();
+        assert_eq!(ids(back_in_order(&original, &player("db", 1).queue, Vec::new())), "cde");
+        assert_eq!(ids(back_in_order(&original, &player("dcX", 2).queue, Vec::new())), "de");
+        // Nothing of it played since: what's left, in order.
+        assert_eq!(ids(back_in_order(&original, &player("X", 0).queue, "ecz".chars().map(song).collect())), "cez");
+    }
+
+    #[test]
+    fn a_song_dragged_out_of_the_queue_stays_when_shuffle_goes_off() {
+        let mut p = player("aXb", 0);
+        p.unshuffled = Some("ab".chars().map(song).collect());
+        p.mark(1, false);
+        assert_eq!(p.unshuffled.as_ref().unwrap().len(), 3);
+        p.mark(2, true);
+        assert_eq!(p.unshuffled.as_ref().unwrap().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["a", "x"]);
+    }
 }

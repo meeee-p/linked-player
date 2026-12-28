@@ -83,6 +83,7 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
 | Linking from Up Next | Long-press songs in Up Next (2.8) | Link button in Up Next, tap songs in order (2.12; `Player.linkInUpNext`, gathering by :core `QueueLink`) |
 | EQ per headphones | Android 2.8 | Not on the iPhone: it has no equalizer. |
 | Copy to Navidrome (stars + ordinary playlists) | Android 2.14 / Windows 1.8 | Not on the iPhone: one device keeping the copy current is enough. |
+| Clearing the Queue | Clear, with Undo in its place for 8 seconds (3.0.15) | Clear, no Undo (nothing on the iPhone or in the Windows app has one yet) |
 | Queue by swiping | Swipe a song right: short = Play Next, long = Add to Queue (2.4) | Swipe right shows Play Next and Add to Queue buttons; a full swipe is Play Next |
 | Linking songs | Long-press to select | Songs page / playlist / Favorite Songs → Select → tap songs in order → Link in the bar at the bottom. |
 | Now Playing | Full-screen overlay sliding up, background tinted from the cover | Full screen, zooming out of the mini player (iOS 26 zoom transition), blurred cover behind; pull down to close. Same layout and Up Next. |

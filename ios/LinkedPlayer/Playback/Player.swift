@@ -164,8 +164,7 @@ final class Player {
         // A linked group always plays from its first song (as on Android), unless "Play from Here".
         if !fromHereOnce { (songs, start) = lists.fromTheTop(songs, start: start, playlistId: playlistId) }
         fromHereOnce = false
-        queue = PlayQueue(songs, from: start, playlistId: playlistId, repeatMode: queue.repeatMode)
-        load(play: true)
+        begin(PlayQueue(songs, from: start, playlistId: playlistId, repeatMode: queue.repeatMode))
     }
 
     /// Shuffles [songs] keeping linked songs together (smart: artists spread out) and plays them.
@@ -174,24 +173,39 @@ final class Player {
         let settings = AppModel.shared.settings
         if let smart { settings.smartShuffle = smart }
         let smart = settings.smartShuffle
-        queue = PlayQueue(lists.shuffled(songs, smart: smart, playlistId: playlistId), playlistId: playlistId, repeatMode: queue.repeatMode,
-                          shuffle: smart ? .smart : .shuffle, unshuffled: songs)
+        begin(PlayQueue(lists.shuffled(songs, smart: smart, playlistId: playlistId), playlistId: playlistId, repeatMode: queue.repeatMode,
+                        shuffle: smart ? .smart : .shuffle, unshuffled: songs))
+    }
+
+    /// Plays something else. Songs still in the Queue stay in it.
+    private func begin(_ new: PlayQueue) {
+        let old = queue
+        queue = new
+        queue.keepQueue(of: old, group: group(at: queue.index))
         load(play: true)
     }
 
+    /// The linked group of the queue's song at [i] (its playlist's own links first), or nothing.
+    private func group(at i: Int) -> [String] {
+        guard queue.songs.indices.contains(i) else { return [] }
+        return lists.group(of: queue.songs[i].id, playlistId: queue.playlistId)?.songIds ?? []
+    }
+
     func playNext(_ all: [Song]) {
-        enqueue(all) { queue, songs in queue.insertNext(songs) } told: { $0 == 1 ? "Playing next" : "\($0) songs playing next" }
+        enqueue(all, next: true) { $0 == 1 ? "Playing next" : "\($0) songs playing next" }
     }
 
     func addToQueue(_ all: [Song]) {
-        enqueue(all) { queue, songs in queue.append(songs) } told: { $0 == 1 ? "Added to queue" : "Added \($0) songs to queue" }
+        enqueue(all, next: false) { $0 == 1 ? "Added to queue" : "Added \($0) songs to queue" }
     }
 
-    private func enqueue(_ all: [Song], _ add: (inout PlayQueue, [Song]) -> Void, told: (Int) -> String) {
+    private func enqueue(_ all: [Song], next: Bool, told: (Int) -> String) {
         let songs = library.playable(all)
         guard !songs.isEmpty else { return }
         if queue.isEmpty { play(songs); return }
-        change { add(&$0, songs) }
+        movedOn() // the linked group is the one of the song that plays now
+        let linked = group(at: queue.index)
+        change { $0.add(songs, next: next, group: linked) }
         Snack.show(told(songs.count))
     }
 
@@ -199,7 +213,7 @@ final class Player {
     /// rest of the queue stays (as on Android).
     func playFromHistory(_ song: Song) {
         if queue.isEmpty { play([song]); return }
-        queue.insertNext([song])
+        queue.insertAgain(song)
         jump(to: queue.index + 1)
     }
 
@@ -207,7 +221,7 @@ final class Player {
     func jump(to i: Int, at seconds: Double = 0) {
         guard queue.songs.indices.contains(i) else { return }
         if i == queue.index { seek(to: seconds); return }
-        queue.index = i
+        queue.go(to: i, group: group(at: i))
         load(play: true, at: seconds)
     }
 
@@ -228,9 +242,19 @@ final class Player {
         change { $0.remove(IndexSet(offsets.map { $0 + first })) }
     }
 
-    func moveInUpNext(from: IndexSet, to: Int) {
+    /// Drops the song at [song] in Up Next's row [row] (counted without it; :core's `HandQueue` says what the rows are).
+    func moveInUpNext(_ song: Int, toRow row: Int) {
         let first = queue.index + 1
-        change { $0.move(from: IndexSet(from.map { $0 + first }), to: to + first) }
+        let parts = queue.parts
+        let at = HandQueue.shared.landing(parts: HandQueue.Parts(lead: Int32(parts.lead), queued: Int32(parts.queued)), song: Int32(song), row: Int32(row))
+        change { $0.move(song + first, to: Int(at.to) + first, byHand: at.byHand) }
+    }
+
+    /// Empties the Queue; Continue Playing stays.
+    func clearQueue() {
+        change { $0.clearQueue() }
+        Haptics.tap()
+        Snack.show("Queue cleared")
     }
 
     /// Links the Up Next songs at [picked] (in the order picked) everywhere and gathers them in
@@ -249,12 +273,12 @@ final class Player {
         Haptics.tap()
     }
 
-    /// Up Next's shuffle: reshuffles what's after the playing song, or puts the queue back in its played order.
+    /// Up Next's shuffle: reshuffles Continue Playing after the playing song, or puts it back in its order.
     func setShuffle(_ mode: QueueShuffle) {
         movedOn() // the linked group is the one of the song that plays now
         let playlist = queue.playlistId
-        let group = current.flatMap { lists.group(of: $0.id, playlistId: playlist) }?.songIds ?? []
-        change { $0.setShuffle(mode, group: group) { lists.shuffled($0, smart: mode == .smart, playlistId: playlist) } }
+        let linked = group(at: queue.index)
+        change { $0.setShuffle(mode, group: linked) { lists.shuffled($0, smart: mode == .smart, playlistId: playlist) } }
         if mode != .off { AppModel.shared.settings.smartShuffle = mode == .smart }
         Haptics.tap()
     }
@@ -300,14 +324,14 @@ final class Player {
             startPlaying()
             return
         }
-        queue.index = i
+        queue.goOn(to: i)
         load(play: true)
     }
 
     /// The song is over: on to the next one, or stay on it, ready to play again, when it was the last.
     func goOn() {
         let next = queue.nextIndex
-        if let next { queue.index = next }
+        if let next { queue.goOn(to: next) }
         load(play: isPlaying && next != nil)
     }
 
@@ -468,7 +492,8 @@ final class Player {
 
     private func movedOn() {
         guard let next = behind, av.currentItem === next.item, queue.songs.indices.contains(next.index) else { return }
-        queue.index = next.index
+        queue.goOn(to: next.index)
+        next.index = queue.index
         playing = next
         behind = nil
         if next.item.status == .readyToPlay { failedInARow = 0 } // else [statusChanged] hears of it

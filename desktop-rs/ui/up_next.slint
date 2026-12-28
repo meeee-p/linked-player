@@ -96,7 +96,27 @@ component ModesRow inherits HorizontalLayout {
     }
 }
 
+/// What's left of the linked songs that play: they finish before the Queue.
+component LinkedHead inherits HorizontalLayout {
+    in property <Ink> ink;
+    padding-left: 16px;
+    padding-right: 16px;
+    Middle {
+        Text { text: "Linked Songs"; color: ink.fg; font-size: 17px; font-weight: 700; }
+        Text { text: "They finish before your queue"; color: ink.dim; font-size: 13px; overflow: elide; }
+    }
+}
+
+/// The songs added by hand, and emptying it.
 component QueueHead inherits HorizontalLayout {
+    in property <Ink> ink;
+    padding-left: 16px;
+    padding-right: 10px;
+    Text { text: "Queue"; color: ink.fg; font-size: 17px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+    Middle { TextButton { text: "Clear"; tint: ink.accent; clicked => { Ui.upnext-clear(); } } }
+}
+
+component ContinueHead inherits HorizontalLayout {
     in property <Ink> ink;
     padding-left: 16px;
     padding-right: 16px;
@@ -109,8 +129,8 @@ component QueueHead inherits HorizontalLayout {
     Middle { IconButton { icon: Icons.playlist-add; enabled: Ui.np-has; tint: ink.dim; tooltip: "Save Up Next as a playlist"; clicked => { Ui.upnext-save(); } } }
 }
 
-/// The queue: the playing song, History above (scroll up), Shuffle and Repeat, "Continue
-/// Playing" and the songs after it. Letting go between History and the queue settles on the queue.
+/// Up Next: the playing song, History above (scroll up), Shuffle and Repeat, the Queue (songs added
+/// by hand) and "Continue Playing". Letting go between History and the queue settles on the queue.
 export component UpNextPanel inherits Rectangle {
     in property <bool> on-dark;
     property <Ink> ink: on-dark ? { fg: white, dim: #ffffffb0, back: #1c1c1e, accent: Theme.accent-on-dark }
@@ -141,7 +161,10 @@ export component UpNextPanel inherits Rectangle {
                     if item.kind == RowKind.history-head: HistoryHead { ink: root.ink; }
                     if item.kind == RowKind.history-song || item.kind == RowKind.queue-song: QueueRow { item: item; ink: root.ink; on-dark: root.on-dark; }
                     if item.kind == RowKind.modes: ModesRow { ink: root.ink; }
-                    if item.kind == RowKind.queue-head: QueueHead { ink: root.ink; }
+                    // The titles make room for a dragged song, as the songs do.
+                    if item.kind == RowKind.linked-head: LinkedHead { ink: root.ink; }
+                    if item.kind == RowKind.queue-head: Movable { list: "queue"; index: item.index; height: parent.height; QueueHead { ink: root.ink; } }
+                    if item.kind == RowKind.continue-head: Movable { list: "queue"; index: item.index; height: parent.height; ContinueHead { ink: root.ink; } }
                     if item.kind == RowKind.queue-note: HorizontalLayout {
                         padding-left: 16px;
                         padding-right: 16px;

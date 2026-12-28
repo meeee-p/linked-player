@@ -35,6 +35,7 @@ import com.linkedplayer.app.player.PlayerLog
 import com.linkedplayer.app.player.PlayerVolume
 import com.linkedplayer.app.player.Preloader
 import com.linkedplayer.app.player.QueueKeeper
+import com.linkedplayer.app.player.QueueOrderKeeper
 import com.linkedplayer.app.player.SessionCallback
 import com.linkedplayer.app.player.SessionPlayer
 import com.linkedplayer.app.player.SleepTimer
@@ -75,6 +76,7 @@ class PlaybackService : MediaLibraryService() {
         PlayerLog(this, player)
         tracker = PlayTracker(this, shown)
         queue = QueueKeeper(this, shown, library::song, sources)
+        QueueOrderKeeper(shown, events = player)
         preloader = Preloader(this, player)
         player.addListener(sleepAndSound)
         shown.addListener(widget)

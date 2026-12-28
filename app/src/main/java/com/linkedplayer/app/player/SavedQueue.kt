@@ -24,15 +24,18 @@ object SavedQueue {
     class State(
         val songIds: List<Long>, val index: Int, val positionMs: Long, val repeatMode: Int,
         val shuffleOn: Boolean, val shuffleOriginal: List<String>,
+        /** The places of the songs added by hand. */
+        val byHand: Set<Int>,
     )
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("saved_queue", Context.MODE_PRIVATE)
 
-    /** Saves the whole queue (when it changes). */
-    fun saveQueue(context: Context, songIds: List<Long>, repeatMode: Int) {
+    /** Saves the whole queue (when it changes). [byHand]: the places of the songs added by hand. */
+    fun saveQueue(context: Context, songIds: List<Long>, byHand: List<Int>, repeatMode: Int) {
         val (shuffleOn, original) = QueueShuffle.snapshot()
         prefs(context).edit {
             putString("ids", JSONArray(songIds).toString())
+            putString("byHand", JSONArray(byHand).toString())
             putInt("repeat", repeatMode)
             putBoolean("shuffle", shuffleOn)
             putString("original", JSONArray(original).toString())
@@ -46,7 +49,7 @@ object SavedQueue {
         val p = prefs(context)
         fun list(key: String) = runCatching { JSONArray(p.getString(key, "[]")) }.getOrNull()
         val ids = list("ids").longs().ifEmpty { return null }
-        return State(ids, p.getInt("index", 0), p.getLong("position", 0L), p.getInt("repeat", 0), p.getBoolean("shuffle", false), list("original").strings())
+        return State(ids, p.getInt("index", 0), p.getLong("position", 0L), p.getInt("repeat", 0), p.getBoolean("shuffle", false), list("original").strings(), list("byHand").longs().map { it.toInt() }.toSet())
     }
 }
 
@@ -70,7 +73,8 @@ internal class QueueKeeper(private val context: Context, private val player: Pla
         if (!restored || player.mediaItemCount == 0) return
         if (changed) {
             changed = false
-            SavedQueue.saveQueue(context, (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull() }, player.repeatMode)
+            val songs = player.items.filter { it.mediaId.toLongOrNull() != null }
+            SavedQueue.saveQueue(context, songs.map { it.mediaId.toLong() }, songs.indices.filter { songs[it].byHand }, player.repeatMode)
         }
         SavedQueue.savePlace(context, player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
     }
@@ -80,7 +84,7 @@ internal class QueueKeeper(private val context: Context, private val player: Pla
 
     private fun itemsOf(saved: SavedQueue.State): MediaSession.MediaItemsWithStartPosition? {
         val found = saved.songIds.map(song)
-        val items = found.filterNotNull().map { sources.resolve(it.toMediaItem()) }.ifEmpty { return null }
+        val items = found.mapIndexedNotNull { i, song -> song?.let { sources.resolve(it.toMediaItem()).byHand(i in saved.byHand) } }.ifEmpty { return null }
         // If songs were deleted, start from the saved song (or the next one still there).
         val spot = SavedPlace.resumeAt(found.map { it != null }, saved.index)
         return MediaSession.MediaItemsWithStartPosition(items, spot.index, if (spot.same) saved.positionMs else 0L)

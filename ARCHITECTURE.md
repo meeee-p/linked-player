@@ -126,7 +126,7 @@ Packages by job since 3.0.9. `library`, `player`, `server`, `stats` and `watch` 
 | *(root)* | What Android starts by name (**their package can't change**: the manifest, widgets on Home Screens and the watch know them): `MainActivity`, `LinkedApp`, `PlaybackService`, `NowPlayingWidget`, `ArtProvider`, `WearBridge`; and `CrashLog`, `FrameLog` (slow frames, in the debug log) |
 | `state/` | `AppViewModel` and its parts (above), `Radio` (Start radio), `Suggestions` (looks up Suggest Info) |
 | `library/` | `Models` (`Song`, `Playlist`, `LinkGroup`, `MusicRepository`, `LibraryStore`), `LibraryDb` (Room, and `LibraryData`: the one copy in memory, written in the background; the old JSON format for backups), `Sorting`, `Search`, `Metadata` (missing info, where a song is), `Dedup` (hides server copies of phone songs), `BetterCopy`, `LinkedShuffle`, `LinkedMove`, `HandRemovals` (what was taken out by hand, for sync), `TagWriter` (jaudiotagger), `TagSuggest`, `MusicBrainz`, `AudioInfo` (what a file is, for the badge), `ArtLoader`, `ArtColors`, `PlaylistArt`, `Backup` |
-| `player/` | The service's parts (above), `SongSources`, `StreamCache` (song cache, load control, load ahead), `SavedQueue`, `QueueShuffle` (+ `QueueOrder`, tested), `AutoLibrary` (what Android Auto, voice and the watch browse), `Cast` + `SessionPlayer` + `Dlna` + `LanServer` (DLNA devices), `Equalizer` (`EqSettings`, `EqEngine`), `Peq` (PEQdB / AutoEq import), `Loudness` (EBU R128), `FineVolume`, `SleepTimer`, `Loop`, `OutputDevice`, `PlaybackHealth` (glitch counts for the quality dialog) |
+| `player/` | The service's parts (above), `SongSources`, `StreamCache` (song cache, load control, load ahead), `SavedQueue`, `QueueShuffle` (+ `QueueOrder`, tested), `HandQueue` (the Queue's mark, `QueueOrderKeeper`), `AutoLibrary` (what Android Auto, voice and the watch browse), `Cast` + `SessionPlayer` + `Dlna` + `LanServer` (DLNA devices), `Equalizer` (`EqSettings`, `EqEngine`), `Peq` (PEQdB / AutoEq import), `Loudness` (EBU R128), `FineVolume`, `SleepTimer`, `Loop`, `OutputDevice`, `PlaybackHealth` (glitch counts for the quality dialog) |
 | `server/` | `Subsonic` (the requests), `RemoteLibrary` (the server's songs on this phone, stream links, `StreamQuality`), `ServerSync` + `SyncIds` + `SyncArt` + `Packed`, `Downloads`, `DownloadNames`, `Offline` |
 | `stats/` | `PlayStats` (counts, and `PlayLog`: every play), `PlayHistory`, `CombinedStats`, `LastFm` (the requests, scrobble queue), `LastFmConfig`, `ScrobbleHistory`, `ScrobbleTiming`, `LovedMatcher` |
 | `watch/` | `WatchSync` (what the watch copies, and sending it), `WatchRemote` (the watch's own playback), `WearNodes` (the one way to reach a watch) |
@@ -259,8 +259,11 @@ SwiftUI, iOS 26, Swift 5 language mode; the Xcode project is made by XcodeGen fr
   title, star, ⋮) at the very top; then wide Shuffle (tap; hold for Smart shuffle / off; the rest
   of the playing song's linked group stays right after it, and the queue's playlist links count via
   `QueueShuffle.playlistId`, set with `fromPlaylist` after `playList`) and Repeat (off/all/one)
-  buttons, "Continue Playing · From <playlist>" with Save as playlist, then the queue (drag,
-  remove). **History** sits above that (scroll up; last 500 songs played ≥10 s, tap to replay,
+  buttons, then (drag, remove) the **Queue** (songs added with Play next / Add to queue, with Clear) and "Continue
+  Playing · From <playlist>" with Save as playlist. Both are one list in the player: the Queue's songs carry a mark
+  (`MediaItem.byHand`, `Queued.by_hand`, `PlayQueue.byHand`; saved with the queue), and `HandQueue` in :core says where
+  they go: after the playing song and the rest of its linked group ("Linked Songs"). `QueueOrderKeeper` keeps them there on
+  Android, also when Auto or headphones skip. **History** sits above that (scroll up; last 500 songs played ≥10 s, tap to replay,
   Clear). Letting go between History and the queue snaps back to the queue (2.2, both apps:
   `snapshotFlow { isScrollInProgress }` on Android, `onScrollPhaseChange` on the iPhone). The ⋮ menu no longer has Up Next. The volume bar is thinner and dimmer than progress.
 - Smooth volume (continuous slider), ReplayGain or scanned volume leveling (by song/album),

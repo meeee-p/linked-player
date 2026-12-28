@@ -89,6 +89,16 @@ TOURS = {
         small-album     c 380 300 w .4
         small-playlist  s 100 440 10 w .3 c 100 440 w .4
     """,
+    "queue": """
+        queue-before    c 380 280 w .5 cc 560 402 w 1.2 c 390 74 w .3 k Escape
+        queue-added     r 560 402 w .4 c 640 493 w .5 r 560 490 w .4 c 640 581 w .8
+        queue-dragged   d 1247 338 1247 598 w .5
+        queue-in        d 1247 598 1247 338 w .5
+        queue-shuffled  c 1036 235 w .8
+        queue-jumped    c 1100 598 w 1.2 c 390 74 w .5
+        queue-linked    cc 560 446 w 1.2 c 390 74 w .5
+        queue-cleared   c 1230 442 w .5
+    """,
     "playing": """
         playing         c 380 280 w .5 cc 560 402 w 1.2 c 390 74 w .3
         now-playing     c 560 74 w 1

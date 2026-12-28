@@ -80,18 +80,33 @@ pub struct Playable {
     pub quality: Option<StreamQuality>,
 }
 
+/// A song in the queue. `by_hand`: added with Play Next or Add to Queue, so it's in the Queue, not in Continue Playing
+/// (`core::hand_queue`).
+#[derive(Clone, Debug)]
+pub struct Queued {
+    pub song: SongRef,
+    pub by_hand: bool,
+}
+
+impl std::ops::Deref for Queued {
+    type Target = SongRef;
+    fn deref(&self) -> &SongRef {
+        &self.song
+    }
+}
+
 pub struct Player {
     mpv: Option<Arc<Mpv>>,
     pub available: bool,
 
-    // The queue
-    pub queue: Vec<SongRef>,
+    // The queue: what played, the playing song, the Queue and Continue Playing
+    pub queue: Vec<Queued>,
     pub index: usize,
     /// Goes up when the queue changes (Up Next rebuilds its list only then).
     pub queue_rev: u64,
     pub repeat: Repeat,
     pub shuffle: QueueShuffle,
-    /// The queue before it was shuffled, for turning shuffle off.
+    /// Continue Playing before it was shuffled, for turning shuffle off.
     unshuffled: Option<Vec<SongRef>>,
     /// The playlist the queue came from (its own links count when shuffling).
     pub playlist_id: Option<String>,
@@ -193,17 +208,20 @@ impl Player {
     }
 
     pub fn current(&self) -> Option<&SongRef> {
-        self.queue.get(self.index)
+        self.queue.get(self.index).map(|q| &q.song)
     }
 
-    pub fn up_next(&self) -> &[SongRef] {
+    pub fn up_next(&self) -> &[Queued] {
         self.queue.get(self.index + 1..).unwrap_or_default()
     }
 
-    /// The place after the playing song (around again with Repeat All).
+    /// The place after the playing song (around again with Repeat All, past songs added by hand: those play once).
     fn after(&self) -> Option<usize> {
         let next = self.index + 1;
-        (next < self.queue.len()).then_some(next).or((self.repeat == Repeat::All && !self.queue.is_empty()).then_some(0))
+        if next < self.queue.len() {
+            return Some(next);
+        }
+        (self.repeat == Repeat::All && !self.queue.is_empty()).then(|| self.queue.iter().position(|q| !q.by_hand).unwrap_or(0))
     }
 
     pub fn source(&self) -> Source {
@@ -265,16 +283,16 @@ impl Player {
     }
 
     fn to_save(&self) -> Saved {
-        let ids = |songs: &Vec<SongRef>| songs.iter().map(|s| s.id.clone()).collect();
         Saved {
-            ids: ids(&self.queue),
+            ids: self.queue.iter().map(|s| s.id.clone()).collect(),
+            by_hand: self.queue.iter().enumerate().filter(|(_, q)| q.by_hand).map(|(i, _)| i).collect(),
             index: self.index,
             position: self.position,
             repeat: self.repeat.name().into(),
             shuffle: self.shuffle.name().into(),
             playlist_id: self.playlist_id.clone(),
-            original: self.unshuffled.as_ref().map(ids),
-            youtube: self.queue.iter().filter(|s| s.is_youtube()).map(|s| (**s).clone()).collect(),
+            original: self.unshuffled.as_ref().map(|songs| songs.iter().map(|s| s.id.clone()).collect()),
+            youtube: self.queue.iter().filter(|s| s.is_youtube()).map(|q| (*q.song).clone()).collect(),
         }
     }
 }
@@ -309,7 +327,8 @@ pub fn pause() {
 pub fn next() {
     with_mut(|p| {
         if let Some(i) = p.after() {
-            p.jump(i, None);
+            p.go_on(i);
+            p.load(true, None);
         }
     });
 }
@@ -412,6 +431,9 @@ pub fn save_volume() {
 #[serde(rename_all = "camelCase")]
 struct Saved {
     ids: Vec<String>,
+    /// The places of the songs added by hand.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    by_hand: Vec<usize>,
     index: usize,
     position: f64,
     repeat: String,
@@ -430,12 +452,13 @@ impl Saved {
     /// The queue, the queue before shuffling, and where it was: songs that are gone from the library
     /// shift the rest, so the saved song's place is found again (its position only counts if it's
     /// that song). A song that's in the queue twice stays in it twice.
-    fn songs(&self, a: &App) -> (Vec<SongRef>, Option<Vec<SongRef>>, (usize, bool)) {
+    fn songs(&self, a: &App) -> (Vec<Queued>, Option<Vec<SongRef>>, (usize, bool)) {
         let youtube: HashMap<&str, SongRef> = self.youtube.iter().map(|s| (s.id.as_str(), Arc::new(s.clone()))).collect();
         let song = |id: &str| a.song(id).or_else(|| youtube.get(id).cloned());
         let songs = |ids: &[String]| ids.iter().filter_map(|id| song(id)).collect();
         let place = linked::resume_at(&self.ids, self.index, |id| song(id).is_some());
-        (songs(&self.ids), self.original.as_deref().map(songs), place)
+        let queue = self.ids.iter().enumerate().filter_map(|(i, id)| Some(Queued { song: song(id)?, by_hand: self.by_hand.contains(&i) })).collect();
+        (queue, self.original.as_deref().map(songs), place)
     }
 }
 
@@ -471,7 +494,7 @@ pub fn refresh_songs() {
     with_mut(|p| {
         let mut any = false;
         app::with(|a| {
-            for s in p.queue.iter_mut().chain(p.unshuffled.iter_mut().flatten()) {
+            for s in p.queue.iter_mut().map(|q| &mut q.song).chain(p.unshuffled.iter_mut().flatten()) {
                 if let Some(now) = a.songs_by_id.get(&s.id).filter(|now| **now != *s) {
                     *s = now.clone();
                     any = true;
@@ -512,10 +535,11 @@ mod tests {
         a.rebuild_library();
         // "c" is gone from the library; the second "a" was playing.
         let ids = ["a", "b", "c", "a", "d"].map(|t| format!("file:{t}")).to_vec();
-        let saved = Saved { ids: ids.clone(), index: 3, position: 90.0, repeat: "Off".into(), shuffle: "Off".into(), playlist_id: None, original: Some(ids), youtube: Vec::new() };
+        let saved = Saved { ids: ids.clone(), by_hand: vec![2, 4], index: 3, position: 90.0, repeat: "Off".into(), shuffle: "Off".into(), playlist_id: None, original: Some(ids), youtube: Vec::new() };
         let (queue, before, place) = saved.songs(&a);
         let titles: Vec<&str> = queue.iter().map(|s| s.title.as_str()).collect();
         assert_eq!((titles, place), (vec!["a", "b", "a", "d"], (2, true)));
+        assert_eq!(queue.iter().map(|q| q.by_hand).collect::<Vec<_>>(), [false, false, false, true]);
         assert_eq!(before.unwrap().len(), 4);
     }
 
@@ -523,7 +547,7 @@ mod tests {
     fn youtube_songs_come_back_with_the_queue() {
         let a = App::load();
         let song = Song { id: "youtube:abcdefghij1".into(), title: "Slow Orbit".into(), ..Default::default() };
-        let mut saved = Saved { ids: vec!["gone".into(), song.id.clone()], index: 1, position: 9.0, repeat: "Off".into(), shuffle: "Off".into(), playlist_id: None, original: None, youtube: vec![song] };
+        let mut saved = Saved { ids: vec!["gone".into(), song.id.clone()], by_hand: Vec::new(), index: 1, position: 9.0, repeat: "Off".into(), shuffle: "Off".into(), playlist_id: None, original: None, youtube: vec![song] };
         let (queue, _, place) = saved.songs(&a);
         assert_eq!((queue[0].title.as_str(), queue.len(), place), ("Slow Orbit", 1, (0, true)));
         saved.youtube.clear(); // turned off meanwhile

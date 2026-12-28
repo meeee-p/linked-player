@@ -229,6 +229,10 @@ object LibraryData {
 
     fun get(context: Context): LibraryContents = current ?: open(context)
 
+    /** The links that count in the playlist [playlistId] (its own first), or only the library-wide ones. Nothing before the library was read. */
+    fun links(playlistId: String?): List<LinkGroup> =
+        current?.let { c -> c.playlists.firstOrNull { it.id == playlistId }?.groups.orEmpty() + c.groups }.orEmpty()
+
     /** Changes the data at once (for every reader) and saves it in the background. */
     fun update(context: Context, change: (LibraryContents) -> LibraryContents, save: (LibraryDao, LibraryContents) -> Unit) {
         val next = synchronized(lock) {

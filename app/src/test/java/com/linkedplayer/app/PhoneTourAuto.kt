@@ -7,9 +7,14 @@ import android.content.Intent
 import android.media.browse.MediaBrowser
 import android.os.Looper
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.core.app.ApplicationProvider
+import com.linkedplayer.app.library.Song
+import com.linkedplayer.app.player.addByHand
+import com.linkedplayer.app.player.byHand
+import com.linkedplayer.app.player.items
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -84,8 +89,31 @@ class PhoneTourAuto {
         assertEquals("The whole album is queued", songs.drop(1).map { it.description.title }, (0 until car.mediaItemCount).map { car.getMediaItemAt(it).mediaMetadata.title })
         assertEquals(songs[2].description.title, car.mediaMetadata.title)
         assertTrue(car.playWhenReady)
+
+        // The Queue, in the real player: it stays right after the playing song, wherever you go.
+        fun next() = car.items.drop(car.currentMediaItemIndex + 1).map { it.mediaMetadata.title.toString() to it.byHand }
+        fun song(id: Long, title: String) = Song(id, title, "By hand", "", 20_000)
+        val album = car.items.map { it.mediaMetadata.title.toString() to false }
+        val hand = listOf("One" to true, "Two" to true)
+        car.addByHand(listOf(song(9, "Two")), next = false)
+        car.addByHand(listOf(song(8, "One")), next = true)
+        waitFor("the Queue") { next() == hand + album.drop(2) }
+        car.seekTo(car.mediaItemCount - 1, 0)
+        waitFor("jumping past the Queue") { car.mediaMetadata.title == album.last().first && next() == hand }
+        car.seekToPreviousMediaItem()
+        waitFor("going back") { next() == hand + album.last() }
+        car.repeatMode = Player.REPEAT_MODE_ALL
+        repeat(3) { car.seekToNextMediaItem() }
+        waitFor("the last song") { car.mediaMetadata.title == album.last().first && next().isEmpty() }
+        car.seekToNextMediaItem()
+        waitFor("around again without the Queue") { car.items.map { it.mediaMetadata.title.toString() to it.byHand } == album }
+        car.repeatMode = Player.REPEAT_MODE_OFF
+        car.addByHand(listOf(song(8, "One"), song(9, "Two")), next = true)
+        println("auto queue")
+
         play(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery("Kepler").build()).build())
         waitFor("a voice request") { car.mediaMetadata.artist == "Kepler" }
+        waitFor("the Queue after the new song") { next().take(3).map { it.second } == listOf(true, true, false) }
         println("auto played")
         car.release()
     }

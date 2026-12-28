@@ -1,11 +1,12 @@
-//! Up Next: History (last 100 played), the Shuffle / Repeat / Continue Playing row, then the
-//! queue after the playing song. Lazy like the pages: a queue can be the whole library.
+//! Up Next: History (last 100 played), Shuffle and Repeat, then the songs after the playing one: the
+//! Queue (added by hand) and Continue Playing, each under its title (`core::hand_queue`). Lazy like the pages: a queue can be the whole library.
 
 use super::lazy_list::{Cover, LazyList, LazyRow};
 use super::{dialogs, look, menus, page_row, ss, with_ui};
 use crate::app::{self, App};
+use crate::core::hand_queue;
 use crate::model::{ago_text, SongRef};
-use crate::player::{self, Repeat};
+use crate::player::{self, Queued, Repeat};
 use crate::runtime::snack;
 use crate::{youtube, Item, RowKind, Ui};
 use slint::Color;
@@ -101,7 +102,7 @@ fn list() -> Rc<LazyList<Up>> {
     with(|s| s.list.clone())
 }
 
-fn groups(a: &App, queue: &[SongRef], playlist_id: Option<&str>) -> Groups {
+fn groups(a: &App, queue: &[Queued], playlist_id: Option<&str>) -> Groups {
     queue.iter().filter_map(|s| a.group(&s.id, playlist_id).map(|g| (s.id.clone(), (g.id.clone(), look::group_color(a, g))))).collect()
 }
 
@@ -127,7 +128,7 @@ pub fn refresh() {
 
 /// Builds the rows; [settle]: scrolls to the queue.
 fn build(settle: bool) {
-    let (queue, from, repeat_all) = player::with(|p| (p.up_next().to_vec(), p.playlist_id.clone(), p.repeat == Repeat::All));
+    let (queue, parts, from, repeat_all) = player::with(|p| (p.up_next().to_vec(), p.parts(), p.playlist_id.clone(), p.repeat == Repeat::All));
     let (list, picking, fits) = with(|s| (s.list.clone(), s.picking, s.fits));
     let mut rows = Vec::with_capacity(queue.len() + 104);
     let (groups, from) = app::with(|a| {
@@ -140,12 +141,27 @@ fn build(settle: bool) {
         rows.clear(); // nothing played yet
     }
     let above = rows.len();
-    rows.extend([Up::Part(RowKind::Modes), Up::Part(RowKind::QueueHead)]);
-    if queue.is_empty() || picking {
+    rows.push(Up::Part(RowKind::Modes));
+    if picking {
         rows.push(Up::Part(RowKind::QueueNote));
     }
     let n = queue.len();
-    rows.extend(queue.into_iter().enumerate().map(|(i, s)| Up::Queue(s, i)));
+    let mut songs = queue.into_iter().enumerate().map(|(i, q)| Up::Queue(q.song, i));
+    if parts.queued > 0 {
+        // The rest of a linked group that's playing finishes first.
+        if parts.lead > 0 {
+            rows.push(Up::Part(RowKind::LinkedHead));
+            rows.extend(songs.by_ref().take(parts.lead));
+        }
+        rows.push(Up::Part(RowKind::QueueHead));
+        rows.extend(songs.by_ref().take(parts.queued));
+    }
+    rows.push(Up::Part(RowKind::ContinueHead));
+    let last = n == parts.lead + parts.queued;
+    if last && !picking {
+        rows.push(Up::Part(RowKind::QueueNote));
+    }
+    rows.extend(songs);
     if above > 0 {
         // Enough blank rows that a short queue can scroll up to the top, History out of sight.
         rows.resize(rows.len().max(above + fits), Up::Part(RowKind::Space));
@@ -157,9 +173,9 @@ fn build(settle: bool) {
     with_ui(|ui| {
         ui.set_upnext_anchor(ROW * above as f32);
         ui.set_upnext_from(ss(from.map(|f| format!("From {f}")).unwrap_or_default()));
-        ui.set_upnext_empty(ss(match (n, repeat_all) {
-            (0, true) => "The queue starts again after this song.",
-            (0, false) => "Nothing after this song.",
+        ui.set_upnext_empty(ss(match (last, repeat_all) {
+            (true, true) => "Then it starts again from the top.",
+            (true, false) => "Nothing after this.",
             _ => "",
         }));
         ui.set_upnext_can_link(n >= 2);
@@ -228,7 +244,7 @@ fn pick(on: bool) -> Vec<usize> {
 
 fn save_as_playlist() {
     dialogs::name("Save Up Next as a Playlist", "Up Next", |name| {
-        let all: Vec<String> = player::with(|p| p.current().into_iter().chain(p.up_next()).map(|s| s.id.clone()).collect());
+        let all: Vec<String> = player::with(|p| p.current().into_iter().chain(p.up_next().iter().map(|q| &q.song)).map(|s| s.id.clone()).collect());
         let ids = youtube::without(&all);
         if ids.is_empty() && !all.is_empty() {
             snack("Songs from YouTube Music can't go in playlists yet");
@@ -239,15 +255,19 @@ fn save_as_playlist() {
     });
 }
 
-/// Row [i] was dropped [delta] rows away; true if that moved its song.
+/// Row [i] was dropped [delta] rows away; true if that moved its song (or put it in the Queue, or out of it).
 pub fn moved(i: i32, delta: i32) -> bool {
     let Some(Up::Queue(_, at)) = list().row(i) else { return false };
-    let last = player::with(|p| p.up_next().len()).saturating_sub(1);
-    let to = at.saturating_add_signed(delta as isize).min(last);
-    if to != at {
-        player::move_in_up_next(at, to);
+    let (parts, n) = player::with(|p| (p.parts(), p.up_next().len()));
+    // The two titles are rows it passes too.
+    let row = hand_queue::row(parts, at).saturating_add_signed(delta as isize).min(hand_queue::row(parts, n - 1));
+    let (to, by_hand) = hand_queue::landing(parts, at, row);
+    let was = (parts.lead..parts.lead + parts.queued).contains(&at);
+    let moves = delta != 0 && (to, by_hand) != (at, was);
+    if moves {
+        player::move_in_up_next(at, to, by_hand);
     }
-    to != at
+    moves
 }
 
 pub fn start(ui: &Ui) {
@@ -275,4 +295,5 @@ pub fn start(ui: &Ui) {
     ui.on_upnext_link_mode(|| drop(pick(!with(|s| s.picking))));
     ui.on_upnext_link(|| player::link_in_up_next(&pick(false)));
     ui.on_upnext_save(save_as_playlist);
+    ui.on_upnext_clear(player::clear_queue);
 }

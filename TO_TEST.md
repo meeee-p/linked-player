@@ -9,6 +9,18 @@ Current versions: **Android 3.0.14 · iPhone 3.0.13 · Windows (Rust) 3.0.14** (
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
+### 3.0.15 (not released yet: Queue and Continue Playing)
+- [ ] Up Next has two parts: **Queue**, with only the songs you added with Play Next or Add to Queue, and **Continue Playing**, with the rest of your playlist or album. With nothing added, there's only Continue Playing, as before.
+- [ ] Play Next puts a song at the top of the Queue, Add to Queue at its end. The Queue plays first, then Continue Playing goes on where it was.
+- [ ] Shuffle, on and off, only changes Continue Playing. The Queue stays in your order.
+- [ ] Add a song while linked songs are playing: the rest of the linked songs finish first (they're under "Linked Songs"), then the Queue plays.
+- [ ] Start another playlist, or tap a song further down in Continue Playing: that song plays, and your Queue comes after it.
+- [ ] Drag a song from Continue Playing into the Queue, and one out of it: it lands where you let go, and nothing skips.
+- [ ] With Repeat All, songs from the Queue play once and don't come back the next time around.
+- [ ] Close the app with songs in the Queue and open it again: both parts are as you left them.
+- [ ] Clear empties the Queue.
+- [ ] A song from the Queue follows the one before it without a gap.
+
 ### 3.0.14 (YouTube Music, a trial)
 First put the helper on your server: [tools/youtube-helper/README.md](tools/youtube-helper/README.md).
 - [ ] The helper's own check on the server ends with "All good." (it reads a whole song from YouTube).
@@ -267,6 +279,18 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.15 (not released yet: Queue and Continue Playing)
+- [ ] Up Next has two parts: **Queue**, with only the songs you added with Play Next or Add to Queue, and **Continue Playing**, with the rest of your playlist or album. With nothing added, there's only Continue Playing, as before.
+- [ ] Play Next puts a song at the top of the Queue, Add to Queue at its end. The Queue plays first, then Continue Playing goes on where it was.
+- [ ] Shuffle, on and off, only changes Continue Playing. The Queue stays in your order.
+- [ ] Add a song while linked songs are playing: the rest of the linked songs finish first (they're under "Linked Songs"), then the Queue plays.
+- [ ] Start another playlist, or tap a song further down in Continue Playing: that song plays, and your Queue comes after it.
+- [ ] Drag a song from Continue Playing into the Queue, and one out of it: it lands where you let go, and nothing skips.
+- [ ] With Repeat All, songs from the Queue play once and don't come back the next time around.
+- [ ] Close the app with songs in the Queue and open it again: both parts are as you left them.
+- [ ] Clear empties the Queue.
+- [ ] A song from the Queue follows the one before it without a gap.
+
 ### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is on the Home Screen, also with dark and tinted icons.
 - [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings → Appearance changes it.
@@ -438,6 +462,18 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.15 (not released yet: Queue and Continue Playing)
+- [ ] Up Next has two parts: **Queue**, with only the songs you added with Play Next or Add to Queue, and **Continue Playing**, with the rest of your playlist or album. With nothing added, there's only Continue Playing, as before.
+- [ ] Play Next puts a song at the top of the Queue, Add to Queue at its end. The Queue plays first, then Continue Playing goes on where it was.
+- [ ] Shuffle, on and off, only changes Continue Playing. The Queue stays in your order.
+- [ ] Add a song while linked songs are playing: the rest of the linked songs finish first (they're under "Linked Songs"), then the Queue plays.
+- [ ] Start another playlist, or tap a song further down in Continue Playing: that song plays, and your Queue comes after it.
+- [ ] Drag a song from Continue Playing into the Queue, and one out of it: it lands where you let go, and nothing skips.
+- [ ] With Repeat All, songs from the Queue play once and don't come back the next time around.
+- [ ] Close the app with songs in the Queue and open it again: both parts are as you left them.
+- [ ] Clear empties the Queue, and Undo puts it back.
+- [ ] In the car (Android Auto), Next plays your Queue first, and starting another playlist keeps it.
 
 ### 3.0.14 (Android Auto)
 - [ ] In the car: Playlists, Albums, Artists and Songs all show something, and picking a song plays its whole list from there.

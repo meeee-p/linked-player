@@ -14,6 +14,7 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.ListeningExecutorService
+import com.linkedplayer.app.library.LibraryData
 import com.linkedplayer.shared.DebugLog
 
 /** Answers what is asked of the player from outside the app: Android Auto, voice, headphones and the system's media controls. */
@@ -50,6 +51,7 @@ internal class SessionCallback(
         val spoken = single?.requestMetadata?.searchQuery
         val picked = single?.mediaId?.takeIf { it.startsWith("play:") || it.startsWith("shuffle:") }
         if (picked == null && spoken == null) return Futures.immediateFuture(MediaItemsWithStartPosition(mediaItems.map(::playable), startIndex, startPositionMs))
+        val queued = mediaSession.player.queuedByHand // stays, whatever is started
         return work.submit<MediaItemsWithStartPosition> {
             val list = if (picked != null) library.expand(picked) else library.forVoice(spoken.orEmpty())
             main.post {
@@ -57,7 +59,9 @@ internal class SessionCallback(
                 list?.queuedAs?.let(QueueShuffle::markShuffled)
                 QueueShuffle.fromPlaylist(list?.playlistId)
             }
-            MediaItemsWithStartPosition(list?.songs.orEmpty().map { sources.resolve(it.toMediaItem()) }, list?.start ?: 0, C.TIME_UNSET)
+            val start = list?.start ?: 0
+            val links = LibraryData.links(list?.playlistId).map { it.songIds }
+            MediaItemsWithStartPosition(withQueue(list?.songs.orEmpty().map { sources.resolve(it.toMediaItem()) }, start, queued, links), start, C.TIME_UNSET)
         }
     }
 

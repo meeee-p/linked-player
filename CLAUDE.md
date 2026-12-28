@@ -232,6 +232,8 @@ screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `playe
 - **iPhone: never give Apple's player a server address** (3.0.7). It stops for good, without a word, at a lost
   connection or a wrong `Content-Length` (Navidrome's `estimateContentLength` is always too big). Songs go
   through `StreamCache.stream`; anything that waits must be seen by `Player.keepWatch`.
+- **The Queue and Continue Playing are one list** (3.0.15), with a mark on songs added by hand. Anything that puts songs in the
+  player's list, or changes which one plays, goes through `HandQueue` (:core, `hand_queue.rs`), or the Queue gets skipped or shuffled.
 - **Android pages scroll behind the floating bars.** Every scrolling page needs `LocalBars` as its
   content padding (or a spacer), or its last rows stay under the tabs; use `GlassPage` + `BackBar`
   for a new page, `under = false` if its headers stick. Text on glass gets its color from

@@ -11,9 +11,9 @@ import com.linkedplayer.app.library.Song
 import com.linkedplayer.app.state.AppViewModel
 
 /**
- * The shuffle button in Up Next. Shuffling rearranges the rest of the queue (keeping linked songs
+ * The shuffle button in Up Next. Shuffling rearranges the rest of Continue Playing (keeping linked songs
  * together, and spreading artists out for smart shuffle); turning it off puts the rest back in the
- * order it was queued in.
+ * order it was started in. The Queue (songs added by hand) stays as it is.
  */
 object QueueShuffle {
     var on by mutableStateOf(false)
@@ -55,10 +55,10 @@ object QueueShuffle {
         original = songs.map { it.id.toString() }
     }
 
-    /** Shuffles (or reshuffles) everything after the current song. */
+    /** Shuffles (or reshuffles) Continue Playing after the current song. */
     fun shuffle(vm: AppViewModel, controller: MediaController?, smart: Boolean) {
         val c = controller ?: return
-        if (!on) original = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
+        if (!on) original = c.items.filter { !it.byHand }.map { it.mediaId }
         val upcoming = upcoming(vm, c) ?: run { on = true; vm.settings.smartShuffle = smart; return }
         val playlist = vm.lists.queuePlaylist
         // The rest of the playing song's linked group stays right after it, in order; only the
@@ -69,26 +69,28 @@ object QueueShuffle {
         vm.showSnack(if (smart) "Smart shuffle on" else "Shuffle on")
     }
 
-    /** Puts everything after the current song back in the order it was queued. */
+    /** Puts Continue Playing after the current song back in the order it was started in. */
     fun turnOff(vm: AppViewModel, controller: MediaController?) {
         val c = controller ?: return
         val upcoming = upcoming(vm, c)
         if (upcoming != null) replaceUpcoming(c, QueueOrder.queuedOrder(upcoming, original))
         on = false
-        vm.showSnack("Shuffle off: back to the order it was queued in")
+        vm.showSnack("Shuffle off: back to the original order")
     }
 
-    /** The songs after the current one, or null if they can't all be matched to the library. */
+    /** The songs of Continue Playing after the current one, or null if they can't all be matched to the library. */
     private fun upcoming(vm: AppViewModel, c: MediaController): List<Song>? {
-        val ids = (c.currentMediaItemIndex + 1 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }
+        val ids = c.items.drop(c.currentMediaItemIndex + 1).filter { !it.byHand }.map { it.mediaId }
         val songs = ids.mapNotNull { it.toLongOrNull()?.let(vm::songById) }
         return songs.takeIf { it.size == ids.size && it.size >= 2 }
     }
 
     private fun replaceUpcoming(c: MediaController, songs: List<Song>) {
         val first = c.currentMediaItemIndex + 1
+        val current = listOfNotNull(c.currentMediaItem)
+        val after = withQueue(current + songs.map { it.toMediaItem() }, 0, c.queuedByHand).drop(current.size)
         c.removeMediaItems(first, c.mediaItemCount)
-        c.addMediaItems(songs.map { it.toMediaItem() })
+        c.addMediaItems(after)
         version++
     }
 }
