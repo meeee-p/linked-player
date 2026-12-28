@@ -8,6 +8,8 @@ import XCTest
 /// separated by |. A step is what to tap (its text, the start of it, or its symbol's name), or: `^` start
 /// the app again (`^-theme Dark`: with that setting), `~X` hold X, `@X` the last X instead of the first,
 /// `<` go back, `!` tap beside the menu, `>3` scroll down 3 times, `v` pull the page down,
+/// `_35,42` drag slowly from 35 to 42 percent of the way down the screen and let go, `?X` X has to be
+/// on the screen, `?-X` it must not be,
 /// `*` open what's playing, `.83,93` tap there (in percent), `=X` type X, `:2` wait 2 seconds.
 final class TourSongs: Tour {
     func testTour() {
@@ -115,14 +117,22 @@ final class TourPlaying: Tour {
             now                 *
             now-menu            @More
             now-sleep           Sleep Timer
-            up-next             ^ | * | :1 | .83,93
+            up-next             ^ | * | :1 | .83,93 | :1 | ?Continue Playing | ?-History
+            up-next-pulled      _35,43 | :1 | ?Continue Playing | ?-History
+            up-next-history     _26,62 | :1 | ?History | ?Launch, Kepler
+            up-next-back        _62,36 | :1 | ?Continue Playing | ?-History
+            up-next-far         _28,60 | _28,60 | _28,60 | _28,60 | :1 | ?History | ?-Continue Playing
+            up-next-near        _60,28 | _60,28 | _60,28 | _60,28 | :1 | ?Continue Playing | ?-History
+            up-next-past        _26,62 | _64,24 | :1 | ?Continue Playing | ?-History
             up-next-down        >1
+            up-next-last        ^ | Playlists | Night Drive | >4 | Golden Hour | :1 | Pause | * | .83,93 | :1 | ?Continue Playing
+            up-next-last-back   _35,43 | :1 | ?Continue Playing
             now-group           ^ | Playlists | Night Drive | Orbit II | :1 | Pause | *
             now-quality         FLAC
-            queue               ^ | Playlists | Night Drive | Launch | :1 | Pause | >1 | ~Taxi | Play Next | :1 | * | :1 | .83,93
-            queue-clear         Clear
-            queue-linked        ^ | Playlists | Night Drive | Orbit II | :1 | Pause | >1 | ~Taxi | Play Next | :1 | * | :1 | .83,93
-            queue-down          >1
+            queue               ^ | Playlists | Night Drive | Launch | :1 | Pause | >1 | ~Taxi | Play Next | :1 | * | :1 | .83,93 | :1 | ?Queue | ?Taxi | ?-History
+            queue-clear         Clear | :1 | ?Continue Playing | ?-Queue
+            queue-linked        ^ | Playlists | Night Drive | Orbit II | :1 | Pause | >1 | ~Taxi | Play Next | :1 | * | :1 | .83,93 | :1 | ?Linked Songs | ?-History
+            queue-down          _62,30 | :1 | ?Continue Playing
         """)
     }
 }
@@ -189,6 +199,13 @@ class Tour: XCTestCase {
             }
         case "v" where step == "v":
             at(0.5, 0.4).press(forDuration: 0.05, thenDragTo: at(0.5, 0.6))
+        case "_":
+            // Slowly, and held at the end: it's let go there, not flung.
+            let ends = rest.split(separator: ",").compactMap { Double($0) }
+            at(0.5, ends[0] / 100).press(forDuration: 0.05, thenDragTo: at(0.5, ends[1] / 100), withVelocity: .slow, thenHoldForDuration: 0.5)
+        case "?":
+            if rest.first != "-" { return find(rest, last: false) != nil }
+            return !app.staticTexts.matching(NSPredicate(format: "label == %@", String(rest.dropFirst()))).allElementsBoundByIndex.contains { $0.exists && $0.isHittable }
         case ".":
             let place = rest.split(separator: ",").compactMap { Double($0) }
             at(place[0] / 100, place[1] / 100).tap()

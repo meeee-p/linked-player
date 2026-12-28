@@ -19,6 +19,22 @@ file name) before changing something that has a story; new notes go at the top, 
 - Shuffle off with a song from the Queue playing goes on after the last song of the playlist that played.
 - `PhoneTourAuto` tries the Queue in the real Android player (adding, jumping, going back, around again, starting something else).
 
+## iPhone: Up Next opened at the top of History (Dec 2026)
+
+- **What happened:** Up Next opened at the oldest song in History, and never snapped to the queue. The 2.x fix (asking to
+  scroll again and again while the panel slides in) couldn't help.
+- **Why:** the row's `.id("queueTop")` had `.onGeometryChange` and `.onDisappear` after it. A List doesn't find an id below those,
+  and `scrollTo` then does nothing, without a word. In a simulator, the same row with `.id` last scrolled at once. The snap uses
+  the same `scrollTo`, and the queue's place, learned when the panel opens, was wrong too.
+- The same row's clear background was lost for the same reason: a black block behind Shuffle, Repeat and Continue Playing.
+- A List's rows don't know a named coordinate space around the List either (they gave their place on the screen), so the
+  row's place is now worked out from the screen. Coming from far up in History counts as coming from History.
+- **The snap failed in one of the first simulator runs** and worked in the next, with the same code. Not caught in the act, but
+  a "disappeared" from the List for a row that's still there (made up on purpose) gives the same picture: no snap from then on.
+  So a row that moves counts as shown, and where the queue rests isn't learned on the way any more: it's its start, or as
+  far as a short queue can scroll (`belowStart`).
+- The tour's `up-next…` stops now fail when the queue isn't where it should be (`?X` and `?-X` steps).
+
 ## Android Auto froze the app (Dec 2026)
 
 - **What happened:** connecting the car froze the app, and it froze again when it was reopened with the car still connected.
