@@ -440,7 +440,6 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 ## Android app
 
 ### 3.0.14 (Android Auto)
-- [ ] Plug the phone into the car: Linked Player opens in Android Auto, and the app on the phone doesn't freeze.
 - [ ] Also when the app was closed before connecting, and when it's opened on the phone while the car is connected.
 - [ ] In the car: Playlists, Albums, Artists and Songs all show something, and picking a song plays its whole list from there.
 - [ ] "Play (an artist) on Linked Player" by voice.
@@ -700,6 +699,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - The file name check runs on the server; nested album folders being flagged is fine (Dec 2026).
 - Navidrome's Report Real Path is on (Dec 2026).
 
+- **Android 3.0.14:** Linked Player works in Android Auto again; connecting the car no longer freezes the app (Dec 2026).
 - **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
   its local address works; gapless playback works.
 - **iPhone 2.1:** Now Playing fills the screen and its gestures work; Up Next works; Stats works;
