@@ -113,7 +113,7 @@ First put the helper on your server: [tools/youtube-helper/README.md](tools/yout
 - [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
 - [ ] Smart Shuffle favors songs and artists you haven't heard in a while (it's still random: press it a few times and the songs you played recently should turn up later, not never).
 
-### 2.4.3 (audit fixes, see AUDIT.md)
+### 2.4.3 (audit fixes, see docs/AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
 - [ ] Playlists still sync normally (a new file, `sync_keys.json`, appears in the data folder after a sync).
 
@@ -341,7 +341,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Search for something (keyboard up), then tap the mini player: Now Playing fills the whole screen (the cover big, the buttons spread down to the bottom), not squeezed into the top. If it still happens, Copy Debug Log afterwards: it now notes "Now Playing laid out … pt tall".
 - [ ] Two linked groups next to each other (in a playlist, Songs, an album, search, or Up Next) show a small gap between their bars: each group's bar stops a little short at its first and last song, with rounded ends, instead of running into the next group's.
 
-### 2.18 (audit fixes, see AUDIT.md)
+### 2.18 (audit fixes, see docs/AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
 
 ### 2.17
@@ -526,7 +526,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Up Next shows the link bars beside linked songs (like the song pages), joined between songs of the same group.
 - [ ] Rearranging a playlist, Favorite Songs or Up Next: the drag handle has a bigger target, so a touch that just misses it drags instead of playing the song. The other songs of a linked group have an invisible handle in the same place (dragging there moves the group). Letting go of a drag never plays a song.
 
-### 2.20 (audit fixes, see AUDIT.md)
+### 2.20 (audit fixes, see docs/AUDIT.md)
 - [ ] Playlists still sync normally (a new file, `sync_phone_keys.txt`, is kept by the app).
 - [ ] Casting to the HiBy still works.
 

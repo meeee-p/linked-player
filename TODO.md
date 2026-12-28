@@ -23,8 +23,8 @@ Answer any of these whenever you like; nothing below is blocked on them except t
       or spin-ups in 58 hours, Dec 2026). Still to do: back up the music, and plan to replace the
       drive (an SSD or a NAS drive). Optional: `smartd` phone warnings.
 - [ ] **Run `tools/prepare_converted.py`** after raising Navidrome's TranscodingCacheSize
-      (SERVER_SETUP.md → "Converting the library ahead of time").
-- [ ] **Set up the file name check after uploads** on the server (SERVER_SETUP.md → "Checking new
+      (docs/SERVER_SETUP.md → "Converting the library ahead of time").
+- [ ] **Set up the file name check after uploads** on the server (docs/SERVER_SETUP.md → "Checking new
       music automatically"): the watcher service and/or the Windows "Check music" shortcut;
       optional phone notifications with ntfy. It now also checks cover art and tags: copy
       `music_tags.py` next to `check_music_names.py`.
@@ -35,8 +35,7 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
-## Asked for on Dec 4 (being built)
-Each moves to TO_TEST.md as it's released.
+## Asked for on Dec 4, not built yet
 
 - [ ] **Other one-platform features on the rest**, where they make sense (the one-artist filter
       is now on all three).
@@ -56,10 +55,12 @@ Each moves to TO_TEST.md as it's released.
       "surviving power cuts" section (start on boot, disk checks).
 
 ## Suggestions from Claude (not asked for yet)
+Ideas that fit how you use the app. Say which ones you want.
+
+**Builds**
 - [ ] **Shorter Windows builds:** run the Windows app's tests on a separate Linux machine at
       the same time as the Windows build (they're plain logic). The Windows job would go from
       about 10 to about 8 minutes, and it's usually the last one to finish.
-Ideas that fit how you use the app. Say which ones you want.
 
 **Linked songs (the signature feature)**
 - [ ] **Suggested links:** find songs that probably belong together and offer to link them in one
@@ -101,7 +102,7 @@ Ideas that fit how you use the app. Say which ones you want.
 
 ## Partly done / known limits
 
-- **Keep the server token in the system's safe storage** (from the Dec 2026 audit, AUDIT.md): iPhone Keychain, Windows Credential Manager, Android EncryptedSharedPreferences, instead of plain app settings. Needs a move-over step so nobody has to sign in again; the iPhone part can only be tested on a Mac.
+- [ ] **Keep the server token in the system's safe storage** (from the Dec 2026 audit, docs/AUDIT.md): iPhone Keychain, Windows Credential Manager, Android EncryptedSharedPreferences, instead of plain app settings. Needs a move-over step so nobody has to sign in again; the iPhone part can only be tested on a Mac.
 - [ ] **Windows: one copy at a time.** Nothing stops the app from being opened twice; both would
       play, scrobble and save.
 - [ ] **The sync data keeps every play** (for play counts and Stats), so it grows over the years.
@@ -112,8 +113,6 @@ Ideas that fit how you use the app. Say which ones you want.
 - [ ] **Undo:** album, artist and playlist favorites have none; songs do.
 - [ ] **Tests:** the emulator smoke test only checks that the app starts and survives random taps.
       Real UI tests (Compose testing) would catch more.
-- [ ] **Code tidy-up (Android):** move downloads and playlists/links out of `AppViewModel` into their
-      own classes, the way Last.fm, server and watch already are.
 
 ## Windows app (`desktop-rs/`, the Rust one)
 - [ ] **Windows media overlay (SMTC)** and taskbar play/pause/next buttons. The media keys already

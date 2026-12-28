@@ -401,7 +401,7 @@ On the watch: prefs `outbox` (favorites/plays waiting for the phone), `library.j
 - **Watch ↔ phone** (`WearBridge`, Data Layer `MessageClient.sendRequest`, paths `/linked/…`):
   `browse` (JSON `{id, offset}` → `{items, total}`, 60 per page because messages are ~100 KB max),
   `play` (item id), `control` (`toggle|next|prev|fav|volup|voldown`), `state`, `art` (song id →
-  JPEG), `watchfav`, `watchplays` (see the Wear OS app section). Phone side is declared with the `REQUEST_RECEIVED` intent filter.
+  JPEG), `watchfav`, `watchplays` (see "The watch, seen from the phone"). Phone side is declared with the `REQUEST_RECEIVED` intent filter.
   **All paths are constants in `WearPaths` (`:shared`)**: use them, never string literals, on both
   sides. The phone's manifest intent filters must list the same paths.
 
@@ -415,10 +415,10 @@ iPhone 2.8 / Windows 1.5 / watch 2.3 it also records info lines: startup setting
 times, server library and sync durations, each song's start time ("Playing … started in N ms"), waits for
 data ("Waited N s"), link/unlink/playlist changes, scrobbles sent, downloads, network type, app open/background. Text and redaction (server hosts, Subsonic
 `u/t/s/p` and other secret query parameters, IPs, e-mails) are shared: `DebugText` in :core (tested
-in `DebugTextTest`). Files: phone and watch `filesDir/debug.log` (`DebugLog` in :shared, started by
-`LinkedApp` / `WatchApp`); iPhone `Application Support/LinkedPlayer/debug.log` (`Core/DebugLog.swift`);
-Windows `%APPDATA%\Linked Player\debug.log` (`DebugLog.kt`). The phone's copy also asks the watch for
-its log (`WearPaths.WATCH_GET_LOG`, answered by `WatchListener`, newest 90 KB). When adding code
+in `DebugTextTest`). Files: phone `filesDir/debug.log` (`DebugLog` in :shared, started by
+`LinkedApp`); iPhone `Application Support/LinkedPlayer/debug.log` (`Core/DebugLog.swift`);
+Windows `%APPDATA%\Linked Player\debug.log` (`debug_log.rs`). The phone's copy also asks the watch for
+its log (`WearPaths.WATCH_GET_LOG`, newest 90 KB). When adding code
 that can fail in a way the owner would report, log it (`DebugLog.warn/error`) with the song title
 and position where it helps.
 
@@ -430,7 +430,8 @@ behind; Media3 is 1.11 since Android 2.8). Compose BOM 2026.12.00 (Material3, ma
 1.1.0, jaudiotagger 3.0.1 (tag writing; `TagOptionSingleton.setAndroid(true)` and proguard
 keep/dontwarn rules), sh.calvin reorderable 3.1.0 (drag to reorder; lazy lists only), play-services-wearable
 20.0.1, androidx.browser 1.10.0 (Chrome custom tab for Last.fm sign-in).
-## Build, CI and testing in detail (as written before the Dec 2026 trim)
+
+## Build, CI and testing in detail
 
 - Gradle 9.9.4 wrapper, AGP 9.5.3, Kotlin 2.5.0 (Compose compiler plugin), KSP 2.3 (Room), JDK 17,
   compileSdk 37.1 (`compileSdk { version = release(37) { minorApiLevel = 1 } }`, needed by
@@ -476,11 +477,10 @@ keep/dontwarn rules), sh.calvin reorderable 3.1.0 (drag to reorder; lazy lists o
     can check every device's About screen against it.
   - `lint`: Android lint for all modules as a report (`abortOnError = false`); download the
     `lint-reports` artifact from the run page.
-  - `smoke`: builds the debug app, starts it on an API 34 emulator
+  - `smoke`: starts the release APK on an API 34 emulator
     (`reactivecircus/android-emulator-runner`), taps around with `monkey` (fixed seed) and fails if
     the app crashed or isn't running (`.github/scripts/smoke-test.sh`; screenshots + logcat in the
-    `smoke-test` artifact). It runs beside the release, not in front of it: a red smoke job means
-    "look before installing".
+    `smoke-test` artifact). A release only uses a build in which it passed, like every other job.
 - **Dependabot** (`.github/dependabot.yml`): weekly Gradle updates (androidx and Kotlin/KSP
   grouped) and monthly Actions updates, as pull requests that CI builds and tests. Its first run
   (1.61) opened ten; all were taken in 1.62 (the androidx and Kotlin groups needed AGP 9 and
@@ -499,31 +499,20 @@ keep/dontwarn rules), sh.calvin reorderable 3.1.0 (drag to reorder; lazy lists o
   (Use whatever attribution your current session specifies, if it differs.)
 - The latest release: `gh api repos/meeee-p/linked-player/releases/latest -q .html_url`. The release skill has the other commands.
 
-### Testing reality
+### Testing
 
-There has been no device or emulator in the loop. Changes are checked three ways:
+The `verify` skill has the steps. What there is:
 
-0. **`tools/dev/check.sh`** runs the checks that work here (`:core` tests, `cargo test`, the Android
-   syntax pass, Music Tools' tests, and with a Swift compiler the iPhone's syntax pass and download tests)
-   side by side in about 30 s, downloading the compiler jars from Maven Central into
-   `~/.cache/linked-player-check` the first time. Run it before every push.
-1. **Syntax pass** in the cloud container: Gradle's bundled `kotlin-compiler-embeddable`
-   (`/opt/gradle-8.14.3/lib`) run on each module's sources with `-no-stdlib`, keeping only
-   syntax errors (`expecting…`, `unexpected…`); unresolved references are expected there because
-   the Android SDK isn't available. Google Maven (dl.google.com) is blocked from the container, so
-   Gradle itself can't build locally.
-2. **Unit tests** (JUnit 4.13.2), run by CI before every release:
-   `app/src/test/.../CoreLogicTest.kt` (linked shuffle, sorting/name keys, download names,
-   file-name tag parsing, volume math, …), `app/src/test/.../LibraryLogicTest.kt` (Up Next
-   shuffle `QueueOrder`, `Dedup.merge`, backup id matching `IdMatcher`, the pre-1.61 library
-   JSON),
-   `shared/src/test/.../SharedTest.kt` (shuffle keeps groups whole and in order, framing round
-   trip + failure, count wording, the play rule). `unitTests.isReturnDefaultValues = true` lets
-   code that touches `android.*` stubs load; the app's tests use the real `org.json` (a
-   test dependency) because Android's is only a stub off the device. Pure tests can also be run in the container: download
-   junit + hamcrest from Maven Central (reachable), compile the shared sources and the test with
-   the embeddable compiler (`-cp kotlin-stdlib:junit.jar`), and run `org.junit.runner.JUnitCore`.
-3. **The CI build** (compile errors are in the job's log, grep for `e: `).
+1. **`tools/dev/check.sh`**, before every push: the tests and compiles that work in the cloud container (`:core`, the
+   Windows app, a syntax pass over the Android app, Music Tools, the release scripts; the iPhone's syntax pass and
+   download tests when there's a Swift compiler).
+2. **Unit tests**, run by every GitHub build, and here after `tools/dev/setup.sh` (`./gradlew :app:testDebugUnitTest`):
+   `core/src/jvmTest` (shuffle, sync, stats, colors…), `app/src/test` (`CoreLogicTest`, `LibraryLogicTest`,
+   `CombinedStatsTest`…; `PhoneTour*` draws the screens) and `shared/src/test` (framing). Android's own `org.json` is
+   only a stub off the device, so the tests use the real one; `unitTests.isReturnDefaultValues = true` lets code that
+   touches other `android.*` stubs load.
+3. **The screens, drawn without a device:** `phone-tour.py`, `windows-tour.py` and `iphone-tour.py` in `tools/dev/`.
+4. **The GitHub build** (compile errors are in the job's log: grep `e: ` for Kotlin, `error:` for Swift).
 
-Real behaviour is confirmed by the owner on their phone and watch. When adding pure logic, put
-it somewhere testable (`:shared` or a plain object) and add a test.
+Real behaviour is confirmed by the owner on their devices. New pure logic goes somewhere testable (`:core`, or a plain
+object) with a test.

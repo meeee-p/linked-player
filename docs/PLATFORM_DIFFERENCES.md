@@ -1,11 +1,11 @@
-# Android vs iPhone: what each app does
+# What each app does differently: Android, iPhone and Windows
 
 The iPhone app is meant to match the Android app except where this file says otherwise. **Keep
 it up to date:** when a feature is added to one app, add it to the other or list it here, with
 the reason. "Owner's choice" means the owner decided to leave it out; "iOS limit" means iOS
 doesn't allow it (or not without unreasonable work).
 
-Status (December 2026): Android 2.16, iPhone 2.15, Windows (Rust) 2.1.0. Since 2.1 both phones
+Since 3.0.0 (Dec 2026) the three apps share one version number; TO_TEST.md has the current ones. Since 2.1 both phones
 have the same tabs (Library, Stats, Server, Settings + Search), the Stats tab, Favorite Songs as a
 playlist, letter headers, the artist page and the Apple Music-style Now Playing / Up Next. The
 watch app and the Kotlin Windows app are no longer updated (Dec 2026).

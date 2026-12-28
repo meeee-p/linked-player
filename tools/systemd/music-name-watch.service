@@ -1,5 +1,5 @@
 # Checks new music file names a minute after uploads stop (tools/watch-music).
-# Install: see SERVER_SETUP.md -> "Checking new music automatically".
+# Install: see docs/SERVER_SETUP.md -> "Checking new music automatically".
 [Unit]
 Description=Check music file names after uploads
 

@@ -3,7 +3,7 @@
 #
 # navidrome.db holds the hidden "Linked Player …" playlists, so it's the one copy of your
 # playlists, favorites, links, play history and the Last.fm history parts. Losing it loses all of
-# that on every device. Run by navidrome-backup.timer (see SERVER_SETUP.md → "Backing up
+# that on every device. Run by navidrome-backup.timer (see docs/SERVER_SETUP.md → "Backing up
 # Navidrome"), as root so it can read /var/lib/navidrome.
 #
 # Settings (optional) in /etc/linked-player/backup.conf:

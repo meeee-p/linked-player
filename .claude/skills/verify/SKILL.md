@@ -49,7 +49,7 @@ wasn't checked.
 - **If the owner's PC can be connected**, ask whether they'd like to connect it with Remote
   Control so you can see the screens (`request_computer_folder` asks them). With it:
   - **Android:** the phone over adb wireless debugging (Platform-Tools in `C:\platform-tools`,
-    as in `WEAR_SETUP.md`).
+    as in `docs/WEAR_SETUP.md`).
     - Say first that this installs the test build over the app on their phone, and wait for
       their OK.
     - Then run `adb install -r` with the branch build's `LinkedPlayer.apk` (from the GitHub run,
@@ -74,7 +74,7 @@ wasn't checked.
   - what to try and what to measure (memory, CPU, start time);
   - report back to this session.
 - The owner starts that session, or you message it with `send_message` if it's already running.
-  Add the results to `RUST_PORT_NOTES.md` → Measurements.
+  Add the results to `docs/RUST_PORT_NOTES.md` → Measurements.
 
 ## 6. What can't be checked from the cloud
 
