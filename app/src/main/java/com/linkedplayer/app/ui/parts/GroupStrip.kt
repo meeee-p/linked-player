@@ -53,9 +53,9 @@ internal fun GroupStrip(ui: PlayerUi, vm: AppViewModel, clock: SongClock) {
         find(playlist?.groups.orEmpty(), vm.lists.groups.size) ?: find(vm.lists.groups, 0)
     } ?: return
     val (group, color) = found
-    // The player's queue isn't Compose state: looked at again as the song plays and when the queue changes.
+    // The player's queue isn't Compose state: looked at again when it, or the song playing in it, changes.
     val run = remember(group, clock.controller) {
-        derivedStateOf { clock.position; ui.index; ui.count; ui.mediaId; clock.controller?.let { queuedRun(it, group) } }
+        derivedStateOf { ui.queueChanges; ui.index; ui.mediaId; clock.controller?.let { queuedRun(it, group) } }
     }.value ?: return
     // The playing song's box, deep enough for its white title whatever the group's color.
     val lit = remember(color) { opaque(GlassColors.legible(color.rgb(), GlassColors.WHITE)) }

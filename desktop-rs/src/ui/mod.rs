@@ -139,8 +139,9 @@ fn refresh(what: u32) {
     }
     if any(PLAYBACK | STATE | SETTINGS) {
         now_playing::refresh();
-    } else if any(ART_COLORS) {
+    } else if any(QUEUE | ART_COLORS) {
         now_playing::refresh_details();
+        now_playing::refresh_position();
     } else if any(POSITION) {
         now_playing::refresh_position();
     }
