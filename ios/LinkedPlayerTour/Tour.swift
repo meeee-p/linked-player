@@ -119,10 +119,11 @@ final class TourPlaying: Tour {
             now-sleep           Sleep Timer
             up-next             ^ | * | :1 | .83,93 | :1 | ?Continue Playing | ?-History
             up-next-pulled      _35,43 | :1 | ?Continue Playing | ?-History
-            up-next-history     _30,58 | :1 | ?History
-            up-next-back        _58,38 | :1 | ?Continue Playing | ?-History
+            up-next-history     _26,62 | :1 | ?History | ?Launch, Kepler
+            up-next-back        _62,36 | :1 | ?Continue Playing | ?-History
             up-next-far         _28,60 | _28,60 | _28,60 | _28,60 | :1 | ?History | ?-Continue Playing
-            up-next-near        _60,28 | _60,28 | _60,28 | _60,26 | :1 | ?Continue Playing | ?-History
+            up-next-near        _60,28 | _60,28 | _60,28 | _60,28 | :1 | ?Continue Playing | ?-History
+            up-next-past        _26,62 | _64,24 | :1 | ?Continue Playing | ?-History
             up-next-down        >1
             up-next-last        ^ | Playlists | Night Drive | >4 | Golden Hour | :1 | Pause | * | .83,93 | :1 | ?Continue Playing
             up-next-last-back   _35,43 | :1 | ?Continue Playing

@@ -14,6 +14,10 @@ file name) before changing something that has a story; new notes go at the top, 
 - The same row's clear background was lost for the same reason: a black block behind Shuffle, Repeat and Continue Playing.
 - A List's rows don't know a named coordinate space around the List either (they gave their place on the screen), so the
   row's place is now worked out from the screen. Coming from far up in History counts as coming from History.
+- **The snap failed in one of the first simulator runs** and worked in the next, with the same code. Not caught in the act, but
+  a "disappeared" from the List for a row that's still there (made up on purpose) gives the same picture: no snap from then on.
+  So a row that moves counts as shown, and where the queue rests isn't learned on the way any more: it's its start, or as
+  far as a short queue can scroll (`belowStart`).
 - The tour's `up-next…` stops now fail when the queue isn't where it should be (`?X` and `?-X` steps).
 
 ## Android Auto froze the app (Dec 2026)
