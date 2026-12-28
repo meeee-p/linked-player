@@ -360,9 +360,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ### 2.15
 - [ ] Take more than 20 songs out of a playlist at once (select them → Remove from playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).
-- [ ] Play Next / Add to Queue on several selected songs (and swiping a linked song): any linked song brings its whole group, in order. A linked song's menu has **Add Just This Song to Queue**, which adds only that one.
+- [ ] Play Next / Add to Queue on several selected songs (and swiping a linked song): any linked song brings its whole group, in order.
 - [ ] Now Playing → Sleep Timer → **End of Linked Group** (only shown while a linked song plays): the music stops after the group's last song.
-- [ ] On a linked song that isn't its group's first: long-press → **Play from Here** starts right at that song (tapping it still plays the group from the top).
 - [ ] Server tab: your account, Offline mode, then Sync, Streaming, Song Cache, iPhone Songs and Server Status, each opening its own page with the same options as before.
 - [ ] Last.fm: scrobbles still go out. If Last.fm says the session ended, you're signed out but the waiting scrobbles stay for when you sign in again.
 
@@ -408,7 +407,6 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ### 2.3
 - [ ] Song menus everywhere in the new order: (Remove from playlist,) Add to playlist, Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist.
-- [ ] Tap the 2nd song of a linked group: the group plays from its first song.
 - [ ] Songs whose server ids change (after a Navidrome rescan) stay in playlists, favorites and links (found again by their file path).
 - [ ] Playlists and Favorite Songs (Select): only the first song of a linked group has a drag handle; the group moves as one.
 - [ ] No linking tip while selecting in a playlist.
@@ -700,6 +698,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 - **Android 3.0.14:** Linked Player works in Android Auto again; connecting the car no longer freezes the app,
   also when the app was closed before, or is open on the phone while connected (Dec 2026).
+- **iPhone 3.0.13:** tapping the 2nd song of a linked group plays the group from its first song; Play from Here
+  starts at the song you picked; adding a song to the queue works (Dec 2026).
 - **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
   its local address works; gapless playback works.
 - **iPhone 2.1:** Now Playing fills the screen and its gestures work; Up Next works; Stats works;
