@@ -279,7 +279,6 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 ### 3.0.11 (simpler code inside; it should look and work as before)
 - [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, Settings, Last.fm and server sync all work as before. Your settings, queue and sign-ins are still there after the update.
 - [ ] Up Next: remove, move and link songs, also right when the next song starts: the songs you picked are the ones that change.
-- [ ] Turn on shuffle right when a linked song starts: the rest of its group still follows it.
 - [ ] Edit a playlist with songs that can't be found: dragging a song moves that song, and the missing ones stay where they are. The same in Favorite Songs.
 - [ ] Search with two words in any order, like "glow kepler", finds the song.
 - [ ] The same song twice in Up Next: removing one, then turning shuffle off, keeps the other.
@@ -426,7 +425,6 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Play the better copy: an iTunes AAC song whose server copy is FLAC plays the FLAC; the badge shows the real format.
 - [ ] The shared Last.fm history arrives from the server (no second import) and Stats → Everything uses it.
 - [ ] Sync between the phones: a favorite, a playlist change and a link made on one phone appear on the other.
-- [ ] Shuffle a playlist with links in it: linked songs stay together and in order.
 - [ ] Linking in a playlist and in Favorite Songs (Select → tap songs → Link in the bottom bar).
 - [ ] Favorite Songs as a playlist: reorder, Add Music, star on a song adds it.
 - [ ] Letter headers on Albums and Artists, A–Z bar jumps.
@@ -699,7 +697,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - **Android 3.0.14:** Linked Player works in Android Auto again; connecting the car no longer freezes the app,
   also when the app was closed before, or is open on the phone while connected (Dec 2026).
 - **iPhone 3.0.13:** tapping the 2nd song of a linked group plays the group from its first song; Play from Here
-  starts at the song you picked; adding a song to the queue works (Dec 2026).
+  starts at the song you picked; adding a song to the queue works; linked songs stay together when
+  shuffled, also when shuffle is turned on while playing (Dec 2026).
 - **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
   its local address works; gapless playback works.
 - **iPhone 2.1:** Now Playing fills the screen and its gestures work; Up Next works; Stats works;
