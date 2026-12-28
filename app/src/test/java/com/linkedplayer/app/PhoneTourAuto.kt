@@ -107,6 +107,16 @@ class PhoneTourAuto {
         waitFor("the last song") { car.mediaMetadata.title == album.last().first && next().isEmpty() }
         car.seekToNextMediaItem()
         waitFor("around again without the Queue") { car.items.map { it.mediaMetadata.title.toString() to it.byHand } == album }
+        // With two songs, Next after the last one is around again too; Previous goes back.
+        car.removeMediaItems(1, car.mediaItemCount)
+        car.addByHand(listOf(song(8, "One")), next = true)
+        car.seekToNextMediaItem()
+        waitFor("the one in the Queue") { car.mediaMetadata.title == "One" }
+        car.seekToPreviousMediaItem()
+        waitFor("back again") { car.mediaMetadata.title == album[0].first && next() == hand.take(1) }
+        car.seekToNextMediaItem()
+        car.seekToNextMediaItem()
+        waitFor("around again with one song") { car.mediaItemCount == 1 && car.mediaMetadata.title == album[0].first }
         car.repeatMode = Player.REPEAT_MODE_OFF
         car.addByHand(listOf(song(8, "One"), song(9, "Two")), next = true)
         println("auto queue")

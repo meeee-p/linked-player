@@ -70,9 +70,10 @@ struct PlayQueue {
 
     /// A song from History, to play right now.
     mutating func insertAgain(_ song: Song) {
-        songs.insert(song, at: min(index + 1, songs.count))
-        byHand.insert(false, at: min(index + 1, byHand.count))
-        unshuffled?.append(song)
+        let at = min(index + 1, songs.count)
+        songs.insert(song, at: at)
+        byHand.insert(false, at: at)
+        addToOrder(at)
     }
 
     /// Goes to the song at [place]; the Queue comes after it (and the rest of its linked [group]).
@@ -119,17 +120,28 @@ struct PlayQueue {
     /// Moves the song at [from] to [to] (counted without it), into the Queue ([hand]) or into Continue Playing.
     mutating func move(_ from: Int, to: Int, byHand hand: Bool) {
         guard isUpNext(from) else { return }
-        mark(from, hand)
         let at = min(max(to, index + 1), songs.count - 1)
         songs.insert(songs.remove(at: from), at: at)
         byHand.insert(byHand.remove(at: from), at: at)
+        mark(at, hand)
     }
 
     /// Puts a song in the Queue, or takes it out. Continue Playing's own order (shuffle off) follows.
     private mutating func mark(_ i: Int, _ hand: Bool) {
         guard byHand[i] != hand else { return }
         byHand[i] = hand
-        if !hand { unshuffled?.append(songs[i]) } else if let at = unshuffled?.firstIndex(where: { $0.id == songs[i].id }) { unshuffled?.remove(at: at) }
+        if !hand { addToOrder(i) } else if let at = unshuffled?.firstIndex(where: { $0.id == songs[i].id }) { unshuffled?.remove(at: at) }
+    }
+
+    /// The song at [i] is new in Continue Playing: in its own order (shuffle off) it goes after the same song as here. (At the
+    /// end, turning shuffle off while it plays would leave nothing after it.)
+    private mutating func addToOrder(_ i: Int) {
+        guard let original = unshuffled else { return }
+        var before: Int?
+        for k in songs.indices.prefix(i).reversed() where !byHand[k] && before == nil {
+            before = original.firstIndex { $0.id == songs[k].id }
+        }
+        unshuffled?.insert(songs[i], at: before.map { $0 + 1 } ?? 0)
     }
 
     /// Gathers the songs at [picked] (in the order picked) after the first one picked: in the Queue, if that one is.

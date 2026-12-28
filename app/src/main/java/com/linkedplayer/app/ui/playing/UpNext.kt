@@ -48,6 +48,7 @@ import com.linkedplayer.app.library.Song
 import com.linkedplayer.app.playList
 import com.linkedplayer.app.player.QueueShuffle
 import com.linkedplayer.app.player.byHand
+import com.linkedplayer.app.player.handQueueEnd
 import com.linkedplayer.app.player.putInQueue
 import com.linkedplayer.app.player.queuedByHand
 import com.linkedplayer.app.state.AppViewModel
@@ -80,14 +81,14 @@ private const val QUEUE = "queueTitle"
 private const val CONTINUE = "continueTitle"
 
 /**
- * The songs after the playing one (up to 200): dragged, removed, played, or picked to link them. First what's left of
+ * The songs after the playing one (the whole Queue, and up to 200 of Continue Playing): dragged, removed, played, or picked to link them. First what's left of
  * the playing linked group, then the Queue, then Continue Playing ([HandQueue]).
  */
 @Stable
 private class UpNextQueue(private val controller: MediaController?, private val vm: AppViewModel) {
     private val first = (controller?.currentMediaItemIndex ?: 0) + 1
-    private fun upcoming() = controller?.run { (first until minOf(mediaItemCount, first + 200)).map(::getMediaItemAt) }.orEmpty()
-    var rows by mutableStateOf(upcoming().mapIndexed { i, item -> QueueRow(i, item, item.byHand) })
+    private fun upcoming(most: Int) = controller?.run { (first until minOf(mediaItemCount, first + most)).map(::getMediaItemAt) }.orEmpty()
+    var rows by mutableStateOf(upcoming(200 + (controller?.handQueueEnd ?: 0)).mapIndexed { i, item -> QueueRow(i, item, item.byHand) })
         private set
     val parts by derivedStateOf { HandQueue.parts(listOf(false) + rows.map { it.byHand }, 0) }
     /** The rows picked so far, in the order they were tapped. */
@@ -96,7 +97,7 @@ private class UpNextQueue(private val controller: MediaController?, private val 
 
     /** Whether the player's list was changed by something else than these rows. */
     fun outdated() = !changing && controller != null &&
-        (controller.currentMediaItemIndex + 1 != first || upcoming().map { it.mediaId to it.byHand } != rows.map { it.item.mediaId to it.byHand })
+        (controller.currentMediaItemIndex + 1 != first || upcoming(rows.size).map { it.mediaId to it.byHand } != rows.map { it.item.mediaId to it.byHand })
 
     /** Moves the row at [from] to [to], into the Queue or out of it, here and in the player. */
     private fun move(from: Int, to: Int, byHand: Boolean) {

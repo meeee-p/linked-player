@@ -58,6 +58,8 @@ object SavedQueue {
 internal class QueueKeeper(private val context: Context, private val player: Player, private val song: (Long) -> Song?, private val sources: SongSources) : Player.Listener {
     /** Whether the saved queue has been put back (or there was none), so it isn't overwritten first. */
     private var restored = false
+    /** The saved queue is still being looked up. */
+    val notBackYet: Boolean get() = !restored
     private var changed = true
 
     init { player.addListener(this) }
@@ -81,6 +83,9 @@ internal class QueueKeeper(private val context: Context, private val player: Pla
 
     /** The saved queue as playable items, with where to start. Blocks: call off the main thread. */
     fun savedItems(): MediaSession.MediaItemsWithStartPosition? = SavedQueue.load(context)?.let(::itemsOf)
+
+    /** The Queue (songs added by hand) of the saved one. Blocks: call off the main thread. */
+    fun savedByHand(): List<MediaItem> = runCatching { savedItems() }.getOrNull()?.let { s -> s.mediaItems.drop(s.startIndex + 1).filter { it.byHand } }.orEmpty()
 
     private fun itemsOf(saved: SavedQueue.State): MediaSession.MediaItemsWithStartPosition? {
         val found = saved.songIds.map(song)

@@ -98,6 +98,8 @@ TOURS = {
         queue-jumped    c 1100 598 w 1.2 c 390 74 w .5
         queue-linked    cc 560 446 w 1.2 c 390 74 w .5
         queue-cleared   c 1230 442 w .5
+        queue-last      cc 560 578 w 1.2 c 390 74 w .3 r 560 402 w .4 c 640 493 w .5
+        queue-to-end    d 1247 338 1247 442 w .5
     """,
     "playing": """
         playing         c 380 280 w .5 cc 560 402 w 1.2 c 390 74 w .3

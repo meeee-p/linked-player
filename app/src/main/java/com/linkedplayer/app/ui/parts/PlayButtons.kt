@@ -63,7 +63,7 @@ internal fun CoverPlayRow(page: LibraryPage, songs: List<Song>, playlist: Playli
             "Play", Icons.Filled.PlayArrow, Modifier.widthIn(min = 160.dp), enabled = songs.isNotEmpty(), solid = true,
             fill = cover?.let { opaque(it.button) } ?: scheme.onBackground, onFill = cover?.let { opaque(it.onButton) } ?: scheme.background,
         ) {
-            page.controller?.playList(songs)
+            page.controller?.playList(songs, playlist = playlist)
             QueueShuffle.fromPlaylist(playlist?.id)
         }
         val remote = remember(songs, download) { if (download) songs.filter { RemoteLibrary.isRemote(it.id) } else emptyList() }
@@ -140,7 +140,7 @@ private fun ShuffleButton(
         },
         onClick = {
             open = false
-            page.controller?.playList(page.vm.linkedShuffle(songs, smart, playlist))
+            page.controller?.playList(page.vm.linkedShuffle(songs, smart, playlist), playlist = playlist)
             QueueShuffle.markShuffled(songs)
             QueueShuffle.fromPlaylist(playlist?.id)
         }

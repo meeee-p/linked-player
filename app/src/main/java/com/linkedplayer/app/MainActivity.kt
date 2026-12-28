@@ -15,6 +15,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.linkedplayer.app.library.Backup
 import com.linkedplayer.app.library.LibraryLinks
+import com.linkedplayer.app.library.Playlist
 import com.linkedplayer.app.library.Song
 import com.linkedplayer.app.player.QueueShuffle
 import com.linkedplayer.app.player.addByHand
@@ -135,9 +136,10 @@ fun MediaController.addToQueue(all: List<Song>) {
  * Plays [list] starting at [start], in the order given, except that a linked group always starts
  * from its first song: tapping the 2nd song of a group plays the group from the top ([LinkedStart]).
  * [groups] are the links that count here (a playlist passes its own first); library-wide by default.
- * Songs still in the Queue stay in it: they play after the first song.
+ * Songs still in the Queue stay in it: they play after the first song, and the rest of its linked group
+ * (in this [playlist] too, whatever [groups] says).
  */
-fun MediaController.playList(all: List<Song>, start: Int = 0, groups: List<List<Long>> = LibraryLinks.groups) {
+fun MediaController.playList(all: List<Song>, start: Int = 0, groups: List<List<Long>> = LibraryLinks.groups, playlist: Playlist? = null) {
     // Offline, songs that can't play now are left out (starting from the tapped song, or the next one that can).
     val list = Offline.playable(all)
     if (list.isEmpty()) return
@@ -149,7 +151,7 @@ fun MediaController.playList(all: List<Song>, start: Int = 0, groups: List<List<
     QueueShuffle.reset()
     val byId = list.associateBy { it.id }
     val (ids, from) = LinkedStart.arrange(list.map { it.id }, start.coerceIn(0, list.lastIndex), groups)
-    setMediaItems(withQueue(ids.mapNotNull { byId[it]?.toMediaItem() }, from, queuedByHand, groups), from, 0L)
+    setMediaItems(withQueue(ids.mapNotNull { byId[it]?.toMediaItem() }, from, queuedByHand, playlist?.groups.orEmpty().map { it.songIds } + LibraryLinks.groups), from, 0L)
     prepare()
     play()
 }

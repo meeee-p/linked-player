@@ -50,9 +50,16 @@ internal class SessionCallback(
         val single = mediaItems.singleOrNull()
         val spoken = single?.requestMetadata?.searchQuery
         val picked = single?.mediaId?.takeIf { it.startsWith("play:") || it.startsWith("shuffle:") }
-        if (picked == null && spoken == null) return Futures.immediateFuture(MediaItemsWithStartPosition(mediaItems.map(::playable), startIndex, startPositionMs))
-        val queued = mediaSession.player.queuedByHand // stays, whatever is started
+        // Songs in the Queue stay, whatever is started; right after the app started they may not be back yet.
+        val waiting = queue.notBackYet
+        if (picked == null && spoken == null && !waiting) return Futures.immediateFuture(MediaItemsWithStartPosition(mediaItems.map(::playable), startIndex, startPositionMs))
+        val here = mediaSession.player.queuedByHand
         return work.submit<MediaItemsWithStartPosition> {
+            val queued = if (waiting) queue.savedByHand() else here
+            if (picked == null && spoken == null) {
+                val items = mediaItems.map(::playable)
+                return@submit MediaItemsWithStartPosition(withQueue(items, startIndex.coerceAtLeast(0), queued), startIndex, startPositionMs)
+            }
             val list = if (picked != null) library.expand(picked) else library.forVoice(spoken.orEmpty())
             main.post {
                 QueueShuffle.reset()

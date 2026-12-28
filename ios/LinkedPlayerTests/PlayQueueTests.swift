@@ -101,6 +101,17 @@ final class PlayQueueTests: XCTestCase {
         XCTAssertEqual(ids(q.songs), "xcdef") // goes on after b
     }
 
+    /// It goes on from the song dragged out of the Queue, instead of ending there.
+    func testShuffleOffAtASongDraggedOutOfTheQueue() {
+        var q = queue("abcd")
+        q.setShuffle(.shuffle, group: []) { $0.reversed() } // adcb
+        q.add(songs("x"), next: true, group: [])
+        q.move(1, to: 3, byHand: false) // adcxb
+        q.go(to: 3, group: [])
+        q.setShuffle(.off, group: []) { $0 }
+        XCTAssertEqual(ids(q.songs), "xd")
+    }
+
     func testPickingUpWhereItWas() throws {
         var before = queue("abcd", from: 2)
         before.add(songs("x"), next: true, group: [])

@@ -259,8 +259,9 @@ fn save_as_playlist() {
 pub fn moved(i: i32, delta: i32) -> bool {
     let Some(Up::Queue(_, at)) = list().row(i) else { return false };
     let (parts, n) = player::with(|p| (p.parts(), p.up_next().len()));
-    // The two titles are rows it passes too.
-    let row = hand_queue::row(parts, at).saturating_add_signed(delta as isize).min(hand_queue::row(parts, n - 1));
+    // The two titles are rows it passes too; "Continue Playing" can be the last.
+    let last = if parts.queued > 0 { n + 1 } else { n.saturating_sub(1) };
+    let row = hand_queue::row(parts, at).saturating_add_signed(delta as isize).min(last);
     let (to, by_hand) = hand_queue::landing(parts, at, row);
     let was = (parts.lead..parts.lead + parts.queued).contains(&at);
     let moves = delta != 0 && (to, by_hand) != (at, was);

@@ -29,6 +29,10 @@ internal val Player.items: List<MediaItem> get() = (0 until mediaItemCount).map(
 internal val Player.queuedByHand: List<MediaItem>
     get() = items.drop(currentMediaItemIndex + 1).filter { it.byHand }
 
+/** How many songs after the playing one it takes to get to the end of the Queue. */
+internal val Player.handQueueEnd: Int
+    get() = HandQueue.parts(items.map { it.byHand }, currentMediaItemIndex).let { it.lead + it.queued }
+
 private val MediaItem.songId: Long? get() = mediaId.toLongOrNull()?.let(Dedup::canonical)
 
 /** The linked group of [item] in the list that plays (its playlist's own links first), or nothing. */
@@ -58,7 +62,7 @@ internal fun withQueue(list: List<MediaItem>, start: Int, queue: List<MediaItem>
  * it, going back doesn't put songs before it, and starting over with Repeat all doesn't play it again. [events]: the
  * player that says when another song starts.
  */
-internal class QueueOrderKeeper(private val player: Player, events: Player) : Player.Listener {
+internal class QueueOrderKeeper(private val player: SessionPlayer, events: Player) : Player.Listener {
     init { events.addListener(this) }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -67,7 +71,7 @@ internal class QueueOrderKeeper(private val player: Player, events: Player) : Pl
         val now = player.items
         if (now.none { it.byHand } || player.currentMediaItemIndex != to) return
         val auto = reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
-        if (to == 0 && from == now.lastIndex && player.repeatMode == Player.REPEAT_MODE_ALL && (auto || now.size > 2)) {
+        if (to == 0 && from == now.lastIndex && player.repeatMode == Player.REPEAT_MODE_ALL && (auto || player.goingOn)) {
             // Around again: the Queue has been played.
             for (i in now.lastIndex downTo 1) if (now[i].byHand) player.removeMediaItem(i)
             return

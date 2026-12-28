@@ -299,7 +299,7 @@ class SessionPlayer(
             }
             // The same song again (also Repeat All with one song: going "to the next" wouldn't send it).
             exo.repeatMode == Player.REPEAT_MODE_ONE || exo.nextMediaItemIndex == exo.currentMediaItemIndex -> loadCurrent(0)
-            exo.hasNextMediaItem() -> exo.seekToNextMediaItem() // the transition sends it
+            exo.hasNextMediaItem() -> goOn(exo::seekToNextMediaItem) // the transition sends it
             else -> {
                 wantPlaying = false
                 ended = true
@@ -542,8 +542,19 @@ class SessionPlayer(
     }
 
     override fun seekToNext() {
-        if (!casting) return super.seekToNext()
-        if (exo.hasNextMediaItem()) exo.seekToNextMediaItem()
+        if (!casting) return goOn { super.seekToNext() }
+        if (exo.hasNextMediaItem()) goOn(exo::seekToNextMediaItem)
+    }
+
+    override fun seekToNextMediaItem() = goOn { super.seekToNextMediaItem() }
+
+    /** Going on to the next song (not to one that was picked): around again after the last with Repeat all. */
+    var goingOn = false
+        private set
+
+    private inline fun goOn(next: () -> Unit) {
+        goingOn = true
+        try { next() } finally { goingOn = false }
     }
 
     // ---- Player: the device's volume (hardware volume buttons follow it while casting) ----

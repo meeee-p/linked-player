@@ -86,7 +86,7 @@ internal class SongRows(
     /** Plays the list from [index]; [here]: from exactly that song, also when it's inside a linked group. */
     fun play(index: Int, here: Boolean = false) {
         val links = if (here) emptyList() else playlist?.groups.orEmpty().map { it.songIds } + LibraryLinks.groups
-        page.controller?.playList(songs, index, links)
+        page.controller?.playList(songs, index, links, playlist)
         if (playlist != null) QueueShuffle.fromPlaylist(playlist.id)
     }
 

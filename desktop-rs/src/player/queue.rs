@@ -102,13 +102,21 @@ impl Player {
         if std::mem::replace(&mut q.by_hand, by_hand) == by_hand {
             return;
         }
-        if let Some(u) = &mut self.unshuffled {
-            if !by_hand {
-                u.push(q.song.clone());
-            } else if let Some(at) = u.iter().position(|s| s.id == q.id) {
+        if !by_hand {
+            self.add_to_order(i);
+        } else if let Some(u) = &mut self.unshuffled {
+            if let Some(at) = u.iter().position(|s| s.id == q.id) {
                 u.remove(at);
             }
         }
+    }
+
+    /// The song at [i] is new in Continue Playing: in its own order (shuffle off) it goes after the same song as here. (At
+    /// the end, turning shuffle off while it plays would leave nothing after it.)
+    fn add_to_order(&mut self, i: usize) {
+        let Some(u) = &mut self.unshuffled else { return };
+        let before = self.queue[..i].iter().rev().filter(|q| !q.by_hand).find_map(|q| u.iter().position(|s| s.id == q.id));
+        u.insert(before.map_or(0, |at| at + 1), self.queue[i].song.clone());
     }
 
     /// What comes after the playing song changed.
@@ -236,10 +244,8 @@ pub fn play_from_history(s: SongRef) {
     }
     with_mut(|p| {
         let at = p.index + 1;
-        if let Some(u) = &mut p.unshuffled {
-            u.push(s.clone());
-        }
         p.queue.insert(at, Queued { song: s, by_hand: false });
+        p.add_to_order(at);
         p.queue_changed();
         p.jump(at, None);
     });
@@ -292,9 +298,9 @@ pub fn move_in_up_next(from: usize, to: usize, by_hand: bool) {
         let n = p.up_next().len();
         if from < n && to < n {
             let first = p.index + 1;
-            p.mark(first + from, by_hand);
             let x = p.queue.remove(first + from);
             p.queue.insert(first + to, x);
+            p.mark(first + to, by_hand);
             p.queue_edited();
         }
     });
@@ -451,11 +457,18 @@ mod tests {
 
     #[test]
     fn a_song_dragged_out_of_the_queue_stays_when_shuffle_goes_off() {
-        let mut p = player("aXb", 0);
-        p.unshuffled = Some("ab".chars().map(song).collect());
+        let order = |p: &Player| p.unshuffled.iter().flatten().map(|s| s.id.clone()).collect::<String>();
+        let mut p = player("cXab", 0);
+        p.unshuffled = Some("abc".chars().map(song).collect());
+        p.queue.swap(1, 2); // dragged to after a
+        p.mark(2, false);
+        assert_eq!((shown(&p).as_str(), order(&p).as_str()), ("caxb", "axbc"));
+        p.mark(3, true);
+        assert_eq!(order(&p), "axc");
+        // Nothing of the playlist before it.
+        let mut p = player("XYa", 0);
+        p.unshuffled = Some("a".chars().map(song).collect());
         p.mark(1, false);
-        assert_eq!(p.unshuffled.as_ref().unwrap().len(), 3);
-        p.mark(2, true);
-        assert_eq!(p.unshuffled.as_ref().unwrap().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["a", "x"]);
+        assert_eq!(order(&p), "ya");
     }
 }
