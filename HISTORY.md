@@ -11,6 +11,7 @@ file name) before changing something that has a story; new notes go at the top, 
 - **Why:** the row's `.id("queueTop")` had `.onGeometryChange` and `.onDisappear` after it. A List doesn't find an id below those,
   and `scrollTo` then does nothing, without a word. In a simulator, the same row with `.id` last scrolled at once. The snap uses
   the same `scrollTo`, and the queue's place, learned when the panel opens, was wrong too.
+- The same row's clear background was lost for the same reason: a black block behind Shuffle, Repeat and Continue Playing.
 - A List's rows don't know a named coordinate space around the List either (they gave their place on the screen), so the
   row's place is now worked out from the screen. Coming from far up in History counts as coming from History.
 - The tour's `up-next…` stops now fail when the queue isn't where it should be (`?X` and `?-X` steps).

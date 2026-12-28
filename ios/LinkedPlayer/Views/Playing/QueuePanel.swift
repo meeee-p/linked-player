@@ -78,15 +78,16 @@ struct QueuePanel: View {
                         }
                     }
                     .padding(.top, 6)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .moveDisabled(true)
-                    .deleteDisabled(true)
                     // (A List's rows don't know the coordinate spaces around it, so this goes by the screen.)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { rowTop = $0 }
                     .onAppear { rowShown = true }
                     .onDisappear { rowShown = false }
-                    // Last: below other modifiers a List doesn't find it, and scrollTo does nothing.
+                    // What the List itself reads comes last: above the modifiers before this, it isn't seen. The
+                    // row got a black background, and scrollTo did nothing.
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .moveDisabled(true)
+                    .deleteDisabled(true)
                     .id("queueTop")
 
                     // Rows keep their identity by song (and which copy of it), not by place: with
