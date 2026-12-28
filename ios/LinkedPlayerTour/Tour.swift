@@ -8,6 +8,7 @@ import XCTest
 /// separated by |. A step is what to tap (its text, the start of it, or its symbol's name), or: `^` start
 /// the app again (`^-theme Dark`: with that setting), `~X` hold X, `@X` the last X instead of the first,
 /// `<` go back, `!` tap beside the menu, `>3` scroll down 3 times, `v` pull the page down,
+/// `_35,42` drag from 35 to 42 percent of the way down the screen and let go,
 /// `*` open what's playing, `.83,93` tap there (in percent), `=X` type X, `:2` wait 2 seconds.
 final class TourSongs: Tour {
     func testTour() {
@@ -115,7 +116,10 @@ final class TourPlaying: Tour {
             now                 *
             now-menu            @More
             now-sleep           Sleep Timer
-            up-next             ^ | * | :1 | .83,93
+            up-next             ^ | * | :1 | .83,93 | :1
+            up-next-pulled      _35,42 | :1
+            up-next-history     _30,55 | :1
+            up-next-back        _50,40 | :1
             up-next-down        >1
             now-group           ^ | Playlists | Night Drive | Orbit II | :1 | Pause | *
             now-quality         FLAC
@@ -185,6 +189,9 @@ class Tour: XCTestCase {
             }
         case "v" where step == "v":
             at(0.5, 0.4).press(forDuration: 0.05, thenDragTo: at(0.5, 0.6))
+        case "_":
+            let (from, to) = (rest.split(separator: ",").compactMap { Double($0) }.first ?? 0, rest.split(separator: ",").compactMap { Double($0) }.last ?? 0)
+            at(0.5, from / 100).press(forDuration: 0.05, thenDragTo: at(0.5, to / 100), withVelocity: .default, thenHoldForDuration: 0.2)
         case ".":
             let place = rest.split(separator: ",").compactMap { Double($0) }
             at(place[0] / 100, place[1] / 100).tap()
