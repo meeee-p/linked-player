@@ -35,6 +35,11 @@ Answer any of these whenever you like; nothing below is blocked on them except t
 - [ ] **Real UI tests:** pick a way (see Claude's answer of Dec 4): Compose UI tests on CI's
       emulator, and/or connecting your PC with Remote Control so Claude can drive a phone over adb.
 
+## Not working yet
+- [ ] **iPhone: Up Next doesn't always spring back from History** when you let go just above the queue. It worked in one
+      run of the screen tour and failed in the next. Next step: log what the panel measures when you let go, and run
+      the tour's `up-next…` stops several times.
+
 ## Asked for on Dec 4 (being built)
 Each moves to TO_TEST.md as it's released.
 

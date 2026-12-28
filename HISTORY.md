@@ -34,6 +34,8 @@ file name) before changing something that has a story; new notes go at the top, 
   So a row that moves counts as shown, and where the queue rests isn't learned on the way any more: it's its start, or as
   far as a short queue can scroll (`belowStart`).
 - The tour's `up-next…` stops now fail when the queue isn't where it should be (`?X` and `?-X` steps).
+- **Still not reliable:** in the first tour together with the Queue, Up Next opened at the queue every time, but didn't snap back
+  from History (`up-next-pulled`, `-back`, `-near`, `-past`). Cause not found; it's in TODO.md.
 
 ## Android Auto froze the app (Dec 2026)
 

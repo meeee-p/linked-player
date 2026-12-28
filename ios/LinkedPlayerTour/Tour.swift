@@ -132,7 +132,7 @@ final class TourPlaying: Tour {
             queue               ^ | Playlists | Night Drive | Launch | :1 | Pause | >1 | ~Taxi | Play Next | :1 | * | :1 | .83,93 | :1 | ?Queue | ?Taxi | ?-History
             queue-clear         Clear | :1 | ?Continue Playing | ?-Queue
             queue-linked        ^ | Playlists | Night Drive | Orbit II | :1 | Pause | >1 | ~Taxi | Play Next | :1 | * | :1 | .83,93 | :1 | ?Linked Songs | ?-History
-            queue-down          _62,30 | :1 | ?Continue Playing
+            queue-down          _55,30 | :1 | ?Continue Playing
         """)
     }
 }
