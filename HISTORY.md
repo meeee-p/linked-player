@@ -4,6 +4,17 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## iPhone: Up Next opened at the top of History (Dec 2026)
+
+- **What happened:** Up Next opened at the oldest song in History, and never snapped to the queue. The 2.x fix (asking to
+  scroll again and again while the panel slides in) couldn't help.
+- **Why:** the row's `.id("queueTop")` had `.onGeometryChange` and `.onDisappear` after it. A List doesn't find an id below those,
+  and `scrollTo` then does nothing, without a word. In a simulator, the same row with `.id` last scrolled at once. The snap uses
+  the same `scrollTo`, and the queue's place, learned when the panel opens, was wrong too.
+- A List's rows don't know a named coordinate space around the List either (they gave their place on the screen), so the
+  row's place is now worked out from the screen. Coming from far up in History counts as coming from History.
+- The tour's `up-next…` stops now fail when the queue isn't where it should be (`?X` and `?-X` steps).
+
 ## Android Auto froze the app (Dec 2026)
 
 - **What happened:** connecting the car froze the app, and it froze again when it was reopened with the car still connected.

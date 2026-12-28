@@ -229,6 +229,7 @@ screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `playe
   an old id that now belongs to a different song is parked on an unused id rather than reused.
 - iPhone: nothing that runs while `AppModel` is made may reach `AppModel.shared` or `Player.shared` (they read each
   other): Swift's one-time setup is entered twice and iOS closes the app at launch (iPhone 2.21, build 107).
+- iPhone: in a List, a row's `.id` must be its last modifier, or `scrollTo` silently does nothing (Up Next, Dec 2026).
 - **iPhone: never give Apple's player a server address** (3.0.7). It stops for good, without a word, at a lost
   connection or a wrong `Content-Length` (Navidrome's `estimateContentLength` is always too big). Songs go
   through `StreamCache.stream`; anything that waits must be seen by `Player.keepWatch`.

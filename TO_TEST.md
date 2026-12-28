@@ -267,6 +267,12 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.15 (not released yet)
+- [ ] Open Up Next (with songs in History): it opens at the queue, with Shuffle, Repeat and "Continue Playing" at the top.
+- [ ] Scroll up a little into History and let go: it springs back to the queue. Fling further up: it stays in History.
+- [ ] From far up in History, scroll down and let go near "Continue Playing": it settles on the queue.
+- [ ] Up Next with only one or two songs left: it still opens at the queue, and scrolling up to History works.
+
 ### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is on the Home Screen, also with dark and tinted icons.
 - [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings → Appearance changes it.

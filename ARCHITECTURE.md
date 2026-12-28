@@ -262,7 +262,7 @@ SwiftUI, iOS 26, Swift 5 language mode; the Xcode project is made by XcodeGen fr
   buttons, "Continue Playing · From <playlist>" with Save as playlist, then the queue (drag,
   remove). **History** sits above that (scroll up; last 500 songs played ≥10 s, tap to replay,
   Clear). Letting go between History and the queue snaps back to the queue (2.2, both apps:
-  `snapshotFlow { isScrollInProgress }` on Android, `onScrollPhaseChange` on the iPhone). The ⋮ menu no longer has Up Next. The volume bar is thinner and dimmer than progress.
+  `snapshotFlow { isScrollInProgress }` on Android, `onScrollPhaseChange` on the iPhone, tried by the `up-next…` stops of `iphone-tour.py`). The ⋮ menu no longer has Up Next. The volume bar is thinner and dimmer than progress.
 - Smooth volume (continuous slider), ReplayGain or scanned volume leveling (by song/album),
   10/15-band EQ with presets and PEQdB/AutoEq import, sleep timer (minutes or end of song, with
   fade), A–B loop.

@@ -5,10 +5,14 @@ import SwiftUI
 struct QueuePanel: View {
     @Environment(AppModel.self) private var model
     @Environment(Player.self) private var player
-    /// Where "Continue Playing" (the start of the queue) sits in the panel; nil while off screen.
-    @State private var anchorY: CGFloat? = nil
-    @State private var anchorAtStart: CGFloat? = nil
-    @State private var panelHeight: CGFloat = 600
+    /// Where "Continue Playing" (the start of the queue) and the panel are on the screen. The row keeps its
+    /// last place when it scrolls away, which still says on which side of it you are.
+    @State private var rowTop: CGFloat? = nil
+    @State private var rowShown = false
+    @State private var panel = CGRect(x: 0, y: 0, width: 0, height: 600)
+    /// You were in History when this scroll began.
+    @State private var fromHistory = false
+    @State private var settling = false
     /// Where that row sits when the queue is scrolled to its start.
     @State private var restY: CGFloat = 0
     /// Linking from Up Next: the link button, then tap songs in the order they should play.
@@ -18,6 +22,9 @@ struct QueuePanel: View {
     @State private var movedAt = Date.distantPast
     /// Set once you scroll yourself, so the opening scroll to the queue stops trying.
     @State private var touched = false
+
+    /// Where that row sits in the panel; nil while off screen.
+    private var anchorY: CGFloat? { rowShown ? rowTop.map { $0 - panel.minY } : nil }
 
     var body: some View {
         let history = Array(model.lists.state.history.suffix(100))
@@ -75,9 +82,12 @@ struct QueuePanel: View {
                     .listRowSeparator(.hidden)
                     .moveDisabled(true)
                     .deleteDisabled(true)
+                    // (A List's rows don't know the coordinate spaces around it, so this goes by the screen.)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { rowTop = $0 }
+                    .onAppear { rowShown = true }
+                    .onDisappear { rowShown = false }
+                    // Last: below other modifiers a List doesn't find it, and scrollTo does nothing.
                     .id("queueTop")
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("queuePanel")).minY } action: { anchorY = $0 }
-                    .onDisappear { anchorY = nil }
 
                     // Rows keep their identity by song (and which copy of it), not by place: with
                     // places, every row after a dragged one changed identity and redrew in place,
@@ -142,19 +152,24 @@ struct QueuePanel: View {
             .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04),
                                          .init(color: .black, location: 0.94), .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
-            .coordinateSpace(name: "queuePanel")
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { panel = $0 }
             // Between History and the queue, it settles on the queue (the playing song is just
             // above it): when you scroll from History towards the queue and let go near it, or
             // pull a little History into view from the queue and let go.
             .onScrollPhaseChange { _, phase in
-                if phase == .interacting { touched = true; anchorAtStart = anchorY; return }
+                // A finger on the list also stops it halfway back to the queue: that place isn't the queue's.
+                if phase == .tracking || phase == .interacting { settling = false }
+                if phase == .interacting {
+                    touched = true
+                    fromHistory = rowTop.map { $0 - panel.minY - restY > 2 } ?? true
+                    return
+                }
                 guard phase == .idle, let at = anchorY else { return }
+                // It has just settled: that's its place now (a short queue can't go all the way up).
+                if settling { settling = false; restY = at; return }
                 let y = at - restY
-                let cameFromHistory = ((anchorAtStart ?? restY) - restY) > 2
-                let snap = (y > 2 && y < panelHeight * 0.5) || (cameFromHistory && y < -2 && y > -panelHeight * 0.35)
-                anchorAtStart = nil
-                if snap {
+                if (y > 2 && y < panel.height * 0.5) || (fromHistory && y < -2 && y > -panel.height * 0.35) {
+                    settling = true
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { proxy.scrollTo("queueTop", anchor: .top) }
                     Haptics.tap()
                 }
@@ -167,14 +182,19 @@ struct QueuePanel: View {
                 // you scroll yourself.
                 var t = Transaction()
                 t.disablesAnimations = true
+                var last: CGFloat? = nil
                 for _ in 0..<12 {
                     try? await Task.sleep(nanoseconds: 60_000_000)
                     if touched || Task.isCancelled { break }
                     withTransaction(t) { proxy.scrollTo("queueTop", anchor: .top) }
                     try? await Task.sleep(nanoseconds: 30_000_000)
-                    if let y = anchorY, y < 40 { break }
+                    if touched || Task.isCancelled { break }
+                    // Each time, in case you scroll before the last one.
+                    if let y = anchorY { restY = y }
+                    if let y = anchorY, y < 40, y == last { break } // there, and the panel has stopped moving
+                    last = anchorY
                 }
-                restY = anchorY ?? 0
+                if !touched, !Task.isCancelled, anchorY == nil { DebugLog.warn("ui", "Up Next didn't open at the queue (\(history.count) songs in History)") }
             }
         }
         .padding(.top, 8)
