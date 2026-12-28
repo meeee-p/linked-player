@@ -359,7 +359,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ### 2.15
 - [ ] Take more than 20 songs out of a playlist at once (select them → Remove from playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).
-- [ ] Play Next / Add to Queue on several selected songs (and swiping a linked song): any linked song brings its whole group, in order.
+- [ ] Select several songs, some of them linked, then Play Next / Add to Queue: each linked song brings its whole group, in order. The same when swiping a linked song.
 - [ ] Now Playing → Sleep Timer → **End of Linked Group** (only shown while a linked song plays): the music stops after the group's last song.
 - [ ] Server tab: your account, Offline mode, then Sync, Streaming, Song Cache, iPhone Songs and Server Status, each opening its own page with the same options as before.
 - [ ] Last.fm: scrobbles still go out. If Last.fm says the session ended, you're signed out but the waiting scrobbles stay for when you sign in again.
@@ -697,7 +697,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - **Android 3.0.14:** Linked Player works in Android Auto again; connecting the car no longer freezes the app,
   also when the app was closed before, or is open on the phone while connected (Dec 2026).
 - **iPhone 3.0.13:** tapping the 2nd song of a linked group plays the group from its first song; Play from Here
-  starts at the song you picked; adding a song to the queue works; linked songs stay together when
+  starts at the song you picked; adding a song to the queue works; Play Next on a
+  linked song brings its whole group; linked songs stay together when
   shuffled, also when shuffle is turned on while playing (Dec 2026).
 - **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
   its local address works; gapless playback works.
