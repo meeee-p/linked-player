@@ -88,11 +88,14 @@ private struct SongListPage<Top: View, End: View, MenuItems: View>: View {
 
     var body: some View {
         let search = SearchText(query)
-        let shown = search.isEmpty ? songs : songs.filter { search.finds($0.title, $0.artist, $0.album) }
+        let onlyPlayable = model.library.offline && model.settings.onlyPlayable && songs.contains(where: model.library.canPlay)
+        let all = search.isEmpty && !onlyPlayable
+        let shown = all ? songs : songs.filter { (search.isEmpty || search.finds($0.title, $0.artist, $0.album)) && (!onlyPlayable || model.library.canPlay($0)) }
         List(selection: $selection) {
             VStack(spacing: 10) {
                 top
                 if !editing { CoverPlayButtons(songs: songs, playlistId: id).padding(.top, 4) }
+                OfflineSongs(songs: songs)
             }
             .padding(.bottom, 8)
             .modifier(CoverHeaderRow())
@@ -101,11 +104,11 @@ private struct SongListPage<Top: View, End: View, MenuItems: View>: View {
                 SongRow(song: song, playlistId: linksOf, around: neighbors(shown, i)) { player.play(songs, startAt: songs.firstIndex(of: song) ?? i, playlistId: id) }
                     .tag(song.id)
                     // One drag handle per linked group, on its first song: the group moves as one.
-                    .moveDisabled(!search.isEmpty || !model.lists.startsRun(songs, i, playlistId: linksOf))
+                    .moveDisabled(!all || !model.lists.startsRun(songs, i, playlistId: linksOf))
             }
             // Songs move only in Edit (with the handles), as in Apple Music: a long-press that
             // also starts a drag turned too many presses into taps that played a song.
-            .onMove(perform: editing && search.isEmpty ? move : nil)
+            .onMove(perform: editing && all ? move : nil)
             .onDelete { offsets in remove(offsets.map { shown[$0] }) }
             if !search.isEmpty && shown.isEmpty {
                 CoverFootnote(text: "No songs match \"\(query)\"").selectionDisabled()
@@ -134,6 +137,38 @@ private struct SongListPage<Top: View, End: View, MenuItems: View>: View {
             }
         }
         .sheet(isPresented: $addingMusic) { AddMusicSheet(playlistId: id) }
+    }
+}
+
+/// Offline, when a playlist has songs that can't play now: how many can, and a button to show only those
+/// (when none can, they all show, dimmed).
+private struct OfflineSongs: View {
+    let songs: [Song]
+    @Environment(AppModel.self) private var model
+    @Environment(\.pageColors) private var colors
+
+    var body: some View {
+        let playable = model.library.playable(songs).count
+        if playable < songs.count {
+            HStack(spacing: 12) {
+                Image(systemName: "icloud.slash").foregroundStyle(colors.soft)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.library.offlineReason).font(.subheadline)
+                    Text(playable == 0 ? "None of these songs can play" : "\(playable) of \(songCount(songs.count)) can play")
+                        .font(.footnote).foregroundStyle(colors.soft)
+                }
+                Spacer()
+                if playable > 0 {
+                    Button(model.settings.onlyPlayable ? "Show all" : "Show only these") {
+                        Haptics.tap()
+                        withAnimation { model.settings.onlyPlayable.toggle() }
+                    }
+                    .font(.subheadline.weight(.medium)).buttonStyle(.borderless)
+                    .foregroundStyle(colors.accent(model.settings.accent.color))
+                }
+            }
+            .padding(.top, 4)
+        }
     }
 }
 

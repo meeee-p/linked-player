@@ -95,11 +95,17 @@ final class Library {
 
     /// Set by NetworkState: no connection at all.
     var noConnection = false { didSet { if noConnection != oldValue { refreshSaved() } } }
-    var offline: Bool { settings.offline || noConnection }
-    /// Server songs saved whole in the song cache at the quality that would play now.
+    /// Set by ServerLink: there's a connection, but the server doesn't answer (it's off, or Tailscale is).
+    var serverAway = false { didSet { if serverAway != oldValue { refreshSaved() } } }
+    var offline: Bool { settings.offline || offlineByItself }
+    /// Turning it off by hand wouldn't change anything.
+    var offlineByItself: Bool { noConnection || serverAway }
+    /// Why it's on, in a few words.
+    var offlineReason: String { noConnection ? "No connection" : serverAway ? "Server not reachable" : "Offline mode" }
+    /// Server songs saved whole in the song cache.
     private var saved = Set<String>()
 
-    func refreshSaved() { saved = offline ? StreamCache.savedIds(for: settings.quality) : [] }
+    func refreshSaved() { saved = offline ? StreamCache.savedIds() : [] }
 
     /// Whether a song can play now (always, unless offline).
     func canPlay(_ s: Song) -> Bool { !offline || s.isDevice || saved.contains(s.id) }
@@ -121,7 +127,7 @@ final class Library {
     /// For an iPhone song: its server copy when that's lossless, the iPhone's file is compressed,
     /// "Play the better copy" is on and the streaming quality right now is Original.
     func betterServerCopy(_ song: Song) -> Song? {
-        guard settings.preferBetterCopy, song.isDevice, settings.quality == .original,
+        guard !offline, settings.preferBetterCopy, song.isDevice, settings.quality == .original,
               let details = deviceAudio[song.id], !details.lossless,
               let server = serverSong(song), server.isLossless else { return nil }
         return server

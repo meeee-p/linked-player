@@ -159,6 +159,14 @@ TOURS = {
         settings-low    s 600 600 30
         stats           c 78 740 w .7
     """,
+    # Offline mode, turned on by hand.
+    "offline": """
+        server          c 82 776 w .5 c 883 670 w .4
+        playlist        c 100 538 w .5
+        only-playable   c 780 313 w .5
+        find            c 700 145 t orb
+        favorites       c 110 394 w .5
+    """,
     # With the trial on, and a made-up helper (fake-youtube.py).
     "youtube": """
         in-library      c 130 63 t night w .5

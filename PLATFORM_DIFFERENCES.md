@@ -79,7 +79,7 @@ pages don't take their own cover's colors. Library's search box is gone on Andro
 | Mini player | Above the bottom tabs | iOS 26 tab bar accessory (the bar above the tabs, as in Apple Music). |
 | Song filters | Favorites, one artist, Where (everything / on this phone / streaming only) | Same (one artist since 2.12). |
 | Song cache | Every streamed song is saved as it plays (ExoPlayer cache) | Same since 3.0.7: the playing song is saved as it plays (the pill goes from "Streaming" to "Saved"), then the next 2 in Up Next, one at a time. The app loads them itself (`SongDownload`) and hands the player the bytes (`SongLoader`), because Apple's player stops for good at a lost connection. Size 500 MB–5 GB, Clear, in the Server tab (`StreamCache.swift`). |
-| Offline mode | Android 2.8: phone songs + downloads; automatic with no network | iPhone 2.12: the iPhone's songs + songs saved in the song cache (the iPhone has no downloads); automatic with no connection (`Library.offline`, `canPlay`) |
+| Offline mode | Phone songs + downloads + songs saved whole in the song cache; by itself with no connection, or when the server can't be reached (`Offline`, 3.0.15) | The iPhone's songs + songs saved in the song cache (the iPhone has no downloads); by itself the same way (`Library.offline`, `ServerLink.watch`) |
 | Linking from Up Next | Long-press songs in Up Next (2.8) | Link button in Up Next, tap songs in order (2.12; `Player.linkInUpNext`, gathering by :core `QueueLink`) |
 | EQ per headphones | Android 2.8 | Not on the iPhone: it has no equalizer. |
 | Copy to Navidrome (stars + ordinary playlists) | Android 2.14 / Windows 1.8 | Not on the iPhone: one device keeping the copy current is enough. |
@@ -153,7 +153,7 @@ AutoEq/APO import, volume leveling, sleep timer and A–B loop (right-click the 
 | Copying a title or artist | Since 3.0.10: select it with the mouse on album and playlist pages and in Now Playing, then Ctrl+C or right-click → Copy. Not on the phones, where nobody asked for it yet. |
 | YouTube Music (a trial, Dec 2026) | Only on Windows: search and play songs from YouTube Music through a helper on the owner's server, off until turned on (Server → YouTube Music). Not on the phones yet: first the trial has to show that it keeps working. The songs stay out of everything that syncs, so the phones never see them. |
 | Menus | Right-click menus, drawn by the app with an icon per item (`IconContextMenu`). |
-| Offline mode | 1.7: when the server can't be reached (pinged every minute, two misses) or turned on by hand; PC songs + downloads (`Offline.kt`). |
+| Offline mode | 1.7: when the server can't be reached (pinged every minute, two misses) or turned on by hand; PC songs + downloads (`Offline.kt`). It looks again 3 s after a miss since 3.0.15. Playlists have "Show only these" like the phones, but no song cache to count: Windows doesn't keep streamed songs. |
 | Link from Up Next / EQ per output | 1.7: link button in the Up Next panel; Settings → Sound → Separate equalizer per output (`eq_devices.json`). |
 | Link colors | From the album cover (gray for black-and-white covers), or a custom color; switch in Settings → Linked Songs. |
 | Left out (for now) | Tag editor, Missing Info, artwork changes, backups to a file, the watch, DLNA casting, home-screen widget, import play counts from Last.fm. |

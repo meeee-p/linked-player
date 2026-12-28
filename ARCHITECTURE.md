@@ -313,6 +313,9 @@ SwiftUI, iOS 26, Swift 5 language mode; the Xcode project is made by XcodeGen fr
 **Last.fm**
 - "Sign in with Last.fm" (desktop token flow in a Chrome custom tab, polls `auth.getSession`,
   returns to the app by itself); username/password fallback.
+- **Offline mode** (`Offline`; iPhone `Library.offline` + `ServerLink.watch`; Windows `offline.rs`): by hand, with no connection, or when
+  the server doesn't answer two checks in a row (`ServerReach` in `:core`, only while the app is open). `canPlay` / `playable` decide what
+  shows and what's queued; playlists and Favorite Songs have "Show only these" (`onlyPlayable`).
 - Scrobbling with offline queue (half the song or 4 minutes; >30 s), now playing, Send now.
 - Love favorites on Last.fm (toggle), sync loved tracks ↔ favorites, import play counts.
 

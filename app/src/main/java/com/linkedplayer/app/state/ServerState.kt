@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.linkedplayer.app.common.Saved
 import com.linkedplayer.app.player.StreamCache
+import com.linkedplayer.app.server.Offline
 import com.linkedplayer.app.server.RemoteLibrary
 import com.linkedplayer.app.server.ServerSync
 import com.linkedplayer.app.server.Subsonic
@@ -35,6 +36,7 @@ class ServerState(private val vm: AppViewModel) {
         address = server?.baseUrl
         username = server?.user
         songTotal = RemoteLibrary.songs(app).size
+        Offline.serverChanged(app)
     }
 
     // ---- Connecting and the song list ----

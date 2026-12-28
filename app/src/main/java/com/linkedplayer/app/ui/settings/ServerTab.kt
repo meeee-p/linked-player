@@ -136,12 +136,12 @@ private fun Connected(vm: AppViewModel, open: (ServerPage) -> Unit) {
     SettingsCard {
         SwitchRow(
             "Offline mode",
-            if (Offline.noNetwork) "On now: there's no connection." else "Only show and play songs you have without a connection.",
-            Offline.manual || Offline.noNetwork,
+            if (Offline.noNetwork) "On now: there's no connection." else if (Offline.serverAway) "On now: your server can't be reached." else "Only show and play songs you have without a connection.",
+            Offline.active,
         ) { Offline.changeManual(ctx, it) }
     }
     SettingsNote(
-        "Shows songs on this phone, downloads, and streamed songs saved whole in the song cache. It turns on by itself when there's no connection."
+        "Shows songs on this phone, downloads, and streamed songs saved whole in the song cache. It turns on by itself when there's no connection or your server can't be reached."
     )
     Spacer(Modifier.height(16.dp))
     SettingsCard(CATEGORY_INSET) {

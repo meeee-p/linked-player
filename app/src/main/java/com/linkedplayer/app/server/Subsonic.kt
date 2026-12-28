@@ -54,6 +54,11 @@ data class Subsonic(val baseUrl: String, val user: String, val salt: String, val
     /** Throws if the server can't be reached or the login is wrong. */
     fun ping() { get("ping") }
 
+    /** Whether the server answers at all (also when it turns the login down). Gives up sooner than other requests. */
+    fun answers(): Boolean = runCatching {
+        webRequest(url("ping", "f" to "json"), connectMs = 8_000, readMs = 8_000) { it.worked && "subsonic-response" in it.text() }
+    }.getOrDefault(false)
+
     // ---- How it's doing (Server tab) ----
 
     /** What the server says about itself: its software and version, songs and folders, last scan. */

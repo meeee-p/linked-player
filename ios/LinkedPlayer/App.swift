@@ -33,10 +33,12 @@ struct LinkedPlayerApp: App {
             if now == .background {
                 DebugLog.info("app", "Went to the background")
                 Files.finish()
+                model.server.stopWatching()
                 // Leaving the app: send plays and changes to the server now.
                 Task { await SyncEngine.shared.sync() }
             } else if now == .active {
                 DebugLog.info("app", "Opened")
+                model.server.watch()
                 if let last = SyncEngine.shared.lastSynced, Date().timeIntervalSince(last) > 60 {
                     Task { await SyncEngine.shared.sync() }
                 }

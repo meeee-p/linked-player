@@ -42,10 +42,10 @@ private struct LibraryHome: View {
                 Section {
                     HStack {
                         Image(systemName: "icloud.slash").foregroundStyle(.secondary)
-                        Text(model.library.noConnection ? "Offline: no connection, showing songs you have" : "Offline mode: showing songs you have")
+                        Text("\(model.library.offlineReason): showing songs you have")
                             .font(.subheadline).foregroundStyle(.secondary)
                         Spacer()
-                        if model.settings.offline && !model.library.noConnection { Button("Turn Off") { model.settings.offline = false }.font(.subheadline) }
+                        if !model.library.offlineByItself { Button("Turn Off") { model.settings.offline = false }.font(.subheadline) }
                     }
                 }
             }

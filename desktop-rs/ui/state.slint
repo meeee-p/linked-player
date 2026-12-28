@@ -71,6 +71,9 @@ export global Ui {
     /// "3 songs can't be found" (click for the list).
     in property <string> hero-missing;
     callback hero-missing-clicked();
+    in property <string> hero-offline;
+    in property <string> hero-offline-action;
+    callback hero-offline-clicked();
     in property <bool> hero-favorite;
     in property <bool> hero-favorite-shown;
     callback hero-subtitle-clicked();

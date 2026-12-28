@@ -239,10 +239,10 @@ private fun OfflineNote() {
         Icon(Icons.Filled.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(
-            if (Offline.noNetwork) "Offline: no connection, showing songs you have" else "Offline mode: showing songs you have",
+            "${Offline.reason}: showing songs you have",
             fontSize = 14.sp, modifier = Modifier.weight(1f)
         )
-        if (Offline.manual && !Offline.noNetwork) RedTextButton("Turn off", fontSize = 14) { Offline.changeManual(ctx, false) }
+        if (!Offline.automatic) RedTextButton("Turn off", fontSize = 14) { Offline.changeManual(ctx, false) }
     }
 }
 

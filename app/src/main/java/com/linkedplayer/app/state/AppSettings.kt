@@ -30,6 +30,8 @@ class AppSettings(app: Application) {
     var leveling by choice("leveling", Leveling.Off)
     /** Hide server songs that are also on the phone (see [Dedup]). */
     var hideStreamingCopies by onOff("hideStreamingCopies", true)
+    /** Offline, playlists show only the songs that can play now. */
+    var onlyPlayable by onOff("onlyPlayable", false)
     var artColors by onOff("artColors", true)
     var flagMissingInfo by onOff("flagMissing", true)
     /** The quality to always download in, or null to ask each time. */

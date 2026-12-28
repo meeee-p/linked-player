@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linkedplayer.app.library.Playlist
 import com.linkedplayer.app.library.Song
+import com.linkedplayer.app.server.Offline
 import com.linkedplayer.app.state.AppViewModel
 import com.linkedplayer.app.ui.parts.AccentColor
 import com.linkedplayer.app.ui.parts.AccentFill
@@ -48,6 +50,7 @@ import com.linkedplayer.app.ui.parts.NameWithStar
 import com.linkedplayer.app.ui.parts.NewPlaylistDialog
 import com.linkedplayer.app.ui.parts.PickedBar
 import com.linkedplayer.app.ui.parts.PlaylistArtwork
+import com.linkedplayer.app.ui.parts.RedTextButton
 import com.linkedplayer.app.ui.parts.SearchField
 import com.linkedplayer.app.ui.parts.Secondary
 import com.linkedplayer.app.ui.parts.SongRow
@@ -61,6 +64,7 @@ import com.linkedplayer.app.ui.parts.pastHeader
 import com.linkedplayer.app.ui.parts.pastTitle
 import com.linkedplayer.app.ui.parts.rememberPicked
 import com.linkedplayer.app.ui.parts.rememberSongDrag
+import com.linkedplayer.app.ui.parts.rememberTick
 import com.linkedplayer.app.ui.parts.rgb
 import com.linkedplayer.app.ui.parts.scrolled
 import com.linkedplayer.shared.LinkedMove
@@ -142,6 +146,7 @@ internal fun PlaylistPage(page: LibraryPage, playlist: Playlist) {
     // This playlist's own links win over library-wide ones.
     val tags = remember(vm.lists.groups, playlist.groups, vm.groupArt.colors, vm.settings.artColors) { groupTagsFor(vm, playlist) }
     val picked = rememberPicked()
+    val shown = shownIndices(vm, songs, query)
     val rows = remember(page, songs, tags, playlist) {
         SongRows(page, songs, tags, playlist, picked, canPick = true, own = { song ->
             listOf(MenuItem("Remove from playlist", Icons.Filled.RemoveCircleOutline) { vm.lists.removeFromPlaylist(playlist.id, listOf(song.id)) })
@@ -177,6 +182,7 @@ internal fun PlaylistPage(page: LibraryPage, playlist: Playlist) {
                     modifier = Modifier.padding(horizontal = 32.dp).padding(top = 4.dp)
                 )
                 CoverPlayRow(page, songs, playlist)
+                OfflineSongs(vm, songs)
                 if (songs.size >= 8) SearchField(
                     query, { query = it }, placeholder = "Search this playlist",
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
@@ -184,13 +190,12 @@ internal fun PlaylistPage(page: LibraryPage, playlist: Playlist) {
             }
         }
         if (songs.isEmpty()) item { EmptyNote("This playlist is empty. Tap Add Music below to fill it.") }
-        // Searching: only the songs that match, not in groups and without dragging.
-        if (searching) {
-            val found = songs.indices.filter { songs[it].matches(query) }
-            if (found.isEmpty()) item { EmptyNote("No songs match \"$query\"") }
-            items(found, key = { "q" + songs[it].id }) { SongRow(rows, it, joined = false) }
-        } else {
-            draggableSongs(rows, blocks, drag)
+        // Searching, or only what can play offline: those songs, not in groups and without dragging.
+        if (shown != null) {
+            if (shown.isEmpty()) item { EmptyNote("No songs match \"$query\"") }
+            items(shown, key = { "q" + songs[it].id }) { SongRow(rows, it, joined = false) }
+        } else draggableSongs(rows, blocks, drag)
+        if (!searching) {
             if (!rows.picking) item(key = "addMusic") { AddMusicRow { dialog = PlaylistDialog.AddMusic } }
         }
         // Songs the playlist names that aren't in the library any more (gone from the server, or the
@@ -219,6 +224,40 @@ internal fun PlaylistPage(page: LibraryPage, playlist: Playlist) {
     }
 }
 
+/**
+ * Which of a playlist's [songs] to show: those that match [query] and, offline and if chosen, can play now
+ * (when none can, they all show, dimmed). Null for all of them.
+ */
+@Composable
+private fun shownIndices(vm: AppViewModel, songs: List<Song>, query: String = ""): List<Int>? {
+    val onlyPlayable = Offline.active && vm.settings.onlyPlayable
+    return remember(songs, query, onlyPlayable, vm.downloads.states, Offline.cachedIds) {
+        val only = onlyPlayable && songs.any(Offline::canPlay)
+        if (query.isBlank() && !only) null
+        else songs.indices.filter { songs[it].matches(query) && (!only || Offline.canPlay(songs[it])) }
+    }
+}
+
+/** Offline, when a playlist has songs that can't play now: how many can, and a button to show only those. */
+@Composable
+private fun OfflineSongs(vm: AppViewModel, songs: List<Song>) {
+    if (!Offline.active) return
+    val playable = Offline.playable(songs).size
+    if (playable == songs.size) return
+    val tick = rememberTick()
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.CloudOff, contentDescription = null, tint = Secondary, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(Offline.reason, fontSize = 15.sp)
+            Text(if (playable == 0) "None of these songs can play" else "$playable of ${songCount(songs.size)} can play", fontSize = 13.sp, color = Secondary)
+        }
+        if (playable > 0) RedTextButton(if (vm.settings.onlyPlayable) "Show all" else "Show only these", fontSize = 15) {
+            tick()
+            vm.settings.onlyPlayable = !vm.settings.onlyPlayable
+        }
+    }
+}
+
 /** A playlist's search box: every typed word is in the title, artist or album (any case). */
 internal fun Song.matches(query: String): Boolean {
     val text = "$title $artist $album".lowercase()
@@ -240,6 +279,7 @@ internal fun FavoritesPage(page: LibraryPage) {
     var addingMusic by remember { mutableStateOf(false) }
     val songs = remember(vm.songs, vm.lists.favorites) { vm.songsFor(vm.lists.favorites) }
     val picked = rememberPicked()
+    val shown = shownIndices(vm, songs)
     val rows = remember(page, songs) { SongRows(page, songs, picked = picked, canPick = true) }
     val list = rememberLazyListState()
     val drag = rememberSongDrag(list, vm.lists::moveFavorite)
@@ -254,6 +294,7 @@ internal fun FavoritesPage(page: LibraryPage) {
         item {
             CoverHeader("Favorite Songs", { FavoritesArtwork(220.dp) }, corner = 28.dp) {
                 CoverPlayRow(page, songs)
+                OfflineSongs(vm, songs)
                 if (songs.size >= 2) Text(
                     "Long-press songs, tap them in order, then tap ⋯ to link them. Drag the handles to reorder.",
                     fontSize = 13.sp, color = Secondary, textAlign = TextAlign.Center,
@@ -262,7 +303,9 @@ internal fun FavoritesPage(page: LibraryPage) {
             }
         }
         if (songs.isEmpty()) item { EmptyNote("Star songs anywhere (or tap Add Music) to keep them here.") }
-        draggableSongs(rows, each, drag)
+        if (shown != null) {
+            items(shown, key = { "q" + songs[it].id }) { SongRow(rows, it, joined = false) }
+        } else draggableSongs(rows, each, drag)
         if (!rows.picking) item(key = "addMusic") { AddMusicRow { addingMusic = true } }
         if (songs.isNotEmpty()) item(key = "length") { ListLength(songs) }
     }

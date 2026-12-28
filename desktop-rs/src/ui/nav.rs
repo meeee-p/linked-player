@@ -99,6 +99,11 @@ pub fn songs() -> (Vec<SongRef>, Option<String>) {
     with_page(|p| (p.songs.clone(), p.playlist_id.clone()))
 }
 
+/// The page's songs with the ones left out offline, for what's about the whole playlist.
+pub fn all_songs() -> Vec<SongRef> {
+    with_page(|p| p.all_songs.as_ref().unwrap_or(&p.songs).clone())
+}
+
 /// Names the open page, for `Player::from_page`.
 pub fn key() -> String {
     format!("{:?}", route())
@@ -263,6 +268,8 @@ fn set_header(ui: &Ui, page: &Page) {
     ui.set_hero_subtitle_link(h.subtitle_link);
     ui.set_hero_detail(ss(&h.detail));
     ui.set_hero_missing(ss(&h.missing));
+    ui.set_hero_offline(ss(&h.offline.0));
+    ui.set_hero_offline_action(ss(h.offline.1));
     ui.set_hero_description(ss(&h.description));
     ui.set_hero_star(h.star_art);
     ui.set_hero_favorite_shown(h.favorite.is_some());

@@ -4,6 +4,22 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Playlists while the server can't be reached (Dec 2026)
+
+- **Asked for:** a way to see a playlist's cached songs when the home server can't be reached.
+- **Android and the iPhone only noticed having no connection at all.** With the server off, or Tailscale off, every song
+  still looked playable. They now ask the server (`ServerReach` in `:core`): when the app opens, every minute while it's
+  open, and when the network changes. Two misses in a row, 3 seconds apart, turn offline mode on; then every 20 seconds until it
+  answers. Only while the app is open, to save battery. Any answer counts, also "wrong password": then the server is there.
+  Windows already did this, but took up to two minutes; it now also looks again after 3 seconds.
+- **In a playlist and Favorite Songs:** "8 of 12 songs can play" with **Show only these** / **Show all**. The choice is remembered
+  (`onlyPlayable`), for every playlist. It isn't on from the start, because a playlist that suddenly has fewer songs looks like
+  songs were lost. When none can play, they all show, dimmed. Nothing can be dragged while songs are left out.
+- **Converted (MP3) songs never counted as saved on Android:** Navidrome guesses their size 2.4% too big, so the cache
+  looked 97.7% full. They're whole from 97.5% now (`StreamCache.isWhole`), and offline a song ends at its real end instead of
+  asking the server for the rest (`EndOfSaved`). Offline, a song also plays at whatever quality it was saved in, not only the
+  one for the current network. `PhoneTourCache` tries all of this.
+
 ## Android Auto froze the app (Dec 2026)
 
 - **What happened:** connecting the car froze the app, and it froze again when it was reopened with the car still connected.

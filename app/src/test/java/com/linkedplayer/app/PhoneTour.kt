@@ -43,6 +43,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.session.MediaController
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import androidx.test.core.app.ActivityScenario
@@ -51,9 +53,11 @@ import androidx.test.espresso.IdlingPolicies
 import com.linkedplayer.app.library.Backup
 import com.linkedplayer.app.library.LibraryData
 import com.linkedplayer.app.library.Song
+import com.linkedplayer.app.player.StreamCache
 import com.linkedplayer.app.server.Downloads
 import com.linkedplayer.app.server.RemoteLibrary
 import com.linkedplayer.app.server.ServerSync
+import com.linkedplayer.app.server.StreamQuality
 import com.linkedplayer.app.state.AppViewModel
 import com.linkedplayer.app.stats.PlayLog
 import com.linkedplayer.app.stats.PlayStat
@@ -88,7 +92,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
  * description), or: `~X` hold X, `<` go back (or close the menu or dialog), `>X` scroll the list to its
  * item number X (or the end), `@X` tap the last X instead of the first (a page's own buttons come after its rows),
  * `:X` pause at X seconds, `=X` type X in the page's text field, `!X` jump to page X, `^turn` turn the phone
- * (the screen is made again), `^away` leave the app and come back.
+ * (the screen is made again), `^away` leave the app and come back, `^noserver` the server stops (one of its songs is cached first).
  */
 class PhoneTourSongs : PhoneTour(0) {
     @Test fun tour() = tour("""
@@ -222,6 +226,28 @@ class PhoneTourDark : PhoneTour(4) {
     """, dark = true)
 }
 
+/** The server goes away while the app is open, with one of its songs in the song cache. */
+class PhoneTourOffline : PhoneTour(6) {
+    @Test fun tour() = tour("""
+        offline-home        ^noserver
+        offline-playlist    !playlist/p1
+        offline-only        Show only these
+        offline-only-down   >6
+        offline-search      !playlist/p1 | =city
+        offline-all         !playlist/p1 | Show all
+        offline-favorites   !favorites
+        offline-fav-only    Show only these
+        offline-songs       !songs
+        offline-server      Server
+    """)
+}
+
+class PhoneTourOfflineDark : PhoneTour(7) {
+    @Test fun tour() = tour("""
+        offline-dark        ^noserver | !playlist/p1 | Show only these
+    """, dark = true)
+}
+
 class PhoneTourNew : PhoneTour(5) {
     @Test fun tour() = tour("""
         new-home
@@ -247,6 +273,7 @@ abstract class PhoneTour(number: Int) {
     // ---- Going there ----
 
     private lateinit var activity: ActivityScenario<MainActivity>
+    private lateinit var server: Process
 
     protected fun tour(stops: String, dark: Boolean = false, seeded: Boolean = true) {
         shadowOf(app).grantPermissions(Manifest.permission.READ_MEDIA_AUDIO)
@@ -257,7 +284,7 @@ abstract class PhoneTour(number: Int) {
         shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
         shadowOf(net).setNetworkCapabilities(net.activeNetwork, caps)
         prefs("settings") { putString("theme", if (dark) "Dark" else "Light") }
-        val server = ProcessBuilder("python3", "../tools/dev/fake-server.py", System.getProperty("tour.library"), "$port")
+        server = ProcessBuilder("python3", "../tools/dev/fake-server.py", System.getProperty("tour.library"), "$port")
             .redirectErrorStream(true).redirectOutput(File(out, "server-$port.log")).start()
         if (seeded) seed() else FakeMedia.empty = true
         val service = Robolectric.buildService(PlaybackService::class.java).create().get()
@@ -299,7 +326,11 @@ abstract class PhoneTour(number: Int) {
             '>' -> rule.onAllNodes(hasScrollToIndexAction()).onLast().let { list ->
                 if (step == ">end") list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) } else list.performScrollToIndex(step.drop(1).toInt())
             }
-            '^' -> if (step == "^turn") activity.recreate() else { activity.moveToState(Lifecycle.State.CREATED); settle(400); activity.moveToState(Lifecycle.State.RESUMED) }
+            '^' -> when (step) {
+                "^turn" -> activity.recreate()
+                "^noserver" -> { cacheOne(); server.destroyForcibly().waitFor(); repeat(2) { away(); settle() } } // two misses in a row
+                else -> away()
+            }
             ':' -> activity.onActivity { a ->
                 val c = (MainActivity::class.java.getDeclaredField("controller").apply { isAccessible = true }.get(a) as State<*>).value as MediaController
                 c.pause()
@@ -309,6 +340,15 @@ abstract class PhoneTour(number: Int) {
             else -> tap(step)
         }
         settle()
+    }
+
+    private fun away() { activity.moveToState(Lifecycle.State.CREATED); settle(400); activity.moveToState(Lifecycle.State.RESUMED) }
+
+    /** Streams one of the server's songs into the song cache. */
+    private fun cacheOne() {
+        val id = RemoteLibrary.songIdFor("al-CitySleeps-3")
+        val song = DataSpec.Builder().setUri(RemoteLibrary.streamUri(app, id, StreamQuality.Original)!!).setKey(RemoteLibrary.cacheKey(id, StreamQuality.Original)).build()
+        CacheWriter(StreamCache.cachedFactory(app).createDataSource(), song, null, null).cache()
     }
 
     private fun shown(text: String) = rule.onAllNodes(hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty()

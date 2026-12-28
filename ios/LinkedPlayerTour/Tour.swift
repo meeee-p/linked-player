@@ -100,6 +100,9 @@ final class TourTabs: Tour {
             server-status       ^ | Server | >1 | Server Status
             server-off          ^ | Server | Offline mode
             offline-home        Offline mode | Library
+            offline-save        ^ | Server | Offline mode | Library | Playlists | Night Drive | Launch | :5
+            offline-playlist    ^ | Server | Offline mode | Library | Playlists | Night Drive
+            offline-only        Show only these
             settings            ^ | Settings
             settings-down       >1
             settings-end        >3

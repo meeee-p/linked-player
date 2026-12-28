@@ -9,6 +9,9 @@ Current versions: **Android 3.0.14 · iPhone 3.0.13 · Windows (Rust) 3.0.14** (
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
+### 3.0.15 (not released yet)
+- [ ] With the server off (or Tailscale off), wait about a minute and open a playlist: it says how many songs can play (on the PC or downloaded). **Show only these** hides the rest, **Show all** brings them back.
+
 ### 3.0.14 (YouTube Music, a trial)
 First put the helper on your server: [tools/youtube-helper/README.md](tools/youtube-helper/README.md).
 - [ ] The helper's own check on the server ends with "All good." (it reads a whole song from YouTube).
@@ -201,7 +204,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Server tab → Sync → **Copy to Navidrome** on: after the next sync, Navidrome's web page shows your favorite songs and albums starred and your playlists as ordinary playlists (same names and songs). Change a playlist or a favorite in the app: Navidrome follows after the next sync. Stars you set in Navidrome yourself stay. Playlists deleted in the app disappear from Navidrome too. Turn it on on one device only (any).
 
 ### 1.7
-- [ ] **Offline mode** (Server page → Offline Mode, or by itself when the server can't be reached for about two minutes): only PC songs and downloads show and play; the sidebar says Offline with **Turn off**. Comes back by itself when the server answers again.
+- [ ] **Offline mode** (Server page → Offline Mode, or by itself about a minute after the server can't be reached any more): only PC songs and downloads show and play; the sidebar says Offline with **Turn off**. Comes back by itself when the server answers again.
 - [ ] **Link from Up Next:** the link button in the Up Next panel, click songs in order (numbers appear), **Link N Songs**: they're linked and moved together in the queue.
 - [ ] **Equalizer per output:** Settings → Sound → "Separate equalizer per output" on; change the EQ, switch output device, change it again; switching back brings each device's own EQ.
 - [ ] Server tab → Sync → **Earlier Versions**: lists the last days (one copy a day, from the first sync of each day; at most 7). Pick a day: each playlist and Favorite Songs says how many songs it had then and how many are missing now; **Restore** puts the missing songs back (in that day's order; songs added since stay), and a deleted playlist comes back. The other devices get it at their next sync. (On the server, the copies are hidden playlists "Linked Player sync history (date)".)
@@ -266,6 +269,12 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Installing a newer .msi over the old one keeps settings and data.
 
 ## iPhone app
+
+### 3.0.15 (not released yet)
+- [ ] Turn Tailscale off (or the server) and open the app: within about 15 seconds Library says "Server not reachable: showing songs you have".
+- [ ] Open a playlist: it says how many songs can play. **Show only these** hides the rest, **Show all** brings them back. Favorite Songs has it too, and it's remembered for the next playlist.
+- [ ] Play and Shuffle there: the saved songs play one after another, each to its end.
+- [ ] Turn Tailscale back on: within about 20 seconds everything is back to normal.
 
 ### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is on the Home Screen, also with dark and tinted icons.
@@ -438,6 +447,13 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.15 (not released yet)
+- [ ] Turn Tailscale off (or the server) and open the app: within about 15 seconds Library says "Server not reachable: showing songs you have".
+- [ ] Open a playlist: it says how many songs can play. **Show only these** hides the rest, **Show all** brings them back. Favorite Songs has it too, and it's remembered for the next playlist.
+- [ ] Play and Shuffle there: the saved songs play one after another, each to its end.
+- [ ] Turn Tailscale back on: within about 20 seconds everything is back to normal.
+- [ ] The same with songs streamed as MP3 (the mobile quality): they count as saved too, also when they were streamed on Wi-Fi and you're on mobile data now.
 
 ### 3.0.14 (Android Auto)
 - [ ] Plug the phone into the car: Linked Player opens in Android Auto, and the app on the phone doesn't freeze.

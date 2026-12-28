@@ -13,11 +13,14 @@ final class NetworkState: @unchecked Sendable {
             self?.isExpensive = path.isExpensive
             let kind = path.status != .satisfied ? "no connection"
                 : path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.cellular) ? "mobile data" : "other"
-            if kind != self?.lastKind { self?.lastKind = kind; DebugLog.info("network", "On \(kind)") }
+            let changed = kind != self?.lastKind
+            if changed { self?.lastKind = kind; DebugLog.info("network", "On \(kind)") }
             let none = path.status != .satisfied
             Task { @MainActor in
                 AppModel.shared.library.noConnection = none
                 if !none { StreamCache.hurry() }
+                // Another network (left home, say): the server may be gone, or back.
+                if changed { AppModel.shared.server.checkAgain() }
             }
         }
         monitor.start(queue: DispatchQueue(label: "network"))

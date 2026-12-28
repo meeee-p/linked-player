@@ -17,6 +17,8 @@ use std::sync::Arc;
 pub struct Page {
     pub rows: Vec<Row>,
     pub songs: Vec<SongRef>,
+    /// What the header's More menu is about, when that's more than [songs]: offline, a playlist with songs left out.
+    pub all_songs: Option<Vec<SongRef>>,
     pub playlist_id: Option<String>,
     /// Rows can be reordered by dragging (playlists, Favorite Songs).
     pub reorder: bool,
@@ -45,6 +47,9 @@ pub struct Header {
     pub favorite: Option<bool>,
     /// "3 songs can't be found" under a playlist's details (click for the list).
     pub missing: String,
+    /// Offline: "8 of 12 songs can play" under a playlist's details, and what a click
+    /// on it does ("Show only these"; empty when none can).
+    pub offline: (String, &'static str),
 }
 
 /// Filters that stay on while other pages are open.
@@ -295,7 +300,16 @@ fn filtered(mut songs: Vec<SongRef>, filter: &str) -> Vec<SongRef> {
 /// While the search box has text, only the matching songs show, without drag handles.
 fn song_list(a: &App, playlist_id: &str, all: Vec<SongRef>, filter: &str, empty: &str, header: Header) -> Page {
     let detail = length_text(&all);
-    let songs = filtered(all, filter);
+    let playable = all.iter().filter(|s| offline::can_play(s)).count();
+    // Offline and only what can play, if chosen (when nothing can, everything shows, dimmed).
+    let only_playable = playable > 0 && playable < all.len() && offline::only_playable();
+    let offline = offline_note(playable, all.len(), only_playable);
+    let mut songs = filtered(all, filter);
+    let mut all_songs = None;
+    if only_playable {
+        all_songs = Some(songs.clone());
+        songs.retain(|s| offline::can_play(s));
+    }
     let searching = !filter.trim().is_empty();
     let mut rows = vec![plain(RowKind::PlaylistHero, "")];
     if songs.is_empty() {
@@ -303,7 +317,7 @@ fn song_list(a: &App, playlist_id: &str, all: Vec<SongRef>, filter: &str, empty:
     } else {
         rows.push(plain(RowKind::ColumnHeads, ""));
     }
-    if searching {
+    if searching || only_playable {
         rows.extend(song_rows(&songs));
     } else {
         let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
@@ -312,16 +326,28 @@ fn song_list(a: &App, playlist_id: &str, all: Vec<SongRef>, filter: &str, empty:
             let first = *block.start();
             rows.extend(block.map(|i| Row::Song(SongRow { handle: i == first, handle_room: true, ..SongRow::new(&songs[i], i) })));
         }
+    }
+    if !searching {
         rows.push(plain(RowKind::AddMusic, "Add Music"));
     }
     Page {
         rows,
         songs,
+        all_songs,
         playlist_id: Some(playlist_id.into()),
-        reorder: !searching,
+        reorder: !searching && !only_playable,
         selectable: true,
         filter_hint: "Search this playlist",
-        header: Header { detail, ..header },
+        header: Header { detail, offline, ..header },
+    }
+}
+
+/// What a playlist says when only [playable] of its [total] songs can play now, and its button.
+fn offline_note(playable: usize, total: usize, only_playable: bool) -> (String, &'static str) {
+    match playable {
+        _ if playable == total => Default::default(),
+        0 => ("None of these songs can play".into(), ""),
+        _ => (format!("{playable} of {} can play", count(total, "song")), if only_playable { "Show all" } else { "Show only these" }),
     }
 }
 
@@ -543,4 +569,19 @@ fn library_search(a: &App, query: &str) -> Page {
         p.rows.push(note("Nothing matches."));
     }
     Page { songs, selectable: true, ..p }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_notes() {
+        let note = |playable, total, only| offline_note(playable, total, only);
+        assert_eq!(note(12, 12, false), (String::new(), ""));
+        assert_eq!(note(0, 0, false), (String::new(), ""));
+        assert_eq!(note(8, 12, false), ("8 of 12 songs can play".into(), "Show only these"));
+        assert_eq!(note(8, 12, true).1, "Show all");
+        assert_eq!(note(0, 12, false), ("None of these songs can play".into(), ""));
+    }
 }
