@@ -9,6 +9,9 @@ Current versions: **Android 3.0.14 · iPhone 3.0.13 · Windows (Rust) 3.0.14** (
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
+### 3.0.15 (not released yet)
+- [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Clicking a box still plays that song.
+
 ### 3.0.14 (YouTube Music, a trial)
 First put the helper on your server: [tools/youtube-helper/README.md](tools/youtube-helper/README.md).
 - [ ] The helper's own check on the server ends with "All good." (it reads a whole song from YouTube).
@@ -267,6 +270,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
+### 3.0.15 (not released yet)
+- [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Tapping a box still plays that song.
+
 ### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is on the Home Screen, also with dark and tinted icons.
 - [ ] The app is purple if you never picked a color. If you did pick one, it's still that one, and Settings → Appearance changes it.
@@ -331,8 +337,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Smart Shuffle on a long playlist, reshuffled every 100–200 songs: you get through the whole playlist in about twice the fewest shuffles possible (1000 songs, 150 at a time: about 12 shuffles instead of 7), and songs from your last shuffle hardly ever come back in the next. Artists stay spread out; an artist with many songs still turns up in each shuffle.
 
 ### 2.19
-- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's **name** and its time played and left. Drag it (or tap it) to move through the group; letting go in another song's piece plays that song from that point.
-- [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
+- [ ] Now Playing's second bar, for the linked group: drag it (or tap it) to move through the group; letting go in another song's piece plays that song from that point.
 - [ ] Smart Shuffle favors songs and artists you haven't heard in a while (it's still random: press it a few times and the songs you played recently should turn up later, not never).
 - [ ] Playlists and Favorite Songs: songs move only after tapping **Edit** (top right, was Select), by their handles, like Apple Music. Outside Edit, a long press opens the song's menu and a tap plays, without songs starting to move.
 - [ ] Reorder Up Next by dragging: the rows move smoothly, without flickering. Letting go never skips to the song you dropped.
@@ -434,6 +439,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Resume where you left off after the app was closed.
 
 ## Android app
+
+### 3.0.15 (not released yet)
+- [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Tapping a box still plays that song.
 
 ### 3.0.14 (Android Auto)
 - [ ] In the car: Playlists, Albums, Artists and Songs all show something, and picking a song plays its whole list from there.
@@ -699,7 +707,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - **iPhone 3.0.13:** tapping the 2nd song of a linked group plays the group from its first song; Play from Here
   starts at the song you picked; adding a song to the queue works; Play Next on a
   linked song brings its whole group; linked songs stay together when
-  shuffled, also when shuffle is turned on while playing (Dec 2026).
+  shuffled, also when shuffle is turned on while playing; Now Playing's
+  bar and times for a linked group are right, also with only a part of the group queued (Dec 2026).
 - **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
   its local address works; gapless playback works.
 - **iPhone 2.1:** Now Playing fills the screen and its gestures work; Up Next works; Stats works;

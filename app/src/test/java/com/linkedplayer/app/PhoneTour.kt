@@ -204,6 +204,8 @@ class PhoneTourPlaying : PhoneTour(3) {
         up-next-link        Link
         up-next-history     >0
         mini-songs          !songs
+        now-group           !playlist/p1 | Orbit I | :8 | @Orbit I
+        now-group-part      Show up next | Remove from queue | Hide up next
     """)
 }
 
