@@ -22,7 +22,7 @@ directly inside works too, whatever it's called.
     python3 check_music_names.py /path/to/music -o ~/music-name-check.csv
 
     # Only albums added or changed since the last --changed run (what tools/check-music and
-    # tools/watch-music run; see SERVER_SETUP.md -> "Checking new music automatically"). Prints
+    # tools/watch-music run; see docs/SERVER_SETUP.md -> "Checking new music automatically"). Prints
     # the problems, writes the spreadsheet only when there are some, and exits with 1 when there are.
     python3 check_music_names.py /path/to/music --changed -o ~/music-name-problems.csv
 

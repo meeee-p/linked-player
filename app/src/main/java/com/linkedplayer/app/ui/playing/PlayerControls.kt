@@ -35,7 +35,6 @@ import com.linkedplayer.app.common.formatTime
 import com.linkedplayer.app.library.AudioInfo
 import com.linkedplayer.app.library.AudioInfoReader
 import com.linkedplayer.app.library.BetterCopy
-import com.linkedplayer.app.library.Dedup
 import com.linkedplayer.app.library.Song
 import com.linkedplayer.app.library.SongSource
 import com.linkedplayer.app.library.source
@@ -83,14 +82,9 @@ internal class SongClock {
         read()
     }
 
-    /** Plays [songId], one of the [within] songs before or after the playing one in the queue. False when it isn't there. */
-    fun playNear(songId: Long, within: Int): Boolean {
-        val c = controller ?: return true
-        val here = c.currentMediaItemIndex
-        val near = (maxOf(0, here - within)..minOf(c.mediaItemCount - 1, here + within))
-            .firstOrNull { i -> c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { it == songId || Dedup.canonical(it) == songId } == true } ?: return false
-        c.seekTo(near, 0)
-        return true
+    /** Plays the song at [index] in the queue from its start. */
+    fun playAt(index: Int) {
+        controller?.seekTo(index, 0)
     }
 }
 

@@ -3,7 +3,7 @@
 Read this first. It has what the app is, the rules, how it's built and checked, and the mistakes
 not to repeat. The details live in other files (see "Other docs" at the end): read the part a task
 touches instead of guessing. Trimmed in Dec 2026 from a 1,000-line guide; nothing was dropped,
-it moved to `ARCHITECTURE.md` and `HISTORY.md`.
+it moved to `docs/ARCHITECTURE.md` and `docs/HISTORY.md`.
 
 ## What the app is
 
@@ -13,8 +13,8 @@ together (an intro and the next track, a suite, a medley), and shuffle keeps eac
 together and in order. It plays music stored on the phone, and streams and downloads from the
 owner's own **Navidrome** (Subsonic API) server, reached over **Tailscale**. It scrobbles to
 **Last.fm**, works in **Android Auto**, and has a **Wear OS** remote. There is also an iPhone app
-(`ios/`, see `PLATFORM_DIFFERENCES.md`) and a **Windows app**: since Dec 2026 the Rust one
-(`desktop-rs/`, see `ARCHITECTURE.md` → "Windows app, Rust" and `RUST_PORT_NOTES.md`). The watch app (`wear/`)
+(`ios/`, see `docs/PLATFORM_DIFFERENCES.md`) and a **Windows app**: since Dec 2026 the Rust one
+(`desktop-rs/`, see `docs/ARCHITECTURE.md` → "Windows app, Rust" and `docs/RUST_PORT_NOTES.md`). The watch app (`wear/`)
 and the first, Kotlin Windows app (`desktop/`) stopped in Dec 2026 and their code was deleted (it's in git up
 to release `build-131`, their last files in `build-85`); the phone keeps its side of the watch features.
 
@@ -62,7 +62,7 @@ APKs and publishes them as Releases; the owner installs from there.
   answered ones), then what's not built yet. Built items leave (they go to TO_TEST), new ideas
   the owner mentions go in, declined ones move to "Decided against".
 - **When adding a feature to one app, add it to the others or record why not in
-  `PLATFORM_DIFFERENCES.md`.** Put logic more than one app needs in `:core` (Kotlin, also used by
+  `docs/PLATFORM_DIFFERENCES.md`.** Put logic more than one app needs in `:core` (Kotlin, also used by
   the iPhone) and its Rust copy in `desktop-rs/src/core/`, with tests on both sides.
 - When adding code that can fail in a way the owner would report, log it in the app's debug log
   (`DebugLog.warn/error`, with the song title and position where it helps), and ask the owner for
@@ -90,7 +90,7 @@ APKs and publishes them as Releases; the owner installs from there.
 ## Build, CI and versions
 
 - **Apps and modules:**
-  - `:app`: the Android phone app (Kotlin, Jetpack Compose, Media3). Source map in `ARCHITECTURE.md`.
+  - `:app`: the Android phone app (Kotlin, Jetpack Compose, Media3). Source map in `docs/ARCHITECTURE.md`.
   - `:core`: Kotlin Multiplatform, pure logic shared by the phone and the iPhone (linked shuffle,
     name keys, wording, the play rule, the sync format and merge, stats, leveling, …); package
     still `com.linkedplayer.shared`; tests in `core/src/jvmTest`. `core/src/jvmMain` holds
@@ -98,9 +98,9 @@ APKs and publishes them as Releases; the owner installs from there.
   - `:shared`: an Android library over `:core` (`api`), Wear Data Layer paths and framing,
     `SwitchingDataSource`. A dependency whose types appear in a shared class's signature must be
     `api(...)`, not `implementation(...)`.
-  - `ios/`: the iPhone app (SwiftUI, XcodeGen `ios/project.yml`); see `PLATFORM_DIFFERENCES.md`.
-  - `desktop-rs/`: the Windows app (Rust + Slint 1.19 + libmpv); see `ARCHITECTURE.md` and
-    `RUST_PORT_NOTES.md`. Installs as "Linked Player (Rust preview)".
+  - `ios/`: the iPhone app (SwiftUI, XcodeGen `ios/project.yml`); see `docs/PLATFORM_DIFFERENCES.md`.
+  - `desktop-rs/`: the Windows app (Rust + Slint 1.19 + libmpv); see `docs/ARCHITECTURE.md` and
+    `docs/RUST_PORT_NOTES.md`. Installs as "Linked Player (Rust preview)".
 - **Toolchain:** Gradle wrapper, AGP 9 (built-in Kotlin: no `kotlin-android` plugin, no
   `kotlinOptions`; JVM 17 from `compileOptions`), Kotlin 2.5, KSP (Room), JDK 17, compileSdk 37.1,
   targetSdk 35 (kept on purpose), phone minSdk 26. Every library and plugin version is in
@@ -175,7 +175,7 @@ id. iPhone (`ios/LinkedPlayer/`, a folder per job since 3.0.11): `AppModel.share
 `StreamCache` → `SongDownload` → `SongLoader`), `Server/` (`Subsonic`, `SyncEngine`), `Stats/`, `Views/` (a file per
 screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `player/`,
 `sync/`, `src/ui/`; its screens are a crate of their own, `desktop-rs/ui/` (`*.slint`). Everything else:
-`ARCHITECTURE.md`.
+`docs/ARCHITECTURE.md`.
 
 ## Gotchas learned the hard way
 
@@ -250,31 +250,26 @@ screen, shared pieces in `Views/Parts/`). Windows: `desktop-rs/src/app/`, `playe
 
 ## Other docs in the repo
 
-- `ARCHITECTURE.md`: how the code is built, in detail: the phone app's architecture and source
-  map (every file), every feature, the data each app stores, the protocols, the
-  debug log, dependencies, and the Windows app. Read the section a task touches.
-- `HISTORY.md`: what each release added and why it was built that way (newest first), the 1.59
-  audit notes and older idea lists. Search it before changing something that has a story.
-- `AUDIT.md`: the Dec 2026 audit (what was checked, fixed and left).
-- `RUST_PORT_NOTES.md`: every problem and decision of the Windows app's Rust port, and the
-  Windows measurements. Read it before working on `desktop-rs/`; add to it as you go.
-- `WINDOWS_SETUP.md`: installing the Windows app.
-- `tools/youtube-helper/README.md`: the YouTube Music trial's helper on the server (install, update, remove). Its songs
-  (`youtube:…` ids, Windows only) must never get into what syncs.
+At the top level: `README.md` (what the app is, installing, using it), `TODO.md` and `TO_TEST.md`. The rest is in `docs/`; a
+`NAME.md` in a code comment means the file there. New docs go in `docs/` too. The scripts in `tools/` stay where they are:
+the owner's server and PC fetch and run them from those paths.
 
-- `README.md`: feature overview and setup.
-- `SERVER_SETUP.md`: Navidrome + Tailscale on Arch Linux without a web browser (pacman, the
-  ProtectHome override, setfacl, `tailscale serve`,
-  CLI user creation, scanning, troubleshooting).
-- `SERVER_SECURITY.md`: turning Funnel off and securing the home server (updates, Tailscale account,
-  open ports, SSH keys, firewall).
-- `IOS_SETUP.md`: setting up SideStore on an iPhone from Windows (iTunes from Apple, iloader →
-  Install SideStore, LocalDevVPN, trust + Developer Mode, 7-day refresh, free-account limits of 3
-  apps / 10 App IDs a week, installing an `.ipa`, troubleshooting). Written ahead of an iOS app
-  (Nov 2026): the owner wants an iPhone-only version (no CarPlay, no Apple Watch), leaning
-  towards Kotlin Multiplatform sharing the Android app's logic.
-- `PLATFORM_DIFFERENCES.md`: **what the iPhone app does differently from the Android app** (left
-  out, works differently, how it's built, open questions). Read it before touching either app's
-  features; when adding a feature to one app, add it to the other or record it there.
-- `WEAR_SETUP.md`: installing the watch app with adb wireless debugging from a Windows PC
-  (Platform-Tools zip in `C:\platform-tools`, PowerShell `.\adb`), with troubleshooting.
+To read before changing something:
+- `docs/ARCHITECTURE.md`: how the code is built: source maps (every file), every feature, stored data, protocols, the debug
+  log, CI. Read the section a task touches.
+- `docs/HISTORY.md`: what each release added and why it was built that way, newest first. Search it before changing
+  something that has a story.
+- `docs/PLATFORM_DIFFERENCES.md`: **what each app does differently and why.** Read it before touching a feature; when
+  adding one to one app, add it to the others or record it there.
+- `docs/RUST_PORT_NOTES.md`: problems, decisions and measurements of the Windows app. Read it before working on
+  `desktop-rs/`; add to it as you go.
+- `docs/AUDIT.md`: the Dec 2026 audits (what was checked, fixed and left).
+- `tools/youtube-helper/README.md`: the YouTube Music trial's helper on the server. Its songs (`youtube:…` ids, Windows
+  only) must never get into what syncs.
+
+Guides for the owner:
+- `docs/SERVER_SETUP.md`: Navidrome + Tailscale on Arch Linux, uploading and checking music, backups, troubleshooting.
+- `docs/SERVER_SECURITY.md`: turning Funnel off and securing the home server.
+- `docs/IOS_SETUP.md`: SideStore on an iPhone from Windows, the 7-day refresh, installing the `.ipa`.
+- `docs/WINDOWS_SETUP.md`: installing and using the Windows app.
+- `docs/WEAR_SETUP.md`: the watch app (no longer updated), over adb.

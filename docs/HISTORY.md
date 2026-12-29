@@ -20,6 +20,13 @@ file name) before changing something that has a story; new notes go at the top, 
   asking the server for the rest (`EndOfSaved`). Offline, a song also plays at whatever quality it was saved in, not only the
   one for the current network. `PhoneTourCache` tries all of this.
 
+## The linked song boxes match the bar (3.0.15, Dec 2026)
+
+- The owner queued a part of a linked group: the bar in Now Playing was right, but the boxes above it still showed the
+  whole group. On all three apps the boxes were made from the group's songs, the bar from `GroupProgress.queueRun`.
+- Both are now made from that one run, so they can't differ. A box plays its own place in the queue, instead of looking for
+  the song nearby. A song of the group on its own in the queue has no boxes, as it already had no bar.
+
 ## Android Auto froze the app (Dec 2026)
 
 - **What happened:** connecting the car froze the app, and it froze again when it was reopened with the car still connected.
@@ -27,6 +34,13 @@ file name) before changing something that has a story; new notes go at the top, 
   comes later on that same thread. Ours came from the library's background thread, so both waited forever. Up to
   Media3 1.10.1 that worked. The top of the library is now answered at once, and the songs are read meanwhile.
 - `PhoneTourAuto` connects like a car does, browses, and plays. It froze on the old code too.
+
+## Tidying the repository and the docs (Dec 2026)
+
+- **Docs moved to `docs/`:** ten of the fourteen files at the top level were guides and notes. Only what's opened all the time stayed
+  there: README, TODO, TO_TEST, CLAUDE. `tools/` wasn't touched, because the server and the PC fetch scripts from those paths.
+  Comments in the apps' code still name the files without `docs/`: changing them would rebuild all three apps for nothing.
+- README is about all three apps, and no longer says that every change makes a release.
 
 ## YouTube Music, a trial on Windows (Dec 2026)
 
@@ -517,29 +531,6 @@ file name) before changing something that has a story; new notes go at the top, 
   second start open the running one.
 - **Watch 2.1:** Favorite Songs at the top of Playlists, letter headers on Songs/Artists, Up Next
   with the playing song, Shuffle (rest of the queue, links kept) and Repeat.
-
-## Not yet verified on a device (old list, Nov 2026; `TO_TEST.md` is the current one)
-
-Recently added and only build-tested: **the whole iPhone app** (iPhone 1.0, never run on an iPhone
-yet), the `:core` module move (1.65), Last.fm combined stats (1.64), server sync (1.63; whether Navidrome keeps a large playlist
-description whole is checked at run time), the 1.62 toolchain and library upgrade (AGP 9, Kotlin 2.4,
-Compose 1.13, Room 2.8, Wear services 20, Browser 1.10, reorderable 3), backup/restore and automatic backup, song radio, the
-home-screen widget, the watch Tile/complication/overnight sync, Listening Stats, Save Up Next,
-the :shared module refactor (1.59), the Room library database and its migration from prefs,
-backup restore onto a different phone, the view-model/LibraryUi split (1.61), standalone watch playback + sync, DLNA casting (HiBy R1), Wear OS remote, Android Auto browsing/voice, MusicBrainz
-suggestions (the build environment couldn't reach musicbrainz.org), Last.fm browser sign-in,
-resume-where-you-left-off, history, Add Music picker, download quality dialog, duplicate hiding,
-A–Z bar, stream-length fix. Ask the owner for crash details (the in-app crash dialog's
-"Copy details") or specifics when something misbehaves.
-
-## Ideas the owner has discussed but not asked for yet
-
-- Adding the curl/createAdmin method and a "surviving power cuts" section to `SERVER_SETUP.md`.
-- Watch: Last.fm "now playing" from the watch.
-- Feature suggestions from the earlier list the owner skipped (for now): Apple Music-style lyrics,
-  keeping favorites/playlists on the server too (Subsonic star/playlists), crossfade that respects
-  links. Also not built: gapless DLNA (SetNextAVTransportURI).
-- Engineering suggestions from the 1.59 audit: built in 1.61. See "Audit notes" below.
 
 ## Audit notes (1.59, November 2026)
 

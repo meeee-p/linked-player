@@ -28,10 +28,10 @@ when the owner says "release"**. Where these steps differ from older notes, thes
   `tools/release/next-version.sh` says the number. Use the same wording as the report's test list.
 - **TODO.md:** remove what's now built, put new questions under "Waiting on you", and move ideas the
   owner turned down to "Decided against".
-- **CLAUDE.md:** only new rules and gotchas (keep it short). **ARCHITECTURE.md:** new files,
-  features and formats. **HISTORY.md:** a short section at the top: what was added and why it was built that way.
-- **PLATFORM_DIFFERENCES.md:** whenever one app now differs from the others.
-- **RUST_PORT_NOTES.md:** Windows decisions.
+- **CLAUDE.md:** only new rules and gotchas (keep it short). **docs/ARCHITECTURE.md:** new files,
+  features and formats. **docs/HISTORY.md:** a short section at the top: what was added and why it was built that way.
+- **docs/PLATFORM_DIFFERENCES.md:** whenever one app now differs from the others.
+- **docs/RUST_PORT_NOTES.md:** Windows decisions.
 
 ### Commit (step 4)
 

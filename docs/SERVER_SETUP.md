@@ -513,7 +513,7 @@ copies of the sync data on the server too (Server tab → Sync → **Earlier ver
 ## YouTube Music (a trial)
 
 The Windows app can also search and play YouTube Music, through a small helper on your server:
-[tools/youtube-helper/README.md](tools/youtube-helper/README.md) says how to put it there, update it and take it off.
+[tools/youtube-helper/README.md](../tools/youtube-helper/README.md) says how to put it there, update it and take it off.
 
 ## Troubleshooting
 

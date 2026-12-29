@@ -16,7 +16,7 @@ asks before starting. Running it again is quick: songs already converted come fr
 
 IMPORTANT: the cache must be big enough to hold them, or Navidrome throws the oldest away. Set
 TranscodingCacheSize in /etc/navidrome/navidrome.toml to at least the size this script shows
-(see SERVER_SETUP.md → "Converting the library ahead of time"). Needs Python 3.8+ only.
+(see docs/SERVER_SETUP.md → "Converting the library ahead of time"). Needs Python 3.8+ only.
 """
 import argparse
 import concurrent.futures

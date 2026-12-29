@@ -11,6 +11,7 @@ Current versions: **Android 3.0.14 · iPhone 3.0.13 · Windows (Rust) 3.0.14** (
 
 ### 3.0.15 (not released yet)
 - [ ] With the server off (or Tailscale off), wait about a minute and open a playlist: it says how many songs can play (on the PC or downloaded). **Show only these** hides the rest, **Show all** brings them back.
+- [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Clicking a box still plays that song.
 
 ### 3.0.14 (YouTube Music, a trial)
 First put the helper on your server: [tools/youtube-helper/README.md](tools/youtube-helper/README.md).
@@ -116,7 +117,7 @@ First put the helper on your server: [tools/youtube-helper/README.md](tools/yout
 - [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
 - [ ] Smart Shuffle favors songs and artists you haven't heard in a while (it's still random: press it a few times and the songs you played recently should turn up later, not never).
 
-### 2.4.3 (audit fixes, see AUDIT.md)
+### 2.4.3 (audit fixes, see docs/AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
 - [ ] Playlists still sync normally (a new file, `sync_keys.json`, appears in the data folder after a sync).
 
@@ -275,6 +276,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Open a playlist: it says how many songs can play. **Show only these** hides the rest, **Show all** brings them back. Favorite Songs has it too, and it's remembered for the next playlist.
 - [ ] Play and Shuffle there: the saved songs play one after another, each to its end.
 - [ ] Turn Tailscale back on: within about 20 seconds everything is back to normal.
+- [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Tapping a box still plays that song.
 
 ### 3.0.13 (new icon, purple by default)
 - [ ] The new icon (two linked play buttons, purple) is on the Home Screen, also with dark and tinted icons.
@@ -288,7 +290,6 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 ### 3.0.11 (simpler code inside; it should look and work as before)
 - [ ] A normal day with it: playing, shuffling, linking, playlists, search, Stats, Settings, Last.fm and server sync all work as before. Your settings, queue and sign-ins are still there after the update.
 - [ ] Up Next: remove, move and link songs, also right when the next song starts: the songs you picked are the ones that change.
-- [ ] Turn on shuffle right when a linked song starts: the rest of its group still follows it.
 - [ ] Edit a playlist with songs that can't be found: dragging a song moves that song, and the missing ones stay where they are. The same in Favorite Songs.
 - [ ] Search with two words in any order, like "glow kepler", finds the song.
 - [ ] The same song twice in Up Next: removing one, then turning shuffle off, keeps the other.
@@ -341,8 +342,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Smart Shuffle on a long playlist, reshuffled every 100–200 songs: you get through the whole playlist in about twice the fewest shuffles possible (1000 songs, 150 at a time: about 12 shuffles instead of 7), and songs from your last shuffle hardly ever come back in the next. Artists stay spread out; an artist with many songs still turns up in each shuffle.
 
 ### 2.19
-- [ ] While a linked group plays, Now Playing shows a second bar under the group's songs: one piece per song (as long as the song), filling up as the group plays, with the group's **name** and its time played and left. Drag it (or tap it) to move through the group; letting go in another song's piece plays that song from that point.
-- [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
+- [ ] Now Playing's second bar, for the linked group: drag it (or tap it) to move through the group; letting go in another song's piece plays that song from that point.
 - [ ] Smart Shuffle favors songs and artists you haven't heard in a while (it's still random: press it a few times and the songs you played recently should turn up later, not never).
 - [ ] Playlists and Favorite Songs: songs move only after tapping **Edit** (top right, was Select), by their handles, like Apple Music. Outside Edit, a long press opens the song's menu and a tap plays, without songs starting to move.
 - [ ] Reorder Up Next by dragging: the rows move smoothly, without flickering. Letting go never skips to the song you dropped.
@@ -350,7 +350,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Search for something (keyboard up), then tap the mini player: Now Playing fills the whole screen (the cover big, the buttons spread down to the bottom), not squeezed into the top. If it still happens, Copy Debug Log afterwards: it now notes "Now Playing laid out … pt tall".
 - [ ] Two linked groups next to each other (in a playlist, Songs, an album, search, or Up Next) show a small gap between their bars: each group's bar stops a little short at its first and last song, with rounded ends, instead of running into the next group's.
 
-### 2.18 (audit fixes, see AUDIT.md)
+### 2.18 (audit fixes, see docs/AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
 
 ### 2.17
@@ -369,9 +369,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ### 2.15
 - [ ] Take more than 20 songs out of a playlist at once (select them → Remove from playlist), or unfavorite many songs: after a sync they stay out, here and on your other devices (they used to come back).
-- [ ] Play Next / Add to Queue on several selected songs (and swiping a linked song): any linked song brings its whole group, in order. A linked song's menu has **Add Just This Song to Queue**, which adds only that one.
+- [ ] Select several songs, some of them linked, then Play Next / Add to Queue: each linked song brings its whole group, in order. The same when swiping a linked song.
 - [ ] Now Playing → Sleep Timer → **End of Linked Group** (only shown while a linked song plays): the music stops after the group's last song.
-- [ ] On a linked song that isn't its group's first: long-press → **Play from Here** starts right at that song (tapping it still plays the group from the top).
 - [ ] Server tab: your account, Offline mode, then Sync, Streaming, Song Cache, iPhone Songs and Server Status, each opening its own page with the same options as before.
 - [ ] Last.fm: scrobbles still go out. If Last.fm says the session ended, you're signed out but the waiting scrobbles stay for when you sign in again.
 
@@ -417,7 +416,6 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ### 2.3
 - [ ] Song menus everywhere in the new order: (Remove from playlist,) Add to playlist, Play next, Add to queue, Favorite, Start radio, Download, Go to album, Go to artist.
-- [ ] Tap the 2nd song of a linked group: the group plays from its first song.
 - [ ] Songs whose server ids change (after a Navidrome rescan) stay in playlists, favorites and links (found again by their file path).
 - [ ] Playlists and Favorite Songs (Select): only the first song of a linked group has a drag handle; the group moves as one.
 - [ ] No linking tip while selecting in a playlist.
@@ -437,7 +435,6 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Play the better copy: an iTunes AAC song whose server copy is FLAC plays the FLAC; the badge shows the real format.
 - [ ] The shared Last.fm history arrives from the server (no second import) and Stats → Everything uses it.
 - [ ] Sync between the phones: a favorite, a playlist change and a link made on one phone appear on the other.
-- [ ] Shuffle a playlist with links in it: linked songs stay together and in order.
 - [ ] Linking in a playlist and in Favorite Songs (Select → tap songs → Link in the bottom bar).
 - [ ] Favorite Songs as a playlist: reorder, Add Music, star on a song adds it.
 - [ ] Letter headers on Albums and Artists, A–Z bar jumps.
@@ -454,6 +451,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Play and Shuffle there: the saved songs play one after another, each to its end.
 - [ ] Turn Tailscale back on: within about 20 seconds everything is back to normal.
 - [ ] The same with songs streamed as MP3 (the mobile quality): they count as saved too, also when they were streamed on Wi-Fi and you're on mobile data now.
+- [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Tapping a box still plays that song.
 
 ### 3.0.14 (Android Auto)
 - [ ] In the car: Playlists, Albums, Artists and Songs all show something, and picking a song plays its whole list from there.
@@ -542,7 +540,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Up Next shows the link bars beside linked songs (like the song pages), joined between songs of the same group.
 - [ ] Rearranging a playlist, Favorite Songs or Up Next: the drag handle has a bigger target, so a touch that just misses it drags instead of playing the song. The other songs of a linked group have an invisible handle in the same place (dragging there moves the group). Letting go of a drag never plays a song.
 
-### 2.20 (audit fixes, see AUDIT.md)
+### 2.20 (audit fixes, see docs/AUDIT.md)
 - [ ] Playlists still sync normally (a new file, `sync_phone_keys.txt`, is kept by the app).
 - [ ] Casting to the HiBy still works.
 
@@ -716,6 +714,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 - **Android 3.0.14:** Linked Player works in Android Auto again; connecting the car no longer freezes the app,
   also when the app was closed before, or is open on the phone while connected (Dec 2026).
+- **iPhone 3.0.13:** tapping the 2nd song of a linked group plays the group from its first song; Play from Here
+  starts at the song you picked; adding a song to the queue works; Play Next on a
+  linked song brings its whole group; linked songs stay together when
+  shuffled, also when shuffle is turned on while playing; Now Playing's
+  bar and times for a linked group are right, also with only a part of the group queued (Dec 2026).
 - **Windows 1.0:** installs; choosing the output device works; songs play; connecting the server by
   its local address works; gapless playback works.
 - **iPhone 2.1:** Now Playing fills the screen and its gestures work; Up Next works; Stats works;

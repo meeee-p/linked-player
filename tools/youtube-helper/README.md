@@ -9,7 +9,7 @@ but YouTube does see your home internet address.
 
 ## Putting it on the server
 
-You need Arch Linux and Tailscale, set up as in `SERVER_SETUP.md`.
+You need Arch Linux and Tailscale, set up as in `docs/SERVER_SETUP.md`.
 
 1. Get the files:
 
