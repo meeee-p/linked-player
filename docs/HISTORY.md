@@ -4,6 +4,13 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## The linked song boxes match the bar (3.0.15, Dec 2026)
+
+- The owner queued a part of a linked group: the bar in Now Playing was right, but the boxes above it still showed the
+  whole group. On all three apps the boxes were made from the group's songs, the bar from `GroupProgress.queueRun`.
+- Both are now made from that one run, so they can't differ. A box plays its own place in the queue, instead of looking for
+  the song nearby. A song of the group on its own in the queue has no boxes, as it already had no bar.
+
 ## Android Auto froze the app (Dec 2026)
 
 - **What happened:** connecting the car froze the app, and it froze again when it was reopened with the car still connected.

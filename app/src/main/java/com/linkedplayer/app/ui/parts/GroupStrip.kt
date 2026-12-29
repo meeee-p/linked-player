@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.session.MediaController
 import com.linkedplayer.app.common.formatTime
 import com.linkedplayer.app.library.Dedup
 import com.linkedplayer.app.library.LinkGroup
@@ -36,7 +37,9 @@ import com.linkedplayer.shared.LinkedNames
 
 /**
  * A linked song's group under the volume: one box per song, the playing one lit in the group's
- * color; tap another to play it (when it's in the queue near this one). Same as the Windows app.
+ * color; tap another to play it. Only the group's songs queued together around the playing one, in
+ * the group's order ([GroupProgress.queueRun]), so the boxes and the bar under them show the same
+ * songs. Hidden when there aren't two. Same as the Windows app.
  */
 @Composable
 internal fun GroupStrip(ui: PlayerUi, vm: AppViewModel, clock: SongClock) {
@@ -50,19 +53,22 @@ internal fun GroupStrip(ui: PlayerUi, vm: AppViewModel, clock: SongClock) {
         find(playlist?.groups.orEmpty(), vm.lists.groups.size) ?: find(vm.lists.groups, 0)
     } ?: return
     val (group, color) = found
-    if (group.songIds.size < 2) return
+    // The player's queue isn't Compose state: looked at again when it, or the song playing in it, changes.
+    val run = remember(group, clock.controller) {
+        derivedStateOf { ui.queueChanges; ui.index; ui.mediaId; clock.controller?.let { queuedRun(it, group) } }
+    }.value ?: return
     // The playing song's box, deep enough for its white title whatever the group's color.
     val lit = remember(color) { opaque(GlassColors.legible(color.rgb(), GlassColors.WHITE)) }
     Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().clearGlass(RoundedCornerShape(20.dp), dark = true).padding(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (songId in group.songIds) {
-            val playing = songId == id || songId == Dedup.canonical(id)
+        run.songs.forEachIndexed { i, songId ->
+            val playing = i == run.at
             val title = vm.songById(songId)?.title ?: "Missing song"
             Box(
                 Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp))
                     .background(if (playing) lit else Color.White.copy(alpha = 0.09f))
-                    .clickable(enabled = !playing) { if (!clock.playNear(songId, within = group.songIds.size)) vm.showSnack("That song isn't in the queue") }
+                    .clickable(enabled = !playing) { clock.playAt(run.first + i) }
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -73,41 +79,46 @@ internal fun GroupStrip(ui: PlayerUi, vm: AppViewModel, clock: SongClock) {
             }
         }
     }
-    Column(Modifier.padding(horizontal = 6.dp)) { GroupProgressBar(group, color, ui, vm, clock) }
+    Column(Modifier.padding(horizontal = 6.dp)) { GroupProgressBar(group, run, color, ui, vm, clock) }
     }
 }
 
-/**
- * The linked group's progress, under its songs: one piece per song (as long as the song), filled as
- * the group plays, with the group's name and its time played and left. It covers only the group's
- * songs queued together around the playing one, in the group's order ([GroupProgress.queueRun]),
- * and hides when there aren't two; the queue keeps played songs, so going back doesn't change it.
- * Drag it (or tap it) to move through those songs.
- */
-@Composable
-private fun GroupProgressBar(
-    group: LinkGroup, color: Color, ui: PlayerUi, vm: AppViewModel, clock: SongClock,
-) {
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    val c = clock.controller ?: return
+/** A linked group's [songs] as they're queued together: the first at [first] in the queue, the playing one at [at] among them. */
+private data class QueuedRun(val first: Int, val at: Int, val songs: List<Long>)
+
+private fun queuedRun(c: MediaController, group: LinkGroup): QueuedRun? {
     val ids = group.songIds
     val here = c.currentMediaItemIndex
     val lo = maxOf(0, here - ids.size)
     val hi = minOf(c.mediaItemCount - 1, here + ids.size)
-    if (here !in lo..hi) return
+    if (here !in lo..hi) return null
     val window = (lo..hi).map { i ->
         c.getMediaItemAt(i).mediaId.toLongOrNull()?.let { m -> if (m in ids) m else Dedup.canonical(m) } ?: Long.MIN_VALUE
     }
-    val run = GroupProgress.queueRun(window, here - lo, ids) ?: return
-    val at = here - lo - run.first
-    val lengths = run.mapIndexed { k, wi -> if (k == at && ui.durationMs > 0) ui.durationMs else (vm.songById(window[wi])?.durationMs ?: 0L) }
-    val name = LinkedNames.shown(group.name, ids.mapNotNull { vm.songById(it)?.title })
+    val run = GroupProgress.queueRun(window, here - lo, ids) ?: return null
+    return QueuedRun(lo + run.first, here - lo - run.first, window.slice(run))
+}
+
+/**
+ * The linked group's progress, under its songs: one piece per song (as long as the song), filled as
+ * the group plays, with the group's name and its time played and left. The queue keeps played
+ * songs, so going back doesn't change it. Drag it (or tap it) to move through those songs.
+ */
+@Composable
+private fun GroupProgressBar(
+    group: LinkGroup, run: QueuedRun, color: Color, ui: PlayerUi, vm: AppViewModel, clock: SongClock,
+) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val c = clock.controller ?: return
+    val at = run.at
+    val lengths = run.songs.mapIndexed { k, id -> if (k == at && ui.durationMs > 0) ui.durationMs else (vm.songById(id)?.durationMs ?: 0L) }
+    val name = LinkedNames.shown(group.name, group.songIds.mapNotNull { vm.songById(it)?.title })
     val total = GroupProgress.totalMs(lengths)
     val fraction = dragging?.toDouble() ?: GroupProgress.fraction(lengths, at, clock.position)
     val thickness by animateDpAsState(if (dragging != null) 9.dp else 5.dp, label = "groupBar")
     fun go(f: Float) {
         val spot = GroupProgress.spotAt(lengths, f.toDouble())
-        if (spot.index == at) clock.seekTo(spot.positionMs) else c.seekTo(lo + run.first + spot.index, spot.positionMs)
+        if (spot.index == at) clock.seekTo(spot.positionMs) else c.seekTo(run.first + spot.index, spot.positionMs)
     }
     Spacer(Modifier.height(6.dp))
     Box(

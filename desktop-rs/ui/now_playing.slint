@@ -18,12 +18,11 @@ component GroupBox inherits Rectangle {
     in property <string> title;
     in property <int> number;
     in property <bool> playing;
-    in property <bool> can-play;
     property <bool> has-title: self.width >= 44px;
     property <bool> cut: !has-title || label.preferred-width > label.width;
     callback clicked();
     border-radius: 6px;
-    background: playing ? Ui.np-group-lit : ta.has-hover && can-play ? #ffffff2e : #ffffff17;
+    background: playing ? Ui.np-group-lit : ta.has-hover ? #ffffff2e : #ffffff17;
     animate background { duration: 150ms; }
     label := Text {
         x: root.has-title ? 6px : 0px;
@@ -40,12 +39,12 @@ component GroupBox inherits Rectangle {
     }
     ta := TipArea {
         tip: root.cut ? root.title : "";
-        mouse-cursor: root.can-play && !root.playing ? pointer : default;
-        clicked => { if (root.can-play && !root.playing) { root.clicked(); } }
+        mouse-cursor: !root.playing ? pointer : default;
+        clicked => { if (!root.playing) { root.clicked(); } }
     }
 }
 
-/// A linked song's group, the playing song lit (click another to play it).
+/// The linked group's songs that are queued together, the playing one lit (click another to play it).
 component GroupStrip inherits Rectangle {
     height: 30px;
     // The boxes are made again when these change, and a box that goes away can't turn its own hover
@@ -64,7 +63,6 @@ component GroupStrip inherits Rectangle {
         title: g.title;
         number: i + 1;
         playing: i == Ui.np-group-at;
-        can-play: g.queued >= 0;
         clicked => { Ui.np-group-jump(g.queued); }
     }
 }

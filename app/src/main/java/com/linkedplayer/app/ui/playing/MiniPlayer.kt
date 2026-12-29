@@ -67,11 +67,15 @@ internal class PlayerUi {
         private set
     var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
         private set
+    /** Goes up whenever the queue changed, also when only its order did (while paused, nothing else here moves then). */
+    var queueChanges by mutableIntStateOf(0)
+        private set
     /** The player said there's nothing to play. */
     var nothingQueued by mutableStateOf(false)
         private set
 
-    fun update(controller: MediaController) {
+    fun update(controller: MediaController, queueChanged: Boolean = true) {
+        if (queueChanged) queueChanges++
         val md = controller.mediaMetadata
         count = controller.mediaItemCount
         nothingQueued = count == 0
@@ -95,7 +99,7 @@ internal fun FollowPlayer(ui: PlayerUi, controller: MediaController?) = Disposab
     if (controller == null) return@DisposableEffect onDispose { }
     ui.update(controller)
     val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = ui.update(controller)
+        override fun onEvents(player: Player, events: Player.Events) = ui.update(controller, events.contains(Player.EVENT_TIMELINE_CHANGED))
     }
     controller.addListener(listener)
     onDispose { controller.removeListener(listener) }

@@ -204,6 +204,9 @@ class PhoneTourPlaying : PhoneTour(3) {
         up-next-link        Link
         up-next-history     >0
         mini-songs          !songs
+        now-group           !playlist/p1 | Orbit I | :8 | @Orbit I
+        now-group-part      Show up next | Remove from queue | Hide up next
+        now-group-moved     %2 5
     """)
 }
 
@@ -300,15 +303,17 @@ abstract class PhoneTour(number: Int) {
                 if (step == ">end") list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) } else list.performScrollToIndex(step.drop(1).toInt())
             }
             '^' -> if (step == "^turn") activity.recreate() else { activity.moveToState(Lifecycle.State.CREATED); settle(400); activity.moveToState(Lifecycle.State.RESUMED) }
-            ':' -> activity.onActivity { a ->
-                val c = (MainActivity::class.java.getDeclaredField("controller").apply { isAccessible = true }.get(a) as State<*>).value as MediaController
-                c.pause()
-                c.seekTo(step.drop(1).toLong() * 1000)
-            }
+            ':' -> player { pause(); seekTo(step.drop(1).toLong() * 1000) }
+            '%' -> step.drop(1).split(" ").map(String::toInt).let { (from, to) -> player { moveMediaItem(from, to) } }
             '=' -> rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(step.drop(1))
             else -> tap(step)
         }
         settle()
+    }
+
+    private fun player(act: MediaController.() -> Unit) = activity.onActivity { a ->
+        val held = MainActivity::class.java.getDeclaredField("controller").apply { isAccessible = true }.get(a) as State<*>
+        (held.value as MediaController).act()
     }
 
     private fun shown(text: String) = rule.onAllNodes(hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty()

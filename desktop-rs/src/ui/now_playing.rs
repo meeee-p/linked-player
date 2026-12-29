@@ -152,7 +152,7 @@ pub fn refresh_details() {
         if with(|s| std::mem::replace(&mut s.details_for, details_for.clone())) == details_for {
             return;
         }
-        let shown = group.map(|g| {
+        let shown = group.and_then(|g| {
             let ids = &g.song_ids;
             // The queue around the playing song: each one's id (as the group has it) and length.
             let start = index.saturating_sub(ids.len());
@@ -162,14 +162,14 @@ pub fn refresh_details() {
                 near.map(|s| (id(s), (s.duration * 1000.0) as i64)).collect()
             });
             let (queue, lengths): (Vec<String>, Vec<i64>) = near.into_iter().unzip();
-            let songs = ids.iter().map(|id| GroupSong {
-                title: a.song(id).map_or("Missing song".into(), |s| ss(&s.title)),
-                queued: queue.iter().position(|q| q == id).map_or(-1, |i| (start + i) as i32),
+            // The boxes show the same songs as the bar: only those queued together.
+            let (from, to) = linked::queue_run(&queue, index - start, ids)?;
+            let songs = (from..=to).map(|i| GroupSong {
+                title: a.song(&queue[i]).map_or("Missing song".into(), |s| ss(&s.title)),
+                queued: (start + i) as i32,
             });
-            let at = ids.iter().position(|id| *id == song.id || *id == a.canonical(&song.id));
-            let run = linked::queue_run(&queue, index - start, ids);
-            let run = run.map(|(from, to)| GroupRun { lengths: lengths[from..=to].to_vec(), at: index - start - from, first: start + from });
-            (a.group_name(g), list(songs.collect::<Vec<_>>()), at.map_or(-1, |i| i as i32), run)
+            let run = GroupRun { lengths: lengths[from..=to].to_vec(), at: index - start - from, first: start + from };
+            Some((a.group_name(g), list(songs.collect::<Vec<_>>()), run.at as i32, Some(run)))
         });
         let plays = match a.play_count(&song) {
             _ if song.is_youtube() => String::new(), // not counted
@@ -307,9 +307,7 @@ pub fn start(ui: &Ui) {
         }
     });
     ui.on_np_group_jump(|i| {
-        if i >= 0 {
-            player::jump_to_index(i as usize);
-        }
+        player::jump_to_index(i as usize);
     });
     // Dragging the group bar shows where it would land.
     ui.on_np_group_drag(|f| {
