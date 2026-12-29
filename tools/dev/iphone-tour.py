@@ -92,6 +92,8 @@ def mac(part):
         print(f"== picture {os.path.basename(small)}")
         text = base64.b64encode(open(small, "rb").read()).decode()
         print("\n".join("::" + text[i:i + 4000] for i in range(0, len(text), 4000)))
+    log = glob.glob(os.path.join(sim("get_app_container", phone, APP, "data"), "Library/Application Support/LinkedPlayer/debug.log"))
+    print("== the app's debug log\n" + "".join(open(f, errors="replace").read()[-20000:] for f in log), flush=True)
     for file in sorted(glob.glob(out + "/*.txt")):  # what was on the screen where a stop was missed
         print(f"== screen {os.path.basename(file)}")
         print("\n".join(l[:200] for l in open(file).read().splitlines() if "label:" in l or "identifier:" in l)[:8000])

@@ -75,7 +75,15 @@ struct QueuePanel: View {
                         rowShown = $0.maxY > panel.minY && $0.minY < panel.maxY
                     }
                     .onAppear { rowShown = true }
-                    .onDisappear { rowShown = false }
+                    .onDisappear {
+                        // A row that scrolls away was last seen at an edge. Last seen in the upper half, it's still there: that was the
+                        // old copy going, and believing it would stop the list from snapping back.
+                        if let rowTop, rowTop >= panel.minY, rowTop < panel.midY {
+                            DebugLog.info("ui", "Up Next: the list said its first row went, but it's in view")
+                        } else {
+                            rowShown = false
+                        }
+                    }
                     // What the List itself reads comes last: above the modifiers before this, it isn't seen. The
                     // row got a black background, and scrollTo did nothing.
                     .listRowBackground(Color.clear)

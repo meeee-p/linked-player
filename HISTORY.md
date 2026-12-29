@@ -34,8 +34,11 @@ file name) before changing something that has a story; new notes go at the top, 
   So a row that moves counts as shown, and where the queue rests isn't learned on the way any more: it's its start, or as
   far as a short queue can scroll (`belowStart`).
 - The tour's `up-next…` stops now fail when the queue isn't where it should be (`?X` and `?-X` steps).
-- **Still not reliable:** in the first tour together with the Queue, Up Next opened at the queue every time, but didn't snap back
-  from History (`up-next-pulled`, `-back`, `-near`, `-past`). Cause not found; it's in TODO.md.
+- **Seen failing once more** in the first tour together with the Queue, and then not again: with the panel logging what it
+  measured, all 19 let-gos near the queue snapped, and so did a run without the log. A row that really scrolls away was last
+  seen outside the panel, so a "disappeared" for a row in the upper half is now ignored (and logged). That's the one known way to
+  stop the snap, but it wasn't caught in that failed run. The tour prints the app's debug log now.
+- On a busy Mac the simulator loses some of the tour's taps (Up Next not opened, a menu not open): not the app.
 
 ## The linked song boxes match the bar (3.0.15, Dec 2026)
 

@@ -297,7 +297,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 ### 3.0.15 (not released yet: Up Next opens at the queue)
 - [ ] Open Up Next (with songs in History): it opens at the queue, with Shuffle, Repeat and "Continue Playing" at the top.
 - [ ] The cover's colors show behind Shuffle, Repeat and "Continue Playing" (no black block there).
-- [ ] Scroll up a little into History and let go: it springs back to the queue. (Known: it doesn't always.) Fling further up: it stays in History.
+- [ ] Scroll up a little into History and let go: it springs back to the queue. Fling further up: it stays in History.
 - [ ] From far up in History, scroll down and let go near "Continue Playing": it settles on the queue.
 - [ ] Up Next with only one or two songs left: it still opens at the queue, and scrolling up to History works.
 
