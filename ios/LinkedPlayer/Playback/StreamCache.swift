@@ -27,9 +27,10 @@ enum StreamCache {
         return dir.appendingPathComponent("\(safe)@\(q.rawValue).\(ext)")
     }
 
-    /// The saved file for a song at this quality (or better: an original serves every quality).
+    /// The saved file for a song at this quality (or better: an original serves every quality). Offline, any
+    /// will do: it may have been streamed on Wi-Fi, and be mobile data now.
     static func cached(_ song: Song, _ q: StreamQuality) -> URL? {
-        for quality in [q, .original] {
+        for quality in [q, .original] + (AppModel.shared.library.offline ? StreamQuality.allCases : []) {
             let f = file(song, quality)
             if FileManager.default.fileExists(atPath: f.path) {
                 try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: f.path)
@@ -141,14 +142,13 @@ enum StreamCache {
         }
     }
 
-    /// Songs saved whole that can play at quality [q] (an original serves every quality), for offline mode.
-    static func savedIds(for q: StreamQuality) -> Set<String> {
+    /// Songs saved whole (at any quality), for offline mode.
+    static func savedIds() -> Set<String> {
         var ids = Set<String>()
         for f in files() {
             let name = f.url.deletingPathExtension().lastPathComponent
             guard let at = name.lastIndex(of: "@") else { continue }
-            let quality = String(name[name.index(after: at)...])
-            if quality == q.rawValue || quality == StreamQuality.original.rawValue { ids.insert(String(name[..<at])) }
+            ids.insert(String(name[..<at]))
         }
         return ids
     }

@@ -55,6 +55,12 @@ class H(BaseHTTPRequestHandler):
         q = self.q = dict(urllib.parse.parse_qsl(u.query))
         if u.path == "/rest/stream" and "id" in q:
             q.update(urllib.parse.parse_qsl(q["id"], separator=";"))
+        if u.path == "/rest/ping":  # the app looks whether its server is there
+            body = b'{"subsonic-response":{"status":"ok"}}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
         if "id" not in q:
             return self.send_error(404)
         with LOCK:

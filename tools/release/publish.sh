@@ -67,8 +67,8 @@ for app in phone ios windows; do
 done
 {
   echo "Download **LinkedPlayer.apk** below on your phone to install or update."
-  echo "**LinkedPlayer.ipa** is the iPhone app (install it with SideStore; see IOS_SETUP.md)."
-  echo "**LinkedPlayer-Rust-Preview.msi** is the Windows app (run it to install or update; see WINDOWS_SETUP.md)."
+  echo "**LinkedPlayer.ipa** is the iPhone app (install it with SideStore; see docs/IOS_SETUP.md)."
+  echo "**LinkedPlayer-Rust-Preview.msi** is the Windows app (run it to install or update; see docs/WINDOWS_SETUP.md)."
   echo
   echo "### Latest versions"
   echo "Check each device's About screen against this: version and build should match."

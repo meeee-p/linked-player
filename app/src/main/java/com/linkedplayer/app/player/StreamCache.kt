@@ -3,6 +3,7 @@
 package com.linkedplayer.app.player
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -18,6 +19,7 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import com.linkedplayer.app.common.USER_AGENT
+import com.linkedplayer.app.server.Offline
 import com.linkedplayer.app.server.RemoteLibrary
 import com.linkedplayer.app.server.StreamQuality
 import com.linkedplayer.shared.CacheLimit
@@ -66,12 +68,12 @@ object StreamCache {
     }
 
     /** A streamed song saved in the cache (all the qualities it was streamed at, together). */
-    class Entry(val songId: Long, val bytes: Long, val fraction: Float?, val lastUsed: Long, val qualities: List<StreamQuality>)
+    class Entry(val songId: Long, val bytes: Long, val fraction: Float?, val lastUsed: Long, val whole: Boolean, val qualities: List<StreamQuality>)
 
     /** Every song in the cache, most recently played first. Blocking: call off the main thread. */
     fun entries(context: Context): List<Entry> {
         val c = runCatching { cache(context) }.getOrNull() ?: return emptyList()
-        class Part(val quality: StreamQuality, val bytes: Long, val fraction: Float?, val lastUsed: Long)
+        class Part(val quality: StreamQuality, val bytes: Long, val fraction: Float?, val lastUsed: Long, val whole: Boolean)
         val bySong = HashMap<Long, MutableList<Part>>()
         for (key in c.keys.toList()) {
             // Keys look like "server:-12345@Original" (see RemoteLibrary.cacheKey).
@@ -84,7 +86,7 @@ object StreamCache {
             if (bytes <= 0) continue
             val length = runCatching { ContentMetadata.getContentLength(c.getContentMetadata(key)) }.getOrDefault(-1L)
             val fraction = if (length > 0) (bytes.toFloat() / length).coerceIn(0f, 1f) else null
-            bySong.getOrPut(id) { ArrayList() }.add(Part(quality, bytes, fraction, cached.maxOf { it.lastTouchTimestamp }))
+            bySong.getOrPut(id) { ArrayList() }.add(Part(quality, bytes, fraction, cached.maxOf { it.lastTouchTimestamp }, isWhole(quality, c.fromStart(key, length), length)))
         }
         return bySong.map { (id, parts) ->
             Entry(
@@ -92,9 +94,33 @@ object StreamCache {
                 bytes = parts.sumOf { it.bytes },
                 fraction = parts.mapNotNull { it.fraction }.maxOrNull(),
                 lastUsed = parts.maxOf { it.lastUsed },
+                whole = parts.any { it.whole },
                 qualities = parts.map { it.quality },
             )
         }.sortedByDescending { it.lastUsed }
+    }
+
+    /** How much is saved from the start on, without a gap. */
+    private fun SimpleCache.fromStart(key: String, length: Long): Long =
+        if (length <= 0) 0 else runCatching { getCachedLength(key, 0, length) }.getOrDefault(0L).coerceAtLeast(0L)
+
+    /**
+     * Whether [bytes] of a song, from its start on, is all of it. The server guesses the size of a converted (MP3) song
+     * 2.4% too big (it counts 1,024 bits in a kilobit), so those are whole a little before the end.
+     */
+    internal fun isWhole(quality: StreamQuality, bytes: Long, length: Long): Boolean =
+        length > 0 && bytes >= length * (if (quality == StreamQuality.Original) 0.999 else CONVERTED_WHOLE)
+
+    /** The quality a song is saved whole at: [wanted] if it is, otherwise the best there is, or null. */
+    fun savedQuality(context: Context, songId: Long, wanted: StreamQuality): StreamQuality? {
+        val c = runCatching { cache(context) }.getOrNull() ?: return null
+        return (listOf(wanted) + StreamQuality.entries).firstOrNull { q ->
+            val key = RemoteLibrary.cacheKey(songId, q)
+            runCatching {
+                val length = ContentMetadata.getContentLength(c.getContentMetadata(key))
+                isWhole(q, c.fromStart(key, length), length)
+            }.getOrDefault(false)
+        }
     }
 
     /** Removes one song (at every quality) from the cache. */
@@ -120,7 +146,7 @@ object StreamCache {
     /** Reads streamed songs through the cache (filling it as it plays). */
     fun cachedFactory(context: Context): CacheDataSource.Factory = CacheDataSource.Factory()
         .setCache(cache(context))
-        .setUpstreamDataSourceFactory(httpFactory())
+        .setUpstreamDataSourceFactory { EndOfSaved(cache(context), httpFactory().createDataSource()) }
         .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
     /** Phone files go straight to the file; web addresses go through the cache. */
@@ -143,6 +169,37 @@ object StreamCache {
         // Whole songs: stop at the memory cap rather than at a time limit.
         .setPrioritizeTimeOverSizeThresholds(!wholeSong)
         .build()
+}
+
+/** From how much of its guessed size a converted song is whole (1000/1024 = 0.977). */
+private const val CONVERTED_WHOLE = 0.975
+
+/**
+ * The web, except offline at the end of a converted song that's saved whole: the part the server guessed
+ * too much doesn't exist, so the song just ends there, instead of failing for want of the server. The
+ * cache then remembers the song's real size.
+ */
+internal class EndOfSaved(private val cache: SimpleCache, private val web: DataSource) : DataSource by web {
+    private var ended = false
+
+    override fun open(dataSpec: DataSpec): Long {
+        ended = Offline.active && atEnd(dataSpec)
+        return if (ended) dataSpec.length else web.open(dataSpec)
+    }
+
+    /** Only the very end of the song: not a gap in the middle of it, which is really missing. */
+    private fun atEnd(dataSpec: DataSpec): Boolean {
+        val key = dataSpec.key ?: return false
+        if (!key.startsWith("server:") || key.endsWith("@${StreamQuality.Original.name}")) return false
+        val total = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+        return total > 0 && dataSpec.position + dataSpec.length == total && dataSpec.position >= total * CONVERTED_WHOLE
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int = if (ended) C.RESULT_END_OF_INPUT else web.read(buffer, offset, length)
+
+    override fun getResponseHeaders(): Map<String, List<String>> = if (ended) emptyMap() else web.responseHeaders
+
+    override fun close() { if (ended) ended = false else web.close() }
 }
 
 /** Loads the next few streamed songs of the queue into the cache, one at a time, so they start instantly. */

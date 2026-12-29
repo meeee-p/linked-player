@@ -3,6 +3,7 @@ package com.linkedplayer.app.library
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.core.content.edit
+import com.linkedplayer.app.server.Offline
 import com.linkedplayer.app.server.RemoteLibrary
 import com.linkedplayer.app.server.StreamQuality
 
@@ -56,7 +57,7 @@ object BetterCopy {
         if (RemoteLibrary.currentQuality(context) != StreamQuality.Original) return null
         // Offline: the phone's own copy, of course.
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        if (cm.activeNetwork == null) return null
+        if (cm.activeNetwork == null || Offline.active) return null
         return serverId.takeIf { serverIsLossless(context, it) }
     }
 

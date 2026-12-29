@@ -1,5 +1,8 @@
 # Linked Player on your watch
 
+**No longer updated since Dec 2026.** The last watch app, 2.5, is in release
+[build-85](https://github.com/meeee-p/linked-player/releases/tag/build-85) and still works with the phone.
+
 The watch app does two things:
 
 - **Plays music by itself** through Bluetooth headphones, with no phone needed. It copies your

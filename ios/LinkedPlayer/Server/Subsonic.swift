@@ -90,6 +90,16 @@ enum Subsonic {
         return root
     }
 
+    /// Whether the server answers at all (also when it turns the login down). Gives up sooner than other requests.
+    static func answers(_ c: ServerConfig) async -> Bool {
+        guard let url = url(c, "ping") else { return false }
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        req.setValue("LinkedPlayer/1.0 (iOS)", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return false }
+        return String(decoding: data, as: UTF8.self).contains("subsonic-response")
+    }
+
     /// A list in an answer: the server wraps it in an object ([outer]).
     static func objects(_ root: [String: Any], _ outer: String, _ inner: String) -> [[String: Any]] {
         (root[outer] as? [String: Any])?[inner] as? [[String: Any]] ?? []

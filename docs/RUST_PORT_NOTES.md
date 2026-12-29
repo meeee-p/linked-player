@@ -267,6 +267,9 @@ reason, so it can be revisited.
     - Code under `#[cfg(windows)]` isn't compiled by `cargo test` here: a function made private broke only the
       GitHub build (143), after 18 minutes. `check.sh windows` compiles for Windows here since then.
 
+- **"Show only these" offline (Dec 2026).** `song_list` leaves the songs that can't play out of `Page.songs`, like the search
+  box does, so rows, Play and selection all agree. The header's More menu is about the whole playlist: `Page.all_songs`.
+
 ## Not ported yet (or different)
 
 - `match_key` (names compared across devices) uses Rust's Unicode tables, which can differ from

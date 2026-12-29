@@ -54,8 +54,10 @@ final class Settings {
     /// Stream the server's lossless copy instead of the iPhone's compressed one (at Original quality).
     var preferBetterCopy: Bool = saved("preferBetterCopy", true) { didSet { save("preferBetterCopy", preferBetterCopy) } }
     /// Offline mode (as on Android): only songs that can play without a connection are shown and
-    /// queued. It's also on by itself without a connection (`Library.offline`).
+    /// queued. It's also on by itself without a connection or when the server can't be reached (`Library.offline`).
     var offline: Bool = saved("offline", false) { didSet { save("offline", offline); library.refreshSaved() } }
+    /// Offline, playlists show only the songs that can play now.
+    var onlyPlayable: Bool = saved("onlyPlayable", false) { didSet { save("onlyPlayable", onlyPlayable) } }
 
     /// The streaming quality for the current network.
     var quality: StreamQuality { NetworkState.shared.isExpensive ? mobileQuality : wifiQuality }

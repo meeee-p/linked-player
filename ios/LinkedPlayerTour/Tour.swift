@@ -100,8 +100,11 @@ final class TourTabs: Tour {
             server-cache        ^ | Server | Song Cache
             server-iphone       ^ | Server | >1 | iPhone Songs
             server-status       ^ | Server | >1 | Server Status
-            server-off          ^ | Server | Offline mode
-            offline-home        Offline mode | Library
+            server-off          ^ | Server | .85,51
+            offline-home        Library
+            offline-save        ^ | Server | .85,51 | Library | Playlists | Night Drive | Launch | :5
+            offline-playlist    ^ | Server | .85,51 | Library | Playlists | Night Drive
+            offline-only        Show only these
             settings            ^ | Settings
             settings-down       >1
             settings-end        >3

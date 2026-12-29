@@ -7,7 +7,7 @@ use crate::app::{self, AlbumSort, GroupAt, SongSort};
 use crate::core::stats::Kind;
 use crate::model::{match_key, SongRef};
 use crate::store::prefs;
-use crate::{downloads, player, youtube, RowKind, Ui};
+use crate::{downloads, offline, player, youtube, RowKind, Ui};
 
 // ---------------- Playing the page ----------------
 
@@ -192,7 +192,7 @@ fn header_action(id: &str, x: f32, y: f32) {
 }
 
 fn more_menu() -> Vec<MenuItem> {
-    let songs = nav::songs().0;
+    let songs = nav::all_songs();
     let mut m = menus::list_menu(&songs);
     match nav::route() {
         Route::Album(_) => m.extend(menus::edit_album_item(&songs)),
@@ -236,6 +236,7 @@ pub fn start(ui: &Ui) {
         let artist = nav::with_page(|p| p.header.subtitle.clone());
         nav::open(Route::Artist(artist));
     });
+    ui.on_hero_offline_clicked(|| offline::change_only_playable(!offline::only_playable()));
     ui.on_hero_missing_clicked(|| {
         if let Route::Playlist(id) = nav::route() {
             dialogs::missing_songs(id);

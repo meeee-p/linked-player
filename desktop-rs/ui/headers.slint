@@ -122,6 +122,22 @@ component MissingLink inherits HorizontalLayout {
     }
 }
 
+/// Offline: how many of the playlist's songs can play now, and showing only those.
+component OfflineLine inherits HorizontalLayout {
+    height: 22px;
+    spacing: 6px;
+    Icon { source: Icons.cloud-off; size: 16px; }
+    Text { text: Ui.hero-offline; font-size: 13px; color: Theme.secondary; vertical-alignment: center; overflow: elide; }
+    if Ui.hero-offline-action != "": Text {
+        text: Ui.hero-offline-action;
+        font-size: 13px;
+        color: ta.has-hover ? Theme.accent.brighter(0.25) : Theme.accent;
+        vertical-alignment: center;
+        ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.hero-offline-clicked(); } }
+    }
+    Rectangle { horizontal-stretch: 1; }
+}
+
 /// An album or a playlist, as in Apple Music: a big cover (or Favorite Songs' star), the title and
 /// what's known about it beside it, the buttons at the bottom. A playlist's is a little bigger and
 /// stands out with a shadow.
@@ -167,6 +183,7 @@ export component Hero inherits VerticalLayout {
             }
             if Ui.hero-description != "": Text { text: Ui.hero-description; font-size: 14px; color: Theme.secondary; wrap: word-wrap; }
             if Ui.hero-detail != "": Text { text: Ui.hero-detail; font-size: 13px; color: Theme.secondary; wrap: word-wrap; }
+            if Ui.hero-offline != "": OfflineLine { }
             if Ui.hero-missing != "": MissingLink { }
             if playlist: Rectangle { vertical-stretch: 1; }
             if !Ui.tight: VerticalLayout { padding-top: playlist ? 0px : 14px; HeroButtons { } }

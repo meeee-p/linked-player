@@ -56,6 +56,8 @@ pub fn check() {
             UNREACHABLE.with(|u| u.set(now));
             crate::debug_log::info("network", if now { "Server can't be reached: offline mode" } else { "Server reachable again" });
             notify(changed::SERVER | changed::LIBRARY);
+        } else if misses == 1 {
+            later(3_000, check); // a hiccup, or is it really gone?
         }
     });
 }
@@ -63,6 +65,16 @@ pub fn check() {
 /// Whether [s] can play now (always true when offline mode is off).
 pub fn can_play(s: &Song) -> bool {
     !active() || s.is_local() || crate::downloads::is_downloaded(&s.id)
+}
+
+/// Offline, playlists show only the songs that can play now (their "Show only these").
+pub fn only_playable() -> bool {
+    prefs::bool("onlyPlayable", false)
+}
+
+pub fn change_only_playable(on: bool) {
+    prefs::set("onlyPlayable", on);
+    notify(changed::LIBRARY);
 }
 
 pub fn playable(songs: Vec<crate::model::SongRef>) -> Vec<crate::model::SongRef> {

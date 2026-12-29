@@ -26,11 +26,11 @@ struct ServerView: View {
                 }
                 Section {
                     Toggle("Offline mode", isOn: $settings.offline)
-                    if model.library.noConnection { Note("On now: there's no connection.") }
+                    if model.library.noConnection { Note("On now: there's no connection.") } else if model.library.serverAway { Note("On now: your server can't be reached.") }
                 } header: {
                     Text("Offline Mode")
                 } footer: {
-                    Text("Only shows and plays songs you have without a connection: the iPhone's own songs and songs saved in the song cache. Turns on by itself when there's no connection.")
+                    Text("Only shows and plays songs you have without a connection: the iPhone's own songs and songs saved in the song cache. Turns on by itself when there's no connection or your server can't be reached.")
                 }
                 // The details, each on its own page (like Settings).
                 Section {

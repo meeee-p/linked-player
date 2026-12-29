@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         DebugLog.info("app", "Opened")
+        Offline.watchServer(this)
         FrameLog.start(this)
         vm.sync.startIfStale()
         vm.lastFm.refreshIfDue()
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         DebugLog.info("app", "Went to the background")
         FrameLog.stop(this)
+        Offline.stopWatching()
         // Going to the background: send what changed (plays, favorites…) to the server now.
         vm.sync.start()
         controllerFuture?.let { MediaController.releaseFuture(it) }

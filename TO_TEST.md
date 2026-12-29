@@ -22,6 +22,7 @@ Current versions: **Android 3.0.14 · iPhone 3.0.13 · Windows (Rust) 3.0.14** (
 - [ ] A song from the Queue follows the one before it without a gap.
 
 ### 3.0.15 (not released yet)
+- [ ] With the server off (or Tailscale off), wait about a minute and open a playlist: it says how many songs can play (on the PC or downloaded). **Show only these** hides the rest, **Show all** brings them back.
 - [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Clicking a box still plays that song.
 
 ### 3.0.14 (YouTube Music, a trial)
@@ -128,7 +129,7 @@ First put the helper on your server: [tools/youtube-helper/README.md](tools/yout
 - [ ] The group bar only shows while the group's songs are queued one after another (all of them, or just some, in the group's order): shuffle so they're apart, or queue only one, and it's gone. Skip ahead and go back within the group: the bar stays.
 - [ ] Smart Shuffle favors songs and artists you haven't heard in a while (it's still random: press it a few times and the songs you played recently should turn up later, not never).
 
-### 2.4.3 (audit fixes, see AUDIT.md)
+### 2.4.3 (audit fixes, see docs/AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
 - [ ] Playlists still sync normally (a new file, `sync_keys.json`, appears in the data folder after a sync).
 
@@ -216,7 +217,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Server tab → Sync → **Copy to Navidrome** on: after the next sync, Navidrome's web page shows your favorite songs and albums starred and your playlists as ordinary playlists (same names and songs). Change a playlist or a favorite in the app: Navidrome follows after the next sync. Stars you set in Navidrome yourself stay. Playlists deleted in the app disappear from Navidrome too. Turn it on on one device only (any).
 
 ### 1.7
-- [ ] **Offline mode** (Server page → Offline Mode, or by itself when the server can't be reached for about two minutes): only PC songs and downloads show and play; the sidebar says Offline with **Turn off**. Comes back by itself when the server answers again.
+- [ ] **Offline mode** (Server page → Offline Mode, or by itself about a minute after the server can't be reached any more): only PC songs and downloads show and play; the sidebar says Offline with **Turn off**. Comes back by itself when the server answers again.
 - [ ] **Link from Up Next:** the link button in the Up Next panel, click songs in order (numbers appear), **Link N Songs**: they're linked and moved together in the queue.
 - [ ] **Equalizer per output:** Settings → Sound → "Separate equalizer per output" on; change the EQ, switch output device, change it again; switching back brings each device's own EQ.
 - [ ] Server tab → Sync → **Earlier Versions**: lists the last days (one copy a day, from the first sync of each day; at most 7). Pick a day: each playlist and Favorite Songs says how many songs it had then and how many are missing now; **Restore** puts the missing songs back (in that day's order; songs added since stay), and a deleted playlist comes back. The other devices get it at their next sync. (On the server, the copies are hidden playlists "Linked Player sync history (date)".)
@@ -302,6 +303,10 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Up Next with only one or two songs left: it still opens at the queue, and scrolling up to History works.
 
 ### 3.0.15 (not released yet)
+- [ ] Turn Tailscale off (or the server) and open the app: within about 15 seconds Library says "Server not reachable: showing songs you have".
+- [ ] Open a playlist: it says how many songs can play. **Show only these** hides the rest, **Show all** brings them back. Favorite Songs has it too, and it's remembered for the next playlist.
+- [ ] Play and Shuffle there: the saved songs play one after another, each to its end.
+- [ ] Turn Tailscale back on: within about 20 seconds everything is back to normal.
 - [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Tapping a box still plays that song.
 
 ### 3.0.13 (new icon, purple by default)
@@ -376,7 +381,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Search for something (keyboard up), then tap the mini player: Now Playing fills the whole screen (the cover big, the buttons spread down to the bottom), not squeezed into the top. If it still happens, Copy Debug Log afterwards: it now notes "Now Playing laid out … pt tall".
 - [ ] Two linked groups next to each other (in a playlist, Songs, an album, search, or Up Next) show a small gap between their bars: each group's bar stops a little short at its first and last song, with rounded ends, instead of running into the next group's.
 
-### 2.18 (audit fixes, see AUDIT.md)
+### 2.18 (audit fixes, see docs/AUDIT.md)
 - [ ] Tapping a song in History (above Up Next) plays it now and keeps the rest of the queue (it used to replace the queue with that one song).
 
 ### 2.17
@@ -484,6 +489,11 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] In the car (Android Auto), Next plays your Queue first, and starting another playlist keeps it.
 
 ### 3.0.15 (not released yet)
+- [ ] Turn Tailscale off (or the server) and open the app: within about 15 seconds Library says "Server not reachable: showing songs you have".
+- [ ] Open a playlist: it says how many songs can play. **Show only these** hides the rest, **Show all** brings them back. Favorite Songs has it too, and it's remembered for the next playlist.
+- [ ] Play and Shuffle there: the saved songs play one after another, each to its end.
+- [ ] Turn Tailscale back on: within about 20 seconds everything is back to normal.
+- [ ] The same with songs streamed as MP3 (the mobile quality): they count as saved too, also when they were streamed on Wi-Fi and you're on mobile data now.
 - [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Tapping a box still plays that song.
 
 ### 3.0.14 (Android Auto)
@@ -573,7 +583,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Up Next shows the link bars beside linked songs (like the song pages), joined between songs of the same group.
 - [ ] Rearranging a playlist, Favorite Songs or Up Next: the drag handle has a bigger target, so a touch that just misses it drags instead of playing the song. The other songs of a linked group have an invisible handle in the same place (dragging there moves the group). Letting go of a drag never plays a song.
 
-### 2.20 (audit fixes, see AUDIT.md)
+### 2.20 (audit fixes, see docs/AUDIT.md)
 - [ ] Playlists still sync normally (a new file, `sync_phone_keys.txt`, is kept by the app).
 - [ ] Casting to the HiBy still works.
 
