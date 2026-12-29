@@ -105,6 +105,7 @@ TOURS = {
         playing         c 380 280 w .5 cc 560 402 w 1.2 c 390 74 w .3
         now-playing     c 560 74 w 1
         np-group        k Escape w .5 cc 560 446 w 1.2 c 390 74 c 560 74 w 1
+        np-group-part   c 1182 298 w .5
         quality         c 328 622
         np-artist       k Escape w .3 c 280 548 w 1
         queue-menu      r 1100 390
