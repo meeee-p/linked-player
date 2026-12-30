@@ -175,6 +175,7 @@ A key can't be guessed the way a password can.
 
 1. **Make a key** on your PC, in PowerShell (skip this if you already have one). A passphrase is safer,
    but Music Tools' Server check can't type it, so for that you'd need Windows' ssh-agent.
+   Its Upload and SD card pages have an **Unlock key** button instead, which opens WinSCP's Pageant.
 
    ```powershell
    ssh-keygen -t ed25519

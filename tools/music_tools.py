@@ -16,6 +16,7 @@ Start it with "Music Tools.bat" (tools/windows) or the desktop shortcut it can m
 kept in %APPDATA%\\Linked Player\\Music Tools\\settings.json; the first time they're read from the
 .bat files next to it, so values set there carry over.
 """
+import configparser
 import http.server
 import json
 import os
@@ -28,6 +29,7 @@ import tempfile
 import threading
 import time
 import traceback
+import urllib.parse
 import urllib.request
 import webbrowser
 from collections import deque
@@ -58,6 +60,7 @@ DEFAULTS = {
     "card": "",             # the music folder on the SD card (often the card itself)
     "replaygain": True,     # add volume leveling tags before uploading
     "winscp": "",           # WinSCP.com, if not in the usual places
+    "key": "",              # the .ppk key file, if the WinSCP site doesn't say which one it uses
     "rsgain": "",           # rsgain.exe, if not next to this or on PATH
     "log": os.path.join(os.path.expanduser("~"), "Documents", "Music check changes.txt"),
 }
@@ -140,6 +143,18 @@ def find_rsgain(s):
     ])
 
 
+def find_pageant(s):
+    """Pageant keeps an unlocked key in memory, where WinSCP finds it. It comes with WinSCP."""
+    env = os.environ.get
+    winscp = find_winscp(s)
+    return first_file([
+        winscp and os.path.join(os.path.dirname(winscp), "PuTTY", "pageant.exe"),
+        os.path.join(env("ProgramFiles", ""), "PuTTY", "pageant.exe"),
+        os.path.join(env("ProgramFiles(x86)", ""), "PuTTY", "pageant.exe"),
+        shutil.which("pageant") or "",
+    ])
+
+
 def find_ssh():
     return shutil.which("ssh") or ""
 
@@ -158,6 +173,80 @@ def find_edge():
         os.path.join(env("ProgramFiles(x86)", ""), "Microsoft", "Edge", "Application", "msedge.exe"),
         os.path.join(env("ProgramFiles", ""), "Microsoft", "Edge", "Application", "msedge.exe"),
     ])
+
+
+# ---------- the site's key ----------
+
+def saved_sites(winscp):
+    """WinSCP's saved sites: (name, key file) as WinSCP wrote them, from its .ini file or the registry."""
+    for path in (os.path.join(os.path.dirname(winscp), "WinSCP.ini"),
+                 os.path.join(os.environ.get("APPDATA", ""), "WinSCP.ini")):
+        ini = configparser.RawConfigParser(strict=False, delimiters=("=",))
+        try:
+            with open(path, encoding="utf-8-sig", errors="replace") as f:
+                ini.read_file(f)
+        except (OSError, configparser.Error):
+            continue
+        for section in ini.sections():
+            if section.startswith("Sessions\\"):
+                yield section[len("Sessions\\"):], ini.get(section, "PublicKeyFile", fallback="")
+    if not WINDOWS:
+        return
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Martin Prikryl\WinSCP 2\Sessions") as sites:
+            for i in range(winreg.QueryInfoKey(sites)[0]):
+                name = winreg.EnumKey(sites, i)
+                try:
+                    with winreg.OpenKey(sites, name) as site:
+                        yield name, str(winreg.QueryValueEx(site, "PublicKeyFile")[0])
+                except OSError:
+                    pass  # a site without a key
+    except OSError:
+        pass
+
+
+def site_key(s):
+    """The key file the WinSCP site uses. Only its path: the key itself is never read here."""
+    def plain(text):  # WinSCP writes spaces, backslashes and other letters as %20, %5C, …
+        return urllib.parse.unquote(text).lstrip("\ufeff")
+    return first_file([
+        os.path.expandvars(plain(key)) for name, key in saved_sites(find_winscp(s))
+        if key and plain(name).lower() == s["site"].strip().lower()])
+
+
+def unlock_key(s):
+    """Opens Pageant with the site's key: it asks for the passphrase itself, so this app never sees it.
+    False when it isn't known which key that is."""
+    pageant = find_pageant(s)
+    if not pageant:
+        raise music_fix.FixError("Can't find Pageant, which comes with WinSCP. Install WinSCP again from winscp.net, "
+                                 "with all its parts.")
+    key = site_key(s) or first_file([s.get("key")])
+    if not key:
+        return False
+    try:
+        subprocess.Popen([pageant, key])
+    except OSError as e:
+        raise music_fix.FixError(f"Couldn't open Pageant: {e.strerror or e}")
+    return True
+
+
+LOCKED = "Your server key is locked. Unlock it with its passphrase, then try again."
+
+
+def is_locked(job):
+    """After WinSCP failed: did it ask for the key's passphrase? Nobody can type it there, so the page
+    then offers "Unlock key"."""
+    locked = any(re.search(r"\bpassphrase\b.*\bkey\b|\bkey\b.*\bpassphrase\b", line, re.I) for line in job.lines)
+    if locked:
+        job.result = {"locked": True}
+    return locked
+
+
+def check_locked(job):
+    if is_locked(job):
+        raise music_fix.FixError(LOCKED)
 
 
 # ---------- WinSCP's preview ----------
@@ -363,6 +452,7 @@ class Tools:
                 "winscp": winscp,
                 "rsgain": rsgain,
                 "ssh": find_ssh(),
+                "siteKey": bool(site_key(s)),
             },
             "localOk": bool(s["local"]) and os.path.isdir(s["local"]),
             "checked": self.library is not None,
@@ -483,6 +573,7 @@ class Tools:
         if job.stop_asked:
             return None
         if code != 0:
+            check_locked(job)
             raise music_fix.FixError("WinSCP couldn't connect or compare (see Details). Check the site "
                                      "name and the two folders in Settings, and that the site has its "
                                      "password or key saved in WinSCP.")
@@ -547,6 +638,7 @@ class Tools:
                 job.message = "Stopped. Run it again to finish: files already sent aren't sent twice."
                 return
             if code != 0:
+                check_locked(job)
                 raise music_fix.FixError("Something went wrong while uploading (see Details). Run it again "
                                          "to finish: files already sent aren't sent twice.")
             self.preview = None
@@ -625,6 +717,7 @@ class Tools:
         if job.stop_asked:
             raise sd_card.Stopped
         if code != 0 and sd_card.START not in [line.strip() for line in lines]:
+            check_locked(job)
             raise music_fix.FixError("WinSCP couldn't get the server's list (see Details). Check the site name in "
                                      "Settings, and that the site has its password or key saved in WinSCP.")
         files = sd_card.read_listing(lines)
@@ -774,7 +867,8 @@ class Tools:
             if stopped:
                 job.stop_asked, job.message = True, f"Stopped: {did} Press the button again to go on."
             elif problems:
-                raise music_fix.FixError(f"{did} {cm.plural(len(problems), 'file')} didn't work (see Details).")
+                raise music_fix.FixError(f"{did} {cm.plural(len(problems), 'file')} didn't work"
+                                         + (f". {LOCKED}" if is_locked(job) else " (see Details)."))
             elif not fits:
                 raise music_fix.FixError(f"{did} There isn't enough room on the card to copy the rest: see below.")
             else:
@@ -910,8 +1004,9 @@ def pick(kind, start):
     code = ("import sys,tkinter as t,tkinter.filedialog as f\n"
             "r=t.Tk();r.withdraw();r.attributes('-topmost',True)\n"
             "k,s=sys.argv[1],sys.argv[2]\n"
+            "y=[('Key files','*.ppk')] if k=='key' else [('Programs','*.exe *.com'),('All files','*.*')]\n"
             "p=f.askdirectory(initialdir=s or None,title='Choose a folder') if k=='folder' else "
-            "f.askopenfilename(initialdir=s or None,title='Choose the program',filetypes=[('Programs','*.exe *.com'),('All files','*.*')])\n"
+            "f.askopenfilename(initialdir=s or None,title='Choose your key' if k=='key' else 'Choose the program',filetypes=y)\n"
             "print(p or '')")
     try:
         out = subprocess.run([sys.executable, "-c", code, kind, start or ""], capture_output=True,
@@ -1042,7 +1137,9 @@ def serve(tools, port=0, open_window=True):
                 return dict(ok, **tools.status())
             if path == "/api/pick":
                 start = str(req.get("start") or "")
-                return dict(ok, path=pick("folder" if req.get("kind") == "folder" else "file", start))
+                return dict(ok, path=pick(req.get("kind") if req.get("kind") in ("folder", "key") else "file", start))
+            if path == "/api/unlock":
+                return dict(ok, opened=unlock_key(tools.settings))
             if path == "/api/check":
                 tools.start_check()
                 return ok
@@ -1415,8 +1512,8 @@ async function api(path,body={}){
   }catch(e){toast("Music Tools has stopped. Open it again.",true);return null}
 }
 let toastTimer;
-function toast(text,bad){const t=$("toast");t.textContent=text;t.className="toast show"+(bad?" bad":"");
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className="toast"+(bad?" bad":""),bad?6000:3000)}
+function toast(text,bad,ms){const t=$("toast");t.textContent=text;t.className="toast show"+(bad?" bad":"");
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className="toast"+(bad?" bad":""),ms||(bad?6000:3000))}
 
 function show(p){page=p;localStorage.setItem("page",p);
   document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-current",b.dataset.page===p));
@@ -1445,7 +1542,8 @@ function jobView(kind){
   const msg=run?esc(job.title)+"…":esc(job.message||(job.state==="done"?"Done.":job.state==="stopped"?"Stopped.":"It didn't work."));
   return `<div class="card"><div class="status ${run?"":job.state}"><div class="grow">${msg}${count?` <span style="color:var(--mut)">· ${count}</span>`:""}</div>
   ${run?`<button class="btn alt small" onclick="api('/api/stop')">Stop</button>`:""}
-  ${!run&&job.kind==="upload"&&job.state==="done"&&S.settings.ssh?`<button class="btn alt small" onclick="checkServer()">Check the server now</button>`:""}</div>${bar}
+  ${!run&&job.kind==="upload"&&job.state==="done"&&S.settings.ssh?`<button class="btn alt small" onclick="checkServer()">Check the server now</button>`:""}
+  ${!run&&job.result&&job.result.locked?`<button class="btn small" onclick="unlockKey()">Unlock key</button>`:""}</div>${bar}
   <details ${openDetails?"open":""} ontoggle="openDetails=this.open"><summary>Details</summary><pre id="log-${kind}">${esc(lines.join("\n"))}</pre></details></div>`;
 }
 
@@ -1565,7 +1663,8 @@ function toolsView(t,s){
    row(t.mutagen,"mutagen",t.mutagen?"Fixes tags (the Fix buttons).":"Needed by the tag Fix buttons.",t.mutagen?"":`<button class="btn small" onclick="api('/api/mutagen').then(refresh)">Install</button>`)+
    row(!!t.winscp,"WinSCP",t.winscp?esc(t.winscp):'Uploads the music. Free from <a href="https://winscp.net" target="_blank">winscp.net</a>; save your server as a site there.',`<button class="btn alt small" onclick="pickExe('winscp')">Choose…</button>`)+
    row(!!t.rsgain,"rsgain",t.rsgain?esc(t.rsgain):'Adds volume leveling tags. Free: the Windows zip from <a href="https://github.com/complexlogic/rsgain/releases" target="_blank">github.com/complexlogic/rsgain</a>; put rsgain.exe next to Music Tools, or choose it here.',`<button class="btn alt small" onclick="pickExe('rsgain')">Choose…</button>`)+
-   row(!!t.ssh,"ssh",t.ssh?esc(t.ssh):"For the server check. Windows: Settings → System → Optional features → OpenSSH Client.");
+   row(!!t.ssh,"ssh",t.ssh?esc(t.ssh):"For the server check. Windows: Settings → System → Optional features → OpenSSH Client.")+
+   (s.key&&!t.siteKey?row(true,"Server key",esc(s.key),`<button class="btn alt small" onclick="pickExe('key')">Choose…</button>`):"");
 }
 
 // actions
@@ -1591,7 +1690,17 @@ for(const k of ["local","site","remote","ssh","card"])$("s-"+k).oninput=()=>{cle
 async function saveSettings(part){const j=await api("/api/settings",{settings:part});if(j){S={...S,...j};render();$("saved-note").textContent="Saved."}}
 document.querySelectorAll("[data-pick]").forEach(b=>b.onclick=async()=>{const k=b.dataset.pick;
   const j=await api("/api/pick",{kind:"folder",start:S.settings[k]});if(j&&j.path){$("s-"+k).value=j.path;saveSettings({[k]:j.path})}});
-async function pickExe(k){const j=await api("/api/pick",{kind:"file",start:S.settings[k]});if(j&&j.path)saveSettings({[k]:j.path})}
+async function unlockKey(){
+  let j=await api("/api/unlock");if(!j)return;
+  if(!j.opened){
+    toast("Choose your key: the .ppk file your WinSCP site uses.");
+    const f=await api("/api/pick",{kind:"key",start:""});if(!f||!f.path)return;
+    await saveSettings({key:f.path});
+    j=await api("/api/unlock");if(!j)return;
+    if(!j.opened){toast("That file isn't there anymore. Choose it again.",true);return}
+  }
+  toast("Type the passphrase in Pageant's window, then try again here. If you don't see it, look in the taskbar.",false,9000)}
+async function pickExe(k){const j=await api("/api/pick",{kind:k==="key"?"key":"file",start:k==="key"?"":S.settings[k]});if(j&&j.path)saveSettings({[k]:j.path})}
 
 // keep the server going while this window is open; tell it when it closes
 setInterval(()=>api("/api/ping"),20000);

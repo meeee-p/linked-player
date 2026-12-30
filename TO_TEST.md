@@ -740,6 +740,8 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Music Tools → SD card: "Remove N files" asks first, and only deletes the songs that were listed.
 - [ ] Music Tools → SD card: eject the card, let the HiBy R1 scan its music again, and it shows and plays everything, covers included.
 - [ ] Music Tools → SD card: tick "Also read every song to the end", Compare, and see how long it takes for your card.
+- [ ] Music Tools → Unlock key (copy the whole `tools` folder again): restart your PC and press Compare in SD card or Upload. It says your server key is locked, with an **Unlock key** button.
+- [ ] Music Tools → Unlock key: the button opens Pageant's passphrase window in front, with the right key. After typing the passphrase, Compare works.
 - [ ] Closing the Music Tools window stops it within a few seconds (during an upload: once it's done). Opening it again while it runs brings up the same one.
 - [ ] `Upload music.bat` adds ReplayGain tags first (`REPLAYGAIN=yes` at the top; needs `rsgain.exe` from https://github.com/complexlogic/rsgain/releases next to the file). Songs that already have them are skipped. Songs that got tags count as changed and are uploaded again once. Without rsgain it asks whether to upload without tags.
 - [ ] After the upload and Navidrome's next scan (Server tab → Server status → Scan for new music), leveling works on every app.

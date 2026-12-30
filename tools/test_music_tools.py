@@ -8,6 +8,7 @@ import tempfile
 import time
 import unicodedata
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +20,10 @@ WINSCP = """#!/usr/bin/env python3
 import json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 script = open(sys.argv[1].split("=", 1)[1], encoding="utf-8").read()
+if os.path.exists(os.path.join(here, "locked.txt")):  # what the real 6.7.2 says
+    print("Authenticating with public key \\"me\\".")
+    print("Passphrase for key 'me': Credentials were not specified.")
+    sys.exit(1)
 for l in script.splitlines():
     if l.startswith("call "):  # what the real one does: the server's shell runs it
         import subprocess
@@ -112,6 +117,40 @@ class UploadTest(unittest.TestCase):
         self.assertIn("-preview", self.ran())  # it only compared
         self.assertEqual(["Verwaiste Datei /music/B/2.flac"], self.tools.preview["lines"])
         self.assertEqual("done", self.wait(self.tools.start_upload()).state)
+
+    def test_a_locked_key_is_told(self):
+        self.program("locked.txt", "")
+        job = self.wait(self.tools.start_preview(False))
+        self.assertEqual(("failed", {"locked": True}), (job.state, job.result))
+        self.assertIn("key is locked", job.message)
+        os.remove(os.path.join(self.dir.name, "locked.txt"))
+        self.server_would("")
+        self.assertEqual("done", self.wait(self.tools.start_preview(False)).state)
+
+    def test_another_failure_isnt_called_a_locked_key(self):
+        self.program("winscp", "#!/bin/sh\necho 'Host does not exist.'\nexit 1\n")
+        job = self.wait(self.tools.start_preview(False))
+        self.assertEqual(("failed", None), (job.state, job.result))
+        self.assertIn("couldn't connect", job.message)
+
+    def test_unlocking_opens_pageant_with_the_sites_key(self):
+        key, other = self.program("my key é.ppk", ""), self.program("other.ppk", "")
+        s = self.tools.settings = dict(self.tools.settings, site="Home/Music server")
+        with self.assertRaises(music_tools.music_fix.FixError), mock.patch.object(music_tools, "find_pageant", lambda s: ""):
+            music_tools.unlock_key(s)
+        os.mkdir(os.path.join(self.dir.name, "PuTTY"))
+        pageant = self.program(os.path.join("PuTTY", "pageant.exe"), "")
+        with mock.patch.object(music_tools.subprocess, "Popen") as run:
+            self.assertFalse(music_tools.unlock_key(s))  # no site, no key chosen: the page asks which one
+            run.assert_not_called()
+            self.assertTrue(music_tools.unlock_key(dict(s, key=other)))
+            run.assert_called_with([pageant, other])
+            with open(os.path.join(self.dir.name, "WinSCP.ini"), "w", encoding="utf-8-sig") as f:
+                f.write("[Configuration]\nx=1\n[Sessions\\Other]\nPublicKeyFile=" + other
+                        + "\n[Sessions\\Home/Music%20server]\nHostName=nas\nPublicKeyFile=%EF%BB%BF"
+                        + urllib.parse.quote(key, safe=":") + "\n")
+            self.assertTrue(music_tools.unlock_key(dict(s, key=other)))
+            run.assert_called_with([pageant, key])  # what the site uses goes first
 
     def server_check(self, text, code):
         ssh = self.program("ssh", f"#!/bin/sh\necho '{text}'\nexit {code}\n")
@@ -281,6 +320,21 @@ class CardTest(unittest.TestCase):
         self.update()
         self.assert_same()
         self.assertTrue(self.tools.card["plan"].matches)
+
+    def test_a_locked_key_is_told(self):
+        self.put(self.server, "A/2001 - X/01 - One.flac", flac("one"))
+        locked = os.path.join(self.dir.name, "bin", "locked.txt")
+        open(locked, "w").close()
+        self.assertEqual({"locked": True}, self.run_job(self.tools.start_card_compare, state="failed").result)
+        os.remove(locked)
+        self.compare()
+        open(locked, "w").close()  # Pageant was closed in between
+        job = self.update("failed")
+        self.assertEqual({"locked": True}, job.result)
+        self.assertIn("0 copied. 1 file didn't work. Your server key is locked", job.message)
+        os.remove(locked)
+        self.update()  # what was compared is still there, so it can go on at once
+        self.assert_same()
 
     def test_a_download_that_doesnt_arrive_is_reported(self):
         self.put(self.server, "A/2001 - X/01 - One.flac", flac("one"))

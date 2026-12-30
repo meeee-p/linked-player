@@ -4,6 +4,18 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Music Tools: Unlock key (Dec 2026)
+
+- **Why:** SD card and Upload connect through WinSCP in the background. With a passphrase on the key, WinSCP asks for it, nobody
+  can answer, and all the page said was that it couldn't connect.
+- **Now** a passphrase question in WinSCP's output shows "Your server key is locked" and an **Unlock key** button. It opens Pageant
+  (it comes with WinSCP's installer, not its portable version) with the key's path. Pageant asks for the passphrase, so Music Tools never sees it.
+- **Which key:** the one the WinSCP site uses, read from WinSCP's own settings (`WinSCP.ini` or the registry, only its path). If
+  that isn't found, the page asks for the `.ppk` once; Settings then shows it, to change it.
+- **Why not Windows' ssh-agent:** WinSCP can use it only since its 6.6 test versions. The Server check uses Windows' ssh, so there it does help.
+- **Tried with the real WinSCP 6.7.2 and its Pageant** under Wine, against a test server: locked, unlocked, connected. (Wine only
+  started with a clean environment, `env -i`.)
+
 ## Queue and Continue Playing (Dec 2026)
 
 - **Why:** songs added with Play Next or Add to Queue went into the one list with the whole playlist, so Add to Queue meant
