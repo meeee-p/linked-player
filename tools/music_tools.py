@@ -429,34 +429,38 @@ class Job:
 
 class CardChoice:
     """What goes on the card: for each list on the page whether everything in it does, and which files
-    are the other way round. New music follows the list, so a choice still holds after the next upload."""
+    are the other way round (by their own path, not the card's). New music follows the list, so a choice
+    still holds after the next upload. [names]: what files with a name a card refuses are called there."""
     START = {"server": True, "pc": False, "renamed": False}
 
     def __init__(self):
         self.sides = {side: [on, set()] for side, on in self.START.items()}
+        self.names = {}
         try:
             with open(CARD_CHOICE, encoding="utf-8") as f:
-                for side, saved in json.load(f).items():
-                    if side in self.sides:
-                        self.sides[side] = [bool(saved["all"]), set(map(str, saved["except"]))]
+                data = json.load(f)
+            for side in self.sides:
+                self.sides[side] = [bool(data[side]["all"]), set(map(str, data[side]["except"]))]
+            self.names = {str(path): str(name) for path, name in data["names"].items()}
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             pass  # nothing chosen yet
 
     def has(self, side, f):
         everything, but = self.sides[side]
-        return everything != (sd_card.key(f) in but)
+        return everything != (f in but)
 
     def set_all(self, side, on):
         self.sides[side] = [on, set()]
 
     def set(self, side, files, on):
         everything, but = self.sides[side]
-        (but.difference_update if on == everything else but.update)(map(sd_card.key, files))
+        (but.difference_update if on == everything else but.update)(files)
 
     def save(self):
         os.makedirs(DATA_DIR, exist_ok=True)
         with open(CARD_CHOICE + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({side: {"all": on, "except": sorted(but)} for side, (on, but) in self.sides.items()}, f, indent=1)
+            json.dump({**{side: {"all": on, "except": sorted(but)} for side, (on, but) in self.sides.items()},
+                       "names": self.names}, f, indent=1)
         os.replace(CARD_CHOICE + ".tmp", CARD_CHOICE)
 
 
@@ -779,7 +783,14 @@ class Tools:
         self.card_step(job, "Reading this PC's music")
         pc = sd_card.scan(s["local"], counting("Reading this PC's music"))
         plan = sd_card.make_plan(server, card, pc, s["card"], s["local"], damaged,
-                                 lambda title, i, n: self.card_step(job, title, i, n))
+                                 lambda title, i, n: self.card_step(job, title, i, n), self.choice.names)
+        given = {plan.origin(f): f for f in plan.renamed}
+        if given != self.choice.names:
+            self.choice.names = given
+            try:
+                self.choice.save()
+            except OSError as e:
+                job.add(f"Couldn't keep the names for the card: {e.strerror or e}")
         self.card_looks += 1
         self.card = {"plan": plan, "pc": pc, "damaged": set(damaged), "key": self.card_key(s), "id": self.card_looks}
         self.show_card(s)
@@ -791,7 +802,7 @@ class Tools:
 
     def chosen(self, plan):
         """The files to copy that are ticked."""
-        return [f for f in plan.copies if self.choice.has(plan.side(f), f)]
+        return [f for f in plan.copies if self.choice.has(plan.side(f), plan.origin(f))]
 
     def show_card(self, s):
         plan = self.card["plan"]
@@ -824,7 +835,7 @@ class Tools:
             side = plan.side(f)
             folder, _, name = plan.origin(f).rpartition("/")
             one = {"side": side, "folder": folder, "name": name, "size": plan.files[f][0],
-                   "on": self.choice.has(side, f), "song": sd_card.is_song(f)}
+                   "on": self.choice.has(side, plan.origin(f)), "song": sd_card.is_song(f)}
             if f in changed:
                 one["changed"] = True
             if side == "renamed":
@@ -850,7 +861,7 @@ class Tools:
                 for i in files:
                     if not isinstance(i, int) or not 0 <= i < len(copies):
                         raise music_fix.FixError("Unknown request.")
-                    sides.setdefault(shown["plan"].side(copies[i]), []).append(copies[i])
+                    sides.setdefault(shown["plan"].side(copies[i]), []).append(shown["plan"].origin(copies[i]))
                 for name, some in sides.items():
                     self.choice.set(name, some, on)
             try:
@@ -1037,7 +1048,7 @@ class Tools:
             shown = self.shown_card(s)
             plan, damaged = shown["plan"], shown["damaged"]
             server = self.server_list(job, s)
-            there = {sd_card.key(f) for f in sd_card.card_names(sorted(server))}
+            there = {sd_card.key(f) for f in sd_card.card_names(sorted(server), self.choice.names)}
             go = [f for f in plan.extras if sd_card.key(f) not in there]
             removed, problems = [], []
             self.card_step(job, "Removing songs from the card", 0, len(go))
@@ -1772,12 +1783,12 @@ function cardView(c){
   const info=(title,text,more="")=>`<div class="card"><h3>${title}</h3><p>${text}</p>${more}</div>`;
   const newer=c.newer?info(plural(c.newer,"file")+" newer on the server","They're as big as this PC's, so they count as the same. That's normal if they were uploaded without keeping their dates. If you change tags on the server itself, copy those songs to this PC first."):"";
   const names=c.renamesLeft?info(plural(c.renamesLeft,"file")+" can't go on the card with "+(c.renamesLeft===1?"its":"their")+" own name","Memory cards don't allow some names that your server does. They can go on the card under a slightly different name; nothing is renamed on your server or this PC.",`<button class="btn alt small" style="margin-top:10px" onclick="showRenames()">See why, and add them</button>`):"";
-  if(!c.moves&&!c.copies&&!c.extras){
+  if(!c.moves&&!c.copies&&!c.extras&&!c.damaged){
     const left=c.left+c.renamesLeft;
     return `<div class="card"><div class="status done">${c.matches?`The card has the same music as your server: ${plural(c.songs,"song")}`:`Everything you chose is on the card. ${left?`${plural(left,"file")} from your server ${left===1?"isn't":"aren't"} ticked`:""}`} (checked at ${esc(c.when)}).</div></div>`+names+newer}
   return `<div class="tiles">${tile(c.moves,"to move to another folder")}${tile(c.copies,"to copy"+(c.copies?` (${size(c.bytes)})`:""))}${tile(c.extras,"not on the server or this PC",true)}</div>
   ${c.copies&&!c.fits?info("Not enough room on the card",`Copying needs about ${size(c.need)}, and ${size(c.free)} is free. ${c.moves?"Moving works without extra room. ":""}Untick some music below${c.extras?", or remove what's not on the server or this PC first and compare again":""}.`):""}
-  ${c.damaged?info(plural(c.damaged,"damaged song"),"Not the same as on this PC when read to the end. Updating copies the ticked ones again. If this keeps happening, the card may be wearing out."):""}
+  ${c.damaged?info(plural(c.damaged,"damaged song"),"Not the same as on this PC when read to the end. Tick them below, and updating copies them again. If this keeps happening, the card may be wearing out."):""}
   ${c.downloads?info(plural(c.downloads,"file")+" will come from the server","This PC doesn't have the same copy. If you changed music here since your last upload, upload it first and compare again."):""}
   ${newer}${names}`;
 }

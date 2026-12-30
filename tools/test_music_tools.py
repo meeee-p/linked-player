@@ -536,6 +536,61 @@ class CardTest(unittest.TestCase):
         os.remove(os.path.join(self.pc, "P", "2005 - Q", "01 - Mine.flac"))
         self.assertEqual(["P/2005 - Q/01 - Mine.flac"], self.compare().extras)
 
+    def test_an_album_renamed_on_the_server_is_moved_though_this_pc_has_the_old_name(self):
+        self.put(self.server, "A/New/01 - S.mp3", b"song" * 50)
+        for root in (self.pc, self.card):
+            self.put(root, "A/Old/01 - S.mp3", b"song" * 50)
+        plan = self.compare()
+        self.assertEqual([("A/Old/01 - S.mp3", "A/New/01 - S.mp3")], plan.moves)
+        self.assertEqual([], self.tools.chosen(plan))
+
+    def test_the_cover_of_this_pcs_own_music_stays_with_it(self):
+        self.put(self.server, "A/New/01 - S.mp3", b"song" * 50)
+        self.put(self.server, "A/New/cover.jpg", b"pic 1")
+        for root in (self.pc, self.card):
+            self.put(root, "P/Mine/01 - M.mp3", b"mine" * 60)
+            self.put(root, "P/Mine/cover.jpg", b"pic 2")
+        plan = self.compare()
+        self.assertEqual(([], 2), (plan.moves, len(plan.new)))
+
+    def test_two_songs_that_differ_in_capitals_both_get_their_own_sound(self):
+        self.both("B/X/B.flac", flac("one", "aa"))
+        self.put(self.server, "B/X/b.flac", flac("one", "bb"))
+        self.compare()
+        self.tick(True, side="renamed")
+        self.update()
+        self.assertEqual({"B/X/B.flac": flac("one", "aa"), "B/X/b (2).flac": flac("one", "bb")}, self.files(self.card))
+
+    def test_a_pc_song_with_the_name_another_one_gets_on_the_card(self):
+        self.put(self.server, "B/X/Why?.flac", flac("server's"))
+        self.put(self.pc, "B/X/Why.flac", flac("another one, longer"))
+        plan = self.compare()
+        self.assertEqual({"B/X/Why.flac": "B/X/Why?.flac", "B/X/Why (2).flac": "B/X/Why.flac"},
+                         {f: plan.origin(f) for f in plan.renamed})
+        self.assertIn("“B/X/Why?.flac” gets this name", plan.renamed["B/X/Why (2).flac"][0])
+
+    def test_a_new_file_doesnt_take_the_name_of_one_on_the_card(self):
+        self.put(self.server, "A/X/x.flac", flac("x"))
+        self.put(self.server, "A/X/x?.flac", flac("question"))
+        self.compare()
+        self.tick(True, "A/X/x?.flac")
+        self.update()
+        self.put(self.server, "A/X/x*.flac", flac("a star, longer"))
+        self.tools.choice = music_tools.CardChoice()  # opened again
+        plan = self.compare()
+        self.assertEqual(([], []), (plan.changed, self.tools.chosen(plan)))
+        self.assertEqual("A/X/x*.flac", plan.origin("A/X/x (3).flac"))
+        self.assertEqual(flac("question"), self.files(self.card)["A/X/x (2).flac"])
+
+    def test_a_server_folder_that_starts_at_the_logins_home(self):
+        self.put(self.server, "A/2001 - X/01 - One.flac", flac("one"))
+        self.tools.settings["remote"] = os.path.basename(self.server)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.dir.name)
+        self.compare()
+        self.update()
+        self.assert_same()
+
     def test_the_room_needed_is_for_whats_ticked(self):
         self.both("A/2001 - X/01 - One.flac", flac("one") + bytes(900_000))
         self.both("B/2002 - Y/01 - Two.flac", flac("two"))

@@ -93,15 +93,20 @@ def _allowed(part, is_file):
     return ("_" + stem if stem.startswith(".") else stem) + ext
 
 
-def card_names(files, taken=None, folders=None):
+def card_names(files, given=None, taken=None, folders=None):
     """What [files] are called on the card: {name there: (path, [why it isn't the same])}. A name that's
-    fine stays as it is; when two are the same to a card, the first one keeps it. [taken], [folders]: the
-    names and folders that are already in use, for a second list on the same card."""
-    out, taken, folders = {}, set() if taken is None else taken, {} if folders is None else folders
+    fine stays as it is; when two are the same to a card, the first one keeps it.
+    [given]: {path: name} of names that were given out before. They stay, or a new file on the server could
+    get the name, and so the place, of one that's already on the card.
+    [taken] and [folders]: the names and folders in use, for a second list on the same card."""
+    out, given = {}, given or {}
+    taken = {} if taken is None else taken  # {key of a name: whose it is}
+    folders = {} if folders is None else folders
     good, odd = [], []
     for f in files:
         why = name_problems(f)
         (odd if why else good).append((f, why))
+    odd.sort(key=lambda x: x[0] not in given)
     for f, why in good + odd:
         parts = f.split("/")
         if why:
@@ -111,18 +116,22 @@ def card_names(files, taken=None, folders=None):
         for p in parts[:-1]:
             folder = folders.setdefault(key(folder + p), folder + p + "/")
         name = folder + parts[-1]
-        if key(name) in taken:
-            if not why:
-                other = next(o for n, (o, _) in out.items() if key(n) == key(name))
-                a, b = (unicodedata.normalize("NFC", x) for x in (f, other))
-                why = [("Its accents are written in another way than in" if a == b else "Only capitals differ from")
-                       + f" “{readable(other)}”, and a memory card takes those for the same name."]
+        other = taken.get(key(name))
+        if other is not None and not why:
+            a, b = (unicodedata.normalize("NFC", x) for x in (f, other))
+            why = [f"“{readable(other)}” gets this name on the card." if key(f) != key(other) else
+                   ("Its accents are written in another way than in" if a == b else "Only capitals differ from")
+                   + f" “{readable(other)}”, and a memory card takes those for the same name."]
+        before = given.get(f, "")
+        if why and before.startswith(folder) and "/" not in before[len(folder):] and key(before) not in taken:
+            name = before
+        elif other is not None:
             stem, ext = os.path.splitext(name)
             n = 2
             while key(f"{stem} ({n}){ext}") in taken:
                 n += 1
             name = f"{stem} ({n}){ext}"
-        taken.add(key(name))
+        taken[key(name)] = f
         out[name] = (f, why)
     return out
 
@@ -332,35 +341,43 @@ def _likeness(a, b):
     return (title[0] == title[1], pa[-2:-1] == pb[-2:-1], len(set(pa) & set(pb)))
 
 
-def make_plan(server, card, pc, card_root, pc_root, damaged=(), progress=None):
+def make_plan(server, card, pc, card_root, pc_root, damaged=(), progress=None, given=None):
     """Compares the three lists. [damaged]: files (names on the card) whose copy on the card is known to be bad.
-    [progress] gets a line of text and how far it is; it can raise Stopped."""
+    [progress] gets a line of text and how far it is; it can raise Stopped. [given]: see card_names."""
     progress = progress or (lambda *_: None)
     plan = Plan(server, card)
     pc_by_key = {key(f): f for f in pc}
-    taken, folders = set(), {}
-    names = card_names(sorted(server), taken, folders)
-    on_server = taken | {key(f) for f in server}
-    # The server's files go first, so one that's only here never gets the card's copy of theirs.
-    only_here = card_names(sorted(f for f in pc if key(f) not in on_server), taken, folders)
-    for f, (source, why) in [*names.items(), *only_here.items()]:
-        here = f in only_here
-        plan.files[f] = server[source] if not here else pc[source]
-        if source != f:
-            plan.source[f] = source
-        if why:
-            plan.renamed[f] = why
-        if here:
-            plan.pc_only.add(f)
-            plan.on_pc[f] = source
-            continue
+    taken, folders, same_key = {}, {}, defaultdict(list)
+    for f in server:
+        same_key[key(f)].append(f)
+    used = set()  # files on this PC that are a copy of the server's
+
+    def add(names, listed):
+        for f, (source, why) in names.items():
+            plan.files[f] = listed[source]
+            if source != f:
+                plan.source[f] = source
+            if why:
+                plan.renamed[f] = why
+    names = card_names(sorted(server), given, taken, folders)
+    add(names, server)
+    for f, (source, _) in names.items():
         # This PC's copy stands in for the server's when it's as big and wasn't changed since the upload.
-        p = pc_by_key.get(key(source)) or pc_by_key.get(key(f))
+        p = pc_by_key.get(key(source))
+        if len(same_key[key(source)]) > 1:
+            p = source if source in pc else None  # two that differ in capitals: only its very own
+        elif p is None and key(f) not in same_key:
+            p = pc_by_key.get(key(f))
         if p and pc[p][0] == server[source][0] and pc[p][1] <= server[source][1] + SAME_TIME_S:
             plan.on_pc[f] = p
+            used.add(p)
             if pc[p][1] < server[source][1] - SAME_TIME_S:
                 plan.newer.append(f)
-    need = list(plan.files)
+    only_here = card_names(sorted(f for f in pc if key(f) not in same_key and f not in used), given, taken, folders)
+    add(only_here, pc)
+    for f, (source, _) in only_here.items():
+        plan.pc_only.add(f)
+        plan.on_pc[f] = source
 
     files, ids = plan.files, {}
 
@@ -399,58 +416,68 @@ def make_plan(server, card, pc, card_root, pc_root, damaged=(), progress=None):
         if is_exact:
             exact.add(f)
 
-    # 1. Files that are where they belong.
-    for i, f in enumerate(need):
-        progress("Comparing the card", i, len(need))
-        here = sorted((c for c in at_key[key(f)] if c in free), key=lambda c: c != f)
-        for c in here:
-            if same_file(c, f) is not False:
-                take(f, c, True)
-                break
-        else:
+    pc_places = {key(f) for f in only_here}
+
+    def match(need):
+        """Finds the card's copy of each of these files."""
+        # 1. Files that are where they belong.
+        for i, f in enumerate(need):
+            progress("Comparing the card", i, len(need))
+            here = sorted((c for c in at_key[key(f)] if c in free), key=lambda c: c != f)
             for c in here:
-                if same_sound(c, f):
+                if same_file(c, f) is not False:
+                    take(f, c, True)
+                    break
+            else:
+                for c in here:
+                    if same_sound(c, f):
+                        take(f, c, False)
+                        break
+
+        # 2. The same file somewhere else on the card.
+        by_size = defaultdict(list)
+        for c in free:
+            by_size[(card[c][0], os.path.splitext(c)[1].lower())].append(c)
+        missing = [f for f in need if f not in found]
+        for i, f in enumerate(missing):
+            progress("Looking for songs in other folders", i, len(missing))
+            for c in sorted(by_size[(files[f][0], os.path.splitext(f)[1].lower())],
+                            key=lambda c: (_likeness(c, f), c), reverse=True):
+                if c not in free:
+                    continue
+                # Size and time alone aren't enough here: another song or cover can have the same.
+                if f not in plan.on_pc:
+                    # Covers all have the same name, so one that belongs to this PC's own music stays there.
+                    same = _likeness(c, f)[0] and (is_song(f) or key(c) not in pc_places)
+                elif _close(card[c][1], files[f][1]) and same_sound(c, f):
+                    same = True
+                else:
+                    a = fingerprint(quick_id, card_root, c)
+                    same = a is not None and a == pc_id(quick_id, f)
+                if same:
+                    take(f, c, True)
+                    break
+
+        # 3. The same song with other tags or another cover: moved, then replaced by the newer file.
+        by_sound = defaultdict(list)
+        if any(f not in found and f in plan.on_pc for f in need):
+            for i, c in enumerate(sorted(free)):
+                progress("Looking for songs with other tags", i, len(free))
+                sound = fingerprint(sound_id, card_root, c) if c.lower().endswith(".flac") else None
+                if sound:
+                    by_sound[sound].append(c)
+        for f in need:
+            if f in found or not by_sound:
+                continue
+            for c in sorted(by_sound.get(pc_id(sound_id, f), ()), key=lambda c: (_likeness(c, f), c), reverse=True):
+                if c in free:
                     take(f, c, False)
                     break
 
-    # 2. The same file somewhere else on the card.
-    by_size = defaultdict(list)
-    for c in free:
-        by_size[(card[c][0], os.path.splitext(c)[1].lower())].append(c)
-    missing = [f for f in need if f not in found]
-    for i, f in enumerate(missing):
-        progress("Looking for songs in other folders", i, len(missing))
-        for c in sorted(by_size[(files[f][0], os.path.splitext(f)[1].lower())],
-                        key=lambda c: (_likeness(c, f), c), reverse=True):
-            if c not in free:
-                continue
-            # Size and time alone aren't enough here: another song or cover can have the same.
-            if f not in plan.on_pc:
-                same = _likeness(c, f)[0]
-            elif _close(card[c][1], files[f][1]) and same_sound(c, f):
-                same = True
-            else:
-                a = fingerprint(quick_id, card_root, c)
-                same = a is not None and a == pc_id(quick_id, f)
-            if same:
-                take(f, c, True)
-                break
-
-    # 3. The same song with other tags or another cover: moved, then replaced by the newer file.
-    by_sound = defaultdict(list)
-    if any(f not in found and f in plan.on_pc for f in need):
-        for i, c in enumerate(sorted(free)):
-            progress("Looking for songs with other tags", i, len(free))
-            sound = fingerprint(sound_id, card_root, c) if c.lower().endswith(".flac") else None
-            if sound:
-                by_sound[sound].append(c)
-    for f in need:
-        if f in found or not by_sound:
-            continue
-        for c in sorted(by_sound.get(pc_id(sound_id, f), ()), key=lambda c: (_likeness(c, f), c), reverse=True):
-            if c in free:
-                take(f, c, False)
-                break
+    # The server's files first: one that's only on this PC may be an old place of theirs.
+    match(list(names))
+    match(list(only_here))
+    need = list(plan.files)
 
     damaged = set(damaged)
     for f in need:
@@ -654,7 +681,7 @@ def link_folder():
 
 
 def download_lines(remote, links, jobs, at_once=50):
-    """WinSCP script lines that fetch files: [(path on the server, file on this PC)].
+    """WinSCP script lines that fetch files: [(path in the server's folder [remote], file on this PC)].
 
     WinSCP reads some names in its own way: [ ] * ? anywhere in a path make it a pattern, and then "B.flac"
     also fetches "b.flac", over it. So every file first gets a plain name (0, 1, 2…) in the folder [links] on
@@ -662,9 +689,9 @@ def download_lines(remote, links, jobs, at_once=50):
     can't be endlessly long."""
     def q(text):
         return b"'" + text.encode("utf-8", "surrogateescape").replace(b"'", b"'\\''") + b"'"
-    link = [b"ln -s -- " + q(remote.rstrip("/") + "/" + rel) + b" " + q(f"{links}/{i}") for i, (rel, _) in enumerate(jobs)]
+    link = [b"ln -s -- " + b'"$PWD"/' + q(rel) + b" " + q(f"{links}/{i}") for i, (rel, _) in enumerate(jobs)]
     return ["call " + _packed(b"mkdir -m 700 -- " + q(links)),
-            *("call " + _packed(b"\n".join(link[i:i + at_once])) for i in range(0, len(link), at_once)),
+            *("call " + _packed(b"\n".join([b"cd -- " + q(remote) + b" || exit", *link[i:i + at_once]])) for i in range(0, len(link), at_once)),
             *(f'get -transfer=binary -preservetime -resumesupport=off "{links}/{i}" "' + to.replace('"', '""') + '"'
               for i, (_, to) in enumerate(jobs)),
             "call " + _packed(b"rm -r -- " + q(links))]

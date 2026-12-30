@@ -13,6 +13,10 @@ file name) before changing something that has a story; new notes go at the top, 
 - **Renamed files wait for a tick.** `name_problems` says why in full sentences. The new name comes from `safe_name`, like in Check & fix.
 - **Ticks** (`CardChoice`, `sd-card-choice.json`) are "everything" or "nothing" for each list plus the exceptions, so music
   uploaded later still has an answer. Unticked never means "remove from the card".
+- **A name given out on the card is kept** ("names" in the same file). Otherwise a new clashing file on the server could take over
+  "x (2)", and replace the song that's already there.
+- **The server's files are matched with the card first,** then the PC's own: an album renamed on the server is still in its old
+  folder on the PC, and has to be moved on the card, not copied twice.
 - **Songs that are only on the PC no longer count as "not on the server"** for Remove, or it would offer to delete what was just added.
 - **Found with the real WinSCP 6.7.2** (under Wine): with `[` or `?` anywhere in a path, `get` takes the name as a pattern that
   ignores capitals, so "B.flac" also fetched "b.flac" over it. Now every download goes through a short-lived folder of links with
