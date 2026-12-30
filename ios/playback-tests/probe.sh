@@ -18,3 +18,11 @@ ff -i src65.9.flac -c:a alac alac.m4a
 ff -i src65.9.flac -ar 96000 -sample_fmt s32 hires.flac
 ff -f lavfi -i "sine=d=8" next.wav
 ls -la
+# Shorter ones, for the app's own player.
+ff -f lavfi -i "anoisesrc=d=30.9:c=pink:r=44100:a=0.02" -ac 2 s.flac
+ff -i s.flac -i c.jpg -map 0:a -map 1:v -c copy -disposition:v attached_pic s-art.flac
+ff -i s.flac -ar 96000 -sample_fmt s32 s-hires.flac
+ff -i s.flac -c:a aac -b:a 256k s-aac.m4a
+ff -i s.flac -c:a alac s-alac.m4a
+ff -i s.flac -q:a 0 s-vbr.mp3
+ff -i s.flac -map 0:a:0 -b:a 320k -f mp3 - > s-conv.mp3 < /dev/null

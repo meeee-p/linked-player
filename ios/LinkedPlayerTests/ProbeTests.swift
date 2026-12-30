@@ -69,4 +69,34 @@ final class ProbeTests: XCTestCase {
                          r.last, wall, r.told, r.c.length - r.last, r.over == nil ? " NEVER MOVED ON" : "", r.first.error.map { " \($0.localizedDescription)" } ?? ""))
         }
     }
+
+    /// The app's own player: where each song ends, first streamed and then saved.
+    func testWhereTheAppEndsSongs() async {
+        for (quality, files) in [(StreamQuality.original, ["s.flac", "s-hires.flac", "s-art.flac", "s-aac.m4a", "s-alac.m4a", "s-vbr.mp3"]), (.high, ["s.flac", "short", "s-art.flac"])] {
+            StreamCache.clear()
+            let model = AppModel.shared, player = Player.shared
+            model.server.config = ServerConfig(url: "http://127.0.0.1:8100", user: "test", salt: "salt", token: "token")
+            model.settings.wifiQuality = quality
+            model.settings.mobileQuality = quality
+            DebugLog.clear()
+            let run = Int.random(in: 1000...9999)
+            let once = files.enumerated().map { Song(id: "\(run)\($0)-\($1)", title: $1, artist: "Test", album: "Test", albumId: "t", duration: 30, suffix: ($1 as NSString).pathExtension) }
+            let songs = once + once
+            player.play(songs)
+            var (index, last, since) = (0, 0.0, Date())
+            func over() {
+                print(String(format: "Heard-app %@ | %@ | %@ | real 30.9 | last place %.2f | took %.2f", quality.rawValue, songs[index].title, index < once.count ? "streamed" : "saved", last, Date().timeIntervalSince(since)))
+            }
+            let start = Date()
+            while player.isPlaying, Date().timeIntervalSince(start) < Double(songs.count) * 33 + 20 {
+                let now = player.clock
+                if now.index != index { over(); (index, since) = (now.index, Date().addingTimeInterval(-now.seconds)) }
+                last = now.seconds
+                try? await Task.sleep(nanoseconds: 30_000_000)
+            }
+            over()
+            print(DebugLog.text().split(separator: "\n").map { "Heard-log \($0)" }.joined(separator: "\n"))
+            player.pause()
+        }
+    }
 }

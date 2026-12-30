@@ -142,23 +142,6 @@ jobs:
   # Plays songs with the real iPhone app, in a simulator, from a made-up server that drops, stalls and
   # converts like the real thing (ios/playback-tests). It also shows whether the app starts at all.
   # A red mark here means "look before installing".
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        mac: [macos-14, macos-15, macos-26]
-    runs-on: ${{ matrix.mac }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          which ffmpeg || brew install ffmpeg > /dev/null
-          bash ios/playback-tests/probe.sh /tmp/probe
-          python3 ios/playback-tests/probe.py /tmp/probe > probe.log 2>&1 &
-          swiftc -swift-version 5 -parse-as-library -o /tmp/probe-app ios/playback-tests/probe.swift ios/LinkedPlayer/Playback/SongDownload.swift ios/LinkedPlayer/Playback/SongLoader.swift
-          until curl -s -o /dev/null http://127.0.0.1:8100/next.wav; do sleep 1; done
-          /tmp/probe-app
-
   ios-play:
     needs: changes
     if: needs.changes.outputs.ios == 'true'
