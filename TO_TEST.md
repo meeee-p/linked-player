@@ -740,6 +740,9 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Music Tools → SD card: "Remove N files" asks first, and only deletes the songs that were listed.
 - [ ] Music Tools → SD card: eject the card, let the HiBy R1 scan its music again, and it shows and plays everything, covers included.
 - [ ] Music Tools → SD card: tick "Also read every song to the end", Compare, and see how long it takes for your card.
+- [ ] Music Tools → SD card → Choose what goes on the card (copy the whole `tools` folder again): press None, tick one album, and only that album is copied. Compare again: your ticks are still there.
+- [ ] Music Tools → SD card → Only on this PC: tick a song that isn't on your server. It goes on the card, and Remove doesn't list it afterwards.
+- [ ] Music Tools → SD card → Needs another name: each file says why, and the name it gets. Tick one, copy it, and the HiBy R1 plays it. Its name on the server is still the same.
 - [ ] Music Tools → Unlock key (copy the whole `tools` folder again): restart your PC and press Compare in SD card or Upload. It says your server key is locked, with an **Unlock key** button.
 - [ ] Music Tools → Unlock key: the button opens Pageant's passphrase window in front, with the right key. After typing the passphrase, Compare works.
 - [ ] Closing the Music Tools window stops it within a few seconds (during an upload: once it's done). Opening it again while it runs brings up the same one.

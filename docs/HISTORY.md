@@ -4,6 +4,20 @@ What each release added and why it was built that way, moved out of `CLAUDE.md` 
 Newest first; the oldest lists (from before Dec 2026) are at the end. Search here (by feature or
 file name) before changing something that has a story; new notes go at the top, under this line.
 
+## Music Tools: choosing what goes on the SD card (Dec 2026)
+
+- **Why:** the page only made the card the same as the server. The owner wanted to choose, also from music that's only on the PC,
+  and to add files whose names a card refuses. For those it only said they "can't go on a card".
+- **Everything goes by its name on the card** (`Plan.files`, `card_names` in `sd_card.py`), and `Plan.source` has the original path
+  where that's another one. So matching, moving and copying work the same for renamed files and for the PC's own.
+- **Renamed files wait for a tick.** `name_problems` says why in full sentences. The new name comes from `safe_name`, like in Check & fix.
+- **Ticks** (`CardChoice`, `sd-card-choice.json`) are "everything" or "nothing" for each list plus the exceptions, so music
+  uploaded later still has an answer. Unticked never means "remove from the card".
+- **Songs that are only on the PC no longer count as "not on the server"** for Remove, or it would offer to delete what was just added.
+- **Found with the real WinSCP 6.7.2** (under Wine): with `[` or `?` anywhere in a path, `get` takes the name as a pattern that
+  ignores capitals, so "B.flac" also fetched "b.flac" over it. Now every download goes through a short-lived folder of links with
+  plain names (0, 1, 2…) in the server's `/tmp`. If a download is stopped, that folder of links stays there until `/tmp` is emptied.
+
 ## Music Tools: Unlock key (Dec 2026)
 
 - **Why:** SD card and Upload connect through WinSCP in the background. With a passphrase on the key, WinSCP asks for it, nobody

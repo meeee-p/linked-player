@@ -151,8 +151,8 @@ double-click `Music Tools.bat`. The first time:
 3. **Upload**: the Volume leveling tags switch, **Compare** (adds the tags, then lists new, changed
    and to-be-removed files by album; nothing is sent yet), then **Upload N files** with a progress
    bar. Details shows WinSCP's own output.
-4. **SD card**: makes a music player's card (the HiBy R1's) hold the same music as the server, in
-   the same folders. See "A music player's SD card" below.
+4. **SD card**: puts the music you choose, from the server and from this PC, on a music player's card
+   (the HiBy R1's), in the same folders. See "A music player's SD card" below.
 5. **Server check**: runs the server's check over SSH and shows what it says. It needs an SSH key
    (the window can't type a password); without one, **Open in a terminal** runs it in a console
    that asks for the password.
@@ -163,22 +163,33 @@ finishes). The .bat files below still work the same way.
 
 ### A music player's SD card
 
-Music Tools → **SD card** compares the card with the server's music folder (the one in Settings) and
-makes it match:
+Music Tools → **SD card** compares the card with the server's music folder (the one in Settings), and
+puts on it what you tick:
 
 1. Put the card in your PC, or connect the player with its cable. Choose the folder that holds all of
    the card's music, or the card itself. The artist folders will go right inside the folder you choose.
 2. **Compare** lists what's different. Nothing changes yet. Tick **Also read every song to the end**
    now and then to find damaged songs. It's slow, because it reads the whole card.
-3. **Move N, copy N** first moves songs that are already on the card to the folders they have on the
-   server (nothing is copied again for that), then copies what's missing or different. They come from
+3. **Choose what goes on the card**: tick artists, albums or single songs, in three lists.
+   - **From the server**: everything is ticked at first. New music gets ticked by itself, until you press
+     **None** and tick only what you want.
+   - **Only on this PC**: music in your Lossless folder that isn't on the server. It goes on the card, not to the server.
+   - **Needs another name**: see below.
+
+   Your ticks are kept for next time. Unticking something never removes it from the card.
+4. **Move N, copy N** first moves songs that are already on the card to the folders they have on the
+   server (nothing is copied again for that), then copies what's ticked. It comes from
    your PC when it has the same file as the server, and from the server when it doesn't.
-4. **Remove N files** deletes songs that aren't on the server. It's a separate button, and it asks first.
+5. **Remove N files** deletes songs that are neither on the server nor on this PC. It's a separate button, and it asks first.
    This can't be undone.
 
 Then eject the card in Windows and let the player scan its music again. Playlists and favorites made on
 the player itself may lose songs that moved, because the player remembers where each file was.
 
+- **Needs another name:** memory cards don't allow `< > : " | ? * \`, invisible characters, names that end with a dot or
+  a space, or two names that differ only in capitals. The page says which of these it is for each file, and the name it
+  would get on the card ("01 - Who: Me?" becomes "01 - Who - Me"). Tick it and it goes on the card under that name.
+  Nothing is renamed on the server or this PC.
 - Covers (`.jpg`, `.png`), lyrics (`.lrc`) and `.cue` files go along with the songs. Anything else on the
   card is left alone.
 - If the server's list doesn't arrive complete, or the card changed since you compared, nothing happens.

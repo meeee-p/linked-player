@@ -3,7 +3,7 @@ Music Tools: one window for getting music from this PC onto the server.
 
   Check & fix   the music check (names, covers, tags) with its Rename / Fix buttons
   Upload        adds volume leveling tags (rsgain), shows what would change, then uploads (WinSCP)
-  SD card       makes a music player's card hold the same files as the server, in the same folders
+  SD card       puts the music you choose, from the server and this PC, on a music player's card
   Server check  runs the same check on the server, over SSH
   Settings      the folders, the WinSCP site and SSH login, and whether the tools are installed
 
@@ -47,6 +47,7 @@ DATA_DIR = (os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "
             if WINDOWS else os.path.join(os.path.expanduser("~"), ".config", "linked-player", "music-tools"))
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
 INSTANCE_FILE = os.path.join(DATA_DIR, "running.json")
+CARD_CHOICE = os.path.join(DATA_DIR, "sd-card-choice.json")  # what was ticked for the card
 CARD_LOG = os.path.join(DATA_DIR, "sd-card.txt")  # what was moved, copied and removed on the card
 ERROR_LOG = os.path.join(DATA_DIR, "errors.txt")
 FILEMASK = "|desktop.ini; Thumbs.db; *.tmp; .*"
@@ -426,6 +427,39 @@ class Job:
                 pass
 
 
+class CardChoice:
+    """What goes on the card: for each list on the page whether everything in it does, and which files
+    are the other way round. New music follows the list, so a choice still holds after the next upload."""
+    START = {"server": True, "pc": False, "renamed": False}
+
+    def __init__(self):
+        self.sides = {side: [on, set()] for side, on in self.START.items()}
+        try:
+            with open(CARD_CHOICE, encoding="utf-8") as f:
+                for side, saved in json.load(f).items():
+                    if side in self.sides:
+                        self.sides[side] = [bool(saved["all"]), set(map(str, saved["except"]))]
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            pass  # nothing chosen yet
+
+    def has(self, side, f):
+        everything, but = self.sides[side]
+        return everything != (sd_card.key(f) in but)
+
+    def set_all(self, side, on):
+        self.sides[side] = [on, set()]
+
+    def set(self, side, files, on):
+        everything, but = self.sides[side]
+        (but.difference_update if on == everything else but.update)(map(sd_card.key, files))
+
+    def save(self):
+        os.makedirs(DATA_DIR, exist_ok=True)
+        with open(CARD_CHOICE + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({side: {"all": on, "except": sorted(but)} for side, (on, but) in self.sides.items()}, f, indent=1)
+        os.replace(CARD_CHOICE + ".tmp", CARD_CHOICE)
+
+
 class Tools:
     def __init__(self):
         self.settings = load_settings()
@@ -436,6 +470,9 @@ class Tools:
         self.check_summary = ""
         self.preview = None  # the last upload preview, with the settings it was made with
         self.card = None  # the last look at the SD card (sd_card.Plan and what it was made from)
+        self.card_looks = 0  # goes up with each look at the card, so the page asks for the list again
+        self.choice = CardChoice()
+        self.choice_lock = threading.Lock()
         self.last_seen = time.time()
         self.bye_at = None
 
@@ -743,7 +780,8 @@ class Tools:
         pc = sd_card.scan(s["local"], counting("Reading this PC's music"))
         plan = sd_card.make_plan(server, card, pc, s["card"], s["local"], damaged,
                                  lambda title, i, n: self.card_step(job, title, i, n))
-        self.card = {"plan": plan, "pc": pc, "damaged": set(damaged), "key": self.card_key(s)}
+        self.card_looks += 1
+        self.card = {"plan": plan, "pc": pc, "damaged": set(damaged), "key": self.card_key(s), "id": self.card_looks}
         self.show_card(s)
         return plan
 
@@ -751,21 +789,75 @@ class Tools:
     def card_key(s):
         return [s["card"], s["local"], s["site"], s["remote"]]
 
+    def chosen(self, plan):
+        """The files to copy that are ticked."""
+        return [f for f in plan.copies if self.choice.has(plan.side(f), f)]
+
     def show_card(self, s):
         plan = self.card["plan"]
-        free = shutil.disk_usage(s["card"]).free
+        copies = self.chosen(plan)
+        need, free = plan.room_needed(copies), shutil.disk_usage(s["card"]).free
+        left = set(plan.copies) - set(copies)
         self.card["view"] = {
-            "moves": len(plan.moves), "copies": len(plan.copies), "extras": len(plan.extras),
+            "id": self.card["id"],
+            "moves": len(plan.moves), "copies": len(copies), "extras": len(plan.extras),
             "songs": sum(map(sd_card.is_song, plan.server)), "cardSongs": sum(map(sd_card.is_song, plan.card)),
             "extraSongs": sum(map(sd_card.is_song, plan.extras)),
-            "movedAlbums": by_album([dst for _, dst in plan.moves]), "newAlbums": by_album(plan.new),
-            "changedAlbums": by_album(plan.changed), "extraAlbums": by_album(plan.extras),
-            "newer": len(plan.newer), "unusable": plan.unusable, "damaged": len(self.card["damaged"]),
-            "downloads": sum(f not in plan.on_pc for f in plan.copies),
-            "bytes": sum(plan.server[f][0] for f in plan.copies),
-            "need": plan.room_needed(), "free": free, "fits": plan.room_needed() <= free,
+            "movedAlbums": by_album([dst for _, dst in plan.moves]), "extraAlbums": by_album(plan.extras),
+            "newer": len(plan.newer), "damaged": len(self.card["damaged"]),
+            "downloads": sum(f not in plan.on_pc for f in copies),
+            "bytes": sum(plan.files[f][0] for f in copies),
+            "need": need, "free": free, "fits": need <= free,
+            "toChoose": len(plan.copies), "left": sum(plan.side(f) == "server" for f in left),
+            "renamesLeft": sum(plan.side(f) == "renamed" for f in left),
+            "all": {side: on for side, (on, _) in self.choice.sides.items()},
             "matches": plan.matches, "key": self.card["key"], "when": time.strftime("%H:%M"),
         }
+
+    def card_list(self):
+        """Every file that could be copied, for the page to choose from. In the order of plan.copies."""
+        shown = self.card
+        if not shown:
+            raise music_fix.FixError("Compare the card first.")
+        plan, changed, files = shown["plan"], set(shown["plan"].changed), []
+        for f in plan.copies:
+            side = plan.side(f)
+            folder, _, name = plan.origin(f).rpartition("/")
+            one = {"side": side, "folder": folder, "name": name, "size": plan.files[f][0],
+                   "on": self.choice.has(side, f), "song": sd_card.is_song(f)}
+            if f in changed:
+                one["changed"] = True
+            if side == "renamed":
+                one.update(to=f, why=plan.renamed[f])
+            files.append(one)
+        return {"id": shown["id"], "files": files}
+
+    def choose_for_card(self, look, on, side=None, files=()):
+        """Ticks or unticks files (their places in card_list), or everything in one of its lists."""
+        with self.choice_lock:
+            if self.busy():
+                raise music_fix.FixError(f"Wait for “{self.job.title}” to finish first.")
+            shown = self.card
+            if not shown or shown["id"] != look:
+                raise music_fix.FixError("The list has changed. Compare the card again.")
+            copies = shown["plan"].copies
+            if side is not None:
+                if side not in CardChoice.START:
+                    raise music_fix.FixError("Unknown request.")
+                self.choice.set_all(side, on)
+            else:
+                sides = {}
+                for i in files:
+                    if not isinstance(i, int) or not 0 <= i < len(copies):
+                        raise music_fix.FixError("Unknown request.")
+                    sides.setdefault(shown["plan"].side(copies[i]), []).append(copies[i])
+                for name, some in sides.items():
+                    self.choice.set(name, some, on)
+            try:
+                self.choice.save()
+                self.show_card({"card": shown["key"][0]})
+            except OSError as e:
+                raise music_fix.FixError(f"Couldn't keep your choice: {e.strerror or e}")
 
     def start_card(self, title, work):
         """A job for the card. Whatever happens, no half-copied files stay behind."""
@@ -798,9 +890,8 @@ class Tools:
         copies = set(plan.copies)
         at = {dst: src for src, dst in plan.moves}
         here = {sd_card.key(c): c for c in plan.card}
-        check = [(at.get(f) or here[sd_card.key(f)], f) for f in plan.server
-                 if f in plan.on_pc and f not in copies and f not in plan.unusable]
-        total, read, damaged = sum(plan.server[f][0] for _, f in check), [0], []
+        check = [(at.get(f) or here[sd_card.key(f)], f) for f in plan.on_pc if f not in copies]
+        total, read, damaged = sum(plan.files[f][0] for _, f in check), [0], []
         title = "Reading every song on the card"
 
         def on_bytes(n):
@@ -825,12 +916,12 @@ class Tools:
         return self.card
 
     def start_card_update(self):
-        """Moves songs to their folders, then copies what's missing or different (if it fits)."""
+        """Moves songs to their folders, then copies what's ticked (if it fits)."""
         def work(job, s):
             self.card_step(job, "Checking the card")
             shown = self.shown_card(s)
             plan, pc, damaged = shown["plan"], shown["pc"], set(shown["damaged"])
-            fits = shown["view"]["fits"]
+            copies, fits = self.chosen(plan), shown["view"]["fits"]
             counts, problems = {"moved": 0, "copied": 0}, []
 
             def failed(f, e):
@@ -846,13 +937,13 @@ class Tools:
             def copied(f):
                 counts["copied"] += 1
                 damaged.discard(f)
-                card_log("I", f"copied {f}")
+                card_log("I", f"copied {f}" + (f" (from {plan.origin(f)})" if f in plan.renamed else ""))
             try:
                 if plan.moves:
                     self.card_step(job, "Moving songs to the right folders", 0, len(plan.moves))
                     sd_card.move_files(s["card"], plan, moved, failed, lambda: job.stop_asked)
-                if plan.copies and fits and not job.stop_asked:
-                    self.copy_to_card(job, s, plan, pc, copied, failed)
+                if copies and fits and not job.stop_asked:
+                    self.copy_to_card(job, s, plan, pc, copies, copied, failed)
             except sd_card.Stopped:
                 pass
             except music_fix.FixError as e:
@@ -872,12 +963,14 @@ class Tools:
             elif not fits:
                 raise music_fix.FixError(f"{did} There isn't enough room on the card to copy the rest: see below.")
             else:
-                job.message = "Done: " + did + (" The card has the same music as your server now."
-                                                if self.card["plan"].matches else "")
+                now = self.card["view"]
+                job.message = "Done: " + did + (
+                    " The card has the same music as your server now." if now["matches"]
+                    else " Everything you chose is on the card." if copies and not now["copies"] else "")
         return self.start_card("Updating the card", work)
 
-    def copy_to_card(self, job, s, plan, pc, copied, failed):
-        total = sum(plan.server[f][0] for f in plan.copies)
+    def copy_to_card(self, job, s, plan, pc, copies, copied, failed):
+        total = sum(plan.files[f][0] for f in copies)
         sent, names, title = [0], set(), "Copying songs to the card"
         sd_card.clear_temp(s["card"])
         sd_card.temp_folder(s["card"])
@@ -888,10 +981,10 @@ class Tools:
             self.card_step(job, title, sent[0] >> 20, max(1, total >> 20), "MB")
 
         def place(part, f):
-            sd_card.put_in_place(s["card"], part, f, *plan.server[f], names)
+            sd_card.put_in_place(s["card"], part, f, *plan.files[f], names)
             copied(f)
-        downloads = [f for f in plan.copies if f not in plan.on_pc]
-        for f in plan.copies:
+        downloads = [f for f in copies if f not in plan.on_pc]
+        for f in copies:
             if f not in plan.on_pc:
                 continue
             p, part = plan.on_pc[f], sd_card.full(s["card"], sd_card.TEMP_DIR + "/copy.part")
@@ -917,7 +1010,8 @@ class Tools:
             if re.search(r"\|\s*100\s*%\s*$", text):
                 got[0] += 1
                 job.progress = [min(got[0], len(downloads)), len(downloads)]
-        script = script_file(s["site"], sd_card.download_lines(s["remote"], parts), on_error="continue")
+        lines = sd_card.download_lines(s["remote"], sd_card.link_folder(), [(plan.origin(f), part) for f, part in parts])
+        script = script_file(s["site"], lines, on_error="continue")
         try:
             job.run([find_winscp(s), "/script=" + short_path(script), "/nointeractiveinput"], line)
         finally:
@@ -929,7 +1023,7 @@ class Tools:
                 if not os.path.isfile(part):
                     if not job.stop_asked:
                         raise FileNotFoundError(2, "It didn't arrive from the server")
-                elif not job.stop_asked or os.path.getsize(part) == plan.server[f][0]:
+                elif not job.stop_asked or os.path.getsize(part) == plan.files[f][0]:
                     place(part, f)
             except OSError as e:
                 if not os.path.isdir(s["card"]):
@@ -937,13 +1031,13 @@ class Tools:
                 failed(f, e)
 
     def start_card_remove(self):
-        """Removes the songs that were shown as not on the server, after asking the server once more."""
+        """Removes the songs that were shown as not on the server or this PC, after asking the server once more."""
         def work(job, s):
             self.card_step(job, "Checking the card")
             shown = self.shown_card(s)
             plan, damaged = shown["plan"], shown["damaged"]
             server = self.server_list(job, s)
-            there = {sd_card.key(f) for f in server}
+            there = {sd_card.key(f) for f in sd_card.card_names(sorted(server))}
             go = [f for f in plan.extras if sd_card.key(f) not in there]
             removed, problems = [], []
             self.card_step(job, "Removing songs from the card", 0, len(go))
@@ -983,7 +1077,7 @@ def card_log(level, text):
         os.makedirs(DATA_DIR, exist_ok=True)
         if os.path.isfile(CARD_LOG) and os.path.getsize(CARD_LOG) > 5 << 20:
             os.replace(CARD_LOG, CARD_LOG + ".old")
-        with open(CARD_LOG, "a", encoding="utf-8") as f:
+        with open(CARD_LOG, "a", encoding="utf-8", errors="replace") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + f"{level} card: {text}\n")
     except OSError:
         pass  # a log that's open elsewhere mustn't stop the card halfway
@@ -1066,7 +1160,7 @@ def serve(tools, port=0, open_window=True):
             return (self.headers.get("Host") or "").split(":")[0] in ("127.0.0.1", "localhost")
 
         def _send(self, code, body, kind="application/json"):
-            data = body.encode("utf-8")
+            data = body.encode("utf-8", errors="replace")  # a name on the server can hold bytes that aren't text
             self.send_response(code)
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
@@ -1155,6 +1249,11 @@ def serve(tools, port=0, open_window=True):
             if path == "/api/card":
                 tools.start_card_compare(bool(req.get("full")))
                 return ok
+            if path == "/api/cardlist":
+                return dict(ok, **tools.card_list())
+            if path == "/api/cardchoice":
+                tools.choose_for_card(req.get("id"), bool(req.get("on")), req.get("side"), req.get("files") or ())
+                return dict(ok, card=tools.card["view"])
             if path == "/api/cardupdate":
                 tools.start_card_update()
                 return ok
@@ -1376,6 +1475,25 @@ padding:10px 18px;border-radius:12px;opacity:0;transition:.25s;pointer-events:no
 .toast.bad{background:var(--warn);color:#fff}
 .check{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13.5px;color:var(--mut);cursor:pointer}
 .check input{margin:0;accent-color:var(--accent)}
+.seg{display:flex;gap:2px;background:var(--chip);border-radius:10px;padding:2px;margin:12px 0 10px}
+.seg button{all:unset;flex:1;text-align:center;padding:6px 8px;border-radius:8px;font-size:13.5px;cursor:pointer;transition:background .15s}
+.seg button[aria-pressed=true]{background:var(--card);font-weight:600;box-shadow:0 1px 3px #0003}
+@media(prefers-color-scheme:dark){.seg button[aria-pressed=true]{background:#636366}}
+.seg button:focus-visible,.pick .open:focus-visible{outline:2px solid var(--blue)}
+.pick{margin:10px -18px -16px;border-top:1px solid var(--sep);max-height:460px;overflow:auto;border-radius:0 0 14px 14px}
+.pick .p{display:flex;align-items:center;gap:10px;min-height:38px;padding:5px 18px;border-bottom:1px solid var(--sep);font-size:14px}
+.pick .p:last-child{border-bottom:0}
+.pick .p2{padding-left:44px}.pick .p3{padding-left:72px;font-size:13.5px}
+.pick .p1 .open{font-weight:600}
+.pick input{width:17px;height:17px;margin:0;flex:none;accent-color:var(--accent);cursor:pointer}
+.pick .open{all:unset;flex:1;min-width:0;cursor:pointer;display:flex;align-items:center;gap:8px}
+.pick .open svg{width:10px;height:10px;flex:none;color:var(--mut);transition:transform .15s}
+.pick .open[aria-expanded=true] svg{transform:rotate(90deg)}
+.pick .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick label{flex:1;min-width:0;cursor:pointer}
+.pick small{display:block;color:var(--mut);font-size:12.5px;overflow-wrap:anywhere}
+.pick .n{color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pick .none{padding:26px 18px;text-align:center;color:var(--mut);font-size:14px}
 .note{font-size:13px;color:var(--mut);margin-top:10px}
 </style></head><body>
 <nav>
@@ -1429,7 +1547,7 @@ padding:10px 18px;border-radius:12px;opacity:0;transition:.25s;pointer-events:no
 
   <section id="card">
     <h2>SD card</h2>
-    <p class="sub">Makes your music player's card hold the same music as your server, in the same folders. You see what's different before anything changes.</p>
+    <p class="sub">Puts your music on your music player's card, in the same folders as on your server. You choose what goes on it, and see what's different before anything changes.</p>
     <div class="card steps">
       <div class="step">
         <div class="num" id="c1">1</div>
@@ -1444,17 +1562,26 @@ padding:10px 18px;border-radius:12px;opacity:0;transition:.25s;pointer-events:no
       </div>
       <div class="step">
         <div class="num" id="c3">3</div>
-        <div><h3>Update the card</h3><p id="card-note">Moves songs to the right folders, then copies what's missing or different.</p></div>
+        <div><h3>Choose, then update the card</h3><p id="card-note">Tick what you want below. This moves songs to the right folders, then copies what's ticked.</p></div>
         <button class="btn" id="card-update" disabled>Update</button>
       </div>
       <div class="step">
         <div class="num" id="c4">4</div>
-        <div><h3>Remove what's not on the server</h3><p>Only the songs listed below, and it asks first.</p></div>
+        <div><h3>Remove what's not on the server or this PC</h3><p>Only the songs listed below, and it asks first.</p></div>
         <button class="btn alt" id="card-remove" disabled>Remove</button>
       </div>
     </div>
     <div id="card-job"></div>
     <div id="card-out"></div>
+    <div class="card" id="card-pick" hidden>
+      <h3>Choose what goes on the card</h3>
+      <p id="pick-sum"></p>
+      <div class="seg" id="pick-sides"></div>
+      <p id="pick-about"></p>
+      <div class="field-row"><input type="text" id="pick-find" placeholder="Search artists, albums and songs" aria-label="Search"><button class="btn alt small" id="pick-all">All</button><button class="btn alt small" id="pick-none">None</button></div>
+      <div class="pick" id="pick-list"></div>
+    </div>
+    <div id="card-more"></div>
     <p class="note">Afterwards, eject the card in Windows, then let the player scan its music again. Playlists and favorites you made on the player itself may lose songs that moved. <a href="#" id="card-log">Show the card's log</a></p>
   </section>
 
@@ -1600,6 +1727,8 @@ function render(){
   $("c4").classList.toggle("done",!!c&&!c.extras);
   $("card-job").innerHTML=jobView("card");
   $("card-out").innerHTML=c?cardView(c):"";
+  $("card-more").innerHTML=c?albumList("Not on the server or this PC",c.extraAlbums,"file")+albumList("Moving to",c.movedAlbums,"file"):"";
+  pickView(c,!!running);
 
   // Server
   $("server-who").textContent=s.ssh||"The server";
@@ -1642,15 +1771,94 @@ function cardView(c){
   const tile=(n,text,warn)=>`<div class="tile ${warn&&n?"warn":""}"><b>${n.toLocaleString()}</b><span>${text}</span></div>`;
   const info=(title,text,more="")=>`<div class="card"><h3>${title}</h3><p>${text}</p>${more}</div>`;
   const newer=c.newer?info(plural(c.newer,"file")+" newer on the server","They're as big as this PC's, so they count as the same. That's normal if they were uploaded without keeping their dates. If you change tags on the server itself, copy those songs to this PC first."):"";
-  if(c.matches)return `<div class="card"><div class="status done">The card has the same music as your server: ${plural(c.songs,"song")} (checked at ${esc(c.when)}).</div></div>`+newer;
-  return `<div class="tiles">${tile(c.moves,"to move to another folder")}${tile(c.copies,"to copy"+(c.copies?` (${size(c.bytes)})`:""))}${tile(c.extras,"not on the server",true)}</div>
-  ${c.copies&&!c.fits?info("Not enough room on the card",`Copying needs about ${size(c.need)}, and ${size(c.free)} is free. ${c.moves?"Moving works without extra room. ":""}${c.extras?"Remove what's not on the server first, then compare again.":"Your server's music doesn't fit on this card."}`):""}
-  ${c.damaged?info(plural(c.damaged,"damaged song"),"Not the same as on this PC when read to the end. Updating copies them again. If this keeps happening, the card may be wearing out."):""}
+  const names=c.renamesLeft?info(plural(c.renamesLeft,"file")+" can't go on the card with "+(c.renamesLeft===1?"its":"their")+" own name","Memory cards don't allow some names that your server does. They can go on the card under a slightly different name; nothing is renamed on your server or this PC.",`<button class="btn alt small" style="margin-top:10px" onclick="showRenames()">See why, and add them</button>`):"";
+  if(!c.moves&&!c.copies&&!c.extras){
+    const left=c.left+c.renamesLeft;
+    return `<div class="card"><div class="status done">${c.matches?`The card has the same music as your server: ${plural(c.songs,"song")}`:`Everything you chose is on the card. ${left?`${plural(left,"file")} from your server ${left===1?"isn't":"aren't"} ticked`:""}`} (checked at ${esc(c.when)}).</div></div>`+names+newer}
+  return `<div class="tiles">${tile(c.moves,"to move to another folder")}${tile(c.copies,"to copy"+(c.copies?` (${size(c.bytes)})`:""))}${tile(c.extras,"not on the server or this PC",true)}</div>
+  ${c.copies&&!c.fits?info("Not enough room on the card",`Copying needs about ${size(c.need)}, and ${size(c.free)} is free. ${c.moves?"Moving works without extra room. ":""}Untick some music below${c.extras?", or remove what's not on the server or this PC first and compare again":""}.`):""}
+  ${c.damaged?info(plural(c.damaged,"damaged song"),"Not the same as on this PC when read to the end. Updating copies the ticked ones again. If this keeps happening, the card may be wearing out."):""}
   ${c.downloads?info(plural(c.downloads,"file")+" will come from the server","This PC doesn't have the same copy. If you changed music here since your last upload, upload it first and compare again."):""}
-  ${newer}
-  ${c.unusable.length?info(plural(c.unusable.length,"file")+" can't go on a card","Cards don't allow characters like : or ? in names, or two names that differ only in capitals. Rename on this PC or the server, then compare again.",`<pre>${c.unusable.slice(0,200).map(esc).join("\n")}</pre>`):""}
-  ${albumList("Not on the server",c.extraAlbums,"file")}${albumList("Missing from the card",c.newAlbums,"file")}${albumList("Different on the card",c.changedAlbums,"file")}${albumList("Moving to",c.movedAlbums,"file")}`;
+  ${newer}${names}`;
 }
+// Choosing what goes on the card. The list is fetched once for each comparison; ticks are shown at once and sent in order.
+const SIDES={server:"From the server",pc:"Only on this PC",renamed:"Needs another name"};
+let picks=null, picksAsked=0, pickSide="server", pickOpen=new Set(), pickSent=Promise.resolve(), pickDrawn="";
+async function loadPicks(id){picksAsked=id;const j=await api("/api/cardlist");
+  if(!j)return;
+  picks=j;pickDrawn="";pickOpen=new Set();
+  picks.files.forEach((f,i)=>{const [artist,...rest]=f.folder.split("/");f.i=i;f.artist=artist||"(top folder)";f.album=rest.join(" / ")||"(no album folder)"});
+  for(const side in SIDES){const all=pickTree(side,"");let n=0;all.forEach(a=>n+=a.albums.size);
+    if(n<=25)all.forEach(a=>pickOpen.add(side+"/"+a.name));
+    if(side==="renamed"&&n<=25)all.forEach(a=>a.albums.forEach((_,al)=>pickOpen.add(side+"/"+a.name+"/"+al)))}
+  if(!picks.files.some(f=>f.side===pickSide))pickSide=(picks.files[0]||{side:"server"}).side;
+  render()}
+function pickTree(side,find){
+  const artists=new Map();
+  for(const f of picks.files){
+    if(f.side!==side||find&&!(f.folder+"/"+f.name).toLowerCase().includes(find))continue;
+    let a=artists.get(f.artist);if(!a)artists.set(f.artist,a={name:f.artist,files:[],albums:new Map()});
+    a.files.push(f);if(!a.albums.has(f.album))a.albums.set(f.album,[]);a.albums.get(f.album).push(f)}
+  return [...artists.values()].sort((a,b)=>a.name.localeCompare(b.name))}
+let pickRows=[];
+function pickView(c,running){
+  const box=$("card-pick");
+  if(c&&picksAsked!==c.id&&!running)loadPicks(c.id);
+  if(!c||!c.toChoose||!picks||picks.id!==c.id){box.hidden=true;return}
+  box.hidden=false;
+  const find=$("pick-find").value.trim().toLowerCase();
+  $("pick-sum").textContent=`${plural(c.copies,"file")} ticked${c.copies?` (${size(c.bytes)})`:""}, ${size(c.free)} free on the card. Your ticks are kept for next time.`;
+  $("pick-about").textContent=pickSide==="server"?"On your server, but missing or different on the card. "+(c.all.server?"New music on your server gets ticked by itself.":"New music on your server stays unticked until you tick it, or press All."):
+    pickSide==="pc"?"In this PC's music folder, but not on your server. They only go on the card, not to your server.":
+    "Memory cards don't allow these names. Ticked files get the name shown here, only on the card.";
+  $("pick-all").disabled=$("pick-none").disabled=running;
+  const now=JSON.stringify([picks.id,pickSide,find,running,[...pickOpen],picks.files.map(f=>f.on?1:0).join("")]);
+  if(now===pickDrawn)return;
+  pickDrawn=now;
+  const count={};for(const f of picks.files)count[f.side]=(count[f.side]||0)+1;
+  $("pick-sides").innerHTML=Object.entries(SIDES).map(([k,t])=>`<button data-side="${k}" aria-pressed="${k===pickSide}">${t} · ${(count[k]||0).toLocaleString()}</button>`).join("");
+  const list=$("pick-list"), top=list.scrollTop, focus=document.activeElement&&list.contains(document.activeElement)?document.activeElement.dataset.f:null;
+  pickRows=[];
+  const total=fs=>{const on=fs.filter(f=>f.on),b=fs.reduce((n,f)=>n+f.size,0);return `${on.length===fs.length||!on.length?plural(fs.length,"file"):`${on.length} of ${plural(fs.length,"file")}`} · ${size(b)}`};
+  const row=(cls,files,key,name)=>{const n=pickRows.push({files,key})-1,on=files.filter(f=>f.on).length,open=!!find||pickOpen.has(key);
+    return `<div class="p ${cls}"><input type="checkbox" data-n="${n}" data-f="c${esc(key)}" ${on===files.length?"checked":on?'data-some="1"':""} ${running?"disabled":""} aria-label="${esc(name)}"><button class="open" data-n="${n}" data-f="o${esc(key)}" aria-expanded="${open}"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 1l4 4-4 4"/></svg><span class="t" title="${esc(name)}">${esc(name)}</span></button><span class="n">${total(files)}</span></div>`};
+  let html="";
+  for(const a of pickTree(pickSide,find)){
+    const k=pickSide+"/"+a.name;
+    html+=row("p1",a.files,k,a.name);
+    if(!find&&!pickOpen.has(k))continue;
+    for(const [album,files] of a.albums){
+      html+=row("p2",files,k+"/"+album,album);
+      if(!find&&!pickOpen.has(k+"/"+album))continue;
+      for(const f of files){const n=pickRows.push({files:[f],one:f})-1;
+        html+=`<div class="p p3"><input type="checkbox" id="pf${n}" data-n="${n}" data-f="f${f.i}" ${f.on?"checked":""} ${running?"disabled":""}><label for="pf${n}">${esc(f.name)}${f.changed?"<small>Another version is on the card. This one replaces it.</small>":""}${f.why?`<small>On the card: ${esc(f.to)}</small>${f.why.map(w=>`<small>${esc(w)}</small>`).join("")}`:""}</label><span class="n">${size(f.size)}</span></div>`}
+    }}
+  list.innerHTML=html||`<div class="none">${find?"Nothing found here.":pickSide==="pc"?"Everything in this PC's music folder is on your server too, or already on the card.":pickSide==="renamed"?"Every name can go on the card as it is.":"Everything on your server is already on the card."}</div>`;
+  list.querySelectorAll("[data-some]").forEach(x=>x.indeterminate=true);
+  list.scrollTop=top;
+  if(focus){const el=[...list.querySelectorAll("[data-f]")].find(x=>x.dataset.f===focus);if(el)el.focus()}
+}
+function sendPicks(body){const id=picks.id;
+  pickSent=pickSent.then(async()=>{const j=await api("/api/cardchoice",{id,...body});
+    if(j){if(S.card&&S.card.id===j.card.id)S.card=j.card;render()}
+    else{picksAsked=0;await refresh()}})}  // it wasn't kept: show what is
+function tick(files,on){files=files.filter(f=>f.on!==on);if(!files.length)return;
+  files.forEach(f=>f.on=on);sendPicks({on,files:files.map(f=>f.i)});render()}
+$("pick-list").onclick=e=>{const el=e.target.closest("[data-n]");if(!el)return;const r=pickRows[el.dataset.n];
+  if(el.tagName==="BUTTON"){pickOpen.has(r.key)?pickOpen.delete(r.key):pickOpen.add(r.key);render();return}
+  const on=!r.files.every(f=>f.on);let files=r.files;
+  if(r.one){  // the covers and lyrics of an album go along with its songs
+    const album=picks.files.filter(f=>f.side===r.one.side&&f.folder===r.one.folder);
+    if(r.one.song&&album.some(f=>f.song&&f!==r.one&&f.on)===false)files=[r.one,...album.filter(f=>!f.song)]}
+  tick(files,on)};
+$("pick-sides").onclick=e=>{const b=e.target.closest("[data-side]");if(b){pickSide=b.dataset.side;$("pick-list").scrollTop=0;render()}};
+$("pick-find").oninput=()=>render();
+const pickEvery=on=>{const find=$("pick-find").value.trim().toLowerCase();
+  if(find)return tick(pickTree(pickSide,find).flatMap(a=>a.files),on);
+  picks.files.forEach(f=>{if(f.side===pickSide)f.on=on});sendPicks({side:pickSide,on});render()};
+$("pick-all").onclick=()=>pickEvery(true);
+$("pick-none").onclick=()=>pickEvery(false);
+function showRenames(){pickSide="renamed";$("pick-find").value="";render();$("card-pick").scrollIntoView({behavior:"smooth",block:"start"})}
 function serverView(){
   const run=job.state==="running";
   return `<div class="card"><div class="status ${run?"":job.state}">${run?'<div class="grow">Checking the server…</div><button class="btn alt small" onclick="api(\'/api/stop\')">Stop</button>':esc(job.message||"")}</div>
@@ -1675,9 +1883,9 @@ $("upload-go").onclick=async()=>{const p=S.preview;
   if(p&&p.removed&&!confirm(`Upload ${plural(p.new+p.changed,"file")} and delete ${plural(p.removed,"file")} from the server?`))return;
   if(await api("/api/upload")){lines=[];refresh()}};
 $("card-go").onclick=async()=>{if(await api("/api/card",{full:$("card-full").checked})){lines=[];refresh()}};
-$("card-update").onclick=async()=>{if(await api("/api/cardupdate")){lines=[];refresh()}};
+$("card-update").onclick=async()=>{await pickSent;if(await api("/api/cardupdate")){lines=[];refresh()}};
 $("card-remove").onclick=async()=>{const c=S.card;
-  if(!confirm(`Delete ${plural(c.extras,"file")} from the card? They aren't on your server.`+(c.extraSongs*4>c.cardSongs?`\n\nThat's ${c.extraSongs.toLocaleString()} of the ${plural(c.cardSongs,"song")} on the card. Look through the list first.`:"")))return;
+  if(!confirm(`Delete ${plural(c.extras,"file")} from the card? They aren't on your server or this PC.`+(c.extraSongs*4>c.cardSongs?`\n\nThat's ${c.extraSongs.toLocaleString()} of the ${plural(c.cardSongs,"song")} on the card. Look through the list first.`:"")))return;
   if(await api("/api/cardremove")){lines=[];refresh()}};
 $("card-log").onclick=e=>{e.preventDefault();api("/api/cardlog")};
 async function checkServer(){show("server");if(await api("/api/server")){lines=[];refresh()}}

@@ -1,9 +1,10 @@
 """
 The SD card page's logic (Music Tools, music_tools.py): makes a music player's card hold the same
-files as the server, in the same folders.
+files as the server, in the same folders, or the part of them (and of this PC's own music) that was ticked.
 
   read_listing   what the server has (the output of list_command, run there through WinSCP)
   scan           what a folder has (the card, or this PC's music)
+  card_names     what each file is called on the card (some names aren't possible there), and why
   make_plan      what to move, copy and remove
   move_files / copy_file / remove_files   do it
 
@@ -16,6 +17,7 @@ import gzip
 import hashlib
 import os
 import re
+import secrets
 import shutil
 import unicodedata
 from collections import defaultdict
@@ -52,9 +54,77 @@ def key(rel):
     return unicodedata.normalize("NFC", rel).lower()
 
 
-def cant_be_a_name(rel):
-    """Whether Windows and memory cards refuse this name (Linux allows nearly anything)."""
-    return any(re.search(r'[<>:"|?*\\\x00-\x1f\ufffd]', p) or p != p.rstrip(". ") for p in rel.split("/"))
+# ---------- names a card can hold ----------
+
+FORBIDDEN = '<>:"|?*\\'
+SURROGATE = re.compile("[\udc80-\udcff]")  # a byte that isn't Unicode, the way Python keeps it
+
+
+def readable(text):
+    """For showing: letters that couldn't be read become a question mark in a diamond."""
+    return SURROGATE.sub("\ufffd", text)
+
+
+def name_problems(rel):
+    """Why Windows and memory cards refuse this path, one sentence for each thing that's wrong with it.
+    Linux allows nearly anything, so the server can have such files."""
+    why, parts = [], rel.split("/")
+    for i, part in enumerate(parts):
+        what = f"The folder “{readable(part)}”" if i < len(parts) - 1 else "The file's name"
+        bad = [c for c in FORBIDDEN if c in part]
+        if bad:
+            why.append(f"{what} has {' and '.join(bad)} in it. Memory cards don't allow "
+                       f"{'that character' if len(bad) == 1 else 'those characters'} in names.")
+        if re.search(r"[\x00-\x1f]", part):
+            why.append(f"{what} has an invisible character in it, like a tab or a new line. Memory cards don't allow those.")
+        if SURROGATE.search(part):
+            why.append(f"{what} has letters saved in an old way that can't be read any more.")
+        if part != part.rstrip(". "):
+            why.append(f"{what} ends with a {'dot' if part.endswith('.') else 'space'}. Windows can't use names that do.")
+    return why
+
+
+def _allowed(part, is_file):
+    """The nearest name a card can hold: "Re: Stacks" -> "Re - Stacks"."""
+    stem, ext = os.path.splitext(part) if is_file else (part, "")
+    # Names that aren't Unicode are nearly always the old Western letters.
+    stem = SURROGATE.sub(lambda m: chr(ord(m.group()) - 0xdc00) if ord(m.group()) >= 0xdca0 else "_", stem)
+    stem = cm.safe_name(stem) or "_"
+    return ("_" + stem if stem.startswith(".") else stem) + ext
+
+
+def card_names(files, taken=None, folders=None):
+    """What [files] are called on the card: {name there: (path, [why it isn't the same])}. A name that's
+    fine stays as it is; when two are the same to a card, the first one keeps it. [taken], [folders]: the
+    names and folders that are already in use, for a second list on the same card."""
+    out, taken, folders = {}, set() if taken is None else taken, {} if folders is None else folders
+    good, odd = [], []
+    for f in files:
+        why = name_problems(f)
+        (odd if why else good).append((f, why))
+    for f, why in good + odd:
+        parts = f.split("/")
+        if why:
+            parts = [_allowed(p, i == len(parts) - 1) if name_problems(p) else p for i, p in enumerate(parts)]
+        # Folders that are the same to a card are one folder there, written like the first of them.
+        folder = ""
+        for p in parts[:-1]:
+            folder = folders.setdefault(key(folder + p), folder + p + "/")
+        name = folder + parts[-1]
+        if key(name) in taken:
+            if not why:
+                other = next(o for n, (o, _) in out.items() if key(n) == key(name))
+                a, b = (unicodedata.normalize("NFC", x) for x in (f, other))
+                why = [("Its accents are written in another way than in" if a == b else "Only capitals differ from")
+                       + f" “{readable(other)}”, and a memory card takes those for the same name."]
+            stem, ext = os.path.splitext(name)
+            n = 2
+            while key(f"{stem} ({n}){ext}") in taken:
+                n += 1
+            name = f"{stem} ({n}){ext}"
+        taken.add(key(name))
+        out[name] = (f, why)
+    return out
 
 
 def full(root, rel):
@@ -72,8 +142,13 @@ def list_command(remote):
     folder = "'" + remote.replace("'", "'\\''") + "'"
     find = r"cd -- %s && find -L . -type f -printf '%%s\t%%T@\t%%P\0'" % folder
     script = f"echo {START}; {{ ( {find} ) 2>&1; printf '\\0END\\t%s\\0' $?; }} | gzip -c | base64; echo {END}"
-    # Packed as well: WinSCP and the server's shell would each read quotes and % in their own way.
-    return "echo " + base64.b64encode(script.encode()).decode() + " | base64 -d | sh"
+    return _packed(script.encode())
+
+
+def _packed(script):
+    """A shell script as one command. WinSCP and the server's shell would each read quotes and % in their
+    own way, so it goes as plain letters."""
+    return "echo " + base64.b64encode(script).decode() + " | base64 -d | sh"
 
 
 def read_listing(lines):
@@ -88,7 +163,7 @@ def read_listing(lines):
     except (OSError, EOFError, ValueError):
         raise FixError("The server's list of files didn't arrive in one piece. Try again.")
     files, trouble, code = {}, [], None
-    for item in data.decode("utf-8", errors="replace").split("\0"):
+    for item in data.decode("utf-8", errors="surrogateescape").split("\0"):
         m = re.match(r"(\d+)\t(-?\d+)(?:\.\d*)?\t(.+)$", item, re.S)
         if m:
             if wanted(m.group(3)):
@@ -96,7 +171,7 @@ def read_listing(lines):
         elif item.startswith("END\t"):
             code = item[4:]
         elif item.strip():
-            trouble.append(item.strip())
+            trouble.append(readable(item.strip()))
     if code != "0" or trouble:
         raise FixError("The server couldn't list all of its music folder, so nothing was compared. It said: "
                        + (" ".join(trouble)[:300] or "nothing"))
@@ -199,38 +274,48 @@ def same_bytes(a, b, on_bytes=None):
 # ---------- the plan ----------
 
 class Plan:
-    """What makes the card match. Paths are the server's, except where it says "on the card"."""
+    """What makes the card match. Files go by their name on the card, which nearly always is the server's."""
 
     def __init__(self, server, card):
-        self.server, self.card = server, card
-        self.moves = []      # (path on the card, path on the server)
+        self.server, self.card = server, card  # as they were listed
+        self.files = {}      # {name on the card: (size, time)} of everything the card could have
+        self.source = {}     # the path on the server (or this PC), where that's another one
+        self.renamed = {}    # {name on the card: why it can't keep its own}
+        self.pc_only = set()  # not on the server, only on this PC
+        self.moves = []      # (where it is, where it belongs)
         self.new = []        # not on the card at all
         self.changed = []    # on the card (after the moves), but not the same file
-        self.extras = []     # on the card, not on the server
+        self.extras = []     # on the card, but not on the server or this PC
         self.in_the_way = set()  # keys of songs that make place for a moved one (and stay on the card)
-        self.unusable = []   # names a card can't hold
-        self.on_pc = {}      # path on the server -> path on this PC, for files the PC has the same copy of
+        self.on_pc = {}      # {name on the card: path on this PC}, for files the PC has the same copy of
         self.newer = []      # of those, the ones with a newer date on the server: only their size was compared
 
     @property
     def copies(self):
         return self.new + self.changed
 
+    def origin(self, f):
+        return self.source.get(f, f)
+
+    def side(self, f):
+        """Which of the page's three lists a file is in."""
+        return "renamed" if f in self.renamed else "pc" if f in self.pc_only else "server"
+
     @property
     def matches(self):
-        return not (self.moves or self.copies or self.extras or self.unusable)
+        return not (self.moves or self.extras or any(f not in self.pc_only for f in self.copies))
 
-    def room_needed(self):
-        """Free space the copying needs at most: a file is only replaced once its new copy is complete."""
+    def room_needed(self, copies):
+        """Free space copying these needs at most: a file is only replaced once its new copy is complete."""
         def on_card(size):
             return (size + CLUSTER - 1) // CLUSTER * CLUSTER
-        if not self.copies:
+        if not copies:
             return 0
-        sizes = {f: on_card(self.server[f][0]) for f in self.copies}
+        sizes = {f: on_card(self.files[f][0]) for f in copies}
         old = {key(d): self.card[s][0] for s, d in self.moves}
         by_key = {key(f): size for f, (size, _) in self.card.items()}
-        need = sum(sizes[f] for f in self.new)
-        for f in self.changed:
+        need = sum(sizes[f] for f in self.new if f in sizes)
+        for f in (f for f in self.changed if f in sizes):
             # Downloads arrive all at once, so there the old and the new one are both on the card for a while.
             need += sizes[f] if f not in self.on_pc else max(0, sizes[f] - old.get(key(f), by_key.get(key(f), 0)))
         return need + max(sizes.values())
@@ -248,26 +333,36 @@ def _likeness(a, b):
 
 
 def make_plan(server, card, pc, card_root, pc_root, damaged=(), progress=None):
-    """Compares the three lists. [damaged]: files (server paths) whose copy on the card is known to be bad.
+    """Compares the three lists. [damaged]: files (names on the card) whose copy on the card is known to be bad.
     [progress] gets a line of text and how far it is; it can raise Stopped."""
     progress = progress or (lambda *_: None)
     plan = Plan(server, card)
     pc_by_key = {key(f): f for f in pc}
-    names, need = {}, []
-    for f in sorted(server):
-        if cant_be_a_name(f) or key(f) in names:
-            plan.unusable.append(f)
+    taken, folders = set(), {}
+    names = card_names(sorted(server), taken, folders)
+    on_server = taken | {key(f) for f in server}
+    # The server's files go first, so one that's only here never gets the card's copy of theirs.
+    only_here = card_names(sorted(f for f in pc if key(f) not in on_server), taken, folders)
+    for f, (source, why) in [*names.items(), *only_here.items()]:
+        here = f in only_here
+        plan.files[f] = server[source] if not here else pc[source]
+        if source != f:
+            plan.source[f] = source
+        if why:
+            plan.renamed[f] = why
+        if here:
+            plan.pc_only.add(f)
+            plan.on_pc[f] = source
             continue
-        names[key(f)] = f
-        need.append(f)
         # This PC's copy stands in for the server's when it's as big and wasn't changed since the upload.
-        p = pc_by_key.get(key(f))
-        if p and pc[p][0] == server[f][0] and pc[p][1] <= server[f][1] + SAME_TIME_S:
+        p = pc_by_key.get(key(source)) or pc_by_key.get(key(f))
+        if p and pc[p][0] == server[source][0] and pc[p][1] <= server[source][1] + SAME_TIME_S:
             plan.on_pc[f] = p
-            if pc[p][1] < server[f][1] - SAME_TIME_S:
+            if pc[p][1] < server[source][1] - SAME_TIME_S:
                 plan.newer.append(f)
+    need = list(plan.files)
 
-    ids = {}
+    files, ids = plan.files, {}
 
     def fingerprint(kind, root, rel):
         at = (kind, root, rel)
@@ -280,9 +375,9 @@ def make_plan(server, card, pc, card_root, pc_root, damaged=(), progress=None):
 
     def same_file(c, f):
         """Whether the card's file [c] is the server's file [f]. None: only its size could be compared."""
-        if card[c][0] != server[f][0]:
+        if card[c][0] != files[f][0]:
             return False
-        if _close(card[c][1], server[f][1]) or (f in plan.on_pc and _close(card[c][1], pc[plan.on_pc[f]][1])):
+        if _close(card[c][1], files[f][1]) or (f in plan.on_pc and _close(card[c][1], pc[plan.on_pc[f]][1])):
             return True
         if f not in plan.on_pc:
             return None
@@ -325,14 +420,14 @@ def make_plan(server, card, pc, card_root, pc_root, damaged=(), progress=None):
     missing = [f for f in need if f not in found]
     for i, f in enumerate(missing):
         progress("Looking for songs in other folders", i, len(missing))
-        for c in sorted(by_size[(server[f][0], os.path.splitext(f)[1].lower())],
+        for c in sorted(by_size[(files[f][0], os.path.splitext(f)[1].lower())],
                         key=lambda c: (_likeness(c, f), c), reverse=True):
             if c not in free:
                 continue
             # Size and time alone aren't enough here: another song or cover can have the same.
             if f not in plan.on_pc:
                 same = _likeness(c, f)[0]
-            elif _close(card[c][1], server[f][1]) and same_sound(c, f):
+            elif _close(card[c][1], files[f][1]) and same_sound(c, f):
                 same = True
             else:
                 a = fingerprint(quick_id, card_root, c)
@@ -372,11 +467,11 @@ def make_plan(server, card, pc, card_root, pc_root, damaged=(), progress=None):
         elif in_the_way and c != f:
             plan.in_the_way.add(key(f))
 
-    # The card may have a song under another name because the server's isn't allowed there: that's no extra.
-    refused = {(server[f][0], os.path.splitext(f)[1].lower()) for f in plan.unusable}
+    # The card may have a song under a name someone gave it, because the server's isn't allowed there: that's no extra.
+    refused = {(files[f][0], os.path.splitext(f)[1].lower()) for f in plan.renamed if f not in found}
     free = {c for c in free if (card[c][0], os.path.splitext(c)[1].lower()) not in refused}
 
-    # Songs that aren't on the server, and covers of albums that are gone from their folder.
+    # Songs that aren't on the server or this PC, and covers of albums that are gone from their folder.
     def folder(path):
         return key(path.rpartition("/")[0])
     had_songs = {folder(c) for c in card if is_song(c)}
@@ -553,14 +648,23 @@ def remove_files(root, files, done=None, failed=None, stopped=lambda: False):
 
 # ---------- downloads (WinSCP) ----------
 
-def download_lines(remote, jobs):
-    """WinSCP script lines that fetch files: [(path on the server, file on this PC)]."""
-    def q(text):
-        return '"' + text.replace('"', '""') + '"'
+def link_folder():
+    """A name nobody else can guess, for a short-lived folder on the server."""
+    return "/tmp/music-tools-" + secrets.token_hex(12)
 
-    def plain(rel):
-        # In the file's own name [ ] * ? would be a pattern; in its folders they're just letters.
-        folder, slash, name = rel.rpartition("/")
-        return folder + slash + re.sub(r"[\[*?]", lambda m: f"[{m.group(0)}]", name)
-    return ["get -transfer=binary -preservetime -resumesupport=off "
-            + q(remote.rstrip("/") + "/" + plain(rel)) + " " + q(to) for rel, to in jobs]
+
+def download_lines(remote, links, jobs, at_once=50):
+    """WinSCP script lines that fetch files: [(path on the server, file on this PC)].
+
+    WinSCP reads some names in its own way: [ ] * ? anywhere in a path make it a pattern, and then "B.flac"
+    also fetches "b.flac", over it. So every file first gets a plain name (0, 1, 2…) in the folder [links] on
+    the server. Those are links: nothing is copied or renamed there. A few at a time, because a command
+    can't be endlessly long."""
+    def q(text):
+        return b"'" + text.encode("utf-8", "surrogateescape").replace(b"'", b"'\\''") + b"'"
+    link = [b"ln -s -- " + q(remote.rstrip("/") + "/" + rel) + b" " + q(f"{links}/{i}") for i, (rel, _) in enumerate(jobs)]
+    return ["call " + _packed(b"mkdir -m 700 -- " + q(links)),
+            *("call " + _packed(b"\n".join(link[i:i + at_once])) for i in range(0, len(link), at_once)),
+            *(f'get -transfer=binary -preservetime -resumesupport=off "{links}/{i}" "' + to.replace('"', '""') + '"'
+              for i, (_, to) in enumerate(jobs)),
+            "call " + _packed(b"rm -r -- " + q(links))]

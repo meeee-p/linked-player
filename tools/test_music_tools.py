@@ -35,8 +35,7 @@ for l in script.splitlines():
     if l.startswith("get "):
         import re, shutil
         src, dst = [x.replace('""', '"') for x in re.findall(r'"((?:[^"]|"")*)"', l)]
-        folder, name = os.path.split(src)
-        src = os.path.join(folder, re.sub(r"\\[([\\[*?])\\]", r"\\1", name))
+        name = os.path.basename(src)
         if os.path.exists(src):  # when it isn't there, the real one says so and still ends well
             shutil.copy2(src, dst)
             print(name + " | 1 B | 0.0 KB/s | binary | 100%")
@@ -189,7 +188,8 @@ class CardTest(unittest.TestCase):
             f.write(WINSCP)
         os.chmod(winscp, 0o755)
         self.log = os.path.join(self.dir.name, "log", "card.txt")
-        for name, value in (("CARD_LOG", self.log), ("DATA_DIR", os.path.dirname(self.log))):
+        for name, value in (("CARD_LOG", self.log), ("DATA_DIR", os.path.dirname(self.log)),
+                            ("CARD_CHOICE", os.path.join(self.dir.name, "log", "choice.json"))):
             patch = mock.patch.object(music_tools, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -315,7 +315,7 @@ class CardTest(unittest.TestCase):
         self.put(self.pc, "A/2001 - X/03 - Three.flac", flac("three", "bbb"), self.NEW)
         self.put(self.pc, "A/2001 - X/04 - Not uploaded.flac", flac("four"))
         plan = self.compare()
-        self.assertEqual((3, 1), (len(plan.new), len(plan.on_pc)))
+        self.assertEqual((3, 1), (len(self.tools.chosen(plan)), len(set(plan.on_pc) - plan.pc_only)))
         self.assertEqual(2, self.tools.card["view"]["downloads"])
         self.update()
         self.assert_same()
@@ -435,13 +435,128 @@ class CardTest(unittest.TestCase):
             with self.assertRaisesRegex(music_fix.FixError, "not the card"):
                 self.tools.start_card_compare()
 
-    def test_names_a_card_cant_hold_are_told_not_copied(self):
-        self.put(self.server, "A/2001 - X/01 - Why?.flac", flac("one"))
+    def tick(self, on, *names, side=None):
+        """What the page does: ticks files by their place in the list, or a whole list."""
+        listed = self.tools.card_list()
+        places = [i for i, f in enumerate(listed["files"]) if f"{f['folder']}/{f['name']}" in names]
+        self.assertEqual(len(names), len(places))
+        self.tools.choose_for_card(listed["id"], on, side, places)
+
+    ODD = {"A/2001 - X/01 - Why?.flac": "A/2001 - X/01 - Why.flac",
+           "A/2001 - X/02 - b.flac": "A/2001 - X/02 - b (2).flac",
+           "A/2002 - What: now?/01 - It's | <so> \"odd\" *.flac": "A/2002 - What - now/01 - It's so 'odd'.flac",
+           "A/2003 - Etc./01 - back\\slash.flac": "A/2003 - Etc/01 - back-slash.flac",
+           "A/2003 - Etc./02 - two\nlines.flac": "A/2003 - Etc/02 - twolines.flac",
+           "A/2003 - Etc./03 - Bj\udcf6rk.flac": "A/2003 - Etc/03 - Björk.flac"}
+
+    def test_names_a_card_cant_hold_go_on_it_with_another_name(self):
+        for f in self.ODD:
+            self.put(self.server, f, flac(f.encode("utf-8", "surrogateescape").hex()))
         self.put(self.server, "A/2001 - X/02 - B.flac", flac("two"))
-        self.put(self.server, "A/2001 - X/02 - b.flac", flac("three"))
         plan = self.compare()
-        self.assertEqual(["A/2001 - X/01 - Why?.flac", "A/2001 - X/02 - b.flac"], plan.unusable)
-        self.assertEqual(["A/2001 - X/02 - B.flac"], plan.new)
+        self.assertEqual(self.ODD, {plan.origin(f): f for f in plan.renamed})
+        self.assertEqual(["A/2001 - X/02 - B.flac"], self.tools.chosen(plan))  # the others only when asked
+        self.assertEqual(6, self.tools.card["view"]["renamesLeft"])
+        self.update()
+        self.assertEqual(["A/2001 - X/02 - B.flac"], list(self.files(self.card)))
+        self.tick(True, side="renamed")
+        before = self.files(self.server)
+        self.update()
+        self.assertEqual(before, self.files(self.server))  # nothing is renamed there
+        self.assertEqual({self.ODD.get(f, f): data for f, data in before.items()}, self.files(self.card))
+        plan = self.compare()
+        self.assertTrue(plan.matches)
+        self.assertEqual([], plan.copies + plan.extras)
+        self.assertEqual([], [n for n in os.listdir("/tmp") if n.startswith("music-tools-") and os.path.isdir("/tmp/" + n)])
+
+    def test_why_a_name_isnt_possible(self):
+        def why(f, *others):
+            return next(w for source, w in sd_card.card_names([*others, f]).values() if source == f)
+        self.assertEqual([], why("A/2001 - X (Live)/01 - One.flac"))
+        self.assertEqual(["The file's name has : and ? in it. Memory cards don't allow those characters in names."],
+                         why("A/X/01 - Who: me?.flac"))
+        self.assertEqual(["The folder “Etc.” ends with a dot. Windows can't use names that do.",
+                          "The file's name has ? in it. Memory cards don't allow that character in names."],
+                         why("A/Etc./01 - Why?.flac"))
+        self.assertIn("Only capitals differ from “A/X/B.flac”", why("A/X/b.flac", "A/X/B.flac")[0])
+        self.assertIn("accents", why(unicodedata.normalize("NFD", "A/X/é.flac"), "A/X/é.flac")[0])
+        self.assertIn("“Bj\ufffdrk” has letters", why("Bj\udcf6rk/X/1.flac")[0])
+        self.assertIn("invisible", why("A/X/1\t.flac")[0])
+
+    def test_names_on_the_card_never_clash(self):
+        names = sd_card.card_names(["a/1.flac", "A/2.flac", "A/x?.flac", "A/x.flac", "A/x*.flac", "?/1.flac", "?.x/1.flac"])
+        self.assertEqual(7, len({sd_card.key(n) for n in names}))
+        self.assertEqual("A/x.flac", names["a/x.flac"][0])  # a name that's fine isn't taken by another
+        self.assertEqual(1, len({n.split("/")[0] for n, (f, _) in names.items() if f[0] in "aA"}))  # one folder
+        self.assertFalse(any(sd_card.name_problems(n) or n.startswith(".") for n in names))
+
+    def test_only_whats_ticked_is_copied_and_thats_remembered(self):
+        for n in (1, 2):
+            self.both(f"A/2001 - X/0{n} - T.flac", flac(f"a{n}"))
+        self.both("B/2002 - Y/01 - T.flac", flac("b"))
+        self.compare()
+        self.tick(False, "A/2001 - X/01 - T.flac", "B/2002 - Y/01 - T.flac")
+        self.assertEqual((1, 2), (self.tools.card["view"]["copies"], self.tools.card["view"]["left"]))
+        self.assertIn("Everything you chose", self.update().message)
+        self.assertEqual(["A/2001 - X/02 - T.flac"], list(self.files(self.card)))
+        # The next time Music Tools runs, with new music on the server.
+        self.tools.choice = music_tools.CardChoice()
+        self.both("C/2003 - Z/01 - T.flac", flac("c"))
+        plan = self.compare()
+        self.assertEqual(["C/2003 - Z/01 - T.flac"], self.tools.chosen(plan))
+        # None, then one: new music isn't ticked by itself any more.
+        self.tick(False, side="server")
+        self.tick(True, "B/2002 - Y/01 - T.flac")
+        self.both("D/2004 - W/01 - T.flac", flac("d"))
+        self.assertEqual(["B/2002 - Y/01 - T.flac"], self.tools.chosen(self.compare()))
+        self.tick(True, side="server")
+        self.update()
+        self.assert_same()
+
+    def test_leaving_something_out_never_removes_it_from_the_card(self):
+        self.both("A/2001 - X/01 - One.flac", flac("one", "new"), self.NEW)
+        self.put(self.card, "A/2001 - X/01 - One.flac", flac("one", "old"))
+        self.compare()
+        self.tick(False, side="server")
+        self.assertEqual((0, 0), tuple(self.tools.card["view"][k] for k in ("copies", "extras")))
+
+    def test_music_thats_only_on_this_pc(self):
+        self.both("A/2001 - X/01 - One.flac", flac("one"))
+        self.put(self.pc, "P/2005 - Q/01 - Mine.flac", flac("mine"))
+        self.put(self.pc, "P/2005 - Q/02 - Also mine.flac", flac("also"))
+        plan = self.compare()
+        self.assertEqual(["A/2001 - X/01 - One.flac"], self.tools.chosen(plan))
+        self.tick(True, "P/2005 - Q/01 - Mine.flac")
+        self.update()
+        self.assertEqual({"A/2001 - X/01 - One.flac", "P/2005 - Q/01 - Mine.flac"}, set(self.files(self.card)))
+        # It isn't on the server, but that's no reason to offer to delete it.
+        plan = self.compare()
+        self.assertEqual([], plan.extras)
+        self.assertTrue(plan.matches)
+        os.remove(os.path.join(self.pc, "P", "2005 - Q", "01 - Mine.flac"))
+        self.assertEqual(["P/2005 - Q/01 - Mine.flac"], self.compare().extras)
+
+    def test_the_room_needed_is_for_whats_ticked(self):
+        self.both("A/2001 - X/01 - One.flac", flac("one") + bytes(900_000))
+        self.both("B/2002 - Y/01 - Two.flac", flac("two"))
+        usage = mock.Mock(free=600_000)
+        with mock.patch.object(music_tools.shutil, "disk_usage", lambda p: usage):
+            self.compare()
+            self.assertFalse(self.tools.card["view"]["fits"])
+            self.tick(False, "A/2001 - X/01 - One.flac")
+            self.assertTrue(self.tools.card["view"]["fits"])
+            self.update()
+        self.assertEqual(["B/2002 - Y/01 - Two.flac"], list(self.files(self.card)))
+
+    def test_ticks_for_an_older_list_are_refused(self):
+        self.both("A/2001 - X/01 - One.flac", flac("one"))
+        self.compare()
+        old = self.tools.card["id"]
+        self.compare()
+        for look, files in ((old, [0]), (self.tools.card["id"], [5]), (self.tools.card["id"], ["x"])):
+            with self.assertRaises(music_fix.FixError):
+                self.tools.choose_for_card(look, False, None, files)
+        self.assertEqual(1, self.tools.card["view"]["copies"])
 
     def test_stopping_halfway_and_going_on(self):
         for n in range(1, 6):
