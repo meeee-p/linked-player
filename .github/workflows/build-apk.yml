@@ -167,7 +167,7 @@ jobs:
       - run: tools/release/next-version.sh --set
       - name: Shared Kotlin code, and a simulator starting up meanwhile
         run: |
-          brew install xcodegen ${{ inputs.tour != '' && 'ffmpeg' || '' }} > /dev/null &
+          brew install xcodegen ffmpeg > /dev/null &
           phone=$(xcrun simctl list devices available | sed -n 's/^ *iPhone.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -n 1)
           echo "PHONE=$phone" >> "$GITHUB_ENV"
           xcrun simctl boot "$phone" &
@@ -186,12 +186,14 @@ jobs:
           PLAY: ${{ inputs.play }}
         run: |
           python3 ios/playback-tests/server.py 8099 > server.log &
+          bash ios/playback-tests/probe.sh /tmp/probe
+          python3 ios/playback-tests/probe.py /tmp/probe > probe.log 2>&1 &
           (cd ios && xcodegen generate)
           # "4", or "4 testSkipsWhatCantPlay". From the second time on the simulator is wiped first: some of what
           # holds the app up happens only once, on a phone that has just started.
           read -r times only <<< "$PLAY"
           args=(-project ios/LinkedPlayer.xcodeproj -scheme LinkedPlayer -destination "id=$PHONE" CODE_SIGNING_ALLOWED=NO)
-          [ -n "$only" ] && args+=("-only-testing:LinkedPlayerTests/PlaybackTests/$only")
+          [ -n "$only" ] && args+=("-only-testing:LinkedPlayerTests/$only")
           ok=0
           xcodebuild build-for-testing "${args[@]}" > test.log 2>&1 || ok=1
           for i in $(seq "${times:-1}"); do
