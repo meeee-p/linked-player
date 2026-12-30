@@ -4,12 +4,12 @@ Everything that has been built but not yet tried on a real device, newest first 
 Tick items off (or tell Claude) as you try them; Claude moves confirmed items to the bottom and
 adds new ones with every release.
 
-Current versions: **Android 3.0.14 · iPhone 3.0.13 · Windows (Rust) 3.0.14** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
+Current versions: **Android 3.0.15 · iPhone 3.0.15 · Windows (Rust) 3.0.15** (one shared number since 3.0.0: an app that didn't change in a release keeps its last number) · no longer updated: Watch 2.5, Windows (Kotlin) 1.9
 (latest release: https://github.com/meeee-p/linked-player/releases/latest)
 
 ## Windows app, Rust (LinkedPlayer-Rust-Preview.msi)
 
-### 3.0.15 (not released yet: Queue and Continue Playing)
+### 3.0.15 (Queue and Continue Playing)
 - [ ] Up Next has two parts: **Queue**, with only the songs you added with Play Next or Add to Queue, and **Continue Playing**, with the rest of your playlist or album. With nothing added, there's only Continue Playing, as before.
 - [ ] Play Next puts a song at the top of the Queue, Add to Queue at its end. The Queue plays first, then Continue Playing goes on where it was.
 - [ ] Shuffle, on and off, only changes Continue Playing. The Queue stays in your order.
@@ -21,7 +21,7 @@ Current versions: **Android 3.0.14 · iPhone 3.0.13 · Windows (Rust) 3.0.14** (
 - [ ] Clear empties the Queue.
 - [ ] A song from the Queue follows the one before it without a gap.
 
-### 3.0.15 (not released yet)
+### 3.0.15
 - [ ] With the server off (or Tailscale off), wait about a minute and open a playlist: it says how many songs can play (on the PC or downloaded). **Show only these** hides the rest, **Show all** brings them back.
 - [ ] Now Playing, with only a part of a linked group in the queue: the song boxes show just those songs, like the bar under them. With one song of the group alone, there are no boxes. Clicking a box still plays that song.
 
@@ -283,7 +283,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## iPhone app
 
-### 3.0.15 (not released yet: Queue and Continue Playing)
+### 3.0.15 (Queue and Continue Playing)
 - [ ] Up Next has two parts: **Queue**, with only the songs you added with Play Next or Add to Queue, and **Continue Playing**, with the rest of your playlist or album. With nothing added, there's only Continue Playing, as before.
 - [ ] Play Next puts a song at the top of the Queue, Add to Queue at its end. The Queue plays first, then Continue Playing goes on where it was.
 - [ ] Shuffle, on and off, only changes Continue Playing. The Queue stays in your order.
@@ -295,14 +295,14 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Clear empties the Queue.
 - [ ] A song from the Queue follows the one before it without a gap.
 
-### 3.0.15 (not released yet: Up Next opens at the queue)
+### 3.0.15 (Up Next opens at the queue)
 - [ ] Open Up Next (with songs in History): it opens at the queue, with Shuffle, Repeat and "Continue Playing" at the top.
 - [ ] The cover's colors show behind Shuffle, Repeat and "Continue Playing" (no black block there).
 - [ ] Scroll up a little into History and let go: it springs back to the queue. Fling further up: it stays in History.
 - [ ] From far up in History, scroll down and let go near "Continue Playing": it settles on the queue.
 - [ ] Up Next with only one or two songs left: it still opens at the queue, and scrolling up to History works.
 
-### 3.0.15 (not released yet)
+### 3.0.15
 - [ ] Turn Tailscale off (or the server) and open the app: within about 15 seconds Library says "Server not reachable: showing songs you have".
 - [ ] Open a playlist: it says how many songs can play. **Show only these** hides the rest, **Show all** brings them back. Favorite Songs has it too, and it's remembered for the next playlist.
 - [ ] Play and Shuffle there: the saved songs play one after another, each to its end.
@@ -476,7 +476,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 
 ## Android app
 
-### 3.0.15 (not released yet: Queue and Continue Playing)
+### 3.0.15 (Queue and Continue Playing)
 - [ ] Up Next has two parts: **Queue**, with only the songs you added with Play Next or Add to Queue, and **Continue Playing**, with the rest of your playlist or album. With nothing added, there's only Continue Playing, as before.
 - [ ] Play Next puts a song at the top of the Queue, Add to Queue at its end. The Queue plays first, then Continue Playing goes on where it was.
 - [ ] Shuffle, on and off, only changes Continue Playing. The Queue stays in your order.
@@ -488,7 +488,7 @@ Download **LinkedPlayer-Rust-Preview.msi** from the release. Close the Kotlin ap
 - [ ] Clear empties the Queue, and Undo puts it back.
 - [ ] In the car (Android Auto), Next plays your Queue first, and starting another playlist keeps it.
 
-### 3.0.15 (not released yet)
+### 3.0.15
 - [ ] Turn Tailscale off (or the server) and open the app: within about 15 seconds Library says "Server not reachable: showing songs you have".
 - [ ] Open a playlist: it says how many songs can play. **Show only these** hides the rest, **Show all** brings them back. Favorite Songs has it too, and it's remembered for the next playlist.
 - [ ] Play and Shuffle there: the saved songs play one after another, each to its end.
